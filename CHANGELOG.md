@@ -367,6 +367,11 @@ Add-on più leggero, stesso comportamento.
   0,5 ms invece di quasi 3 ms.
 - **Tavola ricostruita 10 volte più in fretta** (circa 5 ms invece di 50): cambiando ottave,
   durata, righe o tema, e aprendo un file vecchio.
+- **Meno scatti cambiando volume, pan o strumenti**: i file WAV dei livelli sono preparati nel
+  calcolo in sottofondo, e a Blender resta solo da scriverli: il tempo che l'interfaccia resta
+  ferma quando arriva il nuovo suono passa da circa 15 a circa 8 ms.
+- **Master più veloce** (compressore, saturazione, limiter): circa il 30% in meno, con lo stesso
+  identico suono (campione per campione).
 - **Lettura dei tratti più leggera**: strumento, volume ed effetti di ogni materiale sono letti
   una volta sola per disegno invece che per ogni tratto (con i campioni non si controlla più il
   file a ogni tratto).

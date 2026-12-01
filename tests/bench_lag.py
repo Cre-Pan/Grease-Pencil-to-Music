@@ -131,7 +131,7 @@ def test_lag(busy):
         began = time.perf_counter()
         job = engine.prepare(comp)
         middle = time.perf_counter()
-        engine.run(job)
+        engine.run(job, encode=True)  # as the worker thread does
         after = time.perf_counter()
         engine.apply(job)
         main_thread.append((middle - began) + (time.perf_counter() - after))
