@@ -56,6 +56,8 @@ midi.py        MidiNote       ↔  file .mid (scrittura e lettura) [puro]
 libraries.py   .sf2 / .sfz    →  zone campionate (Zone)        [puro]
 midi_input.py  tastiera MIDI  →  eventi nota (rtmidi2, letto dal thread principale)
 engine.py      render → WAV in cartella temporanea → strip nel VSE; export  [bpy]
+animix.py      volume / pan dei livelli animati (keyframe, modificatori F-Curve)
+               → mixer.Envelope applicato al suono del livello         [bpy]
 handlers.py    depsgraph / undo / load → rigenerazione con debounce        [bpy]
 board.py       tavola, tastiera, etichette, testina come livelli della composizione  [bpy]
 fonttext.py    testi della tavola come riempimenti GP col font di Blender  [bpy]
@@ -113,6 +115,11 @@ Note tecniche su Blender 5.2 / 5.3 emerse durante lo sviluppo:
   i nomi delle strip si tagliano a 63 byte, per cui composizione e livello stanno anche in
   proprietà personalizzate della strip (`gp2m_composition`, `gp2m_layer`);
 - `SoundStrip.content_start` sposta una strip senza tagliarla (`frame_start` è deprecato);
+- le proprietà animate (keyframe, modificatori F-Curve) cambiano solo al fotogramma
+  corrente, senza chiamare la loro `update`: volume e pan animati dei livelli si leggono
+  con `FCurve.evaluate` per tutta la durata e si applicano al suono (`animix.py`); la parte
+  animata resta fuori dal volume e dal pan fissi della clip. `SEQ_AUDIO_VOLUME_ANIMATED`
+  di una strip si accende solo con `sound.update_animation_flags` (o il bake);
 - cambiare `Sound.filepath` ricarica l'audio senza ricreare la strip (ma la durata
   della strip non si aggiorna: se cambia la lunghezza del loop la strip viene ricreata).
 

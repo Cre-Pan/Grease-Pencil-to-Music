@@ -235,7 +235,19 @@ def step(obj, scene, now=None):
         _silence()
     elif event in ("start", "move"):
         _play(obj, tip, event)
+        _preview(obj)
     return event
+
+
+def _preview(obj):
+    """The note being drawn appears in the Timeline while the pen moves."""
+    if obj is None or not obj.gp2m.auto_update:
+        return
+    try:
+        from . import handlers
+        handlers.request_preview(obj)
+    except Exception:  # noqa: BLE001 - only the preview is lost
+        pass
 
 
 def _tick():

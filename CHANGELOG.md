@@ -358,6 +358,33 @@
   tenendo premuto uno strumento lo senti suonare di più: un accordo arpeggiato che resta, o un
   piccolo ritmo per le percussioni.
 
+## 0.0.47
+
+- **Volume e pan animati si sentono.** Un modificatore del Graph Editor (un'onda col
+  *Built-in Function* o il *Generator*, il *Noise*, i *Cycles*...) o dei semplici keyframe sul
+  Volume del livello (la sua opacità), sul *Volume clip* o sul *Pan* del livello o di un suo
+  gruppo non avevano effetto: il suono era calcolato una volta sola per tutto il loop col
+  valore del fotogramma corrente, e la clip nel Sequencer riprendeva il valore fisso. Ora le
+  curve sono lette per tutta la durata (due volte per fotogramma) e applicate al suono del
+  livello, prima del master: si sentono nel Sequencer, negli export WAV/MP3 e si vedono
+  nella forma d'onda della Timeline. Cambiando le curve il suono si aggiorna da solo. Anche il
+  volume e il pan animati direttamente sulla clip del livello nel Sequencer finiscono negli
+  export, e l'add-on non li sovrascrive più.
+- **Note nella Timeline subito**: mentre disegni (e mentre sposti un tratto con G) i
+  blocchetti delle note compaiono in pochi millisecondi, senza aspettare il calcolo del
+  suono; la forma d'onda arriva subito dopo, col suono.
+- **Blocchetti col colore del livello**: note e curve del flusso ottico prendono il colore
+  del livello (lo stesso della sua strip nel Video Sequencer, o del gruppo che lo contiene);
+  i livelli senza colore tengono quello dello strumento. Si spegne nel menu della Timeline
+  (*Colore del livello*).
+- **MIDI disegnato più leggibile**: le note suonate piano sono più chiare di quelle forti,
+  ogni nota ha un segno chiaro dove attacca (le note ripetute sulla stessa riga restano
+  distinte), le righe hanno un piccolo stacco tra loro e nel Bit le righe si stringono sulle
+  percussioni usate invece di occupare tutte le 128 note. Le note fuori dalla tavola (canone,
+  armonia, Trasponi) restano visibili.
+- **Timeline più veloce**: i blocchetti sono costruiti tutti insieme (con NumPy) invece che
+  uno alla volta: con migliaia di note il ridisegno costa una frazione di prima.
+
 ## 0.0.46
 
 - **Le copie di Array e Simmetria si selezionano in Edit Mode**: un box (trascinando, con

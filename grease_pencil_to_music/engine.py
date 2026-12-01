@@ -21,7 +21,8 @@ import aud
 import bpy
 import numpy as np
 
-from . import beat, board, effects, interpret, midi, mixer, music, prefs, props, reader, synth
+from . import (animix, beat, board, effects, interpret, midi, mixer, music, prefs, props, reader,
+               synth)
 
 STRIP_PREFIX = "GP2M · "
 
@@ -208,7 +209,44 @@ def _shown_on_strokes(obj):
             if stroke_mods.is_stroke_modifier(m) and m.show_viewport}
 
 
-def _layer_inputs(obj, reads):
+def composition_start_frame(obj, scene):
+    """Scene frame where the composition's sound starts."""
+    return scene.frame_start + state(obj).get("offset_frames", 0)
+
+
+def _envelope_span(obj, scene):
+    """``(first frame, seconds)`` the animated volume and pan of the layers are read for."""
+    s = obj.gp2m
+    seconds = s.length
+    if s.use_sections:
+        frames = section_frames(obj, scene)
+        if frames:
+            seconds = max(seconds, (frames[-1] - scene.frame_start) / _fps(scene) + s.length)
+        if follows_scene(obj, scene):
+            seconds = max(seconds, scene_seconds(scene))
+    return composition_start_frame(obj, scene), seconds
+
+
+def layer_envelopes(obj, scene, names):
+    """``{layer name: mixer.Envelope}`` of the layers whose volume or pan change in
+    time (keyframes, F-Curve modifiers)."""
+    curves = animix.fcurves(obj.data)
+    if scene is None or not curves:
+        return {}
+    start, seconds = _envelope_span(obj, scene)
+    out = {}
+    for name in names:
+        env = animix.envelope(obj.data, name, start, seconds, _fps(scene), curves)
+        if env:
+            out[name] = env
+    return out
+
+
+def _layer_inputs(obj, reads, scene=None, envelopes=None):
+    """``envelopes``: ``{layer: Envelope}``, or None to read them now (with ``scene``)."""
+    if envelopes is None:
+        envelopes = layer_envelopes(obj, scene, [read.name for read in reads])
+    curves = animix.fcurves(obj.data) if envelopes else {}
     seconds_per_beat = 60.0 / max(obj.gp2m.bpm, 1e-6)
     bit = beat.is_beat(obj.gp2m)
     rows = 128 if bit else board.dimensions(obj.gp2m)[0]
@@ -226,7 +264,9 @@ def _layer_inputs(obj, reads):
             glide=settings.glide if settings else 0.12,
             legato_gap=settings.legato_gap if settings else 1.0,
             legato_strength=settings.legato_strength if settings else 1.0,
-            gain=read.opacity,
+            # An animated opacity is in the envelope: the render is at full volume.
+            gain=(1.0 if read.name in envelopes
+                  and animix.opacity_animated(obj.data, read.name, curves) else read.opacity),
             fx=_layer_fx(settings),
             canon_voices=settings.canon_voices if settings and settings.use_canon else 1,
             canon_delay=settings.canon_delay * seconds_per_beat if settings else 0.0,
@@ -234,6 +274,7 @@ def _layer_inputs(obj, reads):
             harmony=settings.harmony if settings else "OFF",
             mods=layer_mods(None if read.name in evaluated else settings),
             rows=rows,
+            envelope=envelopes.get(read.name),
         ))
     return layers
 
@@ -253,7 +294,7 @@ def plan_composition(obj, scene, stems=False):
     until = scene_seconds(scene) if s.use_sections and follows_scene(obj, scene) else None
     if len(frames) == 1 and until is None:
         reads = reader.read_composition(obj, frames[0], use_modifiers=s.use_modifiers)
-        inputs = _layer_inputs(obj, reads)
+        inputs = _layer_inputs(obj, reads, scene)
 
         def compute_one():
             result = mixer.render(inputs, spec, mapping, rate, loop=loop,
@@ -263,6 +304,10 @@ def plan_composition(obj, scene, stems=False):
         return compute_one, reads
     times = [(frame - scene.frame_start) / _fps(scene) for frame in frames]
     plans, first_reads = [], None
+    # The animated volume and pan run through the whole piece: they are applied to
+    # each layer once the sections are joined (not to every section from its start).
+    envelopes = layer_envelopes(obj, scene, [layer.name for layer in obj.data.layers])
+    part_stems = stems or bool(envelopes)
     for i, frame in enumerate(frames):
         reads = reader.read_composition(obj, frame, use_modifiers=s.use_modifiers)
         first_reads = reads if first_reads is None else first_reads
@@ -272,14 +317,19 @@ def plan_composition(obj, scene, stems=False):
             end = until
         else:
             end = times[i] + length
-        plans.append((times[i], end, _layer_inputs(obj, reads)))
+        inputs = _layer_inputs(obj, reads, scene, envelopes={})
+        for item in inputs:
+            if item.name in envelopes and animix.opacity_animated(obj.data, item.name):
+                item.gain = 1.0
+        plans.append((times[i], end, inputs))
 
     def compute_sections():
         parts = [(start, end, mixer.render(inputs, spec, mapping, rate, loop=False,
-                                           master_volume=master_volume, stems=stems,
+                                           master_volume=master_volume, stems=part_stems,
                                            room=fx.room))
                  for start, end, inputs in plans]
-        return mixer.sequence(parts, length, rate, loop=loop, master_fx=fx, stems=stems)
+        return mixer.sequence(parts, length, rate, loop=loop, master_fx=fx, stems=stems,
+                              envelopes=envelopes)
     return compute_sections, first_reads
 
 
@@ -427,11 +477,12 @@ def _context_signature(obj, scene):
                  scene.frame_start, beat.is_beat(s) and tuple(beat.lane_drums(s))))
 
 
-def _layer_signatures(obj, layers):
-    """Settings of each audible layer (volume, reading, effects...), without its strokes."""
+def _layer_signatures(obj, layers, scene=None):
+    """Settings of each audible layer (volume, reading, effects, animated volume and
+    pan...), without its strokes."""
     stubs = [reader.LayerRead(name=layer.name, opacity=props.layer_volume(obj.data, layer))
              for layer in layers]
-    return {item.name: repr(item) for item in _layer_inputs(obj, stubs)}
+    return {item.name: repr(item) for item in _layer_inputs(obj, stubs, scene)}
 
 
 def _keep_info(obj, scene):
@@ -440,7 +491,7 @@ def _keep_info(obj, scene):
     if obj.gp2m.use_sections:
         return None
     return {"context": _context_signature(obj, scene),
-            "signatures": _layer_signatures(obj, reader.audible_layers(obj.data)),
+            "signatures": _layer_signatures(obj, reader.audible_layers(obj.data), scene),
             "fingerprints": reader.layer_fingerprints(obj, scene.frame_start,
                                                       obj.gp2m.use_modifiers)}
 
@@ -464,7 +515,7 @@ def plan_active_layer(obj, scene):
     context = _context_signature(obj, scene)
     if st.get("context") != context:
         return None, None
-    signatures = _layer_signatures(obj, layers)
+    signatures = _layer_signatures(obj, layers, scene)
     previous = st.get("signatures") or {}
     if any(signatures[name] != previous.get(name) for name in names if name != active.name):
         return None, None
@@ -480,7 +531,7 @@ def plan_active_layer(obj, scene):
     spec, mapping, rate = board_spec(s), prefs.get_mapping(), int(s.sample_rate)
     fx = master_fx(s)
     effects.room_ir(fx.room, rate)
-    inputs = _layer_inputs(obj, reads)
+    inputs = _layer_inputs(obj, reads, scene)
     loop, master_volume, length = s.loop, s.master_volume, s.length
     others = dict(kept)
     active_name = active.name
@@ -613,26 +664,68 @@ def midi_tracks(notes):
 def _clip_mix(obj, result, scene=None):
     """The mix as the Sequencer plays it: every layer with its clip volume and pan, and
     those of its groups (of layers and of compositions)."""
-    gains = {}
+    gains, animated = {}, {}
+    curves = animix.fcurves(obj.data)
+    strips = layer_strips(scene, obj) if scene is not None else {}
     for name, _audio in result.stems:
         item = props.find_layer_settings(obj.data, name)
         volume, pan = strip_bus(scene, obj, name) if scene is not None else layer_bus(obj, name)
         if item is not None:
-            gains[name] = (item.clip_volume * volume, min(max(item.clip_pan + pan, -1.0), 1.0))
+            gains[name] = (animix.static_volume(item, curves) * volume,
+                           min(max(animix.static_pan(item, curves) + pan, -1.0), 1.0))
         else:
             gains[name] = (volume, min(max(pan, -1.0), 1.0))
-    if all(abs(v - 1.0) < 1e-6 and abs(p) < 1e-6 for v, p in gains.values()):
+        strip = strips.get(name)
+        if strip is not None:  # volume or pan keyframed on the clip in the Sequencer
+            env = _strip_envelope(scene, strip, len(result.audio) / result.sample_rate)
+            if env:
+                animated[name] = env
+    if not animated and all(abs(v - 1.0) < 1e-6 and abs(p) < 1e-6 for v, p in gains.values()):
         return result.audio
     total = np.zeros_like(result.audio, dtype=np.float32)
     for name, audio in result.stems:
         volume, pan = gains.get(name, (1.0, 0.0))
+        env = animated.get(name)
+        if env is not None:  # the clip's own curves replace its static volume / pan
+            volume = volume if env.volume is None else 1.0
+            pan = pan if env.pan is None else 0.0
         audio = np.asarray(audio, dtype=np.float32) * volume
         if audio.ndim == 2 and audio.shape[1] == 2 and abs(pan) > 1e-6:
             audio = audio * np.array([min(1.0, 1.0 - pan), min(1.0, 1.0 + pan)],
                                      dtype=np.float32)
+        if env is not None:
+            audio = mixer.apply_envelope(audio, result.sample_rate, env)
         count = min(len(total), len(audio))
         total[:count] += audio[:count]
     return np.clip(total, -1.0, 1.0)
+
+
+def _strip_envelope(scene, strip, seconds):
+    """Volume and pan keyframed on a clip in the Sequencer (with their F-Curve
+    modifiers), from the clip's start, as a :class:`mixer.Envelope`, or None."""
+    curves = animix.fcurves(scene)
+    if not curves:
+        return None
+    fps = _fps(scene)
+    rate = fps * animix.SAMPLES_PER_FRAME
+    count = int(np.ceil(seconds * rate)) + 2
+    frames = strip.content_start + np.arange(count) / animix.SAMPLES_PER_FRAME
+    found = {}
+    for attr, low, high in (("volume", 0.0, 100.0), ("pan", -1.0, 1.0)):
+        curve = curves.get(_strip_path(strip, attr))
+        if curve is not None:
+            found[attr] = np.clip(np.fromiter((curve.evaluate(float(f)) for f in frames),
+                                              dtype=np.float64, count=count), low, high)
+    if not found:
+        return None
+    return mixer.Envelope(rate=rate, volume=found.get("volume"), pan=found.get("pan"))
+
+
+def _strip_path(strip, attr):
+    try:
+        return strip.path_from_id(attr)
+    except (ValueError, TypeError):
+        return f'sequence_editor.strips_all["{bpy.utils.escape_identifier(strip.name)}"].{attr}'
 
 
 def export(obj, scene, path, fmt):
@@ -784,9 +877,9 @@ def layer_bus(obj, layer_name):
     group = layer.parent_group if layer is not None else None
     while group is not None:
         item = props.find_layer_settings(obj.data, group.name)
-        if item is not None:
-            volume *= item.clip_volume
-            pan += item.clip_pan
+        if item is not None:  # animated values are in the sound (animix)
+            volume *= animix.static_volume(item)
+            pan += animix.static_pan(item)
         group = group.parent_group
     return volume, pan
 
@@ -1422,15 +1515,16 @@ def dress_strip(obj, strip, layer_name):
         return
     scene = strip.id_data
     volume, pan = strip_bus(scene, obj, layer_name)
-    for attr, value in (("volume", item.clip_volume * volume),
-                        ("pan", min(max(item.clip_pan + pan, -1.0), 1.0))):
+    curves = animix.fcurves(obj.data)
+    for attr, value in (("volume", animix.static_volume(item, curves) * volume),
+                        ("pan", min(max(animix.static_pan(item, curves) + pan, -1.0), 1.0))):
         if not is_animated(scene, strip, attr) and abs(getattr(strip, attr) - value) > 1e-5:
             setattr(strip, attr, value)
 
 
 def is_animated(scene, strip, attr):
     """True when the strip's ``attr`` has keyframes or a driver."""
-    path = f'["{strip.name}"].{attr}'
+    path = f'["{bpy.utils.escape_identifier(strip.name)}"].{attr}'
     data = scene.animation_data
     if data is None:
         return False
@@ -1576,6 +1670,11 @@ def _arrange(scene):
         if play.mode == "SEQUENCE":
             offset = start_offset + lengths[obj.name]
         ends.append((obj, start_offset + lengths[obj.name]))
+        if st.get("offset_frames", 0) != start_offset and animix.has_animation(obj.data):
+            # The animated volume / pan is read in scene frames: moved in time, the
+            # composition hears another part of the curves.
+            from .handlers import mark_dirty
+            mark_dirty(obj)
         st["offset_frames"] = start_offset
         st["delay_frames"] = delay
         board.set_playhead_offset(obj, start_offset, st.get("sections"))
@@ -1689,15 +1788,57 @@ def timeline_data(result, settings):
     else:
         peaks = np.zeros(0)
     top = max(float(peaks.max()) if len(peaks) else 0.0, 1e-6)
-    notes = [(n.start, n.end, n.pitch, synth.get_instrument(n.instrument).color)
-             for n in result.notes]
-    curves = [(start, pitch, synth.get_instrument(ident).color)
-              for start, pitch, ident in result.curves]
-    return {"peaks": (peaks / top).astype(np.float32), "rate": PEAKS_PER_SECOND,
-            "notes": notes, "curves": curves, "curve_rate": interpret.CONTROL_RATE / 4,
-            "low": 0 if beat.is_beat(settings) else settings.low_note,
-            "high": 127 if beat.is_beat(settings) else settings.low_note + board.span(settings),
-            "length": result.duration or settings.length}
+    data = timeline_notes(result.notes, result.curves, settings)
+    data.update({"peaks": (peaks / top).astype(np.float32), "rate": PEAKS_PER_SECOND,
+                 "length": result.duration or settings.length})
+    return data
+
+
+def timeline_notes(notes, curves, settings):
+    """Note blocks and pitch curves of the Timeline overlay (see timeline.note_geometry):
+    each with its layer, so that it takes the layer's color, and its velocity."""
+    colors = {}
+
+    def color(ident):
+        found = colors.get(ident)
+        if found is None:
+            found = colors[ident] = synth.get_instrument(ident).color
+        return found
+    bit = beat.is_beat(settings)
+    return {"notes": [(n.start, n.end, n.pitch, color(n.instrument), n.layer, n.velocity)
+                      for n in notes],
+            "curves": [(curve[0], curve[1], color(curve[2]),
+                        curve[3] if len(curve) > 3 else "") for curve in curves],
+            "curve_rate": interpret.CONTROL_RATE / 4,
+            "low": 0 if bit else settings.low_note,
+            "high": 127 if bit else settings.low_note + board.span(settings),
+            "fit": bit}
+
+
+def preview_timeline(obj, scene=None):
+    """Show at once in the Timeline the notes of the strokes as they are now, before
+    their sound is computed (which takes longer): the waveform stays the last one
+    until the new sound arrives. False when it cannot (keyframe sections: their notes
+    come with the sound)."""
+    s = obj.gp2m
+    if not s.is_composition or s.use_sections:
+        return False
+    scene = scene or scene_of(obj)
+    if scene is None:
+        return False
+    st = state(obj)
+    reads = reader.read_composition(obj, scene.frame_start, use_modifiers=s.use_modifiers)
+    inputs = _layer_inputs(obj, reads, envelopes={})
+    notes, curves = mixer.preview(inputs, board_spec(s), prefs.get_mapping(), loop=s.loop)
+    data = dict(st.get("timeline") or {})
+    data.update(timeline_notes(notes, curves, s))
+    data.setdefault("peaks", None)
+    data.setdefault("rate", PEAKS_PER_SECOND)
+    data["length"] = s.length
+    st["timeline"] = data
+    from . import timeline
+    timeline.tag_redraw()
+    return True
 
 
 class Job:
@@ -1819,6 +1960,11 @@ def apply(job):
         st["key"] = key
         st["sections"] = result.sections
         st["duration"] = result.duration or s.length
+        st["timeline"] = timeline_data(result, s)
+        st.pop("previewed", None)
+        from . import timeline
+        timeline.tag_redraw()
+    elif st.pop("previewed", None):  # the same sound: the notes of the render are the ones
         st["timeline"] = timeline_data(result, s)
         from . import timeline
         timeline.tag_redraw()

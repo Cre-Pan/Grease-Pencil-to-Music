@@ -57,6 +57,59 @@ def mark_dirty(obj, strokes_only=False):
     engine.invalidate(obj.name)  # a render still running is for strokes now old
     _last_change[0] = time.monotonic()
     _ensure_timer()
+    request_preview(obj)
+
+
+# --- Notes in the Timeline right away ----------------------------------------------
+#
+# The sound comes after the pause (Ritardo aggiornamento) and its computation; the
+# notes of the strokes are known in a few milliseconds. They are shown in the
+# Timeline at once (and while a stroke is moved with G), the waveform follows with
+# the sound.
+
+_previews = set()
+_preview_last = [0.0]
+PREVIEW_INTERVAL = 0.06  # seconds: at most ~16 previews a second
+_preview_failed = [False]
+_NOTE_SOURCES = ("EVERYTHING", "ACTIVE", "ALL", "PICK")
+
+
+def _preview_wanted(obj):
+    scene = engine.scene_of(obj)
+    settings = getattr(scene, "gp2m_timeline", None) if scene is not None else None
+    return (settings is not None and settings.enabled and settings.source in _NOTE_SOURCES
+            and (settings.show_notes or settings.show_optical))
+
+
+def request_preview(obj):
+    if bpy.app.background:
+        return
+    _previews.add(obj.name)
+    if not bpy.app.timers.is_registered(_preview_tick):
+        wait = max(0.0, PREVIEW_INTERVAL - (time.monotonic() - _preview_last[0]))
+        bpy.app.timers.register(_preview_tick, first_interval=wait)
+
+
+def _preview_tick():
+    names = list(_previews)
+    _previews.clear()
+    _preview_last[0] = time.monotonic()
+    busy = transform_running() or brush_running()
+    for name in names:
+        obj = bpy.data.objects.get(name)
+        if obj is None or obj.type != "GREASEPENCIL" or not obj.gp2m.is_composition:
+            continue
+        # Evaluated strokes ("Usa modificatori") are not read under a transform.
+        if (busy and obj.gp2m.use_modifiers) or not _preview_wanted(obj):
+            continue
+        try:
+            if engine.preview_timeline(obj):
+                engine.state(obj)["previewed"] = True
+        except Exception as error:  # the sound still comes: only the preview is lost
+            if not _preview_failed[0]:
+                _preview_failed[0] = True
+                print(f"[Doodle Music] timeline preview failed: {error!r}")
+    return None
 
 
 def _mark_full(name):
@@ -445,6 +498,14 @@ def on_depsgraph_update(_scene, depsgraph):
                     _ensure_timer()
         elif isinstance(original, bpy.types.Material):
             mark_material_dirty(original)
+        elif isinstance(original, bpy.types.Action):
+            # Keyframes or F-Curve modifiers of a layer's volume or pan edited (Graph
+            # Editor, Dope Sheet): the sound follows the new curve.
+            comps = comps if comps is not None else compositions()
+            for obj in comps:
+                data = getattr(obj.data, "animation_data", None)
+                if data is not None and data.action == original:
+                    mark_dirty(obj)
         elif isinstance(original, (bpy.types.Scene, bpy.types.Collection)):
             if isinstance(original, bpy.types.Scene):
                 _check_scene_timing(original)
@@ -749,7 +810,7 @@ def unregister():
             handler_list.remove(func)
     bpy.msgbus.clear_by_owner(_msgbus_owner)
     for timer in (_tick, _resume_playback, _shade_tick, _layer_sync_tick,
-                  board._rebuild_pending, _undo_tick_timer, _new_grids_tick):
+                  board._rebuild_pending, _undo_tick_timer, _new_grids_tick, _preview_tick):
         if bpy.app.timers.is_registered(timer):
             bpy.app.timers.unregister(timer)
     engine.stop_background()

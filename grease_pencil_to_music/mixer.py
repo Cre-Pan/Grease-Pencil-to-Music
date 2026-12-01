@@ -99,6 +99,57 @@ def _master_key(settings):
     return None if settings is None else astuple(settings)
 
 
+@dataclass(repr=False)
+class Envelope:
+    """Volume and pan of a layer that change in time (keyframes, F-Curve modifiers
+    such as Noise or a Generator wave on the layer's volume or pan), sampled ``rate``
+    times per second from the start of the sound. ``volume`` multiplies the sound,
+    ``pan`` (-1 left .. 1 right) is added to the static pan; either may be None.
+    Its ``repr`` is a digest, so render keys and signatures change with it."""
+
+    rate: float
+    volume: object = None  # np.ndarray or None
+    pan: object = None
+    digest: str = ""
+
+    def __post_init__(self):
+        if not self.digest:
+            h = hashlib.blake2b(digest_size=12)
+            h.update(repr(round(float(self.rate), 6)).encode())
+            for values in (self.volume, self.pan):
+                if values is None:
+                    h.update(b"-")
+                else:
+                    h.update(np.ascontiguousarray(values, dtype=np.float32).tobytes())
+            self.digest = h.hexdigest()
+
+    def __repr__(self):
+        return f"Envelope({self.digest})"
+
+    def __bool__(self):
+        return self.volume is not None or self.pan is not None
+
+
+def apply_envelope(audio, sample_rate, envelope, offset=0.0):
+    """``audio`` (n, 2) with the volume and pan of ``envelope``; ``offset``: seconds of
+    the envelope at the first sample. Past its ends the envelope keeps its last value."""
+    if not envelope or not len(audio):
+        return audio
+    rate = float(envelope.rate)
+    position = (offset + np.arange(len(audio), dtype=np.float64) / sample_rate) * rate
+    out = np.asarray(audio, dtype=np.float32)
+    if envelope.volume is not None and len(envelope.volume):
+        values = np.asarray(envelope.volume, dtype=np.float64)
+        gain = np.interp(position, np.arange(len(values)), values).astype(np.float32)
+        out = out * gain[:, None]
+    if envelope.pan is not None and len(envelope.pan) and out.ndim == 2 and out.shape[1] == 2:
+        values = np.clip(np.asarray(envelope.pan, dtype=np.float64), -1.0, 1.0)
+        pan = np.interp(position, np.arange(len(values)), values)
+        out = out * np.stack((np.minimum(1.0, 1.0 - pan),
+                              np.minimum(1.0, 1.0 + pan)), axis=1).astype(np.float32)
+    return out
+
+
 @dataclass
 class LayerInput:
     name: str
@@ -116,6 +167,7 @@ class LayerInput:
     harmony: str = "OFF"  # music.HARMONIES: voices added in the scale
     mods: layer_mods.Stack = field(default_factory=layer_mods.Stack)  # modifiers that are on
     rows: int = 36  # semitones on the board (the centre of Simmetria in pitch)
+    envelope: Envelope = None  # volume / pan animated in time (applied to the layer's sound)
 
 
 def mods_board(spec, rows):
@@ -140,7 +192,7 @@ class RenderResult:
     notes: list  # interpret.MidiNote, all layers
     key: str  # changes whenever the audio would change
     voice_count: int = 0
-    curves: list = field(default_factory=list)  # (start, pitch curve, instrument) glides
+    curves: list = field(default_factory=list)  # (start, pitch curve, instrument, layer) glides
     duration: float = 0.0  # seconds of music (without tails); 0 = one loop
     sections: tuple = ()  # start seconds of the keyframe sections (empty = one loop)
     errors: int = 0  # strokes / voices skipped because they could not be rendered
@@ -288,11 +340,13 @@ def harmonize(interp, harmony, spec):
 
 
 def _interpret_stroke(stroke, spec, mapping, mode, fill_mode, radius_ref, context_key,
-                      glide=0.12, transpose=0, errors=None, harmony="OFF"):
-    """``(key, Interpretation)`` of a stroke, cached."""
+                      glide=0.12, transpose=0, errors=None, harmony="OFF", cache=None):
+    """``(key, Interpretation)`` of a stroke, cached (in ``cache``, default the
+    renderer's)."""
+    cache = _interp_cache if cache is None else cache
     key = _stroke_key(stroke, (context_key, mode, fill_mode, round(glide, 4), transpose,
                                harmony))
-    interp = _interp_cache.get(key)
+    interp = cache.get(key)
     if interp is not None:
         return key, interp
     try:
@@ -307,8 +361,59 @@ def _interpret_stroke(stroke, spec, mapping, mode, fill_mode, radius_ref, contex
                         for n in interp.notes]
     if not stroke.filled:  # a filled shape is already a chord
         interp = harmonize(interp, harmony, spec)
-    _interp_cache.put(key, interp)
+    cache.put(key, interp)
     return key, interp
+
+
+_preview_cache = _LRU(4096)  # Blender's thread only (a render may run meanwhile)
+
+
+def preview(layers, spec, mapping, loop=True):
+    """``(notes, curves)`` of a render without its sound: the strokes are only read
+    (milliseconds, the synthesis takes much longer), so the Timeline can show the
+    notes of what was just drawn while the sound is computed.
+
+    The same notes and pitch curves :func:`render` gives (canon voices, harmony,
+    legato joins, layer modifiers included). It has its own cache: it runs in
+    Blender's thread while a render may be using the renderer's caches."""
+    radius_ref = interpret.full_radius(spec.row_height)
+    ctx_key = ("preview", astuple(spec), astuple(mapping))
+    notes, curves = [], []
+    for layer in layers:
+        layer = with_modifiers(layer, spec)
+        legato = layer.mode in interpret.LEGATO_MODES
+        gap = layer.legato_gap * 60.0 / max(spec.bpm, 1e-6)
+        hold = layer.glide if layer.mode == "LEGATO" else None
+        layer_curves = []
+        for k in range(max(1, layer.canon_voices)):
+            transpose, shift = k * layer.canon_transpose, k * layer.canon_delay
+            args = (spec, mapping, layer.mode, layer.fill_mode, radius_ref, ctx_key,
+                    layer.glide, transpose, None)
+            part_notes, part_curves, by_fx = [], [], {}
+            for stroke in layer.strokes:
+                if legato:
+                    _key, interp = _interpret_stroke(stroke, *args, cache=_preview_cache)
+                    harmony = "OFF" if stroke.filled else layer.harmony
+                    part_notes.extend(harmonize(interpret.Interpretation([], interp.notes),
+                                                harmony, spec).notes)
+                    by_fx.setdefault(stroke.fx, []).extend(interp.voices)
+                else:
+                    _key, interp = _interpret_stroke(stroke, *args, layer.harmony,
+                                                     cache=_preview_cache)
+                    part_notes.extend(interp.notes)
+                    part_curves.extend(_curves_of(interp.voices))
+            for voices in by_fx.values():
+                for _members, voice in interpret.legato_join(voices, gap, _joinable, hold):
+                    part_curves.extend(_curves_of([voice]))
+            if shift:
+                part_notes = _shift_notes(part_notes, shift, spec.length, loop)
+                part_curves = [(start + shift, pitch, ident)
+                               for start, pitch, ident in part_curves]
+            notes.extend(part_notes)
+            layer_curves.extend(part_curves)
+        curves.extend((start, pitch, ident, layer.name)
+                      for start, pitch, ident in layer_curves)
+    return notes, curves
 
 
 AMP_CEILING = 3.0  # interpret clips the amplitude of a voice here
@@ -505,8 +610,8 @@ def render_layers(layers, spec, mapping, sample_rate=44100, loop=True, master_vo
             if shift:
                 rendered = [(offset + shift, buf) for offset, buf in rendered]
                 part_notes = _shift_notes(part_notes, shift / sample_rate, spec.length, loop)
-                part_curves = [(start + shift / sample_rate, pitch, ident)
-                               for start, pitch, ident in part_curves]
+                part_curves = [(curve[0] + shift / sample_rate,) + tuple(curve[1:])
+                               for curve in part_curves]
             stroke_results.append((fx, rendered))
             notes.extend(part_notes)
             curves.extend(part_curves)
@@ -555,6 +660,8 @@ def render_layers(layers, spec, mapping, sample_rate=44100, loop=True, master_vo
 
         scale = np.float32(layer.gain * master_volume)
         scaled = buffer * scale
+        if layer.envelope:  # animated volume / pan: before the tails are folded
+            scaled = apply_envelope(scaled, sample_rate, layer.envelope)
         if loop:
             # Fold echo/reverb/release tails back onto the start of the loop.
             audio = np.zeros((loop_n, 2), dtype=np.float32)
@@ -563,11 +670,13 @@ def render_layers(layers, spec, mapping, sample_rate=44100, loop=True, master_vo
                 audio[:len(chunk)] += chunk
         else:
             audio = scaled.astype(np.float32)
+        envelope = repr(layer.envelope) if layer.envelope else None
         sound_key = hashlib.blake2b(
             repr((layer_key, round(layer.gain, 4), round(master_volume, 4), loop,
-                  layer.name)).encode(), digest_size=16).hexdigest()
-        base_key = hashlib.blake2b(repr((layer_key, loop, layer.name)).encode(),
+                  layer.name, envelope)).encode(), digest_size=16).hexdigest()
+        base_key = hashlib.blake2b(repr((layer_key, loop, layer.name, envelope)).encode(),
                                    digest_size=16).hexdigest()
+        curves = [(start, pitch, ident, layer.name) for start, pitch, ident, *_rest in curves]
         sounds.append(LayerSound(layer.name, audio, sound_key, notes, curves, voice_count,
                                  errors.count - errors_before, base_key, float(scale)))
     return sounds
@@ -624,7 +733,8 @@ def render(layers, spec, mapping, sample_rate=44100, loop=True, master_volume=0.
 SECTION_FADE = 0.01  # seconds of fade where a section cuts a repetition short
 
 
-def sequence(parts, length, sample_rate, loop=True, master_fx=None, stems=False):
+def sequence(parts, length, sample_rate, loop=True, master_fx=None, stems=False,
+             envelopes=None):
     """Join keyframe sections into one piece.
 
     ``parts``: ``[(start, end, RenderResult)]`` sorted by start, each rendered
@@ -634,7 +744,11 @@ def sequence(parts, length, sample_rate, loop=True, master_fx=None, stems=False)
 
     With ``stems`` the parts must have been rendered with ``stems=True``: every
     layer is joined on its own track and goes through the master bus as a stem.
+    ``envelopes``: ``{layer name: Envelope}`` of the whole piece (animated volume and
+    pan); the parts must then have been rendered with ``stems=True`` too.
     """
+    envelopes = {name: env for name, env in (envelopes or {}).items() if env}
+    by_layer = stems or bool(envelopes)
     loop_n = max(1, int(round(length * sample_rate)))
     total = max((end for _start, end, _r in parts), default=length)
     total_n = max(1, int(round(total * sample_rate)))
@@ -658,7 +772,7 @@ def sequence(parts, length, sample_rate, loop=True, master_fx=None, stems=False)
         begin, stop = int(round(start * sample_rate)), int(round(end * sample_rate))
         span = end - start
         repeats = max(1, int(np.ceil(span / length - 1e-9)))
-        sources = result.stems if stems else [(None, result.audio)]
+        sources = result.stems if by_layer else [(None, result.audio)]
         for k in range(repeats):
             offset = begin + k * loop_n
             for name, audio in sources:
@@ -674,11 +788,14 @@ def sequence(parts, length, sample_rate, loop=True, master_fx=None, stems=False)
                 if shift + note.start < limit:
                     notes.append(replace(note, start=shift + note.start,
                                          end=min(shift + note.end, limit)))
-            for c_start, pitch, ident in result.curves:
-                if shift + c_start < limit:
-                    curves.append((shift + c_start, pitch, ident))
+            for curve in result.curves:
+                if shift + curve[0] < limit:
+                    curves.append((shift + curve[0],) + tuple(curve[1:]))
     if not tracks:
         tracks[None] = np.zeros((total_n, 2), dtype=np.float32)
+    for name, envelope in envelopes.items():
+        if name in tracks:
+            tracks[name] = apply_envelope(tracks[name], sample_rate, envelope)
     for name, track in list(tracks.items()):
         if loop and len(track) > total_n:
             tail, track = track[total_n:], track[:total_n].copy()
@@ -690,7 +807,9 @@ def sequence(parts, length, sample_rate, loop=True, master_fx=None, stems=False)
     master, outs = finish_stems([tracks[name] for name in names], sample_rate, master_fx,
                                 loop, stems)
     key = hashlib.blake2b(repr((keys, round(length, 6), loop, sample_rate,
-                                _master_key(master_fx))).encode(),
+                                _master_key(master_fx),
+                                sorted((name, repr(env)) for name, env in envelopes.items())
+                                )).encode(),
                           digest_size=16).hexdigest()
     notes.sort(key=lambda n: (n.start, n.pitch))
     return RenderResult(master, sample_rate, notes, key, voices, curves, duration=total,
