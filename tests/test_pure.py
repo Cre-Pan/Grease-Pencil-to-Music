@@ -386,15 +386,104 @@ def test_timeline_notes_and_optical_curves():
             "curves": [(0.0, np.linspace(60, 64, 20), (0, 0, 1, 1))], "curve_rate": 10.0}
     def to_x(frames):
         return np.asarray(frames) * 10.0
-    tris, lines = timeline.note_geometry(data, 0.0, 24.0, to_x, 2000, 0.0, 74.0)
-    red = tris[(1, 0, 0)]
+    parts = timeline.note_geometry(data, 0.0, 24.0, to_x, 2000, 0.0, 74.0)
+    red = np.concatenate([v for p, v, rgb, _w, _lw in parts if p == "TRIS" and rgb == (1, 0, 0)])
     assert red[:, 0].min() == pytest.approx(240.0) and red[:, 0].max() == pytest.approx(480.0)
-    blue = lines[(0, 0, 1)]
+    blue = next(v for p, v, rgb, _w, _lw in parts if p == "LINES" and rgb == (0, 0, 1))
     assert blue[:, 1].min() < blue[:, 1].max()  # the glide rises
-    none_t, none_l = timeline.note_geometry(data, 0.0, 24.0, to_x, 2000, 0.0, 74.0,
-                                            show_notes=False, show_curves=False)
-    assert not none_t and not none_l
+    assert not timeline.note_geometry(data, 0.0, 24.0, to_x, 2000, 0.0, 74.0,
+                                      show_notes=False, show_curves=False)
 
+
+def test_timeline_notes_take_the_layer_color_and_velocity():
+    data = {"notes": [(0.0, 1.0, 60, (1, 0, 0, 1), "Basso", 127),
+                      (1.0, 2.0, 62, (1, 0, 0, 1), "Basso", 20),
+                      (2.0, 3.0, 64, (1, 0, 0, 1), "Senza colore", 127)],
+            "curves": [(0.0, np.linspace(60, 64, 20), (1, 0, 0, 1), "Basso")],
+            "low": 48, "high": 84, "curve_rate": 10.0}
+    colors = {"Basso": (0.0, 0.5, 1.0)}
+    parts = timeline.note_geometry(data, 0.0, 24.0, lambda f: np.asarray(f) * 10.0, 2000,
+                                   0.0, 370.0, color_of=colors.get)
+    bodies = [(rgb, weight) for p, _v, rgb, weight, _lw in parts if p == "TRIS"]
+    blue = sorted(w for rgb, w in bodies if rgb == (0.0, 0.5, 1.0))
+    assert len(blue) == 2 and blue[0] < blue[1]  # the soft note is paler
+    assert any(rgb == (1, 0, 0) for rgb, _w in bodies)  # no layer color: the instrument's
+    assert any(p == "LINES" and rgb == (0.0, 0.5, 1.0) for p, _v, rgb, _w, _lw in parts)
+    marks = [rgb for rgb, w in bodies if w == 1.0 and rgb not in ((0.0, 0.5, 1.0), (1, 0, 0))]
+    assert marks  # the light mark where each note starts
+
+
+def test_timeline_fits_the_drum_rows():
+    data = {"notes": [(0.0, 0.2, 36, (1, 1, 1)), (0.5, 0.7, 38, (1, 1, 1))],
+            "low": 0, "high": 127, "fit": True}
+    assert timeline.pitch_range(data) == (35, 39)
+    data["fit"] = False
+    data["low"], data["high"] = 37, 60
+    assert timeline.pitch_range(data) == (36, 60)  # a note below the board stays visible
+
+
+def test_timeline_notes_many_are_fast():
+    import time
+    notes = [(i * 0.01, i * 0.01 + 0.2, 40 + i % 40, (1, 0, 0), f"L{i % 5}", i % 127)
+             for i in range(20000)]
+    data = {"notes": notes, "low": 36, "high": 84}
+    began = time.perf_counter()
+    parts = timeline.note_geometry(data, 0.0, 24.0, lambda f: np.asarray(f) * 2.0, 10 ** 6,
+                                   0.0, 74.0)
+    assert time.perf_counter() - began < 1.0
+    assert sum(len(v) for p, v, *_ in parts if p == "TRIS") >= 20000 * 6
+
+
+def test_envelope_applies_volume_and_pan():
+    audio = np.ones((44100, 2), dtype=np.float32)
+    env = mixer.Envelope(rate=10.0, volume=np.linspace(0.0, 1.0, 11), pan=np.full(11, -1.0))
+    out = mixer.apply_envelope(audio, 44100, env)
+    assert out[0, 0] == pytest.approx(0.0, abs=1e-3)
+    assert out[-1, 0] == pytest.approx(1.0, abs=1e-3)
+    assert np.all(out[:, 1] == 0.0)  # all to the left
+    assert repr(env) == repr(mixer.Envelope(rate=10.0, volume=np.linspace(0.0, 1.0, 11),
+                                            pan=np.full(11, -1.0)))
+    assert not mixer.Envelope(rate=10.0)
+
+
+def _stroke_line(x0, x1, z, layer="L"):
+    x = np.linspace(x0, x1, 30)
+    return interpret.StrokeData(x=x, z=np.full(30, z), radius=np.full(30, 0.05),
+                                opacity=np.ones(30), color=np.zeros((30, 4)),
+                                softness=0.0, instrument="SINE", layer=layer)
+
+
+def test_render_with_an_envelope_follows_it():
+    spec = interpret.BoardSpec()
+    mapping = interpret.Mapping()
+    layer = mixer.LayerInput(name="L", strokes=[_stroke_line(0.0, spec.length * spec.seconds_width
+                                                             * 0.99, 1.0)])
+    plain = mixer.render([layer], spec, mapping, 22050, master_fx=None)
+    rate = 10.0
+    count = int(spec.length * rate) + 2
+    half = np.where(np.arange(count) / rate < spec.length / 2, 1.0, 0.0)
+    faded = mixer.render([replace(layer, envelope=mixer.Envelope(rate=rate, volume=half))],
+                         spec, mapping, 22050, master_fx=None)
+    assert faded.key != plain.key
+    n = len(faded.audio)
+    first = np.abs(faded.audio[: n // 2 - 2205]).max()
+    second = np.abs(faded.audio[n // 2 + 2205: n - 4410]).max()
+    assert first > 0.01 and second < first * 0.05
+
+
+def test_preview_gives_the_notes_of_the_render():
+    spec = interpret.BoardSpec()
+    mapping = interpret.Mapping()
+    strokes = [_stroke_line(0.1, 1.0, 1.0), _stroke_line(1.2, 2.0, 1.6)]
+    for mode in ("QUANTIZED", "LEGATO"):
+        layer = mixer.LayerInput(name="L", strokes=strokes, mode=mode, canon_voices=2,
+                                 canon_delay=0.5, canon_transpose=5)
+        result = mixer.render([layer], spec, mapping, 22050)
+        notes, curves = mixer.preview([layer], spec, mapping)
+        key = lambda n: (round(n.start, 3), n.pitch)  # noqa: E731
+        assert sorted(map(key, notes)) == sorted(map(key, result.notes))
+        assert len(curves) == len(result.curves)
+        assert all(curve[3] == "L" for curve in curves + result.curves)
 
 
 # --- 0.0.4 ---------------------------------------------------------------------

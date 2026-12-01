@@ -4061,3 +4061,164 @@ def test_quantize_and_legato_strength_reach_the_sound(comp):
     sub("ui").draw_layer_reading(MockLayout(log), settings)
     assert ("prop", "legato_strength") in log
 
+
+
+# --- 0.0.47 ----------------------------------------------------------------------
+
+def _rms_windows(audio, rate, seconds, width=0.25):
+    """RMS of ``audio`` (n, 2) in windows of ``width`` seconds centred on ``seconds``."""
+    out = []
+    for t in seconds:
+        a, b = int((t - width / 2) * rate), int((t + width / 2) * rate)
+        out.append(float(np.sqrt(np.mean(np.asarray(audio[a:b], np.float64) ** 2))))
+    return out
+
+
+def _wave(curve, fps, period=4.0):
+    """A Built-in Function modifier: 0.5 + 0.5 sin, one cycle every ``period`` s."""
+    mod = curve.modifiers.new("FNGENERATOR")
+    mod.function_type = "SIN"
+    mod.amplitude, mod.value_offset = 0.5, 0.5
+    mod.phase_multiplier = 2 * np.pi / (fps * period)
+    mod.phase_offset = 0.0
+    return mod
+
+
+def _curve(id_data, path):
+    return sub("animix").fcurves(id_data)[path]
+
+
+def _steady_stroke(comp):
+    """One long stroke (a steady tone) over the whole loop of the first layer."""
+    s = comp.gp2m
+    add_stroke(comp, 0, line(comp, 0.05, s.length * s.seconds_width - 0.05, 60, n=200))
+    return sub("board").user_layers(comp.data)[0]
+
+
+def test_wave_on_the_layer_volume_reaches_the_sound(comp, tmp_path):
+    """A Graph Editor modifier (a wave) on the layer's volume is heard: before 0.0.47
+    the sound kept the value of the frame where it was computed."""
+    engine, animix = sub("engine"), sub("animix")
+    scene = bpy.context.scene
+    fps = scene.render.fps / scene.render.fps_base
+    comp.gp2m.length = 8.0
+    layer = _steady_stroke(comp)
+    flat, _ = engine.render_composition(comp, scene, stems=True)
+    layer.keyframe_insert("opacity", frame=scene.frame_start)
+    _wave(_curve(comp.data, layer.path_from_id("opacity")), fps)
+    assert animix.opacity_animated(comp.data, layer.name)
+    result = engine.regenerate(comp)
+    assert result.key != flat.key
+    rate = result.sample_rate
+    # sin peaks at 1 s and 5 s (loud), troughs at 3 s and 7 s (silent).
+    loud, soft = _rms_windows(result.audio, rate, (1.0, 3.0))
+    assert loud > 0.01 and soft < loud * 0.15
+    # The flat render keeps the same loudness there.
+    a, b = _rms_windows(flat.audio, rate, (1.0, 3.0))
+    assert abs(a - b) < 0.2 * max(a, b)
+    # The layer's clip plays the animated sound; the exported WAV too.
+    strip = engine.layer_strips(scene, comp)[layer.name]
+    _r, data = read_wav(bpy.path.abspath(strip.sound.filepath))
+    loud, soft = _rms_windows(data / 32768.0, _r, (1.0, 3.0))
+    assert soft < loud * 0.15
+    path = str(tmp_path / "wave.wav")
+    engine.export(comp, scene, path, "WAV")
+    _r, data = read_wav(path)
+    loud, soft = _rms_windows(data / 32768.0, _r, (1.0, 3.0))
+    assert soft < loud * 0.15
+
+
+def test_wave_on_the_layer_pan_and_clip_volume(comp):
+    """Pan and Volume clip keyframed on the layer (with a wave) move the sound in time;
+    the clip in the Sequencer keeps only the static part and is never read back."""
+    engine, props, seqsync = sub("engine"), sub("props"), sub("seqsync")
+    scene = bpy.context.scene
+    fps = scene.render.fps / scene.render.fps_base
+    comp.gp2m.length = 8.0
+    layer = _steady_stroke(comp)
+    item = props.find_layer_settings(comp.data, layer.name)
+    item.keyframe_insert("pan_percent", frame=scene.frame_start)
+    pan = _curve(comp.data, item.path_from_id("pan_percent"))
+    mod = _wave(pan, fps)
+    mod.amplitude, mod.value_offset = 50.0, 50.0  # 0 (left) .. 100 (right)
+    item.keyframe_insert("clip_volume", frame=scene.frame_start)
+    result = engine.regenerate(comp)
+    rate = result.sample_rate
+    left = result.audio[:, 0]
+    right = result.audio[:, 1]
+    r1, l1 = _rms_windows(right[:, None], rate, (1.0,))[0], _rms_windows(left[:, None], rate,
+                                                                         (1.0,))[0]
+    r3, l3 = _rms_windows(right[:, None], rate, (3.0,))[0], _rms_windows(left[:, None], rate,
+                                                                         (3.0,))[0]
+    assert r1 > l1 * 3 and l3 > r3 * 3  # right at 1 s, left at 3 s
+    strip = engine.layer_strips(scene, comp)[layer.name]
+    assert strip.pan == pytest.approx(0.0) and strip.volume == pytest.approx(1.0)
+    # Animation wrote this frame's values into the settings: not taken from the clip.
+    item["clip_volume"], item["clip_pan"] = 0.3, 0.7
+    seqsync.sync_scene(scene)
+    assert strip.pan == pytest.approx(0.0) and strip.volume == pytest.approx(1.0)
+
+
+def test_wave_on_the_clip_in_the_sequencer_is_exported(comp, tmp_path):
+    """Volume keyframed on the layer's clip in the Sequencer (with a wave): Blender plays
+    it, the add-on leaves it alone and the export follows it."""
+    engine = sub("engine")
+    scene = bpy.context.scene
+    fps = scene.render.fps / scene.render.fps_base
+    comp.gp2m.length = 8.0
+    layer = _steady_stroke(comp)
+    engine.regenerate(comp)
+    strip = engine.layer_strips(scene, comp)[layer.name]
+    strip.keyframe_insert("volume", frame=scene.frame_start)
+    _wave(_curve(scene, strip.path_from_id("volume")), fps)
+    assert engine.is_animated(scene, strip, "volume")
+    path = str(tmp_path / "clip.wav")
+    engine.export(comp, scene, path, "WAV")
+    rate, data = read_wav(path)
+    loud, soft = _rms_windows(data / 32768.0, rate, (1.0, 3.0))
+    assert soft < loud * 0.15
+    scene.animation_data_clear()
+
+
+def test_editing_the_curves_updates_the_sound(comp):
+    handlers = sub("handlers")
+    layer = _steady_stroke(comp)
+    sub("engine").regenerate(comp)
+    layer.keyframe_insert("opacity", frame=1)
+    bpy.context.view_layer.update()
+    handlers._dirty.clear()
+    curve = _curve(comp.data, layer.path_from_id("opacity"))
+    curve.keyframe_points[0].co.y = 0.5
+    curve.update()
+    comp.data.animation_data.action.update_tag()
+    bpy.context.view_layer.update()
+    assert comp.name in handlers._dirty
+    handlers._dirty.clear()
+    handlers._full.clear()
+
+
+def test_timeline_notes_preview_and_layer_colors(comp):
+    """The Timeline shows the notes of the strokes before their sound is computed,
+    colored like the layer's clip in the Sequencer."""
+    engine, timeline, props = sub("engine"), sub("timeline"), sub("props")
+    scene = bpy.context.scene
+    add_stroke(comp, 0, line(comp, 1.0, 2.0, 60))
+    engine.regenerate(comp)
+    before = engine.state(comp)["timeline"]
+    add_stroke(comp, 1, line(comp, 3.0, 4.0, 64))
+    assert engine.preview_timeline(comp, scene)
+    data = engine.state(comp)["timeline"]
+    assert len(data["notes"]) == len(before["notes"]) + 1
+    assert data["peaks"] is before["peaks"]  # the waveform waits for the sound
+    names = [l.name for l in sub("board").user_layers(comp.data)]
+    assert {note[4] for note in data["notes"]} == {names[0], names[1]}
+    item = props.find_layer_settings(comp.data, names[1])
+    item.color = "COLOR_04"
+    color_of = timeline.layer_colors(comp)
+    theme = bpy.context.preferences.themes[0].strip_color[3].color
+    assert color_of(names[1]) == pytest.approx(tuple(theme))
+    item.color = "NONE"
+    assert timeline.layer_colors(comp)(names[1]) is None
+    result = engine.regenerate(comp)
+    data = engine.state(comp)["timeline"]
+    assert data["peaks"] is not None and len(data["notes"]) == len(result.notes) == 2

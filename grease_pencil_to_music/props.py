@@ -1030,6 +1030,11 @@ class GP2M_TimelineSettings(bpy.types.PropertyGroup):
                              description="Blocchetti delle note, come un piano roll")
     show_optical: BoolProperty(name="Flusso ottico", default=True, update=_timeline_changed,
                                description="Curve di altezza dei tratti in lettura ottica")
+    color_by_layer: BoolProperty(name="Colore del livello", default=True,
+                                 update=_timeline_changed,
+                                 description="Note e curve prendono il colore del livello "
+                                 "(lo stesso della sua strip nel Video Sequencer); spento, "
+                                 "o per i livelli senza colore, quello dello strumento")
     height: FloatProperty(name="Altezza", default=1.0, min=0.1, max=1.0, subtype="FACTOR",
                           update=_timeline_changed)
     opacity: FloatProperty(name="Opacità", default=0.8, min=0.05, max=1.0, subtype="FACTOR",
