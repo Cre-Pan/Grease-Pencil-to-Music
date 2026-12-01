@@ -106,6 +106,7 @@ def test_lag(busy):
         scene.frame_set(scene.frame_current + 1)
         _run_timers()
     _measure("cambio fotogramma", frame_change, 30)
+    _measure("ricostruisci tavola", lambda: sub("board").rebuild(comp, bpy.context.scene), 10)
 
     def regen_same():  # e.g. a selection in Edit Mode: nothing to hear changed
         handlers.mark_dirty(comp, strokes_only=True)

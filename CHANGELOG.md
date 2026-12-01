@@ -358,6 +358,24 @@
   tenendo premuto uno strumento lo senti suonare di più: un accordo arpeggiato che resta, o un
   piccolo ritmo per le percussioni.
 
+## 0.0.48
+
+Add-on più leggero, stesso comportamento.
+
+- **Riproduzione più fluida**: il numero del fotogramma nel riquadro della testina è scritto
+  tutto in una volta invece che punto per punto: ogni fotogramma della riproduzione costa circa
+  0,5 ms invece di quasi 3 ms.
+- **Tavola ricostruita 10 volte più in fretta** (circa 5 ms invece di 50): cambiando ottave,
+  durata, righe o tema, e aprendo un file vecchio.
+- **Lettura dei tratti più leggera**: strumento, volume ed effetti di ogni materiale sono letti
+  una volta sola per disegno invece che per ogni tratto (con i campioni non si controlla più il
+  file a ogni tratto).
+- Le maniglie della tavola nel viewport preparano i conti una volta per composizione invece che
+  per ogni maniglia; i blocchetti della Timeline trovano il loro colore senza cercarlo in lista.
+- Codice pulito: tolte funzioni che nessuno usava più (vecchie forme delle maniglie, pannelli e
+  helper rimasti da versioni precedenti) e unite le copie della scrittura degli attributi dei
+  tratti (tavola, import MIDI, tastiera, progetti della web app).
+
 ## 0.0.47
 
 - **Volume e pan animati si sentono.** Un modificatore del Graph Editor (un'onda col

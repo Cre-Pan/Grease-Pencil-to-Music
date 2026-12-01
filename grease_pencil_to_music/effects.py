@@ -261,16 +261,9 @@ def _blocks(buffer, stat):
     return stat(frames)
 
 
-def compress(buffer, rate, **settings):
-    """Soft-knee RMS compressor, both channels linked."""
-    if len(buffer) == 0:
-        return buffer
-    return buffer * compress_gain(buffer, rate, **settings)[:, None]
-
-
 def compress_gain(buffer, rate, threshold_db=-16.0, ratio=2.5, knee_db=8.0, attack=0.012,
                   release=0.25):
-    """Per-sample gain of :func:`compress` (both channels linked)."""
+    """Per-sample gain of a soft-knee RMS compressor (both channels linked)."""
     if len(buffer) == 0:
         return np.ones(0)
     level = _db(_blocks(buffer, lambda f: np.sqrt(np.mean(f ** 2, axis=(1, 2)) * 2.0)))

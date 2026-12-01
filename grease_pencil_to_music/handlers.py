@@ -94,7 +94,7 @@ def _preview_tick():
     names = list(_previews)
     _previews.clear()
     _preview_last[0] = time.monotonic()
-    busy = transform_running() or brush_running()
+    busy = drawing_held()
     for name in names:
         obj = bpy.data.objects.get(name)
         if obj is None or obj.type != "GREASEPENCIL" or not obj.gp2m.is_composition:
@@ -186,12 +186,17 @@ def _modal_running(test):
     return False
 
 
+_DUPLICATE_MOVES = ("_OT_duplicate_move", "_OT_duplicate_move_linked")
+
+
+def _is_transform(name):
+    return name.startswith("TRANSFORM_OT") or name.endswith(_DUPLICATE_MOVES)
+
+
 def transform_running():
     """True while an interactive transform (G, R, S, also the move after Shift+D)
     is in progress."""
-    return _modal_running(lambda name: name.startswith("TRANSFORM_OT")
-                          or name.endswith(("_OT_duplicate_move",
-                                            "_OT_duplicate_move_linked")))
+    return _modal_running(_is_transform)
 
 
 BRUSH_OPERATORS = frozenset((
@@ -213,15 +218,18 @@ def sequencer_transform_running():
 
 def board_transform_running():
     """A transform that the board must not be rebuilt under (any but the Sequencer's)."""
-    return _modal_running(lambda name: (name.startswith("TRANSFORM_OT")
-                                        and name not in SEQUENCER_TRANSFORMS)
-                          or name.endswith(("_OT_duplicate_move",
-                                            "_OT_duplicate_move_linked")))
+    return _modal_running(lambda name: _is_transform(name)
+                          and name not in SEQUENCER_TRANSFORMS)
 
 
 def brush_running():
     """True while the pen is down in Draw or Sculpt Mode (a brush stroke is going on)."""
     return _modal_running(lambda name: name in BRUSH_OPERATORS)
+
+
+def drawing_held():
+    """``drawing_held()`` in one look at the operators."""
+    return _modal_running(lambda name: name in BRUSH_OPERATORS or _is_transform(name))
 
 
 _scale_base = {}  # composition -> (length, octaves) when its scale left 1
@@ -458,7 +466,7 @@ def tick_undo(only_scenes=False):
 
 def _undo_tick_timer():
     try:
-        tick_undo(only_scenes=transform_running() or brush_running())
+        tick_undo(only_scenes=drawing_held())
     except Exception as error:
         print(f"[Doodle Music] undo tick failed: {error!r}")
     return UNDO_TICK_INTERVAL
@@ -472,7 +480,7 @@ def on_depsgraph_update(_scene, depsgraph):
     except Exception as error:
         print(f"[Doodle Music] selecting the copies failed: {error!r}")
     try:
-        tick_undo(only_scenes=transform_running() or brush_running())
+        tick_undo(only_scenes=drawing_held())
     except Exception as error:
         print(f"[Doodle Music] undo tick failed: {error!r}")
     comps = None

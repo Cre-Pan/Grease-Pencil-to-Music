@@ -133,16 +133,11 @@ def sounds_dir():
     return os.path.join(os.path.dirname(PACKAGE_DIR), "docs", "app")
 
 
-def _onset(data, rate):
-    """Where the sound starts in the decoded file (MP3 decoders add a little silence)."""
-    return synth.onset(data, rate)
-
-
 def _recorded_note(path):
     """``() -> (data, rate, onset)`` of one recorded note, for :func:`synth.zone_ready`."""
     def read():
         data, rate = read_audio(path)
-        return data, rate, _onset(data, rate)
+        return data, rate, synth.onset(data, rate)  # MP3 decoders add a little silence
     return read
 
 

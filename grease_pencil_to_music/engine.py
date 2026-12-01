@@ -486,7 +486,7 @@ def _layer_signatures(obj, layers, scene=None):
 
 
 def _keep_info(obj, scene):
-    """What :func:`render_active_layer` compares against next time (read now, with the
+    """What :func:`plan_active_layer` compares against next time (read now, with the
     strokes the render reads)."""
     if obj.gp2m.use_sections:
         return None
@@ -550,16 +550,8 @@ def plan_active_layer(obj, scene):
     return compute_active, reads
 
 
-def render_active_layer(obj, scene):
-    """Render only the active layer (see :func:`plan_active_layer`): ``(result, reads)``
-    or ``(None, None)``."""
-    fn, reads = plan_active_layer(obj, scene)
-    result = compute(fn) if fn is not None else None
-    return (result, reads) if result is not None else (None, None)
-
-
 def _keep_layers(obj, scene, result, info=None):
-    """Remember each layer's sound, for :func:`render_active_layer`."""
+    """Remember each layer's sound, for :func:`plan_active_layer`."""
     st = state(obj)
     if obj.gp2m.use_sections or not result.layers:
         st["layers"] = None
@@ -1387,13 +1379,6 @@ def layout_layers(scene, obj, meta):
     st["layer_groups"] = sorted(metas)
 
 
-def layer_channel_order(obj, names):
-    """``names`` in the order of the layers (bottom first): channel 1, 2, ... inside
-    the meta-clip."""
-    order = [layer.name for layer in board.user_layers(obj.data)]
-    return sorted(names, key=lambda name: order.index(name) if name in order else len(order))
-
-
 MUTE_KEY = "gp2m_mute"  # the mute the add-on last gave a strip (layer or composition)
 
 
@@ -1464,7 +1449,7 @@ def _place_layer_strips(scene, obj, result):
     # The audio of each layer file (read-only arrays, shared with the mixer's cache).
     paths, sounds = st.setdefault("layer_paths", {}), st.setdefault("layer_audio", {})
     fps = scene.render.fps / scene.render.fps_base
-    for index, (name, audio) in enumerate(result.stems):
+    for name, audio in result.stems:
         strip, channel = strips.get(name), channels[name]
         inside = strip is not None and _same_meta(strip.parent_meta(), containers[name])
         frames = max(1, int(round(len(audio) / result.sample_rate * fps)))
@@ -2036,9 +2021,9 @@ def _work():
 
 
 def _apply_tick():
-    from .handlers import brush_running, transform_running
+    from .handlers import drawing_held
     done = [job for job in _pending if job.done]
-    if done and (transform_running() or brush_running()):
+    if done and drawing_held():
         return 0.1  # strips are not touched while G or a brush stroke is going on
     for job in done:
         _pending.remove(job)
@@ -2077,8 +2062,8 @@ def wait_background(timeout=30.0):
     end = time.monotonic() + timeout
     while _pending and time.monotonic() < end:
         if all(job.done for job in _pending):
-            from .handlers import brush_running, transform_running
-            if transform_running() or brush_running():
+            from .handlers import drawing_held
+            if drawing_held():
                 return False
             _apply_tick()
         else:

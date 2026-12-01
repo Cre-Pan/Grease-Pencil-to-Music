@@ -110,7 +110,6 @@ class _Live:
     pitch = None  # pitch being heard (quantized) or base pitch of the handle (optical)
     optical = False
     instrument = None
-    started = 0.0
 
 
 def _silence():
@@ -187,7 +186,6 @@ def _play(obj, tip, event):
         _silence()
         _Live.instrument = reader.material_instrument(material)
         _Live.optical = mode in OPTICAL_MODES
-        _Live.started = time.monotonic()
     volume = (tip_volume(radius, interpret.full_radius(s.row_height), prefs.get_mapping())
               * reader.material_gain(material) * max(layer.opacity, 0.0))
     rate = int(s.sample_rate)
