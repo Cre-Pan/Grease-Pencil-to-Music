@@ -81,12 +81,6 @@ def grid_step_seconds(bpm, grid):
     return 60.0 / bpm / div
 
 
-def quantize_time(seconds, step):
-    if step <= 0:
-        return np.asarray(seconds, dtype=np.float64)
-    return np.round(np.asarray(seconds, dtype=np.float64) / step) * step
-
-
 # --- Harmony -------------------------------------------------------------------------
 
 # (identifier, label, description, voices added: scale steps, or ("ST", semitones))

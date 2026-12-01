@@ -243,8 +243,41 @@ def user_tree(gp):
     return rows
 
 
-def _rect(x0, z0, x1, z1):
-    return [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]
+def point_count(drawing):
+    """Points of the drawing before strokes are added to it."""
+    existing = drawing.attributes.get("position")
+    return len(existing.data) if existing is not None and len(drawing.strokes) else 0
+
+
+def write_attribute(attrs, name, kind, domain, key, first, values, default):
+    """Write ``values`` from item ``first`` on (the items before keep theirs)."""
+    import numpy as np
+    attr = attrs.get(name) or attrs.new(name, kind, domain)
+    total = len(attr.data)
+    values = np.asarray(values)
+    if first == 0 and values.size == total * (3 if key == "vector" else 1):
+        attr.data.foreach_set(key, values.ravel())  # the whole drawing: nothing to keep
+        return
+    width = 3 if key == "vector" else 1
+    current = np.full(total * width, default, dtype=values.dtype)
+    attr.data.foreach_get(key, current)
+    current[first * width:] = values.ravel()
+    attr.data.foreach_set(key, current)
+
+
+def _write_points(drawing, first_point, first_curve, positions, radii, materials):
+    """Positions, radii (opacity 1) of the new points and materials of the new strokes,
+    in one pass per attribute (point by point the playhead number cost ~5 ms a frame)."""
+    import numpy as np
+    attrs = drawing.attributes
+    write_attribute(attrs, "position", "FLOAT_VECTOR", "POINT", "vector", first_point,
+                     positions.astype(np.float32), 0.0)
+    write_attribute(attrs, "radius", "FLOAT", "POINT", "value", first_point,
+                     radii.astype(np.float32), 0.01)
+    write_attribute(attrs, "opacity", "FLOAT", "POINT", "value", first_point,
+                     np.ones(len(radii), np.float32), 1.0)
+    write_attribute(attrs, "material_index", "INT", "CURVE", "value", first_curve,
+                     np.asarray(materials, dtype=np.int32), 0)
 
 
 def _add_strokes(drawing, specs):
@@ -253,14 +286,16 @@ def _add_strokes(drawing, specs):
     same ``group`` are one fill (the outlines of a text: holes stay empty)."""
     if not specs:
         return
+    import numpy as np
     first = len(drawing.strokes)
-    drawing.add_strokes([len(spec[0]) for spec in specs])
+    first_point = point_count(drawing)
+    sizes = [len(spec[0]) for spec in specs]
+    drawing.add_strokes(sizes)
     groups = {}
     for k, spec in enumerate(specs):
-        points, radius, material_index, kind = spec[:4]
-        stroke = drawing.strokes[first + k]
-        stroke.material_index = material_index
+        kind = spec[3]
         if kind in ("fill", "both"):
+            stroke = drawing.strokes[first + k]
             # Blender 5.x fills strokes per stroke (fill_id), not per material.
             stroke.cyclic = True
             fill_id = first + k + 1
@@ -268,10 +303,12 @@ def _add_strokes(drawing, specs):
                 fill_id = groups.setdefault(spec[4], fill_id)
             stroke.fill_id = fill_id
             stroke.hide_stroke = kind == "fill"
-        for point, (x, z) in zip(stroke.points, points):
-            point.position = (x, 0.0, z)
-            point.radius = radius
-            point.opacity = 1.0
+    flat = np.asarray([xz for spec in specs for xz in spec[0]], dtype=np.float64)
+    positions = np.zeros((len(flat), 3))
+    if len(flat):
+        positions[:, 0], positions[:, 2] = flat[:, 0], flat[:, 1]
+    radii = np.repeat([spec[1] for spec in specs], sizes)
+    _write_points(drawing, first_point, first, positions, radii, [spec[2] for spec in specs])
     # Without this the cached bounds stay empty and the drawing is culled.
     drawing.tag_positions_changed()
 
@@ -286,37 +323,19 @@ def add_strokes_bulk(drawing, strokes, offset=(0.0, 0.0)):
     if not strokes:
         return
     import numpy as np
-    existing = drawing.attributes.get("position")
-    first_point = len(existing.data) if existing is not None and len(drawing.strokes) else 0
+    first_point = point_count(drawing)
     first_curve = len(drawing.strokes)
     drawing.add_strokes([len(x) for x, _z, _r, _m in strokes])
-    attrs = drawing.attributes
-    positions = np.zeros((sum(len(x) for x, _z, _r, _m in strokes), 3), dtype=np.float32)
-    radii = np.empty(len(positions), dtype=np.float32)
+    positions = np.zeros((sum(len(x) for x, _z, _r, _m in strokes), 3))
+    radii = np.empty(len(positions))
     cursor = 0
     for x, z, r, _m in strokes:
         positions[cursor:cursor + len(x), 0] = np.asarray(x) + offset[0]
         positions[cursor:cursor + len(x), 2] = np.asarray(z) + offset[1]
         radii[cursor:cursor + len(x)] = r
         cursor += len(x)
-    all_pos = np.empty(len(attrs["position"].data) * 3, dtype=np.float32)
-    attrs["position"].data.foreach_get("vector", all_pos)
-    all_pos = all_pos.reshape(-1, 3)
-    all_pos[first_point:] = positions
-    attrs["position"].data.foreach_set("vector", all_pos.ravel())
-    for name, values, domain, default in (("radius", radii, "POINT", 0.01),
-                                          ("opacity", np.ones(len(radii), np.float32),
-                                           "POINT", 1.0)):
-        attr = attrs.get(name) or attrs.new(name, "FLOAT", domain)
-        current = np.full(len(attr.data), default, dtype=np.float32)
-        attr.data.foreach_get("value", current)
-        current[first_point:] = values
-        attr.data.foreach_set("value", current)
-    attr = attrs.get("material_index") or attrs.new("material_index", "INT", "CURVE")
-    current = np.zeros(len(attr.data), dtype=np.int32)
-    attr.data.foreach_get("value", current)
-    current[first_curve:] = [m for _x, _z, _r, m in strokes]
-    attr.data.foreach_set("value", current)
+    _write_points(drawing, first_point, first_curve, positions, radii,
+                  [m for _x, _z, _r, m in strokes])
     drawing.tag_positions_changed()
 
 
@@ -1706,12 +1725,6 @@ def apply_grid_opacity(comp):
         value = 1.0 if layer.name == CURSOR_LAYER else comp.gp2m.grid_opacity
         if abs(layer.opacity - value) > 1e-6:
             layer.opacity = value
-
-
-def rig_lift(settings):
-    """Height of the playhead box's foot above the grid: the line reaches it."""
-    from . import rig
-    return rig.head_lift(settings)
 
 
 def tag_redraw_views():

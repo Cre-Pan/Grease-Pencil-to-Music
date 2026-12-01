@@ -84,43 +84,112 @@ def wave_geometry(x, amplitude, y0, y1, style):
     return quads
 
 
+def _rects(xa, ya, xb, yb):
+    """Two triangles per rectangle: ``(6 * n, 2)`` float32 vertices."""
+    corners = np.stack((np.stack((xa, ya), 1), np.stack((xb, ya), 1), np.stack((xb, yb), 1),
+                        np.stack((xa, ya), 1), np.stack((xb, yb), 1), np.stack((xa, yb), 1)),
+                       axis=1)
+    return corners.reshape(-1, 2).astype(np.float32)
+
+
+VELOCITY_LEVELS = 4  # note blocks get 4 strengths of color: soft notes are paler
+ATTACK_PIXELS = 3.0  # the bright mark where a note starts (repeated notes stay apart)
+
+
+def _rgb(color):
+    return tuple(round(float(c), 3) for c in tuple(color)[:3])
+
+
+def _lighter(rgb, amount=0.45):
+    return tuple(round(c + (1.0 - c) * amount, 3) for c in rgb)
+
+
+def pitch_range(data):
+    """``(low, high)`` rows of the overlay: the board's (widened to the notes outside
+    it), or with ``fit`` (beat: drums on any MIDI note) only the rows of the notes that
+    are there, so that the blocks are not thin lines."""
+    low, high = data["low"], data["high"]
+    pitches = [note[2] for note in data.get("notes") or ()]
+    if pitches and data.get("fit"):
+        low, high = max(min(pitches) - 1, 0), min(max(pitches) + 1, 127)
+    elif pitches:  # notes moved off the board (canon, harmony, Trasponi) stay visible
+        low, high = min(low, min(pitches)), max(high, max(pitches))
+    return low, max(high, low + 1)
+
+
 def note_geometry(data, start_frame, fps, to_x, width, y0, y1, show_notes=True,
-                  show_curves=True):
-    """Note rectangles and pitch curves of one composition, grouped by color."""
-    tris, lines = {}, {}
-    span = max(data["high"] - data["low"] + 1, 1)
+                  show_curves=True, color_of=None):
+    """Note blocks and pitch curves of one composition (vectorized).
+
+    ``data["notes"]``: ``(start, end, pitch, color[, layer[, velocity]])`` in seconds;
+    ``data["curves"]``: ``(start, pitch curve, color[, layer])``. ``color_of(layer)``
+    gives the RGB of a layer (its color in the Sequencer) or None to keep the
+    instrument's color. Returns ``[(primitive, vertices, rgb, weight, line width)]``:
+    the blocks (``TRIS``, paler for soft notes), a light mark where each note starts
+    and the curves (``LINES``)."""
+    out = []
+    low, high = pitch_range(data)
+    span = max(high - low + 1, 1)
     row = (y1 - y0) / span
-    thickness = max(row, 2.0)
+    thickness = max(row * 0.82 if row >= 5.0 else row, 2.0)
+    colors = {}
 
-    def x_of(seconds):
-        return to_x(start_frame + np.asarray(seconds) * fps)
+    def color(default, layer):
+        key = (layer, tuple(default)[:3])
+        found = colors.get(key)
+        if found is None:
+            custom = color_of(layer) if color_of is not None and layer else None
+            found = colors[key] = _rgb(custom if custom is not None else default)
+        return found
 
-    if show_notes:
-        for start, end, pitch, color in data["notes"]:
-            xa, xb = float(x_of(start)), float(x_of(end))
-            if xb < 0 or xa > width:
-                continue
-            xb = max(xb, xa + 2.0)
-            ya = y0 + (pitch - data["low"]) * row
-            yb = ya + thickness
-            key = tuple(round(c, 3) for c in color[:3])
-            tris.setdefault(key, []).extend(
-                [(xa, ya), (xb, ya), (xb, yb), (xa, ya), (xb, yb), (xa, yb)])
+    notes = data.get("notes") or ()
+    if show_notes and len(notes):
+        starts = np.fromiter((n[0] for n in notes), np.float64, len(notes))
+        ends = np.fromiter((n[1] for n in notes), np.float64, len(notes))
+        pitches = np.fromiter((n[2] for n in notes), np.float64, len(notes))
+        velocity = np.fromiter((n[5] if len(n) > 5 else 100 for n in notes), np.float64,
+                               len(notes))
+        rgbs = [color(n[3], n[4] if len(n) > 4 else "") for n in notes]
+        xa = np.asarray(to_x(start_frame + starts * fps), dtype=np.float64)
+        xb = np.asarray(to_x(start_frame + ends * fps), dtype=np.float64)
+        visible = (xb >= 0) & (xa <= width) & (pitches >= low) & (pitches <= high)
+        xb = np.maximum(xb, xa + 2.0)
+        ya = y0 + (pitches - low) * row + (row - thickness) / 2.0
+        yb = ya + thickness
+        level = np.clip(np.ceil(velocity / 127.0 * VELOCITY_LEVELS), 1, VELOCITY_LEVELS)
+        palette = sorted(set(rgbs))
+        position = {rgb: k for k, rgb in enumerate(palette)}
+        index = np.fromiter((position[c] for c in rgbs), np.int64, len(rgbs))
+        mark = np.minimum(xa + ATTACK_PIXELS, xb)
+        for k, rgb in enumerate(palette):
+            for lv in range(1, VELOCITY_LEVELS + 1):
+                pick = visible & (index == k) & (level == lv)
+                if np.any(pick):
+                    out.append(("TRIS", _rects(xa[pick], ya[pick], xb[pick], yb[pick]), rgb,
+                                0.45 + 0.55 * lv / VELOCITY_LEVELS, 1.0))
+            pick = visible & (index == k) & (xb - xa >= 6.0) & (thickness >= 3.0)
+            if np.any(pick):
+                out.append(("TRIS", _rects(xa[pick], ya[pick], mark[pick], yb[pick]),
+                            _lighter(rgb), 1.0, 1.0))
     if show_curves:
         rate = data.get("curve_rate", 50.0)
-        for start, pitch, color in data.get("curves", ()):
+        lines = {}
+        for curve in data.get("curves", ()):
+            start, pitch = curve[0], np.asarray(curve[1], dtype=np.float64)
             if len(pitch) < 2:
                 continue
-            xs = x_of(start + np.arange(len(pitch)) / rate)
-            ys = y0 + (np.asarray(pitch) - data["low"] + 0.5) * row
+            xs = np.asarray(to_x(start_frame + (start + np.arange(len(pitch)) / rate) * fps))
+            if xs[-1] < 0 or xs[0] > width:
+                continue
+            ys = y0 + (pitch - low + 0.5) * row
             poly = np.stack((xs, ys), axis=1)
             seg = np.empty(((len(poly) - 1) * 2, 2))
             seg[0::2], seg[1::2] = poly[:-1], poly[1:]
-            key = tuple(round(c, 3) for c in color[:3])
-            lines.setdefault(key, []).append(seg)
-    tris = {k: np.asarray(v, dtype=np.float32) for k, v in tris.items()}
-    lines = {k: np.concatenate(v).astype(np.float32) for k, v in lines.items()}
-    return tris, lines
+            rgb = color(curve[2], curve[3] if len(curve) > 3 else "")
+            lines.setdefault(rgb, []).append(seg)
+        for rgb, segments in lines.items():
+            out.append(("LINES", np.concatenate(segments).astype(np.float32), rgb, 1.0, 2.0))
+    return out
 
 
 # --- Sources -----------------------------------------------------------------------
@@ -285,13 +354,48 @@ def _composition_items(context, settings):
         if not data or obj.gp2m.mute:
             continue
         start = scene.frame_start + st.get("offset_frames", 0)
-        items.append((data, start, start + data["length"] * fps))
+        items.append((data, start, start + data["length"] * fps, obj))
     return items
 
 
 def _composition_segments(items):
     return [{"start": start, "peaks": data["peaks"], "rate": data["rate"],
-             "frame_from": start, "frame_to": end} for data, start, end in items]
+             "frame_from": start, "frame_to": end} for data, start, end, _obj in items
+            if data.get("peaks") is not None]
+
+
+def strip_rgb(tag):
+    """RGB of a Sequencer color tag (``COLOR_01``...) in the current theme, or None."""
+    if not tag or tag == "NONE":
+        return None
+    try:
+        index = int(tag.rsplit("_", 1)[1]) - 1
+        theme = bpy.context.preferences.themes[0]
+        return tuple(theme.strip_color[index].color)
+    except (ValueError, IndexError, AttributeError):
+        return None
+
+
+def layer_colors(obj):
+    """``color_of(layer name)`` for :func:`note_geometry`: the color of the layer (the
+    one of its clip in the Sequencer), or of its nearest group with one; None when
+    neither has a color (the instrument's color stays)."""
+    from . import props
+    gp = obj.data
+    cache = {}
+
+    def color_of(name):
+        if name in cache:
+            return cache[name]
+        found = None
+        node = gp.layers.get(name)
+        while node is not None and found is None:
+            item = props.find_layer_settings(gp, node.name)
+            found = strip_rgb(item.color) if item is not None else None
+            node = getattr(node, "parent_group", None)
+        cache[name] = found
+        return found
+    return color_of
 
 
 def collect(context, settings):
@@ -354,7 +458,8 @@ def _settings_key(settings):
     composition = settings.composition.name_full if settings.composition else ""
     return (settings.source, composition, settings.channel, settings.wave_style,
             tuple(settings.audio_color), tuple(settings.wave_color), settings.show_notes,
-            settings.show_optical, round(settings.height, 4), round(settings.opacity, 4))
+            settings.show_optical, round(settings.height, 4), round(settings.opacity, 4),
+            settings.color_by_layer)
 
 
 def _collect_cached(context, scene, settings, skey):
@@ -409,13 +514,12 @@ def _build(context, scene, settings, skey, region, view):
                 to_x(frames), amplitude, y0, y1, settings.wave_style):
             add(primitive, vertices, (*color, 0.35 * alpha * weight))
 
-    for data, start, _end in items:
-        tris, lines = note_geometry(data, start, fps, to_x, region.width, y0, y1,
-                                    settings.show_notes, settings.show_optical)
-        for color, vertices in tris.items():
-            add("TRIS", vertices, (*color, alpha))
-        for color, vertices in lines.items():
-            add("LINES", vertices, (*color, alpha), 2.0)
+    for data, start, _end, obj in items:
+        color_of = layer_colors(obj) if settings.color_by_layer else None
+        for primitive, vertices, rgb, weight, width in note_geometry(
+                data, start, fps, to_x, region.width, y0, y1, settings.show_notes,
+                settings.show_optical, color_of):
+            add(primitive, vertices, (*rgb, alpha * weight), width)
     return out
 
 
@@ -540,6 +644,7 @@ class GP2M_PT_timeline(bpy.types.Panel):
         sub.active = settings.source in ("EVERYTHING", "ACTIVE", "ALL", "PICK")
         sub.prop(settings, "show_notes")
         sub.prop(settings, "show_optical")
+        sub.prop(settings, "color_by_layer")
         col.separator()
         col.prop(settings, "height", slider=True)
         col.prop(settings, "opacity", slider=True)

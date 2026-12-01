@@ -1604,6 +1604,49 @@ def test_sound_while_drawing_follows_the_stroke_being_drawn(comp, monkeypatch):
     assert draw_sound._tick() > 0  # the timer itself never fails (no Draw Mode here)
 
 
+def test_sound_while_drawing_plays_the_top_row(comp, monkeypatch):
+    """The top row of the board (e.g. C5 on one octave from C4) sounds in the render: it
+    sounds while drawing too (it was cut off as one row too many)."""
+    draw_sound, keyboard, board = sub("draw_sound"), sub("keyboard"), sub("board")
+    played = []
+
+    class Handle:
+        status = 1
+        pitch = 1.0
+        volume = 1.0
+
+        def stop(self):
+            self.status = 0
+
+    monkeypatch.setattr(keyboard, "note_on",
+                        lambda instrument, pitch, rate=44100, volume=1.0:
+                        played.append(pitch) or Handle())
+    monkeypatch.setattr(keyboard, "note_off", lambda handle: None)
+    scene = bpy.context.scene
+    layer = board.user_layers(comp.data)[0]
+    comp.data.layers.active = layer
+    draw_sound._Live.tracker = draw_sound.Tracker()
+    assert draw_sound.step(comp, scene, 0.0) is None
+    top = comp.gp2m.low_note + board.span(comp.gp2m)
+    add_stroke(comp, 0, [(0.5, row_z(comp, top))])
+    assert draw_sound.step(comp, scene, 0.01) == "start"
+    assert played == [top]
+    draw_sound.step(None, None, 1.0)
+
+
+def test_the_last_instrument_is_not_removed(comp):
+    """Without another instrument its strokes went to a material of the board."""
+    operators, board = sub("operators"), sub("board")
+    mats = comp.data.materials
+    while sum(not board.is_board_material(m) for m in mats) > 1:
+        operators.remove_material_slot(comp, 1)
+    add_stroke(comp, 0, line(comp, 0.5, 1.0, 60), material_index=0)
+    comp.active_material_index = 0
+    assert not bpy.ops.gp2m.remove_instrument.poll()
+    assert bpy.ops.gp2m.add_instrument(instrument="SINE") == {"FINISHED"}
+    assert bpy.ops.gp2m.remove_instrument.poll()
+
+
 # --- Web app project (.json) ----------------------------------------------------------------
 
 def _web_project_json():
@@ -2354,6 +2397,7 @@ def test_modifier_copy_paste_and_apply(comp):
     drawing = comp.data.layers[first].frames[0].drawing
     assert len(drawing.strokes) == 3
     assert comp.modifiers.get(stroke_mods.BAKE_NAME) is None
+    assert drawing.attributes.get(stroke_mods.SOURCE_ATTRIBUTE) is None  # evaluated only
     assert sorted((round(n.start, 3), n.pitch) for n in notes()) == heard
     # Fade too: the radius of the points is thin at the end; nothing left on the layer.
     assert bpy.ops.gp2m.mod_apply(kind="FADE") == {"FINISHED"}
@@ -2385,11 +2429,56 @@ def test_layer_modifiers_keep_edit_mode_selection(comp):
     first = sub("board").user_layers(comp.data)[0].name
     props.find_layer_settings(comp.data, first).use_array = True
     tree = comp.modifiers[stroke_mods.MODIFIER_PREFIX + first].node_group
-    # The strokes as drawn go straight into the copies (Duplicate Elements) and nowhere else.
-    readers = [link.to_node.bl_idname for link in tree.links
+    # The strokes as drawn go into the copies (Duplicate Elements) and nowhere else: only
+    # through the node that stores the index of each point (it moves nothing).
+    readers = [link.to_node for link in tree.links
                if link.from_node.bl_idname == "NodeGroupInput"
                and link.from_socket.name == "Geometry"]
-    assert readers == ["GeometryNodeDuplicateElements"]
+    assert [node.bl_idname for node in readers] == ["GeometryNodeStoreNamedAttribute"]
+    after = [link.to_node.bl_idname for link in tree.links if link.from_node == readers[0]]
+    assert after == ["GeometryNodeDuplicateElements"]
+
+
+def test_array_copies_know_their_stroke(comp):
+    """Every evaluated point (the copies of Array and Simmetria too) carries the index of
+    the point of the drawing it comes from: a box / click on a copy selects that one."""
+    props, stroke_mods = sub("props"), sub("stroke_mods")
+    add_stroke(comp, 0, line(comp, 0.5, 1.0, 60, n=5))
+    add_stroke(comp, 0, line(comp, 1.0, 1.5, 64, n=7))
+    first = sub("board").user_layers(comp.data)[0].name
+    settings = props.find_layer_settings(comp.data, first)
+    settings.use_array = True
+    settings.array_count = 3
+    settings.use_mirror = True
+    bpy.context.view_layer.update()
+    gp = comp.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
+    drawing = gp.layers[first].current_frame().drawing
+    source = drawing.attributes[stroke_mods.SOURCE_ATTRIBUTE]
+    original = comp.data.layers[first].frames[0].drawing
+    drawn = [tuple(round(c, 4) for c in p.position) for s in original.strokes for p in s.points]
+    assert len(drawing.strokes) > len(original.strokes)  # copies were made
+    offsets = [item.value for item in drawing.curve_offsets]
+    for start, end in zip(offsets, offsets[1:]):
+        indices = {source.data[i].value for i in range(start, end)}
+        assert len(indices) == end - start
+        # all of them in one stroke of the drawing
+        assert indices in ({0, 1, 2, 3, 4}, {5, 6, 7, 8, 9, 10, 11})
+    assert len(drawn) == 12
+
+
+def test_copy_select_hits():
+    """The screen tests of the selection of the copies (box, lasso, circle, click)."""
+    cs = sub("copy_select")
+    points = [(10, 10), (50, 50), None, (100, 20)]
+    assert cs.hits(points, "BOX", {"xmin": 0, "xmax": 60, "ymin": 0, "ymax": 60}) == [0, 1]
+    square = [(40, 40), (120, 40), (120, 0), (40, 0)]
+    assert cs.hits(points, "LASSO", {"path": square}) == [3]
+    assert cs.hits(points, "CIRCLE", {"x": 12, "y": 12, "radius": 5}) == [0]
+    assert cs.hits(points, "CLICK", {"location": (55, 52)}) == [1]
+    assert cs.hits(points, "CLICK", {"location": (300, 300)}) == []
+    # Stroke mode: the whole stroke of each point found.
+    assert cs.stroke_points([0, 3, 7], [4]) == {3, 4, 5, 6}
+    assert cs.stroke_points([0, 3, 7], [0, 6]) == {0, 1, 2, 3, 4, 5, 6}
 
 
 def test_instrument_icons_are_loaded(addon):
@@ -2513,6 +2602,41 @@ def test_follow_scene_in_and_out(comp):
     scene.frame_start -= 24
     comp.gp2m.follow_scene = other.gp2m.follow_scene = False
     bpy.data.objects.remove(other, do_unlink=True)
+
+
+def test_start_and_end_changed_by_hand_stay(comp):
+    """'Adatta l'intervallo della scena' moves the End only when the compositions get
+    longer or shorter: a Start or End set in the Timeline is not put back."""
+    engine = sub("engine")
+    _only(comp)
+    scene = bpy.context.scene
+    scene.gp2m_play.mode = "TOGETHER"
+    assert scene.gp2m_play.fit_range and not comp.gp2m.follow_scene
+    fps = scene.render.fps / scene.render.fps_base
+    start = scene.frame_start
+    comp.gp2m.length = 8.0
+    engine.arrange(scene)
+    assert scene.frame_end == start + round(8 * fps) - 1
+    try:
+        scene.frame_end = start + 300  # new Out in the Timeline
+        engine.arrange(scene)
+        assert scene.frame_end == start + 300
+        scene.frame_start = start + 20  # new In
+        engine.arrange(scene)
+        assert (scene.frame_start, scene.frame_end) == (start + 20, start + 300)
+        comp.gp2m.length = 6.0  # the composition got shorter: the End follows it
+        engine.regenerate(comp)
+        engine.arrange(scene)
+        assert scene.frame_end == scene.frame_start + round(6 * fps) - 1
+        scene.frame_end = start + 400
+        scene.gp2m_play.fit_range = False
+        scene.gp2m_play.fit_range = True  # switched on: the End fits at once
+        assert scene.frame_end == scene.frame_start + round(6 * fps) - 1
+    finally:
+        scene.frame_start = start
+        comp.gp2m.length = 8.0
+        engine.regenerate(comp)
+        engine.arrange(scene)
 
 
 def test_follow_scene_with_sections(comp):
@@ -3951,3 +4075,222 @@ def test_percussion_preview_repeats_the_hit(addon):
     step = int(every * 44100)
     for i in range(count):  # a hit at the start of every step
         assert np.abs(buffer[i * step:i * step + 2000]).max() > 0.1
+
+
+def test_audio_latency_shown_and_reduced(comp):
+    """0.0.43: Blender mixes the sound ahead in blocks (Mixing Buffer): with a large
+    buffer the sound is heard after the picture. The Ascolto panel says so and one
+    button makes it small (and playback follow the audio)."""
+    ui, operators = sub("ui"), sub("operators")
+    system = bpy.context.preferences.system
+    scene = bpy.context.scene
+    before = (system.audio_mixing_buffer, scene.sync_mode)
+    try:
+        system.audio_mixing_buffer = "SAMPLES_4096"
+        scene.sync_mode = "NONE"
+        assert operators.audio_latency(bpy.context) > 0.08
+        log = []
+        ui.draw_latency(MockLayout(log), scene)
+        assert ("operator", "gp2m.low_latency") in log
+        assert bpy.ops.gp2m.low_latency() == {"FINISHED"}
+        assert system.audio_mixing_buffer == operators.LOW_LATENCY_BUFFER
+        assert scene.sync_mode == "AUDIO_SYNC"
+        assert operators.audio_latency(bpy.context) < 0.015
+        log = []
+        ui.draw_latency(MockLayout(log), scene)
+        assert not log  # nothing to say any more
+    finally:
+        system.audio_mixing_buffer, scene.sync_mode = before
+
+
+def test_attack_on_time_preference_reaches_the_sound(addon):
+    preferences = bpy.context.preferences.addons[MODULE].preferences
+    prefs = sub("prefs")
+    assert preferences.attack_on_time and prefs.get_mapping().on_time
+    preferences.attack_on_time = False
+    try:
+        assert not prefs.get_mapping().on_time
+    finally:
+        preferences.attack_on_time = True
+
+
+
+def test_quantize_and_legato_strength_reach_the_sound(comp):
+    """0.0.44: Forza quantizzazione (composition) and Forza del legato (layer)."""
+    engine, props = sub("engine"), sub("props")
+    add_stroke(comp, 0, line(comp, 1.0, 1.5, 60))
+    add_stroke(comp, 0, line(comp, 1.5, 2.0, 64))
+    settings = props.find_layer_settings(comp.data, "Livello 1")
+    settings.mode = "LEGATO"
+    assert engine.board_spec(comp.gp2m).quantize == 1.0
+    tied = engine.regenerate(comp)
+    comp.gp2m.quantize_strength = 0.5
+    assert engine.board_spec(comp.gp2m).quantize == 0.5
+    settings.legato_strength = 0.0
+    detached = engine.regenerate(comp)
+    assert detached.key != tied.key and detached.voice_count == tied.voice_count == 1
+    log = []
+    sub("ui").draw_layer_reading(MockLayout(log), settings)
+    assert ("prop", "legato_strength") in log
+
+
+
+# --- 0.0.47 ----------------------------------------------------------------------
+
+def _rms_windows(audio, rate, seconds, width=0.25):
+    """RMS of ``audio`` (n, 2) in windows of ``width`` seconds centred on ``seconds``."""
+    out = []
+    for t in seconds:
+        a, b = int((t - width / 2) * rate), int((t + width / 2) * rate)
+        out.append(float(np.sqrt(np.mean(np.asarray(audio[a:b], np.float64) ** 2))))
+    return out
+
+
+def _wave(curve, fps, period=4.0):
+    """A Built-in Function modifier: 0.5 + 0.5 sin, one cycle every ``period`` s."""
+    mod = curve.modifiers.new("FNGENERATOR")
+    mod.function_type = "SIN"
+    mod.amplitude, mod.value_offset = 0.5, 0.5
+    mod.phase_multiplier = 2 * np.pi / (fps * period)
+    mod.phase_offset = 0.0
+    return mod
+
+
+def _curve(id_data, path):
+    return sub("animix").fcurves(id_data)[path]
+
+
+def _steady_stroke(comp):
+    """One long stroke (a steady tone) over the whole loop of the first layer."""
+    s = comp.gp2m
+    add_stroke(comp, 0, line(comp, 0.05, s.length * s.seconds_width - 0.05, 60, n=200))
+    return sub("board").user_layers(comp.data)[0]
+
+
+def test_wave_on_the_layer_volume_reaches_the_sound(comp, tmp_path):
+    """A Graph Editor modifier (a wave) on the layer's volume is heard: before 0.0.47
+    the sound kept the value of the frame where it was computed."""
+    engine, animix = sub("engine"), sub("animix")
+    scene = bpy.context.scene
+    fps = scene.render.fps / scene.render.fps_base
+    comp.gp2m.length = 8.0
+    layer = _steady_stroke(comp)
+    flat, _ = engine.render_composition(comp, scene, stems=True)
+    layer.keyframe_insert("opacity", frame=scene.frame_start)
+    _wave(_curve(comp.data, layer.path_from_id("opacity")), fps)
+    assert animix.opacity_animated(comp.data, layer.name)
+    result = engine.regenerate(comp)
+    assert result.key != flat.key
+    rate = result.sample_rate
+    # sin peaks at 1 s and 5 s (loud), troughs at 3 s and 7 s (silent).
+    loud, soft = _rms_windows(result.audio, rate, (1.0, 3.0))
+    assert loud > 0.01 and soft < loud * 0.15
+    # The flat render keeps the same loudness there.
+    a, b = _rms_windows(flat.audio, rate, (1.0, 3.0))
+    assert abs(a - b) < 0.2 * max(a, b)
+    # The layer's clip plays the animated sound; the exported WAV too.
+    strip = engine.layer_strips(scene, comp)[layer.name]
+    _r, data = read_wav(bpy.path.abspath(strip.sound.filepath))
+    loud, soft = _rms_windows(data / 32768.0, _r, (1.0, 3.0))
+    assert soft < loud * 0.15
+    path = str(tmp_path / "wave.wav")
+    engine.export(comp, scene, path, "WAV")
+    _r, data = read_wav(path)
+    loud, soft = _rms_windows(data / 32768.0, _r, (1.0, 3.0))
+    assert soft < loud * 0.15
+
+
+def test_wave_on_the_layer_pan_and_clip_volume(comp):
+    """Pan and Volume clip keyframed on the layer (with a wave) move the sound in time;
+    the clip in the Sequencer keeps only the static part and is never read back."""
+    engine, props, seqsync = sub("engine"), sub("props"), sub("seqsync")
+    scene = bpy.context.scene
+    fps = scene.render.fps / scene.render.fps_base
+    comp.gp2m.length = 8.0
+    layer = _steady_stroke(comp)
+    item = props.find_layer_settings(comp.data, layer.name)
+    item.keyframe_insert("pan_percent", frame=scene.frame_start)
+    pan = _curve(comp.data, item.path_from_id("pan_percent"))
+    mod = _wave(pan, fps)
+    mod.amplitude, mod.value_offset = 50.0, 50.0  # 0 (left) .. 100 (right)
+    item.keyframe_insert("clip_volume", frame=scene.frame_start)
+    result = engine.regenerate(comp)
+    rate = result.sample_rate
+    left = result.audio[:, 0]
+    right = result.audio[:, 1]
+    r1, l1 = _rms_windows(right[:, None], rate, (1.0,))[0], _rms_windows(left[:, None], rate,
+                                                                         (1.0,))[0]
+    r3, l3 = _rms_windows(right[:, None], rate, (3.0,))[0], _rms_windows(left[:, None], rate,
+                                                                         (3.0,))[0]
+    assert r1 > l1 * 3 and l3 > r3 * 3  # right at 1 s, left at 3 s
+    strip = engine.layer_strips(scene, comp)[layer.name]
+    assert strip.pan == pytest.approx(0.0) and strip.volume == pytest.approx(1.0)
+    # Animation wrote this frame's values into the settings: not taken from the clip.
+    item["clip_volume"], item["clip_pan"] = 0.3, 0.7
+    seqsync.sync_scene(scene)
+    assert strip.pan == pytest.approx(0.0) and strip.volume == pytest.approx(1.0)
+
+
+def test_wave_on_the_clip_in_the_sequencer_is_exported(comp, tmp_path):
+    """Volume keyframed on the layer's clip in the Sequencer (with a wave): Blender plays
+    it, the add-on leaves it alone and the export follows it."""
+    engine = sub("engine")
+    scene = bpy.context.scene
+    fps = scene.render.fps / scene.render.fps_base
+    comp.gp2m.length = 8.0
+    layer = _steady_stroke(comp)
+    engine.regenerate(comp)
+    strip = engine.layer_strips(scene, comp)[layer.name]
+    strip.keyframe_insert("volume", frame=scene.frame_start)
+    _wave(_curve(scene, strip.path_from_id("volume")), fps)
+    assert engine.is_animated(scene, strip, "volume")
+    path = str(tmp_path / "clip.wav")
+    engine.export(comp, scene, path, "WAV")
+    rate, data = read_wav(path)
+    loud, soft = _rms_windows(data / 32768.0, rate, (1.0, 3.0))
+    assert soft < loud * 0.15
+    scene.animation_data_clear()
+
+
+def test_editing_the_curves_updates_the_sound(comp):
+    handlers = sub("handlers")
+    layer = _steady_stroke(comp)
+    sub("engine").regenerate(comp)
+    layer.keyframe_insert("opacity", frame=1)
+    bpy.context.view_layer.update()
+    handlers._dirty.clear()
+    curve = _curve(comp.data, layer.path_from_id("opacity"))
+    curve.keyframe_points[0].co.y = 0.5
+    curve.update()
+    comp.data.animation_data.action.update_tag()
+    bpy.context.view_layer.update()
+    assert comp.name in handlers._dirty
+    handlers._dirty.clear()
+    handlers._full.clear()
+
+
+def test_timeline_notes_preview_and_layer_colors(comp):
+    """The Timeline shows the notes of the strokes before their sound is computed,
+    colored like the layer's clip in the Sequencer."""
+    engine, timeline, props = sub("engine"), sub("timeline"), sub("props")
+    scene = bpy.context.scene
+    add_stroke(comp, 0, line(comp, 1.0, 2.0, 60))
+    engine.regenerate(comp)
+    before = engine.state(comp)["timeline"]
+    add_stroke(comp, 1, line(comp, 3.0, 4.0, 64))
+    assert engine.preview_timeline(comp, scene)
+    data = engine.state(comp)["timeline"]
+    assert len(data["notes"]) == len(before["notes"]) + 1
+    assert data["peaks"] is before["peaks"]  # the waveform waits for the sound
+    names = [l.name for l in sub("board").user_layers(comp.data)]
+    assert {note[4] for note in data["notes"]} == {names[0], names[1]}
+    item = props.find_layer_settings(comp.data, names[1])
+    item.color = "COLOR_04"
+    color_of = timeline.layer_colors(comp)
+    theme = bpy.context.preferences.themes[0].strip_color[3].color
+    assert color_of(names[1]) == pytest.approx(tuple(theme))
+    item.color = "NONE"
+    assert timeline.layer_colors(comp)(names[1]) is None
+    result = engine.regenerate(comp)
+    data = engine.state(comp)["timeline"]
+    assert data["peaks"] is not None and len(data["notes"]) == len(result.notes) == 2

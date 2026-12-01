@@ -358,6 +358,112 @@
   tenendo premuto uno strumento lo senti suonare di più: un accordo arpeggiato che resta, o un
   piccolo ritmo per le percussioni.
 
+## 0.0.48
+
+Add-on più leggero, stesso comportamento.
+
+- **Riproduzione più fluida**: il numero del fotogramma nel riquadro della testina è scritto
+  tutto in una volta invece che punto per punto: ogni fotogramma della riproduzione costa circa
+  0,5 ms invece di quasi 3 ms.
+- **Tavola ricostruita 10 volte più in fretta** (circa 5 ms invece di 50): cambiando ottave,
+  durata, righe o tema, e aprendo un file vecchio.
+- **Meno scatti cambiando volume, pan o strumenti**: i file WAV dei livelli sono preparati nel
+  calcolo in sottofondo, e a Blender resta solo da scriverli: il tempo che l'interfaccia resta
+  ferma quando arriva il nuovo suono passa da circa 15 a circa 8 ms.
+- **Master più veloce** (compressore, saturazione, limiter): circa il 30% in meno, con lo stesso
+  identico suono (campione per campione).
+- **Lettura dei tratti più leggera**: strumento, volume ed effetti di ogni materiale sono letti
+  una volta sola per disegno invece che per ogni tratto (con i campioni non si controlla più il
+  file a ogni tratto).
+- Le maniglie della tavola nel viewport preparano i conti una volta per composizione invece che
+  per ogni maniglia; i blocchetti della Timeline trovano il loro colore senza cercarlo in lista.
+- **La nota più alta suona anche mentre disegni**: la riga in cima alla tavola (per esempio il
+  Do5 su un'ottava dal Do4) si sentiva nel suono calcolato ma non nell'anteprima durante il
+  disegno.
+- **L'ultimo strumento non si può togliere**: senza un altro strumento i suoi tratti finivano su
+  un materiale della tavola (quello della testina).
+- Codice pulito: tolte funzioni che nessuno usava più (vecchie forme delle maniglie, pannelli e
+  helper rimasti da versioni precedenti) e unite le copie della scrittura degli attributi dei
+  tratti (tavola, import MIDI, tastiera, progetti della web app).
+
+## 0.0.47
+
+- **Volume e pan animati si sentono.** Un modificatore del Graph Editor (un'onda col
+  *Built-in Function* o il *Generator*, il *Noise*, i *Cycles*...) o dei semplici keyframe sul
+  Volume del livello (la sua opacità), sul *Volume clip* o sul *Pan* del livello o di un suo
+  gruppo non avevano effetto: il suono era calcolato una volta sola per tutto il loop col
+  valore del fotogramma corrente, e la clip nel Sequencer riprendeva il valore fisso. Ora le
+  curve sono lette per tutta la durata (due volte per fotogramma) e applicate al suono del
+  livello, prima del master: si sentono nel Sequencer, negli export WAV/MP3 e si vedono
+  nella forma d'onda della Timeline. Cambiando le curve il suono si aggiorna da solo. Anche il
+  volume e il pan animati direttamente sulla clip del livello nel Sequencer finiscono negli
+  export, e l'add-on non li sovrascrive più.
+- **Note nella Timeline subito**: mentre disegni (e mentre sposti un tratto con G) i
+  blocchetti delle note compaiono in pochi millisecondi, senza aspettare il calcolo del
+  suono; la forma d'onda arriva subito dopo, col suono.
+- **Blocchetti col colore del livello**: note e curve del flusso ottico prendono il colore
+  del livello (lo stesso della sua strip nel Video Sequencer, o del gruppo che lo contiene);
+  i livelli senza colore tengono quello dello strumento. Si spegne nel menu della Timeline
+  (*Colore del livello*).
+- **MIDI disegnato più leggibile**: le note suonate piano sono più chiare di quelle forti,
+  ogni nota ha un segno chiaro dove attacca (le note ripetute sulla stessa riga restano
+  distinte), le righe hanno un piccolo stacco tra loro e nel Bit le righe si stringono sulle
+  percussioni usate invece di occupare tutte le 128 note. Le note fuori dalla tavola (canone,
+  armonia, Trasponi) restano visibili.
+- **Timeline più veloce**: i blocchetti sono costruiti tutti insieme (con NumPy) invece che
+  uno alla volta: con migliaia di note il ridisegno costa una frazione di prima.
+
+## 0.0.46
+
+- **Le copie di Array e Simmetria si selezionano in Edit Mode**: un box (trascinando, con
+  Shift o Ctrl, o con B), un lazo o un clic su una copia selezionano il tratto da cui è
+  copiata. Modificandolo si muovono tutte le copie, come in Blender; per staccare le copie
+  dal tratto c'è sempre *Applica* nel modificatore. I file salvati prima si aggiornano da
+  soli all'apertura.
+
+## 0.0.45
+
+- **In e Out cambiati dalla Timeline restano**: con *Adatta l'intervallo della scena* acceso
+  (e la composizione che non segue In/Out della scena) l'End tornava subito alla fine delle
+  composizioni appena si cambiavano Start o End. Ora la fine della scena le segue solo quando
+  si allungano o si accorciano (Durata, tavola scalata, ordine, Solo...); Start ed End messi a
+  mano restano. Riaccendendo l'opzione l'End si adatta subito.
+
+## 0.0.44
+
+- **Forza quantizzazione** (*Ritmica*, sotto lo Swing): quanto le note si spostano verso la
+  griglia. 100% come prima (sulla griglia), 50% a metà strada, 0% dove le hai disegnate: il
+  tempo della mano resta, solo un po' più ordinato. Vale per Quantizzata e Quantizzata legata.
+- **Forza del legato** (lettura *QL* e *OL* del livello): 100% come prima, le note si legano
+  senza riattacco; più bassa, il suono cala un attimo prima di ogni nota nuova e la riattacca
+  (0% = ogni nota staccata), mentre l'altezza continua a scivolare. Vale dentro un tratto e
+  tra i tratti uniti.
+
+## 0.0.43
+
+- **Il suono arriva quando la testina tocca il tratto.** Archi, violino, violoncello, flauto,
+  clarinetto, organo a canne, armonica, corno e gli altri strumenti registrati con l'attacco
+  lento impiegano 0,05-0,2 s a farsi sentire: partendo esattamente sul tratto si sentivano
+  dopo. Ora l'attacco comincia un attimo prima (al massimo 0,2 s, come fanno i musicisti e le
+  librerie orchestrali), così la nota è piena dove inizia il tratto. Lo stesso per Archi,
+  Pad e Coro sintetizzati. Colpi, percussioni e pizzicati erano già a tempo e non cambiano.
+  All'inizio del loop l'attacco anticipato si sente alla fine del giro prima. Si spegne in
+  *Preferenze → Cosa suona nel tratto → Attacco a tempo*.
+- **Campione e Libreria senza silenzio iniziale**: un suono importato (o un campione SF2/SFZ)
+  che comincia con un po' di silenzio suonava in ritardo; ora parte da dove inizia il suono.
+- **Ritardo dell'audio di Blender**: Blender mescola l'audio a blocchi (*Preferenze →
+  Sistema → Suono → Mixing Buffer*, 2048 campioni = 43-46 ms). Quando il ritardo si sente,
+  o la riproduzione non segue l'audio, il pannello *Ascolto* lo dice e **Riduci il ritardo
+  dell'audio** mette il buffer a 512 (circa 11 ms) e *Sync to Audio*. Se l'audio gracchia,
+  rimetti un buffer più grande.
+- **Quantizzata legata e Ottica legata più precise**: il glissando tra due note arriva sulla
+  nuova nota proprio dove il tratto entra nella sua riga (prima era centrato lì, e la nota
+  arrivava mezzo glissando dopo).
+- **Quantizzata legata resta sulla scala nelle pause**: tra due tratti uniti tiene la nota
+  di prima e scivola nella successiva solo alla fine della pausa (per il *Tempo di legato*),
+  invece di attraversare lentamente tutte le note intermedie. Ottica legata continua a
+  tracciare una linea dritta nella pausa, come prima.
+
 ## 0.0.42
 
 - **In e Out per ogni composizione** (*Ascolto e Sequencer*): il primo e l'ultimo fotogramma

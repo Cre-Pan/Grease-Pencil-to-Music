@@ -18,7 +18,7 @@ Sequencer) is running: then once it ends.
 
 import bpy
 
-from . import board, engine, props
+from . import animix, board, engine, props
 
 _busy = [False]
 _undoing = [False]  # between undo_pre and undo_post: nothing is read back
@@ -321,9 +321,15 @@ def _sync_mix(scene, obj):
             changed = True
         mixed = False
         bus_volume, bus_pan = engine.strip_bus(scene, obj, name)
+        curves = animix.fcurves(obj.data)
         for attr, prop, low, high in (("volume", "clip_volume", 0.0, 10.0),
                                       ("pan", "clip_pan", -1.0, 1.0)):
             if engine.is_animated(scene, strip, attr):
+                continue
+            if (animix.is_animated(item, prop, curves) if attr == "volume"
+                    else animix.pan_animated(item, curves)):
+                # Keyframed on the layer: the value of this frame, in the sound itself.
+                # The clip keeps the static part (dress_strip), never read back.
                 continue
             current = getattr(strip, attr)
             if attr == "volume":

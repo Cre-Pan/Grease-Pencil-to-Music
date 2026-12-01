@@ -48,6 +48,14 @@ def _instrument_changed(self, _context):
     feedback.sync_material(self)
 
 
+def _fit_range_changed(self, context):
+    from . import engine
+    scene = self.id_data if isinstance(self.id_data, bpy.types.Scene) else context.scene
+    if scene is not None:
+        engine.forget_fitted_range(scene)  # switched on: the End fits at once
+        engine.arrange_safe(scene)
+
+
 def _arrangement_changed(self, context):
     from . import engine
     scene = self.id_data if isinstance(self.id_data, bpy.types.Scene) else context.scene
@@ -546,6 +554,12 @@ class GP2M_LayerSettings(bpy.types.PropertyGroup):
                               "strumento più vicini di così diventano una sola voce che "
                               "scivola nella pausa (0 = solo quelli che si toccano)",
                               update=_sound_changed)
+    legato_strength: FloatProperty(
+        name="Forza del legato", default=1.0, min=0.0, max=1.0, subtype="FACTOR",
+        update=_sound_changed,
+        description="100% = le note si legano senza riattacco; più basso, il suono cala "
+        "prima di ogni nota nuova e la riattacca (0% = ogni nota staccata), mentre "
+        "l'altezza continua a scivolare")
     delay_mix: FloatProperty(name="Eco", default=0.0, min=0.0, max=1.0, subtype="FACTOR",
                              update=_sound_changed)
     delay_beats: FloatProperty(name="Tempo eco (battiti)", default=0.75, min=0.125, max=4.0,
@@ -850,6 +864,11 @@ class GP2M_CompositionSettings(bpy.types.PropertyGroup):
     swing: FloatProperty(name="Swing", default=0.0, min=0.0, max=0.5, subtype="FACTOR",
                          description="Ritarda le note sui contrattempi della griglia ritmica",
                          update=_sound_changed)
+    quantize_strength: FloatProperty(
+        name="Forza quantizzazione", default=1.0, min=0.0, max=1.0, subtype="FACTOR",
+        update=_sound_changed,
+        description="Quanto le note si spostano verso la griglia ritmica: 100% = sulla "
+        "griglia, 50% = a metà strada, 0% = dove le hai disegnate (resta il tuo tempo)")
     show_layer_mods: BoolProperty(name="Mostra sul tratto", default=True,
                                   update=_mods_changed,
                                   description="I modificatori dei livelli (Array, Simmetria, "
@@ -968,9 +987,11 @@ class GP2M_PlaySettings(bpy.types.PropertyGroup):
     mode: EnumProperty(name="Ascolto", items=PLAY_MODES, default="TOGETHER",
                        update=_arrangement_changed)
     fit_range: BoolProperty(name="Adatta l'intervallo della scena", default=True,
-                            description="La fine della scena segue le composizioni (così il "
-                            "play va in loop). Non serve quando le composizioni seguono "
-                            "In/Out della scena", update=_arrangement_changed)
+                            description="Quando le composizioni si allungano o si accorciano la fine "
+                            "della scena le segue (così il play va in loop). Start ed End "
+                            "cambiati a mano, per esempio nella Timeline, restano come li "
+                            "hai messi. Non serve quando le composizioni seguono In/Out "
+                            "della scena", update=_fit_range_changed)
 
 
 TIMELINE_SOURCES = (
@@ -1009,6 +1030,11 @@ class GP2M_TimelineSettings(bpy.types.PropertyGroup):
                              description="Blocchetti delle note, come un piano roll")
     show_optical: BoolProperty(name="Flusso ottico", default=True, update=_timeline_changed,
                                description="Curve di altezza dei tratti in lettura ottica")
+    color_by_layer: BoolProperty(name="Colore del livello", default=True,
+                                 update=_timeline_changed,
+                                 description="Note e curve prendono il colore del livello "
+                                 "(lo stesso della sua strip nel Video Sequencer); spento, "
+                                 "o per i livelli senza colore, quello dello strumento")
     height: FloatProperty(name="Altezza", default=1.0, min=0.1, max=1.0, subtype="FACTOR",
                           update=_timeline_changed)
     opacity: FloatProperty(name="Opacità", default=0.8, min=0.05, max=1.0, subtype="FACTOR",

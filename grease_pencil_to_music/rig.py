@@ -47,7 +47,6 @@ HANDLE_NAMES = {
 }
 HANDLE_ITEMS = tuple((key, name, "") for key, name in HANDLE_NAMES.items())
 
-PAD = 6.0  # pixels between a dragged handle and its value
 NAME = "NAME"  # the tab with the composition's name (not a handle: nothing to drag)
 
 
@@ -98,40 +97,6 @@ def _tris_fan(points, centre):
         (x0, z0), (x1, z1) = points[i], points[(i + 1) % n]
         out.extend(((cx, 0.0, cz), (x0, 0.0, z0), (x1, 0.0, z1)))
     return out
-
-
-def pill(cx, cz, hw, hh, steps=10):
-    """A rounded rectangle (a stadium when one side is the diameter) as triangles."""
-    r = min(hw, hh)
-    points = []
-    for corner, (ox, oz) in enumerate(((hw - r, hh - r), (-(hw - r), hh - r),
-                                       (-(hw - r), -(hh - r)), (hw - r, -(hh - r)))):
-        for i in range(steps + 1):
-            a = math.pi / 2.0 * (corner + i / steps)
-            points.append((cx + ox + r * math.cos(a), cz + oz + r * math.sin(a)))
-    return _tris_fan(points, (cx, cz))
-
-
-def rounded_box(cx, cz, hw, hh, radius, steps=5):
-    radius = min(radius, hw, hh)
-    points = []
-    for corner, (ox, oz) in enumerate(((hw - radius, hh - radius), (-(hw - radius), hh - radius),
-                                       (-(hw - radius), -(hh - radius)),
-                                       (hw - radius, -(hh - radius)))):
-        for i in range(steps + 1):
-            a = math.pi / 2.0 * (corner + i / steps)
-            points.append((cx + ox + radius * math.cos(a), cz + oz + radius * math.sin(a)))
-    return _tris_fan(points, (cx, cz))
-
-
-def triangle(cx, cz, dx, dz, size):
-    """A filled arrow head pointing to (dx, dz), centred on (cx, cz)."""
-    sx, sz = -dz, dx
-    tip = (cx + dx * size, 0.0, cz + dz * size)
-    back = (cx - dx * size * 0.7, cz - dz * size * 0.7)
-    left = (back[0] + sx * size, 0.0, back[1] + sz * size)
-    right = (back[0] - sx * size, 0.0, back[1] - sz * size)
-    return [tip, left, right]
 
 
 TEXT_LIFT = -0.5  # the text a hair in front of the handle (handle units, -y)
@@ -737,27 +702,35 @@ class GP2M_GGT_rig(bpy.types.GizmoGroup):
 
     def draw_prepare(self, context):
         depsgraph = context.evaluated_depsgraph_get()
+        frames = str(context.scene.frame_current)
+        boards = {}  # composition name -> what its handles share (once per redraw)
         for (name, handle), gz in self.handles.items():
-            comp = bpy.data.objects.get(name)
-            if comp is None or not comp.gp2m.is_composition:
+            if name not in boards:
+                comp = bpy.data.objects.get(name)
+                if comp is None or not comp.gp2m.is_composition:
+                    boards[name] = None
+                else:
+                    world = board.board_matrix(comp)
+                    # Design px of the board: as big as the box and the tabs the board
+                    # draws (they grow and shrink with the board, like the drawing).
+                    u = board.unit(comp.gp2m)
+                    boards[name] = (comp, world, world.to_quaternion().to_matrix().to_4x4(),
+                                    world.to_3x3() @ Vector((1.0, 0.0, 0.0)), u,
+                                    Matrix.Scale(u * world.to_scale().x, 4))
+            shared = boards[name]
+            if shared is None:
                 gz.hide = True
                 continue
+            comp, world, rotation, axis, u, scale = shared
             gz.hide = False
             x, z = handle_point(comp, handle, playhead_x(comp, depsgraph)
                                 if handle == HEAD else 0.0)
             dx, dz, _label = _drag.get((name, handle), (0.0, 0.0, ""))
-            world = board.board_matrix(comp)
             location = world @ Vector((x + dx, RIG_DEPTH, z + dz))
-            rotation = world.to_quaternion().to_matrix().to_4x4()
             if handle == HEAD:
-                gz.set_handle(HEAD, str(context.scene.frame_current))
-            # Design px of the board: as big as the box and the tabs the board draws
-            # (they grow and shrink with the board, like the drawing).
-            u = board.unit(comp.gp2m)
-            axis = world.to_3x3() @ Vector((1.0, 0.0, 0.0))
+                gz.set_handle(HEAD, frames)
             px = _pixels_per_unit(context, location, axis) * u  # screen px per design px
-            gz.matrix_basis = Matrix.Translation(location) @ rotation \
-                @ Matrix.Scale(u * world.to_scale().x, 4)
+            gz.matrix_basis = Matrix.Translation(location) @ rotation @ scale
             gz.scale_basis = 1.0
             gz.gp2m_px = px
 

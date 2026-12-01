@@ -8,9 +8,9 @@ sound. Inspired by the drawn sound of Norman McLaren and Daphne Oram.
 
 import bpy
 
-from . import (draw_sound, fonttext, handlers, help, icons, keyboard, midi_import, midi_input,  # noqa: F401
-               operators, prefs, props, rig, samples, seqsync, table, theme, timeline, ui,
-               web_io)
+from . import (copy_select, draw_sound, fonttext, handlers, help, icons, keyboard,  # noqa: F401
+               midi_import, midi_input, operators, prefs, props, rig, samples, seqsync, table,
+               theme, timeline, ui, web_io)
 
 _classes = (props.classes + prefs.classes + help.classes + operators.classes + midi_import.classes
             + keyboard.classes + timeline.classes + rig.classes + table.classes + ui.classes
@@ -33,11 +33,13 @@ def register():
     draw_sound.register()
     theme.register()
     rig.register_keymap()
+    copy_select.register()
     fonttext.schedule_warm_up()  # the playhead gizmo draws digits: lay them out now
 
 
 def unregister():
     fonttext.unregister()
+    copy_select.unregister()
     rig.unregister_keymap()
     theme.unregister()
     draw_sound.unregister()

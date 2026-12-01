@@ -275,6 +275,46 @@ def _target_strip(context):
     return strip
 
 
+LOW_LATENCY_BUFFER = "SAMPLES_512"  # about 11 ms at 48 kHz
+
+
+def audio_latency(context):
+    """Seconds of sound Blender mixes ahead (Preferences > System > Sound > Mixing
+    Buffer): the sound is heard that much after the picture."""
+    system = context.preferences.system
+    try:
+        samples = int(system.audio_mixing_buffer.split("_")[1])
+        rate = int(system.audio_sample_rate.split("_")[1])
+    except (AttributeError, IndexError, ValueError):
+        return 0.0
+    return samples / max(rate, 1)
+
+
+class GP2M_OT_low_latency(bpy.types.Operator):
+    """Il suono arriva prima dopo l'immagine: Blender mescola l'audio a blocchi più
+    piccoli (Preferenze > Sistema > Suono > Mixing Buffer: 512) e la riproduzione segue
+    l'audio (Sync: Sync to Audio). Se l'audio gracchia, rimetti un buffer più grande"""
+
+    bl_idname = "gp2m.low_latency"
+    bl_label = "Riduci il ritardo dell'audio"
+    bl_options = {"REGISTER"}
+
+    def execute(self, context):
+        system = context.preferences.system
+        before = audio_latency(context)
+        try:
+            buffers = system.bl_rna.properties["audio_mixing_buffer"].enum_items.keys()
+            if LOW_LATENCY_BUFFER in buffers and before > 512 / 44100 + 1e-6:
+                system.audio_mixing_buffer = LOW_LATENCY_BUFFER
+        except (KeyError, TypeError, AttributeError):
+            pass
+        context.scene.sync_mode = "AUDIO_SYNC"
+        context.preferences.is_dirty = True
+        self.report({"INFO"}, f"Ritardo dell'audio: {before * 1000:.0f} ms -> "
+                    f"{audio_latency(context) * 1000:.0f} ms")
+        return {"FINISHED"}
+
+
 class GP2M_OT_fit_to_strip(bpy.types.Operator):
     """La composizione prende In e Out della clip attiva del Sequencer (un video, un
     suono...): parte con lei e dura quanto lei"""
@@ -501,6 +541,10 @@ def _active_material(context):
     return comp.material_slots[comp.active_material_index].material
 
 
+def _instrument_count(comp):
+    return sum(not board.is_board_material(slot.material) for slot in comp.material_slots)
+
+
 class GP2M_OT_remove_instrument(bpy.types.Operator):
     """Togli lo strumento (i suoi tratti passano al primo strumento della composizione)"""
 
@@ -516,14 +560,14 @@ class GP2M_OT_remove_instrument(bpy.types.Operator):
         if comp is None or not comp.material_slots:
             return False
         material = comp.material_slots[comp.active_material_index].material
-        return not board.is_board_material(material)
+        return not board.is_board_material(material) and _instrument_count(comp) > 1
 
     def execute(self, context):
         comp = active_composition(context)
         index = comp.active_material_index if self.index < 0 else self.index
         if not 0 <= index < len(comp.material_slots) or board.is_board_material(
-                comp.material_slots[index].material):
-            return {"CANCELLED"}
+                comp.material_slots[index].material) or _instrument_count(comp) < 2:
+            return {"CANCELLED"}  # the last one stays: its strokes would go to the board
         remove_material_slot(comp, index)
         comp.active_material_index = max(0, min(index, len(comp.material_slots) - 1) - 1)
         return {"FINISHED"}
@@ -1170,6 +1214,7 @@ def _target_group(gp):
 
 
 classes = (
+    GP2M_OT_low_latency,
     GP2M_OT_add_composition,
     GP2M_OT_fit_to_strip,
     GP2M_OT_board_octaves,

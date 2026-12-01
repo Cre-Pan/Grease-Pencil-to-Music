@@ -110,7 +110,6 @@ class _Live:
     pitch = None  # pitch being heard (quantized) or base pitch of the handle (optical)
     optical = False
     instrument = None
-    started = 0.0
 
 
 def _silence():
@@ -182,12 +181,11 @@ def _play(obj, tip, event):
                       * reader.material_gain(material) * max(layer.opacity, 0.0))
             keyboard.note_on(ident, beat.lane_pitch(ident), int(s.sample_rate), volume)
         return
-    pitch = tip_pitch(z, engine.board_spec(s), mode, board.span(s))
+    pitch = tip_pitch(z, engine.board_spec(s), mode, board.dimensions(s)[0])
     if event == "start":
         _silence()
         _Live.instrument = reader.material_instrument(material)
         _Live.optical = mode in OPTICAL_MODES
-        _Live.started = time.monotonic()
     volume = (tip_volume(radius, interpret.full_radius(s.row_height), prefs.get_mapping())
               * reader.material_gain(material) * max(layer.opacity, 0.0))
     rate = int(s.sample_rate)
@@ -235,7 +233,19 @@ def step(obj, scene, now=None):
         _silence()
     elif event in ("start", "move"):
         _play(obj, tip, event)
+        _preview(obj)
     return event
+
+
+def _preview(obj):
+    """The note being drawn appears in the Timeline while the pen moves."""
+    if obj is None or not obj.gp2m.auto_update:
+        return
+    try:
+        from . import handlers
+        handlers.request_preview(obj)
+    except Exception:  # noqa: BLE001 - only the preview is lost
+        pass
 
 
 def _tick():
