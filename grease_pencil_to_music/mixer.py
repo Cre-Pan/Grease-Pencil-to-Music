@@ -15,6 +15,10 @@ from . import effects, interpret, layer_mods, music, synth
 
 @dataclass
 class LayerFx:
+    """Effects of a layer or of an instrument. Every field is a number or an
+    :class:`effects.Automation` (the parameter changes in time: keyframes and F-Curve
+    modifiers in the Graph Editor); ``repr`` and ``astuple`` keep the curve's digest."""
+
     delay_mix: float = 0.0
     delay_beats: float = 0.75
     delay_feedback: float = 0.35
@@ -584,12 +588,21 @@ def context_key(spec, mapping, sample_rate):
     return (astuple(spec), astuple(mapping), sample_rate)
 
 
+def fx_animated(layer):
+    """True when an effect of the layer, or of one of its instruments, changes in time."""
+    return effects.is_animated(layer.fx) or any(
+        effects.is_animated(stroke.fx) for stroke in layer.strokes)
+
+
 def render_layers(layers, spec, mapping, sample_rate=44100, loop=True, master_volume=0.8,
-                  room="HALL"):
+                  room="HALL", time_offset=0.0):
     """Render each :class:`LayerInput` on its own: a list of :class:`LayerSound`.
 
     A layer never depends on the others (thickness is an absolute volume), so
-    one layer can be rendered again while the others keep their sound."""
+    one layer can be rendered again while the others keep their sound.
+    ``time_offset``: seconds of the composition's sound where this render starts (a
+    keyframe section, or one repetition of it): the effects that change in time
+    read their curves from there."""
     loop_n = max(1, int(round(spec.length * sample_rate)))
     radius_ref = interpret.full_radius(spec.row_height)
     ctx_key = context_key(spec, mapping, sample_rate)
@@ -636,8 +649,9 @@ def render_layers(layers, spec, mapping, sample_rate=44100, loop=True, master_vo
                 stroke_keys.append((key, shift))
                 add(stroke.fx, rendered, stroke_notes, stroke_curves, shift)
 
+        fx_offset = round(float(time_offset), 6) if fx_animated(layer) else None
         layer_key = hashlib.blake2b(
-            repr((stroke_keys, astuple(layer.fx), spec.bpm, sample_rate, room,
+            repr((stroke_keys, astuple(layer.fx), spec.bpm, sample_rate, room, fx_offset,
                   (round(layer.legato_gap, 4), round(layer.legato_strength, 4)) if legato
                   else None, layer.harmony)).encode(),
             digest_size=16).hexdigest()
@@ -651,10 +665,12 @@ def render_layers(layers, spec, mapping, sample_rate=44100, loop=True, master_vo
             for fx, rendered in groups.items():
                 part = _sum(rendered, loop_n, loop)
                 if fx is not None:
-                    part = effects.apply_chain(part, sample_rate, LayerFx(*fx), spec.bpm, room)
+                    part = effects.apply_chain(part, sample_rate, LayerFx(*fx), spec.bpm, room,
+                                               offset=time_offset)
                 buffer = _add(buffer, part)
             # ...then the layer effects.
-            buffer = effects.apply_chain(buffer, sample_rate, layer.fx, spec.bpm, room)
+            buffer = effects.apply_chain(buffer, sample_rate, layer.fx, spec.bpm, room,
+                                         offset=time_offset)
             if errors.count == errors_before:  # incomplete layers are rendered again
                 _layer_cache.put(layer_key, buffer)
 
@@ -718,15 +734,17 @@ def mix_layers(sounds, spec, mapping, sample_rate=44100, loop=True, master_fx=No
 
 
 def render(layers, spec, mapping, sample_rate=44100, loop=True, master_volume=0.8,
-           master_fx=None, stems=False, room=None):
+           master_fx=None, stems=False, room=None, time_offset=0.0):
     """Render a list of :class:`LayerInput` into a :class:`RenderResult`.
 
     ``master_fx``: :class:`MasterFx` of the finished mix, or None (peak guard only).
     ``stems``: also return each layer after the master bus (``result.stems``).
-    ``room``: the room of the layer reverbs (default: the master bus's, or the hall)."""
+    ``room``: the room of the layer reverbs (default: the master bus's, or the hall).
+    ``time_offset``: see :func:`render_layers`."""
     if room is None:
         room = master_fx.room if master_fx is not None else "HALL"
-    sounds = render_layers(layers, spec, mapping, sample_rate, loop, master_volume, room)
+    sounds = render_layers(layers, spec, mapping, sample_rate, loop, master_volume, room,
+                           time_offset)
     return mix_layers(sounds, spec, mapping, sample_rate, loop, master_fx, stems)
 
 
@@ -777,7 +795,9 @@ def sequence(parts, length, sample_rate, loop=True, master_fx=None, stems=False,
             offset = begin + k * loop_n
             for name, audio in sources:
                 chunk = audio
-                if offset + loop_n > stop:  # cut short by the next section
+                # Cut short by the next section (a repetition that ends on it, give or
+                # take the rounding of one sample, keeps its tail).
+                if offset + loop_n > stop + 1:
                     chunk = chunk[:max(stop - offset, 0)].copy()
                     ramp = min(fade_n, len(chunk))
                     if ramp:

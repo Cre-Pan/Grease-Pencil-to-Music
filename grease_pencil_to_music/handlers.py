@@ -472,6 +472,16 @@ def _undo_tick_timer():
     return UNDO_TICK_INTERVAL
 
 
+def _uses_action(obj, action):
+    """True when ``action`` animates the drawing of ``obj`` or one of its instruments."""
+    owners = [obj.data] + [slot.material for slot in obj.material_slots]
+    for owner in owners:
+        data = getattr(owner, "animation_data", None) if owner is not None else None
+        if data is not None and data.action == action:
+            return True
+    return False
+
+
 @persistent
 def on_depsgraph_update(_scene, depsgraph):
     try:  # Edit Mode: a box / lasso / click on a copy of Array selects its stroke
@@ -507,12 +517,12 @@ def on_depsgraph_update(_scene, depsgraph):
         elif isinstance(original, bpy.types.Material):
             mark_material_dirty(original)
         elif isinstance(original, bpy.types.Action):
-            # Keyframes or F-Curve modifiers of a layer's volume or pan edited (Graph
-            # Editor, Dope Sheet): the sound follows the new curve.
+            # Keyframes or F-Curve modifiers edited (Graph Editor, Dope Sheet) of a
+            # layer's volume, pan or effects, or of an instrument's effects (its
+            # material): the sound follows the new curve.
             comps = comps if comps is not None else compositions()
             for obj in comps:
-                data = getattr(obj.data, "animation_data", None)
-                if data is not None and data.action == original:
+                if _uses_action(obj, original):
                     mark_dirty(obj)
         elif isinstance(original, (bpy.types.Scene, bpy.types.Collection)):
             if isinstance(original, bpy.types.Scene):

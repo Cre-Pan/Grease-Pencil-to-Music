@@ -358,6 +358,18 @@
   tenendo premuto uno strumento lo senti suonare di più: un accordo arpeggiato che resta, o un
   piccolo ritmo per le percussioni.
 
+## 0.0.50
+
+- **Effetti animabili con keyframe e Graph Editor**: i parametri degli effetti (Eco, Tempo eco,
+  Ripetizioni, Riverbero, Ampiezza stanza, Lo-fi) del livello e dello strumento (materiale) possono
+  avere keyframe e modificatori di F-Curve (Noise, onde, Cycles...). Il suono li segue nel tempo:
+  prima si sentiva solo il valore del fotogramma in cui veniva calcolato. Anche le caselle Eco,
+  Riverbero e Lo-fi si possono animare per accenderli e spegnerli. Eco e riverbero sono "mandate":
+  abbassando il mix le code già partite si spengono da sole; cambiando il tempo dell'eco le
+  ripetizioni si piegano come un nastro, cambiando l'ampiezza della stanza le code si fondono.
+  Con le sezioni dei keyframe ogni ripetizione del loop legge la curva al suo momento. Modificando
+  le curve (anche quelle del materiale) il suono si aggiorna da solo.
+
 ## 0.0.49
 
 - **Niente più errori in console dalla testina**: disegnando o in Edit Mode il riquadro della

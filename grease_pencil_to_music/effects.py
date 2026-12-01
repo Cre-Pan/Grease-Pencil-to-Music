@@ -138,8 +138,107 @@ def room_ir(room, sample_rate):
     return found, key
 
 
-def delay(buffer, sample_rate, time_seconds, feedback, mix, ping_pong=True, max_tail=4.0):
-    """Echo repeats; with ``ping_pong`` they bounce between left and right."""
+# --- Parameters that change in time ------------------------------------------------
+#
+# Any effect parameter may be a plain number or an :class:`Automation`: its value
+# for every moment of the sound (keyframes and F-Curve modifiers of the Graph
+# Editor, read by animix). The effects read a parameter with :func:`param`, which
+# gives one value per sample; a plain number keeps the exact code it had before.
+
+
+class Automation:
+    """A parameter that changes in time: ``values`` sampled ``rate`` times per second
+    from second 0 of the render (the start of the composition's sound). Past its ends
+    the value is the first or last one.
+
+    Hashable and compared by a digest of its values (render keys and caches change
+    with the curve), and its ``repr`` is that digest."""
+
+    __slots__ = ("rate", "values", "digest")
+
+    def __init__(self, rate, values, digest=None):
+        import hashlib
+        self.rate = float(rate)
+        values = np.array(values, dtype=np.float64)
+        values.flags.writeable = False
+        self.values = values
+        if digest is None:
+            h = hashlib.blake2b(digest_size=12)
+            h.update(repr(round(self.rate, 6)).encode())
+            h.update(np.ascontiguousarray(values, dtype=np.float32).tobytes())
+            digest = h.hexdigest()
+        self.digest = digest
+
+    def __repr__(self):
+        return f"Automation({self.digest})"
+
+    def __hash__(self):
+        return hash(self.digest)
+
+    def __eq__(self, other):
+        return isinstance(other, Automation) and other.digest == self.digest
+
+    def __float__(self):
+        """The mean value: for code that needs one number (labels, old callers)."""
+        return float(np.mean(self.values)) if len(self.values) else 0.0
+
+    def __round__(self, digits=None):
+        return self  # round(x, 4) of a number in a key keeps the curve
+
+    def __copy__(self):
+        return self  # never changed: dataclasses.astuple need not copy the values
+
+    def __deepcopy__(self, _memo):
+        return self
+
+    @property
+    def low(self):
+        return float(np.min(self.values)) if len(self.values) else 0.0
+
+    @property
+    def high(self):
+        return float(np.max(self.values)) if len(self.values) else 0.0
+
+    def mapped(self, fn):
+        """A new curve with ``fn`` applied to every value (NumPy in, NumPy out)."""
+        return Automation(self.rate, fn(np.asarray(self.values, dtype=np.float64)))
+
+    def sample(self, n, sample_rate, offset=0.0):
+        """``n`` values, one per sample from ``offset`` seconds (linear in between)."""
+        if not len(self.values):
+            return np.zeros(int(n))
+        position = (offset + np.arange(int(n), dtype=np.float64) / sample_rate) * self.rate
+        return np.interp(position, np.arange(len(self.values), dtype=np.float64), self.values)
+
+
+def is_automated(value):
+    return isinstance(value, Automation)
+
+
+def param(value, n, sample_rate, offset=0.0):
+    """A parameter as ``n`` values per sample from ``offset`` seconds (an Automation),
+    or the number itself (a plain parameter)."""
+    if isinstance(value, Automation):
+        return value.sample(n, sample_rate, offset)
+    return float(value)
+
+
+def peak(value):
+    """The highest value a parameter reaches (is an effect ever heard?)."""
+    return value.high if isinstance(value, Automation) else float(value)
+
+
+def delay(buffer, sample_rate, time_seconds, feedback, mix, ping_pong=True, max_tail=4.0,
+          offset=0.0):
+    """Echo repeats; with ``ping_pong`` they bounce between left and right.
+
+    Each parameter may be an :class:`Automation` (``offset``: seconds of the curves at
+    the first sample). The mix and the repeats are a send: they are taken when the
+    sound enters the echo, so its repeats die away after the mix goes to 0. A time
+    that changes reads the echo like a tape whose head moves (the pitch bends)."""
+    if any(isinstance(v, Automation) for v in (time_seconds, feedback, mix)):
+        return _delay_automated(buffer, sample_rate, time_seconds, feedback, mix, ping_pong,
+                                max_tail, offset)
     step = int(round(time_seconds * sample_rate))
     if mix <= 0.0 or step <= 0 or len(buffer) == 0:
         return buffer
@@ -156,24 +255,104 @@ def delay(buffer, sample_rate, time_seconds, feedback, mix, ping_pong=True, max_
     return out
 
 
-def reverb(buffer, sample_rate, mix, size=0.5, seed=7, room="HALL"):
-    """Convolution with a synthetic, exponentially decaying noise tail, or (``room``) with
-    the recorded response of a room: then ``size`` is the room's own."""
-    if mix <= 0.0 or len(buffer) == 0:
+def _delay_automated(buffer, sample_rate, time_seconds, feedback, mix, ping_pong, max_tail,
+                     offset):
+    n = len(buffer)
+    if peak(mix) <= 0.0 or n == 0:
         return buffer
-    recorded = room_ir(room, sample_rate)
-    ir, key = recorded if recorded is not None else reverb_ir(sample_rate, size, seed)
-    length = len(ir)
-    predelay = 0 if recorded is not None else int(0.015 * sample_rate)
-    out = np.zeros((len(buffer) + length + predelay - 1, 2), dtype=np.float32)
-    out[:len(buffer)] += buffer
-    wet = _fft_convolve(np.asarray(buffer[:, :2], dtype=np.float64), ir, key=key)
-    out[predelay:predelay + len(wet)] += (wet * mix).astype(np.float32)
+    longest = max(peak(time_seconds), 0.0)
+    shortest = time_seconds.low if isinstance(time_seconds, Automation) else longest
+    step_max = int(round(longest * sample_rate))
+    if step_max <= 0:
+        return buffer
+    fb_max = float(np.clip(peak(feedback), 0.0, 0.95))
+    repeats = 1
+    while (repeats < 16 and fb_max ** repeats >= 0.01
+           and (repeats + 1) * max(shortest, 1e-3) <= max_tail):
+        repeats += 1
+    total = n + repeats * step_max
+    out = np.zeros((total, 2), dtype=np.float32)
+    out[:n] += buffer
+    t = np.arange(total, dtype=np.float64)
+    delay_n = np.maximum(np.broadcast_to(param(time_seconds, total, sample_rate, offset),
+                                         (total,)) * sample_rate, 1.0)
+    source = np.arange(n, dtype=np.float64)
+    gain_curve = np.broadcast_to(param(mix, n, sample_rate, offset), (n,))
+    fb_curve = np.clip(np.broadcast_to(param(feedback, n, sample_rate, offset), (n,)),
+                       0.0, 0.95)
+    for k in range(1, repeats + 1):
+        position = t - k * delay_n  # where in the input this repeat reads
+        inside = (position >= 0.0) & (position <= n - 1)
+        if not inside.any():
+            continue
+        lo, hi = np.argmax(inside), total - np.argmax(inside[::-1])
+        pos = position[lo:hi]
+        # Send: the gain of the moment the sound entered the echo.
+        gain = np.interp(pos, source, gain_curve * fb_curve ** (k - 1), left=0.0, right=0.0)
+        for ch in range(2):
+            src = 1 - ch if (ping_pong and k % 2 == 1) else ch
+            values = np.interp(pos, source, buffer[:, src], left=0.0, right=0.0)
+            out[lo:hi, ch] += (values * gain).astype(np.float32)
     return out
 
 
-def lofi(buffer, sample_rate, amount, seed=11):
-    """Sample-rate and bit-depth reduction, tape wobble and a little hiss."""
+REVERB_SIZE_STEPS = 8  # an animated room size blends the responses of 9 sizes
+
+
+def reverb(buffer, sample_rate, mix, size=0.5, seed=7, room="HALL", offset=0.0):
+    """Convolution with a synthetic, exponentially decaying noise tail, or (``room``) with
+    the recorded response of a room: then ``size`` is the room's own.
+
+    ``mix`` and ``size`` may be an :class:`Automation`: the mix is a send (the tail of
+    what already went in keeps ringing), a size that changes blends the responses of
+    the nearest sizes."""
+    if peak(mix) <= 0.0 or len(buffer) == 0:
+        return buffer
+    recorded = room_ir(room, sample_rate)
+    if not isinstance(mix, Automation) and (recorded is not None
+                                            or not isinstance(size, Automation)):
+        ir, key = recorded if recorded is not None else reverb_ir(sample_rate, size, seed)
+        length = len(ir)
+        predelay = 0 if recorded is not None else int(0.015 * sample_rate)
+        out = np.zeros((len(buffer) + length + predelay - 1, 2), dtype=np.float32)
+        out[:len(buffer)] += buffer
+        wet = _fft_convolve(np.asarray(buffer[:, :2], dtype=np.float64), ir, key=key)
+        out[predelay:predelay + len(wet)] += (wet * mix).astype(np.float32)
+        return out
+    n = len(buffer)
+    dry = np.asarray(buffer[:, :2], dtype=np.float64)
+    send = dry * np.broadcast_to(param(mix, n, sample_rate, offset), (n,))[:, None]
+    parts = []  # (response, its key, the sound that goes into it)
+    if recorded is not None or not isinstance(size, Automation):
+        ir, key = recorded if recorded is not None else reverb_ir(sample_rate, size, seed)
+        parts.append((ir, key, send))
+    else:
+        where = np.clip(size.sample(n, sample_rate, offset), 0.0, 1.0) * REVERB_SIZE_STEPS
+        below = np.floor(where).astype(np.int64)
+        part = where - below
+        for step in range(REVERB_SIZE_STEPS + 1):
+            weight = np.where(below == step, 1.0 - part, 0.0) + np.where(below + 1 == step,
+                                                                         part, 0.0)
+            if not weight.any():
+                continue
+            ir, key = reverb_ir(sample_rate, step / REVERB_SIZE_STEPS, seed)
+            parts.append((ir, key, send * weight[:, None]))
+    predelay = 0 if recorded is not None else int(0.015 * sample_rate)
+    length = max(len(ir) for ir, _key, _send in parts)
+    out = np.zeros((n + length + predelay - 1, 2), dtype=np.float32)
+    out[:n] += buffer
+    for ir, key, signal in parts:
+        wet = _fft_convolve(signal, ir, key=key)
+        out[predelay:predelay + len(wet)] += wet.astype(np.float32)
+    return out
+
+
+def lofi(buffer, sample_rate, amount, seed=11, offset=0.0):
+    """Sample-rate and bit-depth reduction, tape wobble and a little hiss.
+
+    ``amount`` may be an :class:`Automation`: where it is 0 the sound is untouched."""
+    if isinstance(amount, Automation):
+        return _lofi_automated(buffer, sample_rate, amount, seed, offset)
     amount = float(np.clip(amount, 0.0, 1.0))
     if amount <= 0.0 or len(buffer) == 0:
         return buffer
@@ -191,15 +370,49 @@ def lofi(buffer, sample_rate, amount, seed=11):
     return (crushed + hiss).astype(np.float32)
 
 
-def apply_chain(buffer, sample_rate, settings, bpm, room="HALL"):
+def _lofi_automated(buffer, sample_rate, amount, seed, offset):
+    n = len(buffer)
+    if amount.high <= 0.0 or n == 0:
+        return buffer
+    a = np.clip(amount.sample(n, sample_rate, offset), 0.0, 1.0)
+    idx = np.arange(n, dtype=np.float64)
+    wobble = a * 0.003 * sample_rate * np.sin(2 * np.pi * 0.5 * idx / sample_rate)
+    warped = np.stack([np.interp(idx + wobble, idx, buffer[:, ch]) for ch in range(2)], axis=1)
+    hold = 1 + (a * 7).astype(np.int64)
+    held = warped[(np.arange(n) // hold) * hold]
+    levels = (2.0 ** (15.0 - a * 11.0))[:, None]
+    crushed = np.round(held * levels) / levels
+    rng = np.random.default_rng(seed)
+    hiss = rng.normal(0.0, 1.0, (n, 2)) * (0.004 * a)[:, None]
+    out = crushed + hiss
+    off = a <= 0.0
+    out[off] = buffer[off]  # where the amount is 0 the sound is exactly the same
+    return out.astype(np.float32)
+
+
+def apply_chain(buffer, sample_rate, settings, bpm, room="HALL", offset=0.0):
     """``settings``: object with delay_mix, delay_beats, delay_feedback,
-    reverb_mix, reverb_size and lofi attributes; ``room``: the composition's room."""
-    out = lofi(buffer, sample_rate, settings.lofi)
+    reverb_mix, reverb_size and lofi attributes; ``room``: the composition's room.
+
+    Any of them may be an :class:`Automation`; ``offset``: seconds of the curves at the
+    first sample of ``buffer`` (where it starts in the composition's sound)."""
+    out = lofi(buffer, sample_rate, settings.lofi, offset=offset)
     beat = 60.0 / bpm if bpm > 0 else 0.5
-    out = delay(out, sample_rate, settings.delay_beats * beat, settings.delay_feedback,
-                settings.delay_mix)
-    out = reverb(out, sample_rate, settings.reverb_mix, settings.reverb_size, room=room)
+    beats = settings.delay_beats
+    seconds = beats.mapped(lambda v: v * beat) if isinstance(beats, Automation) else beats * beat
+    out = delay(out, sample_rate, seconds, settings.delay_feedback, settings.delay_mix,
+                offset=offset)
+    out = reverb(out, sample_rate, settings.reverb_mix, settings.reverb_size, room=room,
+                 offset=offset)
     return out
+
+
+def is_animated(settings):
+    """True when any parameter of an effect chain changes in time."""
+    if settings is None:
+        return False
+    values = settings if isinstance(settings, tuple) else vars(settings).values()
+    return any(isinstance(v, Automation) for v in values)
 
 
 # --- Master bus: the "finished sound" -----------------------------------------------
