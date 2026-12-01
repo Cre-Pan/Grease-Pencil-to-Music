@@ -173,3 +173,93 @@ def _pan(values):
 
 def _pan_percent(values):
     return np.clip(values / 50.0 - 1.0, -1.0, 1.0)
+
+
+# --- Effect parameters animated in time ------------------------------------------------
+#
+# The parameters of the layer effects (Eco, Riverbero, Lo-fi on the layer settings)
+# and of the instrument effects (``Material.gp2m_fx``) can have keyframes and F-Curve
+# modifiers too. Each one that changes in time becomes an :class:`effects.Automation`,
+# its value for every moment of the sound, read inside the effects.
+
+FX_PROPS = ("delay_mix", "delay_beats", "delay_feedback", "reverb_mix", "reverb_size", "lofi")
+FX_GATES = {"delay_mix": "use_echo", "reverb_mix": "use_reverb", "lofi": "use_lofi"}
+
+
+def sample_curve(curve, start_frame, seconds, fps):
+    """``(rate, values)`` of an F-Curve from ``start_frame`` for ``seconds``."""
+    rate = fps * SAMPLES_PER_FRAME
+    count = int(math.ceil(max(seconds, 0.0) * rate)) + 2
+    frames = start_frame + np.arange(count, dtype=np.float64) / SAMPLES_PER_FRAME
+    values = np.fromiter((curve.evaluate(float(f)) for f in frames), dtype=np.float64,
+                         count=count)
+    return rate, values
+
+
+def automation(owner, prop, timing, curves=None, low=None, high=None):
+    """The :class:`effects.Automation` of ``owner.prop`` over ``timing`` (``(first frame,
+    seconds, fps)``), its value when its curve is flat, or None when it has no F-Curve.
+    Values are kept between ``low`` and ``high`` (the property's own limits)."""
+    from . import effects
+    if timing is None or timing[2] <= 0:
+        return None
+    curves = fcurves(owner.id_data) if curves is None else curves
+    if not curves:
+        return None
+    path = _path(owner, prop)
+    curve = curves.get(path) if path is not None else None
+    if curve is None:
+        return None
+    rate, values = sample_curve(curve, *timing)
+    if low is not None or high is not None:
+        values = np.clip(values, low, high)
+    if len(values) and np.ptp(values) < 1e-6:
+        return float(values[0])  # flat: a plain number keeps the faster code
+    return effects.Automation(rate, values)
+
+
+def _limits(owner, prop):
+    try:
+        rna = owner.bl_rna.properties[prop]
+        return float(rna.hard_min), float(rna.hard_max)
+    except (KeyError, AttributeError, TypeError):
+        return None, None
+
+
+def fx_values(owner, timing, curves=None, gates=False):
+    """``{parameter: number or Automation}`` of an effect chain (FX_PROPS of ``owner``).
+
+    With ``gates`` the mix of an effect whose checkbox (FX_GATES) is off is 0; a
+    checkbox with keyframes switches the effect on and off in time."""
+    from . import effects
+    curves = fcurves(owner.id_data) if curves is None and timing is not None else curves
+    out = {}
+    for prop in FX_PROPS:
+        found = automation(owner, prop, timing, curves, *_limits(owner, prop)) \
+            if curves else None
+        out[prop] = float(getattr(owner, prop)) if found is None else found
+    if not gates:
+        return out
+    for prop, gate in FX_GATES.items():
+        switch = automation(owner, gate, timing, curves) if curves else None
+        if switch is None:
+            switch = bool(getattr(owner, gate))
+        value = out[prop]
+        if isinstance(switch, effects.Automation):
+            on = switch.values > 0.5
+            if isinstance(value, effects.Automation):
+                out[prop] = effects.Automation(value.rate, value.values * on)
+            else:
+                out[prop] = effects.Automation(switch.rate, on * float(value))
+        elif not switch:
+            out[prop] = 0.0
+    return out
+
+
+def fx_animated(owner, curves=None):
+    """True when any effect parameter of ``owner`` (or its checkbox) has an F-Curve."""
+    curves = fcurves(owner.id_data) if curves is None else curves
+    if not curves:
+        return False
+    names = FX_PROPS + tuple(FX_GATES.values())
+    return any(is_animated(owner, prop, curves) for prop in names if hasattr(owner, prop))

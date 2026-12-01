@@ -471,6 +471,139 @@ def test_render_with_an_envelope_follows_it():
     assert first > 0.01 and second < first * 0.05
 
 
+def _auto(fn, seconds=4.0, rate=50.0):
+    t = np.arange(int(seconds * rate) + 2) / rate
+    return effects.Automation(rate, fn(t))
+
+
+def _rms(audio, start, stop, rate=SR):
+    part = np.asarray(audio[int(start * rate):int(stop * rate)], dtype=np.float64)
+    return float(np.sqrt(np.mean(part ** 2))) if len(part) else 0.0
+
+
+def test_automation_is_a_hashable_curve():
+    a = _auto(lambda t: t / 4.0)
+    b = _auto(lambda t: t / 4.0)
+    assert a == b and hash(a) == hash(b) and repr(a) == repr(b)
+    assert a != _auto(lambda t: t / 8.0)
+    assert round(a, 4) is a  # the keys that round numbers keep the curve
+    assert a.low == 0.0 and a.high > 1.0
+    # One value per sample, linear between the curve's samples, last value past the end.
+    values = a.sample(4, 50.0, offset=1.0)
+    assert values == pytest.approx([0.25, 0.255, 0.26, 0.265])
+    assert a.sample(1, 50.0, offset=100.0)[0] == pytest.approx(a.values[-1])
+    fx = mixer.LayerFx(lofi=a)
+    assert effects.is_animated(fx) and not effects.is_animated(mixer.LayerFx())
+    assert effects.is_animated((0.0, 0.75, 0.35, 0.0, 0.5, a))
+    assert repr(a) in repr(fx)
+    from dataclasses import astuple
+    assert astuple(fx)[-1] is a  # not copied
+
+
+def test_flat_automation_sounds_like_the_number():
+    rng = np.random.default_rng(3)
+    dry = (rng.normal(0.0, 0.2, (SR, 2))).astype(np.float32)
+    flat = lambda v: _auto(lambda t: np.full(len(t), v), seconds=3.0)  # noqa: E731
+    plain = effects.delay(dry, SR, 0.25, 0.4, 0.5)
+    curve = effects.delay(dry, SR, flat(0.25), flat(0.4), flat(0.5))
+    assert len(curve) >= len(plain)
+    assert np.abs(curve[:len(plain)] - plain).max() < 1e-3
+    plain = effects.reverb(dry, SR, 0.5, 0.5)
+    curve = effects.reverb(dry, SR, flat(0.5), flat(0.5))
+    assert len(curve) == len(plain)
+    assert np.abs(curve - plain).max() < 1e-4
+    plain = effects.lofi(dry, SR, 0.6)
+    curve = effects.lofi(dry, SR, flat(0.6))
+    assert np.abs(curve - plain).max() < 1e-4
+
+
+def test_automated_mix_is_heard_only_where_it_is_up():
+    """Echo and reverb are sends: what enters while the mix is 0 has no echo."""
+    tone = np.zeros((3 * SR, 2), dtype=np.float32)
+    for start in (0.2, 1.7):  # two clicks, one with the mix down, one with it up
+        tone[int(start * SR):int(start * SR) + 200] = 0.8
+    up_late = _auto(lambda t: np.where(t < 1.5, 0.0, 1.0))
+    out = effects.delay(tone, SR, 0.3, 0.0, up_late)
+    assert _rms(out, 0.45, 0.6) < 1e-6  # the first click: no echo
+    assert _rms(out, 1.95, 2.1) > 0.01  # the second: its echo 0.3 s later
+    out = effects.reverb(tone, SR, up_late, 0.3)
+    assert _rms(out, 0.25, 1.4) < 1e-6
+    assert _rms(out, 1.75, 2.5) > 1e-3
+
+
+def test_automated_lofi_leaves_the_sound_alone_where_it_is_zero():
+    t = np.arange(2 * SR) / SR
+    dry = np.stack([0.3 * np.sin(2 * np.pi * 440 * t)] * 2, axis=1).astype(np.float32)
+    amount = _auto(lambda t: np.where(t < 1.0, 0.0, 1.0), seconds=2.0)
+    out = effects.lofi(dry, SR, amount)
+    assert np.array_equal(out[:int(0.98 * SR)], dry[:int(0.98 * SR)])
+    assert np.abs(out[int(1.1 * SR):] - dry[int(1.1 * SR):]).max() > 0.01
+    # The offset moves the curve: from second 1 it is crushed from the first sample.
+    shifted = effects.lofi(dry, SR, amount, offset=1.0)
+    assert np.abs(shifted[:SR // 2] - dry[:SR // 2]).max() > 0.01
+
+
+def test_automated_delay_time_bends_the_echo():
+    t = np.arange(2 * SR) / SR
+    dry = np.stack([0.3 * np.sin(2 * np.pi * 440 * t)] * 2, axis=1).astype(np.float32)
+    dry[SR:] = 0.0
+    sweep = _auto(lambda t: 0.2 + 0.2 * t, seconds=4.0)  # the echo gets later and later
+    out = effects.delay(dry, SR, sweep, 0.0, 1.0, ping_pong=False)
+    # The echo of a tone read by a moving head is lower: count its zero crossings.
+    echo = out[int(1.25 * SR):int(1.35 * SR), 0]
+    crossings = np.count_nonzero(np.diff(np.signbit(echo)))
+    assert 0 < crossings < 0.1 * 2 * 440 * 0.9
+
+
+def test_automated_reverb_size_blends_the_rooms():
+    tone = np.zeros((2 * SR, 2), dtype=np.float32)
+    tone[:200] = 0.8
+    tone[SR:SR + 200] = 0.8
+    second = tone.copy()
+    second[:SR] = 0.0
+    small, big = effects.reverb(tone, SR, 1.0, 0.0), effects.reverb(second, SR, 1.0, 1.0)
+    grows = _auto(lambda t: np.where(t < 0.9, 0.0, 1.0), seconds=2.0)
+    out = effects.reverb(tone, SR, 1.0, grows)
+    # The first click rings like the small room, the second like the big one.
+    assert np.abs(out[:int(0.9 * SR)] - small[:int(0.9 * SR)]).max() < 1e-4
+    assert _rms(out, 1.6, 2.5) == pytest.approx(_rms(big, 1.6, 2.5), rel=0.1)
+
+
+def test_render_with_an_animated_effect_follows_it():
+    spec = interpret.BoardSpec()
+    mapping = interpret.Mapping()
+    layer = mixer.LayerInput(name="L", strokes=[_stroke_line(0.0, spec.length * spec.seconds_width
+                                                             * 0.99, 1.0)])
+    plain = mixer.render([layer], spec, mapping, 22050, master_fx=None)
+    crushed = _auto(lambda t: np.where(t < spec.length / 2, 0.0, 1.0), seconds=spec.length)
+    fx = mixer.LayerFx(lofi=crushed)
+    animated = mixer.render([replace(layer, fx=fx)], spec, mapping, 22050, master_fx=None)
+    assert animated.key != plain.key
+    n = len(plain.audio)
+    first = slice(2205, n // 2 - 2205)
+    second = slice(n // 2 + 2205, n - 4410)
+    assert np.abs(animated.audio[first] - plain.audio[first]).max() < 1e-4
+    assert np.abs(animated.audio[second] - plain.audio[second]).max() > 0.01
+    # Another moment of the curve is another sound (a repetition of a section).
+    later = mixer.render([replace(layer, fx=fx)], spec, mapping, 22050, master_fx=None,
+                         time_offset=spec.length / 2)
+    assert later.key != animated.key
+    # A plain layer ignores the moment: same key, the cache is shared.
+    assert mixer.render([layer], spec, mapping, 22050, master_fx=None,
+                        time_offset=3.0).key == plain.key
+    # Instrument effects (on the strokes) follow their curve too.
+    stroke = replace(layer.strokes[0], fx=astuple_fx(fx))
+    inst = mixer.render([replace(layer, strokes=[stroke])], spec, mapping, 22050,
+                        master_fx=None)
+    assert np.abs(inst.audio[first] - plain.audio[first]).max() < 1e-4
+    assert np.abs(inst.audio[second] - plain.audio[second]).max() > 0.01
+
+
+def astuple_fx(fx):
+    from dataclasses import astuple
+    return astuple(fx)
+
+
 def test_preview_gives_the_notes_of_the_render():
     spec = interpret.BoardSpec()
     mapping = interpret.Mapping()

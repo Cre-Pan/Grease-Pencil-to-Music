@@ -69,12 +69,40 @@ def material_gain(material):
 FX_FIELDS = ("delay_mix", "delay_beats", "delay_feedback", "reverb_mix", "reverb_size", "lofi")
 
 
-def material_fx(material):
-    """Instrument effects as a tuple, or None when they are all off."""
+def material_fx(material, timing=None):
+    """Instrument effects as a tuple, or None when they are all off.
+
+    With ``timing`` (``(first frame, seconds, fps)``, see engine.fx_timing) the
+    parameters with keyframes or F-Curve modifiers are an :class:`effects.Automation`
+    (their value for every moment of the sound) instead of a number."""
     fx = getattr(material, "gp2m_fx", None) if material is not None else None
-    if fx is None or (fx.delay_mix <= 0 and fx.reverb_mix <= 0 and fx.lofi <= 0):
+    if fx is None:
+        return None
+    if timing is not None:
+        key = (material.as_pointer(), tuple(timing))
+        if key not in _fx_memo:  # read once per read_composition (every drawing uses it)
+            _fx_memo[key] = _animated_material_fx(fx, timing)
+        found = _fx_memo[key]
+        if found is not False:
+            return found
+    if fx.delay_mix <= 0 and fx.reverb_mix <= 0 and fx.lofi <= 0:
         return None
     return tuple(round(float(getattr(fx, name)), 4) for name in FX_FIELDS)
+
+
+_fx_memo = {}  # (material pointer, timing) -> tuple, None, or False (not animated)
+
+
+def _animated_material_fx(fx, timing):
+    """:func:`material_fx` of effects with F-Curves, or False when none has one."""
+    from . import animix, effects
+    if not animix.fx_animated(fx):
+        return False
+    values = animix.fx_values(fx, timing)
+    if all(effects.peak(values[name]) <= 0 for name in ("delay_mix", "reverb_mix", "lofi")):
+        return None
+    return tuple(values[name] if effects.is_automated(values[name])
+                 else round(values[name], 4) for name in FX_FIELDS)
 
 
 def material_muted(material):
@@ -82,8 +110,11 @@ def material_muted(material):
                 and material.grease_pencil.hide)
 
 
-def read_drawing(drawing, materials, layer_name, matrix=None, radius_divisors=None):
-    """Return the audible strokes of one drawing as :class:`StrokeData`."""
+def read_drawing(drawing, materials, layer_name, matrix=None, radius_divisors=None,
+                 fx_timing=None):
+    """Return the audible strokes of one drawing as :class:`StrokeData`.
+
+    ``fx_timing``: see :func:`material_fx` (animated instrument effects)."""
     curves = len(drawing.strokes)
     if curves == 0:
         return []  # an empty drawing reports one offset but cannot read it
@@ -125,7 +156,8 @@ def read_drawing(drawing, materials, layer_name, matrix=None, radius_divisors=No
         if idx not in per_material:
             material = materials[idx] if 0 <= idx < len(materials) else None
             per_material[idx] = None if material_muted(material) else (
-                material_instrument(material), material_gain(material), material_fx(material))
+                material_instrument(material), material_gain(material),
+                material_fx(material, fx_timing))
         found = per_material[idx]
         if found is None:
             continue
@@ -154,14 +186,17 @@ def audible_layers(gp):
             if not (is_hidden(layer) or is_board_layer(layer) or layer_silent(gp, layer.name))]
 
 
-def read_composition(obj, frame_number, use_modifiers=False, depsgraph=None, only=None):
+def read_composition(obj, frame_number, use_modifiers=False, depsgraph=None, only=None,
+                     fx_timing=None):
     """Read every visible user layer of a composition object.
 
     With ``use_modifiers`` the evaluated strokes (after modifiers such as
     Noise or Array) of the current frame are read instead of the originals.
     ``only``: a set of layer names to read (the others are skipped).
+    ``fx_timing``: read the instrument effects that change in time (:func:`material_fx`).
     """
     materials = [slot.material for slot in obj.material_slots]
+    _fx_memo.clear()
     gp = obj.data
     divisors = None
     if use_modifiers:
@@ -184,7 +219,8 @@ def read_composition(obj, frame_number, use_modifiers=False, depsgraph=None, onl
             drawing = drawing_at(layer, frame_number)
         if drawing is not None:
             read.strokes = read_drawing(drawing, materials, layer.name,
-                                        _board_space(obj, layer.matrix_local), divisors)
+                                        _board_space(obj, layer.matrix_local), divisors,
+                                        fx_timing)
         result.append(read)
     return result
 

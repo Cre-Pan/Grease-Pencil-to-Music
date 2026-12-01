@@ -4269,6 +4269,134 @@ def test_editing_the_curves_updates_the_sound(comp):
     handlers._full.clear()
 
 
+def _step(owner, prop, frames_values):
+    """Keyframes of ``owner.prop`` that jump (constant interpolation)."""
+    for frame, value in frames_values:
+        setattr(owner, prop, value)
+        owner.keyframe_insert(prop, frame=frame)
+    curve = _curve(owner.id_data, owner.path_from_id(prop))
+    for point in curve.keyframe_points:
+        point.interpolation = "CONSTANT"
+    curve.update()
+    return curve
+
+
+def _difference(a, b, rate, start, stop):
+    n = min(len(a), len(b))
+    lo, hi = int(start * rate), min(int(stop * rate), n)
+    return float(np.sqrt(np.mean((np.asarray(a[lo:hi], np.float64)
+                                  - np.asarray(b[lo:hi], np.float64)) ** 2)))
+
+
+def test_layer_effect_with_keyframes_changes_in_time(comp):
+    """Lo-fi keyframed on the layer (0, then 1 from 4 s): the sound is crushed only from
+    there, and editing the curve renders again."""
+    engine, props, handlers = sub("engine"), sub("props"), sub("handlers")
+    scene = bpy.context.scene
+    fps = scene.render.fps / scene.render.fps_base
+    comp.gp2m.length = 8.0
+    layer = _steady_stroke(comp)
+    clean = engine.regenerate(comp)
+    item = props.find_layer_settings(comp.data, layer.name)
+    item.use_lofi = True
+    curve = _step(item, "lofi", [(scene.frame_start, 0.0),
+                                 (scene.frame_start + round(4 * fps), 1.0)])
+    scene.frame_set(scene.frame_start + round(5 * fps))  # the value of this frame: 1
+    result = engine.regenerate(comp)
+    rate = result.sample_rate
+    before = _difference(result.audio, clean.audio, rate, 0.5, 3.5)
+    after = _difference(result.audio, clean.audio, rate, 4.5, 7.5)
+    assert after > 0.01 and before < after * 0.1
+    # The same sound from any frame: the curve is read, not this frame's value.
+    scene.frame_set(scene.frame_start)
+    assert engine.regenerate(comp).key == result.key
+    # Editing the curve in the Graph Editor marks the composition for a new render.
+    bpy.context.view_layer.update()
+    handlers._dirty.clear()
+    curve.keyframe_points[1].co.x = scene.frame_start + round(2 * fps)
+    curve.update()
+    comp.data.animation_data.action.update_tag()
+    bpy.context.view_layer.update()
+    assert comp.name in handlers._dirty
+    handlers._dirty.clear()
+    handlers._full.clear()
+    moved = engine.regenerate(comp)
+    assert _difference(moved.audio, clean.audio, rate, 2.5, 3.5) > 0.01
+
+
+def test_effect_checkbox_with_keyframes_switches_it(comp):
+    engine, props = sub("engine"), sub("props")
+    scene = bpy.context.scene
+    fps = scene.render.fps / scene.render.fps_base
+    comp.gp2m.length = 8.0
+    layer = _steady_stroke(comp)
+    clean = engine.regenerate(comp)
+    item = props.find_layer_settings(comp.data, layer.name)
+    item.lofi = 1.0
+    _step(item, "use_lofi", [(scene.frame_start, False),
+                             (scene.frame_start + round(4 * fps), True)])
+    result = engine.regenerate(comp)
+    rate = result.sample_rate
+    before = _difference(result.audio, clean.audio, rate, 0.5, 3.5)
+    after = _difference(result.audio, clean.audio, rate, 4.5, 7.5)
+    assert after > 0.01 and before < after * 0.1
+
+
+def test_instrument_effect_with_keyframes_changes_in_time(comp):
+    """The instrument's (material's) effects follow their keyframes too, and an edit of
+    the material's curves renders again."""
+    engine, handlers = sub("engine"), sub("handlers")
+    scene = bpy.context.scene
+    fps = scene.render.fps / scene.render.fps_base
+    comp.gp2m.length = 8.0
+    _steady_stroke(comp)
+    clean = engine.regenerate(comp)
+    material = comp.material_slots[0].material
+    curve = _step(material.gp2m_fx, "lofi", [(scene.frame_start, 0.0),
+                                             (scene.frame_start + round(4 * fps), 1.0)])
+    scene.frame_set(scene.frame_start)  # the value of this frame: 0 (it used to be off)
+    result = engine.regenerate(comp)
+    rate = result.sample_rate
+    before = _difference(result.audio, clean.audio, rate, 0.5, 3.5)
+    after = _difference(result.audio, clean.audio, rate, 4.5, 7.5)
+    assert after > 0.01 and before < after * 0.1
+    bpy.context.view_layer.update()
+    handlers._dirty.clear()
+    curve.keyframe_points[1].co.y = 0.0
+    curve.update()
+    material.animation_data.action.update_tag()
+    bpy.context.view_layer.update()
+    assert comp.name in handlers._dirty
+    handlers._dirty.clear()
+    handlers._full.clear()
+    material.animation_data_clear()
+    material.gp2m_fx.lofi = 0.0
+
+
+def test_animated_effect_in_sections_changes_every_repetition(comp):
+    """With keyframe sections every repetition of a loop reads the curve at its own
+    moment: lo-fi from 3 s crushes the second half of the second repetition on."""
+    engine, props = sub("engine"), sub("props")
+    scene = bpy.context.scene
+    fps = scene.render.fps / scene.render.fps_base
+    start = scene.frame_start
+    comp.gp2m.length = 2.0
+    layer = _steady_stroke(comp)
+    add_stroke(comp, 0, line(comp, 0.05, 1.95, 64, n=200), frame=start + round(6 * fps))
+    comp.gp2m.use_sections = True
+    clean = engine.regenerate(comp)
+    assert clean.sections == (0.0, 6.0)
+    item = props.find_layer_settings(comp.data, layer.name)
+    item.use_lofi = True
+    _step(item, "lofi", [(start, 0.0), (start + round(3 * fps), 1.0)])
+    result = engine.regenerate(comp)
+    rate = result.sample_rate
+    assert _difference(result.audio, clean.audio, rate, 0.3, 2.7) < 1e-3
+    assert _difference(result.audio, clean.audio, rate, 3.3, 3.8) > 0.01
+    assert _difference(result.audio, clean.audio, rate, 4.3, 5.7) > 0.01
+    comp.gp2m.use_sections = False
+
+
 def test_timeline_notes_preview_and_layer_colors(comp):
     """The Timeline shows the notes of the strokes before their sound is computed,
     colored like the layer's clip in the Sequencer."""
