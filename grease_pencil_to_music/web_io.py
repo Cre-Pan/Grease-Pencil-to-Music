@@ -63,41 +63,32 @@ def _slot_for(comp, layer_name, key, sounds, cache):
     return index
 
 
-def _write_attribute(drawing, name, kind, domain, start, values, default):
-    attrs = drawing.attributes
-    attr = attrs.get(name) or attrs.new(name, kind, domain)
-    dtype = np.int32 if kind in ("INT", "BOOLEAN") else np.float32
-    current = np.full(len(attr.data), default, dtype=dtype)
-    attr.data.foreach_get("value", current)
-    current[start:start + len(values)] = values
-    attr.data.foreach_set("value", current)
-
-
 def _add_strokes(drawing, strokes, slots, offset=(0.0, 0.0)):
     """Add ``web_project.Stroke`` objects with all their attributes (``offset``: board
     coordinates -> the composition's own)."""
     if not strokes:
         return
     first_curve = len(drawing.strokes)
-    position = drawing.attributes.get("position")
-    first_point = len(position.data) if position is not None and first_curve else 0
+    first_point = board.point_count(drawing)
     board.add_strokes_bulk(drawing, [(s.x, s.z, s.radius, slot)
                                      for s, slot in zip(strokes, slots)], offset)
     counts = [len(s.x) for s in strokes]
     opacity = np.concatenate([np.full(n, s.opacity, np.float32) for s, n in zip(strokes, counts)])
-    _write_attribute(drawing, "opacity", "FLOAT", "POINT", first_point, opacity, 1.0)
+    attrs = drawing.attributes
+    board.write_attribute(attrs, "opacity", "FLOAT", "POINT", "value", first_point, opacity, 1.0)
     if any(s.times is not None for s in strokes):
         times = np.concatenate([
             (s.times if s.times is not None else np.zeros(n)).astype(np.float32)
             for s, n in zip(strokes, counts)])
-        _write_attribute(drawing, "delta_time", "FLOAT", "POINT", first_point, times, 0.0)
+        board.write_attribute(attrs, "delta_time", "FLOAT", "POINT", "value", first_point,
+                              times, 0.0)
     if any(s.softness for s in strokes):
-        _write_attribute(drawing, "softness", "FLOAT", "CURVE", first_curve,
-                         np.array([s.softness for s in strokes], np.float32), 0.0)
+        board.write_attribute(attrs, "softness", "FLOAT", "CURVE", "value", first_curve,
+                              np.array([s.softness for s in strokes], np.float32), 0.0)
     if any(s.filled for s in strokes):
         fill = np.array([first_curve + i + 1 if s.filled else 0 for i, s in enumerate(strokes)],
                         np.int32)
-        _write_attribute(drawing, "fill_id", "INT", "CURVE", first_curve, fill, 0)
+        board.write_attribute(attrs, "fill_id", "INT", "CURVE", "value", first_curve, fill, 0)
         for i, s in enumerate(strokes):
             if s.filled:
                 drawing.strokes[first_curve + i].cyclic = True

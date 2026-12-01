@@ -116,14 +116,20 @@ def read_drawing(drawing, materials, layer_name, matrix=None, radius_divisors=No
     times = _attribute(drawing, "delta_time", points) if has_time else None
 
     strokes = []
+    per_material = {}  # material slot -> (instrument, gain, fx), or None when muted
     for i in range(curves):
         a, b = int(offsets[i]), int(offsets[i + 1])
         if b <= a:
             continue
         idx = int(material_index[i])
-        material = materials[idx] if 0 <= idx < len(materials) else None
-        if material_muted(material):
+        if idx not in per_material:
+            material = materials[idx] if 0 <= idx < len(materials) else None
+            per_material[idx] = None if material_muted(material) else (
+                material_instrument(material), material_gain(material), material_fx(material))
+        found = per_material[idx]
+        if found is None:
             continue
+        instrument, gain, fx = found
         strokes.append(StrokeData(
             x=position[a:b, 0].astype(np.float64),
             z=position[a:b, 2].astype(np.float64),
@@ -131,10 +137,10 @@ def read_drawing(drawing, materials, layer_name, matrix=None, radius_divisors=No
             opacity=opacity[a:b].astype(np.float64),
             color=None if color is None else color[a:b].astype(np.float64),
             softness=float(softness[i]),
-            instrument=material_instrument(material),
+            instrument=instrument,
             layer=layer_name,
-            gain=material_gain(material),
-            fx=material_fx(material),
+            gain=gain,
+            fx=fx,
             filled=bool(fill_id[i] != 0) and b - a >= 3,
             cyclic=bool(cyclic[i]),
             times=None if times is None else times[a:b].astype(np.float64),

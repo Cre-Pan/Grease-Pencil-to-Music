@@ -158,7 +158,8 @@ def note_geometry(data, start_frame, fps, to_x, width, y0, y1, show_notes=True,
         yb = ya + thickness
         level = np.clip(np.ceil(velocity / 127.0 * VELOCITY_LEVELS), 1, VELOCITY_LEVELS)
         palette = sorted(set(rgbs))
-        index = np.fromiter((palette.index(c) for c in rgbs), np.int64, len(rgbs))
+        position = {rgb: k for k, rgb in enumerate(palette)}
+        index = np.fromiter((position[c] for c in rgbs), np.int64, len(rgbs))
         mark = np.minimum(xa + ATTACK_PIXELS, xb)
         for k, rgb in enumerate(palette):
             for lv in range(1, VELOCITY_LEVELS + 1):

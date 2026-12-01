@@ -486,7 +486,7 @@ def _layer_signatures(obj, layers, scene=None):
 
 
 def _keep_info(obj, scene):
-    """What :func:`render_active_layer` compares against next time (read now, with the
+    """What :func:`plan_active_layer` compares against next time (read now, with the
     strokes the render reads)."""
     if obj.gp2m.use_sections:
         return None
@@ -550,16 +550,8 @@ def plan_active_layer(obj, scene):
     return compute_active, reads
 
 
-def render_active_layer(obj, scene):
-    """Render only the active layer (see :func:`plan_active_layer`): ``(result, reads)``
-    or ``(None, None)``."""
-    fn, reads = plan_active_layer(obj, scene)
-    result = compute(fn) if fn is not None else None
-    return (result, reads) if result is not None else (None, None)
-
-
 def _keep_layers(obj, scene, result, info=None):
-    """Remember each layer's sound, for :func:`render_active_layer`."""
+    """Remember each layer's sound, for :func:`plan_active_layer`."""
     st = state(obj)
     if obj.gp2m.use_sections or not result.layers:
         st["layers"] = None
@@ -594,27 +586,39 @@ AUDIO_FORMATS = {
 }
 
 
-def _write_wav(path, audio, sample_rate):
+def _audio_data(audio):
+    data = np.ascontiguousarray(audio, dtype=np.float32)
+    if data.ndim != 2 or len(data) == 0:
+        data = np.zeros((max(1, len(data)), 2), dtype=np.float32)
+    return data
+
+
+def pcm16(audio):
+    """The 16-bit PCM bytes of a WAV file of ``audio`` (any thread: plain NumPy)."""
+    pcm = np.clip(_audio_data(audio), -1.0, 1.0)
+    pcm *= 32767.0
+    return pcm.astype("<i2").tobytes()
+
+
+def _write_wav(path, pcm, sample_rate):
     """16-bit PCM WAV with Python's wave module: no FFmpeg involved.
 
     Blender's FFmpeg writer fails on some lengths/rates ("filling the audio
     frame failed with ffmpeg"), so WAV files never go through it.
     """
-    pcm = (np.clip(audio, -1.0, 1.0) * 32767.0).astype("<i2")
     with wave.open(path, "wb") as handle:
         handle.setnchannels(2)
         handle.setsampwidth(2)
         handle.setframerate(int(sample_rate))
-        handle.writeframes(pcm.tobytes())
+        handle.writeframes(pcm)
 
 
-def write_audio(path, audio, sample_rate, fmt="WAV", bitrate_kbps=192):
-    data = np.ascontiguousarray(audio, dtype=np.float32)
-    if data.ndim != 2 or len(data) == 0:
-        data = np.zeros((max(1, len(data)), 2), dtype=np.float32)
+def write_audio(path, audio, sample_rate, fmt="WAV", bitrate_kbps=192, pcm=None):
+    """``pcm``: the bytes of :func:`pcm16` already computed (WAV only)."""
     if fmt == "WAV":
-        _write_wav(path, data, sample_rate)
+        _write_wav(path, pcm if pcm is not None else pcm16(audio), sample_rate)
         return
+    data = _audio_data(audio)
     container, codec, _ext = AUDIO_FORMATS[fmt]
     errors = []
     # FFmpeg encoders work in fixed frames: retry with the length padded to a
@@ -1387,13 +1391,6 @@ def layout_layers(scene, obj, meta):
     st["layer_groups"] = sorted(metas)
 
 
-def layer_channel_order(obj, names):
-    """``names`` in the order of the layers (bottom first): channel 1, 2, ... inside
-    the meta-clip."""
-    order = [layer.name for layer in board.user_layers(obj.data)]
-    return sorted(names, key=lambda name: order.index(name) if name in order else len(order))
-
-
 MUTE_KEY = "gp2m_mute"  # the mute the add-on last gave a strip (layer or composition)
 
 
@@ -1422,7 +1419,7 @@ def sync_layer_mutes(scene, obj):
         set_clip_mute(group_meta, bool(item is not None and item.mute))
 
 
-def _place_layer_strips(scene, obj, result):
+def _place_layer_strips(scene, obj, result, pcm=None):
     """One strip per layer inside the composition's meta-clip (channel 1 = first
     layer): a file is written only for the layers whose sound changed, a strip is
     recreated only when its length or channel changed (volume, pan and mute set in
@@ -1464,7 +1461,7 @@ def _place_layer_strips(scene, obj, result):
     # The audio of each layer file (read-only arrays, shared with the mixer's cache).
     paths, sounds = st.setdefault("layer_paths", {}), st.setdefault("layer_audio", {})
     fps = scene.render.fps / scene.render.fps_base
-    for index, (name, audio) in enumerate(result.stems):
+    for name, audio in result.stems:
         strip, channel = strips.get(name), channels[name]
         inside = strip is not None and _same_meta(strip.parent_meta(), containers[name])
         frames = max(1, int(round(len(audio) / result.sample_rate * fps)))
@@ -1481,7 +1478,8 @@ def _place_layer_strips(scene, obj, result):
         if not same_sound:
             path = os.path.join(cache_dir(),
                                 f"{_safe(obj.name)}_{_safe(name)}_{time.time_ns()}.wav")
-            write_audio(path, audio, result.sample_rate, "WAV")
+            write_audio(path, audio, result.sample_rate, "WAV",
+                        pcm=(pcm or {}).get(name))
         if placed and strip.sound is not None and strip.sound.users == 1:
             strip.sound.filepath = path  # reloads the audio, playback goes on
         else:
@@ -1850,6 +1848,7 @@ class Job:
         self.force, self.per_layer = force, per_layer
         self.fn = self.reads = self.keep = self.result = self.error = None
         self.partial = False
+        self.pcm = None  # WAV bytes encoded in the worker: {layer name (None: mix): bytes}
         self.began = time.perf_counter()
         self.generation = 0
         self.epoch = _epoch[0]
@@ -1898,12 +1897,15 @@ def prepare(obj, scene=None, force=False, only_active=False):
     return job
 
 
-def run(job):
-    """Compute the sound of ``job`` (any thread: no Blender data is touched)."""
+def run(job, encode=False):
+    """Compute the sound of ``job`` (any thread: no Blender data is touched).
+    ``encode``: also make the WAV bytes (the worker thread, see :func:`_encode`)."""
     try:
         job.result = compute(job.fn)
     except Exception as error:  # noqa: BLE001 - raised again by apply()
         job.error = (error, traceback.format_exc())
+    if encode:
+        _encode(job)
     job.done = True
     return job
 
@@ -1941,11 +1943,12 @@ def apply(job):
                     and len(composition_strips(scene, obj)) == 1)
     if job.force or st.get("key") != key or not files_ok:
         if per_layer:
-            _place_layer_strips(scene, obj, result)
+            _place_layer_strips(scene, obj, result, job.pcm)
             _forget_file(st.pop("path", None))
         else:
             path = os.path.join(cache_dir(), f"{_safe(obj.name)}_{time.time_ns()}.wav")
-            write_audio(path, result.audio, result.sample_rate, "WAV")
+            write_audio(path, result.audio, result.sample_rate, "WAV",
+                        pcm=(job.pcm or {}).get(None))
             fps = scene.render.fps / scene.render.fps_base
             frames = max(1, int(round(len(result.audio) / result.sample_rate * fps)))
             _remove_layer_strips(scene, obj)
@@ -2030,15 +2033,30 @@ def _work():
         if job is None:  # stop_background()
             return
         if job.current():
-            run(job)
+            run(job, encode=True)
         else:
             job.done = True  # a newer render of the same composition is on its way
 
 
+def _encode(job):
+    """The WAV bytes of the sound, made in the worker: Blender's thread then only writes
+    them (encoding a layer took ~4 ms of the interface's time)."""
+    result = job.result
+    if result is None or job.error is not None or not job.current():
+        return
+    try:
+        if job.per_layer:
+            job.pcm = {name: pcm16(audio) for name, audio in result.stems}
+        else:
+            job.pcm = {None: pcm16(result.audio)}
+    except Exception:  # noqa: BLE001 - apply() encodes them itself
+        job.pcm = None
+
+
 def _apply_tick():
-    from .handlers import brush_running, transform_running
+    from .handlers import drawing_held
     done = [job for job in _pending if job.done]
-    if done and (transform_running() or brush_running()):
+    if done and drawing_held():
         return 0.1  # strips are not touched while G or a brush stroke is going on
     for job in done:
         _pending.remove(job)
@@ -2077,8 +2095,8 @@ def wait_background(timeout=30.0):
     end = time.monotonic() + timeout
     while _pending and time.monotonic() < end:
         if all(job.done for job in _pending):
-            from .handlers import brush_running, transform_running
-            if transform_running() or brush_running():
+            from .handlers import drawing_held
+            if drawing_held():
                 return False
             _apply_tick()
         else:

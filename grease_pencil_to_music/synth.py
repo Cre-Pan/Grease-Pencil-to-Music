@@ -791,7 +791,7 @@ _GM_DRUMS = {35: "KICK", 36: "KICK", 37: "RIM", 38: "SNARE", 40: "SNARE", 39: "C
 
 def _recorded_by_program():
     melodic, drums = {}, {}
-    for ident, rec in RECORDINGS.items():
+    for ident in RECORDINGS:
         inst = INSTRUMENT_BY_ID[ident]
         if inst.percussive:
             drums.setdefault(inst.drum_note, ident)

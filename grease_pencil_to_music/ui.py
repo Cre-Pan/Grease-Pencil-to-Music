@@ -789,13 +789,6 @@ def draw_board_look(layout, s):
     layout.prop(s, "show_beats")
 
 
-def draw_board(layout, s):
-    """Every board setting in one column (used outside the panels)."""
-    for draw in (draw_board_time, draw_board_range, draw_board_look):
-        draw(layout.column(), s)
-    layout.operator("gp2m.rebuild_board", icon="GRID")
-
-
 def draw_lanes(layout, s):
     """Bit: the lanes from the top, each with its percussion."""
     layout.prop(s, "lanes")
@@ -882,12 +875,6 @@ INSTRUMENT_FX = (
     ("Riverbero", draw_fx_instrument_reverb, "reverb_mix"),
     ("Lo-fi", draw_fx_instrument_lofi, "lofi"),
 )
-
-
-def draw_effects(layout, fx):
-    """Instrument effects in one column (used outside the panels)."""
-    for _label, draw, _amount in INSTRUMENT_FX:
-        draw(layout, fx)
 
 
 def draw_layer_details(layout, gp, layer):

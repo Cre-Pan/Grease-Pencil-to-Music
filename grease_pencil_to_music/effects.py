@@ -253,24 +253,30 @@ def _block_gain_to_samples(gain, n):
 
 
 def _blocks(buffer, stat):
+    """``stat`` of every block of MASTER_BLOCK samples (the last one padded with
+    silence). The whole blocks are read in place: no padded copy of the buffer."""
+    buffer = np.asarray(buffer, dtype=np.float64)
     n = len(buffer)
-    count = -(-n // MASTER_BLOCK)
-    padded = np.zeros((count * MASTER_BLOCK, 2), dtype=np.float64)
-    padded[:n] = buffer
-    frames = padded.reshape(count, MASTER_BLOCK, 2)
-    return stat(frames)
+    whole = n // MASTER_BLOCK
+    parts = []
+    if whole:
+        parts.append(stat(np.ascontiguousarray(buffer[:whole * MASTER_BLOCK]).reshape(
+            whole, MASTER_BLOCK, 2)))
+    if n > whole * MASTER_BLOCK:
+        tail = np.zeros((1, MASTER_BLOCK, 2), dtype=np.float64)
+        tail[0, :n - whole * MASTER_BLOCK] = buffer[whole * MASTER_BLOCK:]
+        parts.append(stat(tail))
+    return parts[0] if len(parts) == 1 else np.concatenate(parts)
 
 
-def compress(buffer, rate, **settings):
-    """Soft-knee RMS compressor, both channels linked."""
-    if len(buffer) == 0:
-        return buffer
-    return buffer * compress_gain(buffer, rate, **settings)[:, None]
+def _block_peaks(frames):
+    """Loudest sample of each block (max of |x| without an |x| copy)."""
+    return np.maximum(frames.max(axis=(1, 2)), -frames.min(axis=(1, 2)))
 
 
 def compress_gain(buffer, rate, threshold_db=-16.0, ratio=2.5, knee_db=8.0, attack=0.012,
                   release=0.25):
-    """Per-sample gain of :func:`compress` (both channels linked)."""
+    """Per-sample gain of a soft-knee RMS compressor (both channels linked)."""
     if len(buffer) == 0:
         return np.ones(0)
     level = _db(_blocks(buffer, lambda f: np.sqrt(np.mean(f ** 2, axis=(1, 2)) * 2.0)))
@@ -316,7 +322,7 @@ def limit_gain(buffer, rate, ceiling_db=LIMIT_CEILING_DB, lookahead=0.004, relea
     if len(buffer) == 0:
         return np.ones(0)
     ceiling = 10.0 ** (ceiling_db / 20.0)
-    peak = _blocks(buffer, lambda f: np.max(np.abs(f), axis=(1, 2)))
+    peak = _blocks(buffer, _block_peaks)
     need = np.minimum(1.0, ceiling / np.maximum(peak, 1e-9))
     ahead = max(1, int(np.ceil(lookahead * rate / MASTER_BLOCK)))
     for k in range(1, ahead + 1):  # start turning down a few blocks early
@@ -488,15 +494,17 @@ def master_dynamics(stems, rate, loop=True, wrap=2.0, want_stems=False):
     outs = None
     if want_stems:
         gain = glue * final  # one gain per sample, both channels...
-        over = np.abs(driven) >= SOFT_CLIP_KNEE
-        if over.any():  # ...but each channel above the knee has its own
+        rows, cols = np.nonzero(np.abs(driven) >= SOFT_CLIP_KNEE)
+        if len(rows):  # ...but each channel above the knee has its own
             gain = np.repeat(gain, 2, axis=1)
-            rows = np.nonzero(over)[0]
-            gain[over] = glue[rows, 0] * (saturated[over] / driven[over]) * final[rows, 0]
+            gain[rows, cols] = (glue[rows, 0] * (saturated[rows, cols] / driven[rows, cols])
+                                * final[rows, 0])
         outs = []
         for stem in stems:
             if len(stem) < n:
                 stem = np.concatenate((np.asarray(stem, dtype=np.float64),
                                        np.zeros((n - len(stem), 2))))
-            outs.append(np.multiply(stem, gain, dtype=np.float64).astype(np.float32))
+            out = np.empty((n, 2), dtype=np.float32)  # computed in float64, stored once
+            np.multiply(stem, gain, out=out, dtype=np.float64, casting="same_kind")
+            outs.append(out)
     return mix.astype(np.float32), outs

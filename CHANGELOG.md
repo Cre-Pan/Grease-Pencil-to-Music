@@ -358,6 +358,34 @@
   tenendo premuto uno strumento lo senti suonare di più: un accordo arpeggiato che resta, o un
   piccolo ritmo per le percussioni.
 
+## 0.0.48
+
+Add-on più leggero, stesso comportamento.
+
+- **Riproduzione più fluida**: il numero del fotogramma nel riquadro della testina è scritto
+  tutto in una volta invece che punto per punto: ogni fotogramma della riproduzione costa circa
+  0,5 ms invece di quasi 3 ms.
+- **Tavola ricostruita 10 volte più in fretta** (circa 5 ms invece di 50): cambiando ottave,
+  durata, righe o tema, e aprendo un file vecchio.
+- **Meno scatti cambiando volume, pan o strumenti**: i file WAV dei livelli sono preparati nel
+  calcolo in sottofondo, e a Blender resta solo da scriverli: il tempo che l'interfaccia resta
+  ferma quando arriva il nuovo suono passa da circa 15 a circa 8 ms.
+- **Master più veloce** (compressore, saturazione, limiter): circa il 30% in meno, con lo stesso
+  identico suono (campione per campione).
+- **Lettura dei tratti più leggera**: strumento, volume ed effetti di ogni materiale sono letti
+  una volta sola per disegno invece che per ogni tratto (con i campioni non si controlla più il
+  file a ogni tratto).
+- Le maniglie della tavola nel viewport preparano i conti una volta per composizione invece che
+  per ogni maniglia; i blocchetti della Timeline trovano il loro colore senza cercarlo in lista.
+- **La nota più alta suona anche mentre disegni**: la riga in cima alla tavola (per esempio il
+  Do5 su un'ottava dal Do4) si sentiva nel suono calcolato ma non nell'anteprima durante il
+  disegno.
+- **L'ultimo strumento non si può togliere**: senza un altro strumento i suoi tratti finivano su
+  un materiale della tavola (quello della testina).
+- Codice pulito: tolte funzioni che nessuno usava più (vecchie forme delle maniglie, pannelli e
+  helper rimasti da versioni precedenti) e unite le copie della scrittura degli attributi dei
+  tratti (tavola, import MIDI, tastiera, progetti della web app).
+
 ## 0.0.47
 
 - **Volume e pan animati si sentono.** Un modificatore del Graph Editor (un'onda col
