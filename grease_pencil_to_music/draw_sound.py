@@ -181,7 +181,7 @@ def _play(obj, tip, event):
                       * reader.material_gain(material) * max(layer.opacity, 0.0))
             keyboard.note_on(ident, beat.lane_pitch(ident), int(s.sample_rate), volume)
         return
-    pitch = tip_pitch(z, engine.board_spec(s), mode, board.span(s))
+    pitch = tip_pitch(z, engine.board_spec(s), mode, board.dimensions(s)[0])
     if event == "start":
         _silence()
         _Live.instrument = reader.material_instrument(material)

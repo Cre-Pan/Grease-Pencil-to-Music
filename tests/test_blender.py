@@ -1575,6 +1575,49 @@ def test_sound_while_drawing_follows_the_stroke_being_drawn(comp, monkeypatch):
     assert draw_sound._tick() > 0  # the timer itself never fails (no Draw Mode here)
 
 
+def test_sound_while_drawing_plays_the_top_row(comp, monkeypatch):
+    """The top row of the board (e.g. C5 on one octave from C4) sounds in the render: it
+    sounds while drawing too (it was cut off as one row too many)."""
+    draw_sound, keyboard, board = sub("draw_sound"), sub("keyboard"), sub("board")
+    played = []
+
+    class Handle:
+        status = 1
+        pitch = 1.0
+        volume = 1.0
+
+        def stop(self):
+            self.status = 0
+
+    monkeypatch.setattr(keyboard, "note_on",
+                        lambda instrument, pitch, rate=44100, volume=1.0:
+                        played.append(pitch) or Handle())
+    monkeypatch.setattr(keyboard, "note_off", lambda handle: None)
+    scene = bpy.context.scene
+    layer = board.user_layers(comp.data)[0]
+    comp.data.layers.active = layer
+    draw_sound._Live.tracker = draw_sound.Tracker()
+    assert draw_sound.step(comp, scene, 0.0) is None
+    top = comp.gp2m.low_note + board.span(comp.gp2m)
+    add_stroke(comp, 0, [(0.5, row_z(comp, top))])
+    assert draw_sound.step(comp, scene, 0.01) == "start"
+    assert played == [top]
+    draw_sound.step(None, None, 1.0)
+
+
+def test_the_last_instrument_is_not_removed(comp):
+    """Without another instrument its strokes went to a material of the board."""
+    operators, board = sub("operators"), sub("board")
+    mats = comp.data.materials
+    while sum(not board.is_board_material(m) for m in mats) > 1:
+        operators.remove_material_slot(comp, 1)
+    add_stroke(comp, 0, line(comp, 0.5, 1.0, 60), material_index=0)
+    comp.active_material_index = 0
+    assert not bpy.ops.gp2m.remove_instrument.poll()
+    assert bpy.ops.gp2m.add_instrument(instrument="SINE") == {"FINISHED"}
+    assert bpy.ops.gp2m.remove_instrument.poll()
+
+
 # --- Web app project (.json) ----------------------------------------------------------------
 
 def _web_project_json():

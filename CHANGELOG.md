@@ -372,6 +372,11 @@ Add-on più leggero, stesso comportamento.
   file a ogni tratto).
 - Le maniglie della tavola nel viewport preparano i conti una volta per composizione invece che
   per ogni maniglia; i blocchetti della Timeline trovano il loro colore senza cercarlo in lista.
+- **La nota più alta suona anche mentre disegni**: la riga in cima alla tavola (per esempio il
+  Do5 su un'ottava dal Do4) si sentiva nel suono calcolato ma non nell'anteprima durante il
+  disegno.
+- **L'ultimo strumento non si può togliere**: senza un altro strumento i suoi tratti finivano su
+  un materiale della tavola (quello della testina).
 - Codice pulito: tolte funzioni che nessuno usava più (vecchie forme delle maniglie, pannelli e
   helper rimasti da versioni precedenti) e unite le copie della scrittura degli attributi dei
   tratti (tavola, import MIDI, tastiera, progetti della web app).

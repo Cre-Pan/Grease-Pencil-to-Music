@@ -541,6 +541,10 @@ def _active_material(context):
     return comp.material_slots[comp.active_material_index].material
 
 
+def _instrument_count(comp):
+    return sum(not board.is_board_material(slot.material) for slot in comp.material_slots)
+
+
 class GP2M_OT_remove_instrument(bpy.types.Operator):
     """Togli lo strumento (i suoi tratti passano al primo strumento della composizione)"""
 
@@ -556,14 +560,14 @@ class GP2M_OT_remove_instrument(bpy.types.Operator):
         if comp is None or not comp.material_slots:
             return False
         material = comp.material_slots[comp.active_material_index].material
-        return not board.is_board_material(material)
+        return not board.is_board_material(material) and _instrument_count(comp) > 1
 
     def execute(self, context):
         comp = active_composition(context)
         index = comp.active_material_index if self.index < 0 else self.index
         if not 0 <= index < len(comp.material_slots) or board.is_board_material(
-                comp.material_slots[index].material):
-            return {"CANCELLED"}
+                comp.material_slots[index].material) or _instrument_count(comp) < 2:
+            return {"CANCELLED"}  # the last one stays: its strokes would go to the board
         remove_material_slot(comp, index)
         comp.active_material_index = max(0, min(index, len(comp.material_slots) - 1) - 1)
         return {"FINISHED"}
