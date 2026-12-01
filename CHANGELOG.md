@@ -358,6 +358,14 @@
   tenendo premuto uno strumento lo senti suonare di più: un accordo arpeggiato che resta, o un
   piccolo ritmo per le percussioni.
 
+## 0.0.49
+
+- **Niente più errori in console dalla testina**: disegnando o in Edit Mode il riquadro della
+  testina provava a impaginare le cifre del fotogramma mentre Blender stava disegnando, quando non
+  si possono scrivere dati, e la console si riempiva di errori. Ora le cifre sono preparate
+  all'avvio dell'add-on e, se ne manca una, subito dopo il disegno; nel frattempo il riquadro usa
+  una larghezza stimata.
+
 ## 0.0.48
 
 Add-on più leggero, stesso comportamento.
