@@ -22,7 +22,7 @@ import bpy
 import numpy as np
 
 from . import (animix, beat, board, effects, interpret, midi, mixer, music, prefs, props, reader,
-               synth)
+               synth, voice)
 
 STRIP_PREFIX = "GP2M · "
 
@@ -154,6 +154,16 @@ def _layer_fx(settings):
     )
 
 
+def voice_settings(settings):
+    """The :class:`voice.VoiceSettings` of a layer (its Voce strokes)."""
+    if settings is None:
+        return voice.VoiceSettings()
+    return voice.VoiceSettings(
+        text=settings.voice_text, mode=settings.voice_mode,
+        language=settings.voice_language, female=round(settings.voice_female, 4),
+        child=round(settings.voice_child, 4), vibrato=round(settings.voice_vibrato, 3))
+
+
 def layer_mods(settings):
     """The :class:`layer_mods.Stack` of the modifiers that are on."""
     from . import layer_mods as lm
@@ -275,6 +285,7 @@ def _layer_inputs(obj, reads, scene=None, envelopes=None):
             mods=layer_mods(None if read.name in evaluated else settings),
             rows=rows,
             envelope=envelopes.get(read.name),
+            voice=voice_settings(settings),
         ))
     return layers
 

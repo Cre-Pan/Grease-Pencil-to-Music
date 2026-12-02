@@ -126,7 +126,15 @@ def _recorded_instruments():
 
 
 SAMPLED_INSTRUMENTS = _recorded_instruments()
-INSTRUMENTS = INSTRUMENTS + SAMPLED_INSTRUMENTS
+# Instruments added after the recorded ones: they go last, so the enum numbers of the
+# instruments in saved .blend files (their place in INSTRUMENTS) never move.
+LATER_INSTRUMENTS = (
+    # Sung by Chimera, a physically modelled voice (voice.py): the text of the layer, one
+    # syllable per note. Without the engine (and in the live preview) the choir sings.
+    Instrument("VOICE", "Voce", "Voce umana a modello fisico (Chimera): canta o dice il testo "
+               "del livello, una sillaba per nota", (0.98, 0.45, 0.62, 1.0), 53, 0.3, 1.1),
+)
+INSTRUMENTS = INSTRUMENTS + SAMPLED_INSTRUMENTS + LATER_INSTRUMENTS
 INSTRUMENT_BY_ID = {inst.ident: inst for inst in INSTRUMENTS}
 SYNTH_INSTRUMENTS = tuple(i for i in INSTRUMENTS if not i.ident.startswith(SAMPLED_PREFIX)
                           and i.ident not in ("SAMPLE", "LIBRARY"))
@@ -608,8 +616,8 @@ def _choir(freq, ts, sample_rate, brightness):
 
 # Instruments that use the brightness themselves (no extra dulling lowpass).
 SELF_BRIGHT = ("BELL", "SINE", "SAMPLE", "LIBRARY", NOISE_BAND, "EPIANO", "MARIMBA", "PAD",
-               "BASS", "ORGAN", "CHOIR", "BRASS")
-SLOW_ATTACK = {"STRINGS": 0.12, "PAD": 0.4, "CHOIR": 0.22}
+               "BASS", "ORGAN", "CHOIR", "BRASS", "VOICE")
+SLOW_ATTACK = {"STRINGS": 0.12, "PAD": 0.4, "CHOIR": 0.22, "VOICE": 0.12}
 
 
 # --- Voice rendering ---------------------------------------------------------
@@ -747,7 +755,7 @@ def render_voice(voice, sample_rate=44100, vibrato_rate=5.5, on_time=True):
         signal = _recorded(voice, inst, freq, ts, sample_rate, brightness, lead)
     elif inst.ident == "ORGAN":
         signal = _organ(freq, ts, sample_rate, brightness, rng)
-    elif inst.ident == "CHOIR":
+    elif inst.ident in ("CHOIR", "VOICE"):
         signal = _choir(freq, ts, sample_rate, brightness)
     elif inst.ident == "BRASS":
         signal = _brass(freq, ts, sample_rate, brightness)

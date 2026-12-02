@@ -10,7 +10,7 @@ import bpy
 
 from . import (copy_select, draw_sound, fonttext, handlers, help, icons, keyboard,  # noqa: F401
                midi_import, midi_input, operators, prefs, props, rig, samples, seqsync, table,
-               theme, timeline, ui, web_io)
+               theme, timeline, ui, voice, web_io)
 
 _classes = (props.classes + prefs.classes + help.classes + operators.classes + midi_import.classes
             + keyboard.classes + timeline.classes + rig.classes + table.classes + ui.classes
@@ -38,6 +38,7 @@ def register():
 
 
 def unregister():
+    voice.shutdown()
     fonttext.unregister()
     copy_select.unregister()
     rig.unregister_keymap()

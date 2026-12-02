@@ -10,7 +10,7 @@ from dataclasses import astuple, dataclass, field, replace
 
 import numpy as np
 
-from . import effects, interpret, layer_mods, music, synth
+from . import effects, interpret, layer_mods, music, synth, voice
 
 
 @dataclass
@@ -168,6 +168,7 @@ class LayerInput:
     mods: layer_mods.Stack = field(default_factory=layer_mods.Stack)  # modifiers that are on
     rows: int = 36  # semitones on the board (the centre of Simmetria in pitch)
     envelope: Envelope = None  # volume / pan animated in time (applied to the layer's sound)
+    voice: "voice.VoiceSettings" = None  # how its Voce strokes sing (None: the defaults)
 
 
 def mods_board(spec, rows):
@@ -260,6 +261,7 @@ _stroke_cache = _LRU(2048, 512 * MB)
 _layer_cache = _LRU(64, 256 * MB)
 _linear_cache = _LRU(64, 256 * MB)  # layers through the room of the master bus
 _mix_cache = _LRU(4, 128 * MB)  # finished mixes (and stems) of the last renders
+_voice_cache = _LRU(256, 256 * MB)  # sung phrases of the Voce strokes (Chimera)
 
 
 def clear_cache():
@@ -268,6 +270,7 @@ def clear_cache():
     _layer_cache.clear()
     _linear_cache.clear()
     _mix_cache.clear()
+    _voice_cache.clear()
 
 
 class _Errors:
@@ -584,6 +587,70 @@ def context_key(spec, mapping, sample_rate):
     return (astuple(spec), astuple(mapping), sample_rate)
 
 
+def is_voice_stroke(stroke):
+    """A stroke of the Voce instrument (filled shapes stay chords of the choir synth)."""
+    return stroke.instrument == voice.IDENT and not stroke.filled
+
+
+def _voice_mode(mode):
+    """How a Voce stroke is read into notes: the layer's reading, without the joins."""
+    return "OPTICAL" if mode in ("OPTICAL", "OPTICAL_LEGATO") else "QUANTIZED"
+
+
+def _sing(notes, windows, settings, spec, sample_rate, gain):
+    """The Voce strokes of one instrument sung by Chimera: ``[(offset, stereo buffer)]``,
+    the offset negative where breath and consonants come before the first note."""
+    if settings.mode == "SPEAK":
+        plans, end = voice.plan_speech(windows, settings)
+    else:
+        plans, end = voice.plan_song(notes, settings, spec.bpm)
+    if not plans:
+        return []
+    pre, audio = voice.render(plans, end, settings, sample_rate)
+    if settings.mode != "SPEAK":
+        curve = voice.velocity_gain(notes, sample_rate, len(audio))
+        audio = audio * curve
+        pre = pre * (curve[0] if len(curve) else 1.0)
+    level = np.float32(gain * synth.get_instrument(voice.IDENT).gain)
+    mono = np.concatenate([pre, audio]).astype(np.float32) * level
+    return [(-len(pre), np.repeat(mono[:, None], 2, axis=1))]
+
+
+def _render_voice(strokes, settings, spec, mapping, radius_ref, sample_rate, context_key,
+                  mode, transpose, errors):
+    """The Voce strokes of a layer. Each instrument (chain of effects) is one singer.
+
+    Returns ``(stroke keys, [(fx, rendered)], notes)``."""
+    keys, notes, groups = [], [], {}
+    for index, stroke in enumerate(strokes):
+        key, interp = _interpret_stroke(stroke, spec, mapping, _voice_mode(mode), "TONAL",
+                                        radius_ref, context_key, 0.12, transpose, errors)
+        keys.append(key)
+        notes.extend(interp.notes)
+        groups.setdefault(stroke.fx, []).append((index, key, stroke, interp))
+    parts = []
+    for fx, members in groups.items():
+        sung = [voice.SungNote(n.start, n.end, n.pitch, n.velocity, index)
+                for index, _key, _stroke, interp in members for n in interp.notes]
+        windows = [(min(n.start for n in interp.notes), max(n.end for n in interp.notes),
+                    interp.notes[0].pitch)
+                   for _index, _key, _stroke, interp in members if interp.notes]
+        gain = float(members[0][2].gain)
+        vkey = hashlib.blake2b(repr(([key for _i, key, _s, _n in members], settings,
+                                     round(spec.bpm, 6), sample_rate,
+                                     round(gain, 4))).encode(), digest_size=16).hexdigest()
+        value = _voice_cache.get(vkey)
+        if value is None:
+            try:
+                value = _sing(sung, windows, settings, spec, sample_rate, gain)
+                _voice_cache.put(vkey, value)
+            except Exception as error:  # noqa: BLE001 - the other strokes still play
+                errors.add(error, "voice")
+                value = []
+        parts.append((fx, value))
+    return keys, parts, notes
+
+
 def render_layers(layers, spec, mapping, sample_rate=44100, loop=True, master_volume=0.8,
                   room="HALL"):
     """Render each :class:`LayerInput` on its own: a list of :class:`LayerSound`.
@@ -597,6 +664,13 @@ def render_layers(layers, spec, mapping, sample_rate=44100, loop=True, master_vo
     sounds = []
     for layer in layers:
         layer = with_modifiers(layer, spec)
+        # The Voce strokes are sung by Chimera, together (a phrase), not one by one.
+        voice_strokes = ([s for s in layer.strokes if is_voice_stroke(s)]
+                         if voice.available() else [])
+        if voice_strokes:
+            layer = replace(layer, strokes=[s for s in layer.strokes
+                                            if not is_voice_stroke(s)])
+        voice_settings = layer.voice or voice.VoiceSettings()
         stroke_keys = []
         stroke_results = []  # (instrument fx, rendered voices)
         notes, curves, voice_count = [], [], 0
@@ -618,6 +692,13 @@ def render_layers(layers, spec, mapping, sample_rate=44100, loop=True, master_vo
             voice_count += len(rendered)
 
         for transpose, shift in copies:
+            if voice_strokes:
+                keys, parts, part_notes = _render_voice(
+                    voice_strokes, voice_settings, spec, mapping, radius_ref, sample_rate,
+                    ctx_key, layer.mode, transpose, errors)
+                stroke_keys.extend((key, shift) for key in keys)
+                for index, (fx, rendered) in enumerate(parts):
+                    add(fx, rendered, part_notes if index == 0 else [], [], shift)
             if legato:
                 keys, parts, part_notes, part_curves, _count = _render_legato(
                     layer, spec, mapping, radius_ref, sample_rate, ctx_key, transpose,
@@ -639,7 +720,8 @@ def render_layers(layers, spec, mapping, sample_rate=44100, loop=True, master_vo
         layer_key = hashlib.blake2b(
             repr((stroke_keys, astuple(layer.fx), spec.bpm, sample_rate, room,
                   (round(layer.legato_gap, 4), round(layer.legato_strength, 4)) if legato
-                  else None, layer.harmony)).encode(),
+                  else None, layer.harmony,
+                  voice_settings if voice_strokes else None)).encode(),
             digest_size=16).hexdigest()
         buffer = _layer_cache.get(layer_key)
         if buffer is None:

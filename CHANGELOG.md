@@ -358,6 +358,22 @@
   tenendo premuto uno strumento lo senti suonare di più: un accordo arpeggiato che resta, o un
   piccolo ritmo per le percussioni.
 
+## 0.0.50
+
+- **La Voce**: un nuovo strumento che canta e parla con una voce umana simulata da
+  [Chimera](https://github.com/jamesondh/chimera-vocal-synth) (MIT): polmoni, corde vocali,
+  gola, bocca e naso, senza campioni. *Shift+A → Doodle Music → Composizione Voce* crea una
+  tavola con la Voce; si può anche aggiungere a qualsiasi livello (*Voci e pad*).
+- Pannello **Voce** del livello: **Testo** (una sillaba per nota, da sinistra a destra; un
+  trattino da solo tiene la vocale su un'altra nota), **Canto** o **Parlato** (ogni tratto dice
+  la frase successiva, alla sua altezza e nella sua durata), **Lingua**, **Donna**, **Bambino**
+  e **Vibrato**. Le note vicine sono una frase: le consonanti arrivano prima del battito.
+- **Italiano**: Chimera non lo sa ancora, l'add-on lo legge con le sue regole (c e g dolci,
+  gn, gli, sc, doppie, accenti, accento sulla penultima) e gli passa le sillabe. Anche inglese,
+  turco, finlandese, IPA; coreano, giapponese e russo dalla scrittura.
+- Il motore è `chimera/chimera.wasm` (1,3 MB), eseguito con la wheel `wasmtime` inclusa nello
+  zip; senza, la Voce suona come il Coro. Il disegno dal vivo e la tastiera usano il Coro.
+
 ## 0.0.49
 
 - **Niente più errori in console dalla testina**: disegnando o in Edit Mode il riquadro della

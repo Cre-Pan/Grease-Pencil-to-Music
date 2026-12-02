@@ -64,9 +64,15 @@ class GP2M_OT_add_composition(bpy.types.Operator):
     bl_options = {"REGISTER", "UNDO"}
 
     kind: EnumProperty(name="Tipo", items=beat.KIND_ITEMS, default=beat.NOTES)
+    voice: BoolProperty(name="Voce", default=False,
+                        description="La tavola delle note con lo strumento Voce: canta il "
+                        "testo del livello")
 
     @classmethod
     def description(cls, _context, properties):
+        if properties.voice:
+            return ("Crea una tavola per la voce: ogni tratto è una nota cantata, il testo "
+                    "del livello dà una sillaba per nota (voce a modello fisico, Chimera)")
         if properties.kind == beat.BEAT:
             return ("Crea una tavola del ritmo: otto corsie, una percussione ciascuna. "
                     "Un tratto in una corsia suona la sua percussione, a qualunque altezza")
@@ -79,8 +85,9 @@ class GP2M_OT_add_composition(bpy.types.Operator):
             except RuntimeError:
                 pass
         scene = context.scene
-        bit = self.kind == beat.BEAT
-        name = _next_name("Composizione Ritmica" if bit else "Composizione Musicale")
+        bit = self.kind == beat.BEAT and not self.voice
+        name = _next_name("Composizione Ritmica" if bit else
+                          "Composizione Voce" if self.voice else "Composizione Musicale")
         gp = bpy.data.grease_pencils.new(name)
         obj = bpy.data.objects.new(name, gp)
         collection = getattr(context, "collection", None) or scene.collection
@@ -109,7 +116,7 @@ class GP2M_OT_add_composition(bpy.types.Operator):
         gp.layers.active = gp.layers[0]
         # The starting instruments live in the first layer.
         # Bit: one pen; the lane, not the pen, chooses the percussion.
-        idents = ("DRUM",) if bit else prefs.new_instrument_idents()
+        idents = ("DRUM",) if bit else ("VOICE",) if self.voice else prefs.new_instrument_idents()
         for material in board.instrument_materials(idents):
             material.gp2m_layer = gp.layers[0].name
             gp.materials.append(material)

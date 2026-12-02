@@ -53,6 +53,30 @@ video aggiunto dopo la fa salire).
 Un clic seleziona una maniglia, **G** la sposta con il mouse (clic conferma, Esc annulla).
   Il disegno non si sposta e suona le stesse note.
 """,
+    "VOICE": """\
+## La Voce
+
+Lo strumento **Voce** canta con una voce umana simulata da
+[Chimera](https://github.com/jamesondh/chimera-vocal-synth): polmoni, corde vocali,
+gola, bocca e naso, senza campioni.
+
+- **Canto**: ogni tratto è una nota, il **Testo** dà una sillaba per nota, da
+  sinistra a destra. Un tratto che sale o scende tiene la stessa sillaba sulle note
+  che attraversa. Le note in più cantano "la".
+- Un **trattino da solo** (`ca - sa`) tiene la vocale su un'altra nota.
+- Le note vicine sono **una frase**: le consonanti arrivano prima del battito, come un
+  cantante. Una pausa di almeno un terzo di secondo apre una frase nuova.
+- **Una voce è una gola sola**: due note dello stesso livello non suonano insieme
+  (quella che parte taglia l'altra). Per un coro usa più livelli.
+- **Parlato**: ogni tratto dice la frase successiva del testo, partendo dalla sua
+  altezza e stando nella sua lunghezza.
+- **Donna** e **Bambino** cambiano il corpo della voce, con continuità.
+- **Lingua**: italiano, inglese, turco, finlandese o IPA. Coreano, giapponese (kana) e
+  russo si riconoscono dalla scrittura.
+
+Lo spessore del tratto è il volume. Il disegno dal vivo e la tastiera usano il Coro;
+il canto vero arriva quando il suono viene rigenerato.
+""",
     "READING": """\
 ## Le cinque letture
 
@@ -139,6 +163,7 @@ GP2M_PT_help_instrument = _help_panel("INSTRUMENT")
 GP2M_PT_help_export = _help_panel("EXPORT")
 GP2M_PT_help_modifiers = _help_panel("MODIFIERS")
 GP2M_PT_help_table = _help_panel("TABLE")
+GP2M_PT_help_voice = _help_panel("VOICE")
 
 
 def button(layout, key):
@@ -147,4 +172,5 @@ def button(layout, key):
 
 
 classes = (GP2M_PT_help_main, GP2M_PT_help_reading, GP2M_PT_help_instrument,
-           GP2M_PT_help_export, GP2M_PT_help_modifiers, GP2M_PT_help_table)
+           GP2M_PT_help_export, GP2M_PT_help_modifiers, GP2M_PT_help_table,
+           GP2M_PT_help_voice)

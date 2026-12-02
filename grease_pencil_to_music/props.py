@@ -5,7 +5,7 @@ import bpy
 from bpy.props import (BoolProperty, CollectionProperty, EnumProperty, FloatProperty,
                        FloatVectorProperty, IntProperty, PointerProperty, StringProperty)
 
-from . import music, synth
+from . import music, synth, voice
 from .beat import KIND_ITEMS
 from .board import KEY_LABEL_ITEMS
 
@@ -702,6 +702,29 @@ class GP2M_LayerSettings(bpy.types.PropertyGroup):
                                description="Oscillazioni per battito: più alta = più fitta")
     noise_seed: IntProperty(name="Seme", default=1, min=0, max=9999, update=_mods_changed,
                             description="Un altro seme dà altre imperfezioni")
+
+    # The Voce instrument (voice.py): what the layer's voice sings or says, and how.
+    voice_text: StringProperty(
+        name="Testo", default="", update=_sound_changed,
+        description="Le parole della voce: una sillaba per nota, da sinistra a destra (le note "
+        "in più cantano \"la\"). Un trattino da solo (-) tiene la vocale su un'altra nota. "
+        "Nel Parlato ogni tratto dice la frase successiva")
+    voice_mode: EnumProperty(name="Voce", items=voice.MODES, default="SING",
+                             update=_sound_changed)
+    voice_language: EnumProperty(
+        name="Lingua", items=voice.LANGUAGES, default="IT", update=_sound_changed,
+        description="Come leggere il testo. Coreano, giapponese (kana) e russo si riconoscono "
+        "dalla scrittura, in qualunque lingua")
+    voice_female: FloatProperty(name="Donna", default=0.0, min=0.0, max=1.0, subtype="FACTOR",
+                                update=_sound_changed,
+                                description="Da voce maschile (0) a femminile (1)")
+    voice_child: FloatProperty(name="Bambino", default=0.0, min=0.0, max=1.0,
+                               subtype="FACTOR", update=_sound_changed,
+                               description="Da voce adulta (0) a voce di bambino (1)")
+    voice_vibrato: FloatProperty(name="Vibrato (cent)", default=35.0, min=0.0, max=150.0,
+                                 update=_sound_changed,
+                                 description="Vibrato sulle note tenute, in centesimi di "
+                                 "semitono")
 
 
 LAYER_MOD_PROPS = ("use_array", "use_mirror", "use_transpose", "use_fade", "use_noise")

@@ -134,7 +134,8 @@ def test_add_composition_has_its_grid_apart(comp):
     assert board_materials == ["GP2M Testina", "GP2M Presa"]
     instruments = [slot.material.gp2m_instrument for slot in comp.material_slots
                    if not board.is_board_material(slot.material)]
-    assert len(instruments) == 25 and {"PLUCK", "KICK", "SNARE", "HIHAT"} <= set(instruments)
+    assert len(instruments) == 26
+    assert {"PLUCK", "KICK", "SNARE", "HIHAT", "VOICE"} <= set(instruments)
     labels = board.grid_object(comp).data.layers.get("GP2M Etichette").frames[0].drawing
     assert len(labels.strokes) == 3  # a dot on every whole C (3 octaves)
     # Empty composition: a silent strip already exists and the scene loops 8 s.
@@ -1802,7 +1803,8 @@ def test_installed_addon_plays_the_web_app_recordings(comp):
            "PAD", "BASS", "DRUM", "KICK", "SNARE", "HIHAT", "OPENHAT", "CRASH", "CLAP", "TOM",
            "COWBELL", "RIM", "SHAKER", "SAMPLE", "LIBRARY")  # the 0.0.10 list, in its order
     assert [values[ident] for ident in old] == list(range(len(old)))
-    assert len(values) == len(synth.INSTRUMENTS) == 96
+    assert len(values) == len(synth.INSTRUMENTS) == 97
+    assert values["VOICE"] == 96  # added after the recorded ones (0.0.50)
     material = sub("board").instrument_material(synth.get_instrument("S_HARP"))
     assert material.gp2m_instrument == "S_HARP" and material.name.startswith("Arpa")
     sub("operators").append_instrument(comp, material)
@@ -4294,3 +4296,42 @@ def test_timeline_notes_preview_and_layer_colors(comp):
     result = engine.regenerate(comp)
     data = engine.state(comp)["timeline"]
     assert data["peaks"] is not None and len(data["notes"]) == len(result.notes) == 2
+
+
+# --- Composizione Voce (Chimera) ---------------------------------------------------------
+
+def test_voice_composition_sings_the_layer_text(addon):
+    voice = sub("voice")
+    assert bpy.ops.gp2m.add_composition(voice=True) == {"FINISHED"}
+    obj = bpy.context.view_layer.objects.active
+    try:
+        assert obj.name.startswith("Composizione Voce")
+        assert obj.gp2m.kind == "NOTES"
+        layer = sub("board").user_layers(obj.data)[0]
+        own = sub("board").layer_instruments(obj, layer.name)
+        assert [material.gp2m_instrument for _index, material in own] == ["VOICE"]
+        settings = sub("props").find_layer_settings(obj.data, layer.name)
+        assert sub("ui").layer_has_voice(obj, layer)
+        settings.voice_text = "can-ta-re"
+        settings.voice_female = 1.0
+        add_stroke(obj, 0, line(obj, 0.5, 1.4, 69))
+        add_stroke(obj, 0, line(obj, 1.5, 2.4, 72))
+        inputs = sub("engine")._layer_inputs(
+            obj, sub("reader").read_composition(obj, bpy.context.scene.frame_start),
+            bpy.context.scene)
+        assert inputs[0].voice == voice.VoiceSettings(text="can-ta-re", female=1.0)
+        result = sub("engine").regenerate(obj)
+        assert sorted(n.pitch for n in result.notes) == [69, 72]
+        try:
+            import wasmtime  # noqa: F401 - the wheel the add-on bundles
+        except ImportError:
+            pytest.skip("no wasmtime: the choir sings the Voce")
+        assert voice.available(), voice.unavailable_reason()
+        assert result.errors == 0
+        rate, samples = read_wav(sub("engine").find_strip(bpy.context.scene, obj).sound.filepath)
+        assert np.abs(samples[int(1.0 * rate):int(1.2 * rate)]).max() > 500
+        # The panel draws (the Voce sub-panel only for a layer with the Voce).
+        for panel in ("GP2M_PT_data_layer_voice", "GP2M_PT_view_layer_voice"):
+            assert hasattr(bpy.types, panel)
+    finally:
+        sub("engine")._state.pop(obj.name, None)
