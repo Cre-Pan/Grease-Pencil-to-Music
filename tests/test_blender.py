@@ -4685,3 +4685,65 @@ def test_voice_composition_sings_the_layer_text(addon):
             assert hasattr(bpy.types, panel)
     finally:
         sub("engine")._state.pop(obj.name, None)
+
+
+def test_instrument_removed_in_edit_mode_goes_through_object_mode(addon):
+    """0.0.56: taking an instrument away in Edit Mode switches to Object Mode for it (and
+    back): Blender 5.3 crashed drawing after a slot went away under Edit Mode."""
+    assert bpy.ops.gp2m.add_composition(voice=True) == {"FINISHED"}
+    obj = bpy.context.view_layer.objects.active
+    try:
+        assert bpy.ops.gp2m.add_instrument(instrument="EPIANO", layer="Livello 1") == {
+            "FINISHED"}
+        index = [slot.material.gp2m_instrument for slot in obj.material_slots].index("EPIANO")
+        name = obj.material_slots[index].material.name
+        add_stroke(obj, 0, line(obj, 0.5, 1.4, 69))
+        add_stroke(obj, 0, line(obj, 1.5, 2.4, 72), material_index=index)
+        modes = []
+        original = sub("operators").remove_material_slot
+
+        def spy(comp, slot):
+            modes.append(comp.mode)
+            original(comp, slot)
+
+        sub("operators").remove_material_slot = spy
+        try:
+            bpy.ops.object.mode_set(mode="EDIT")
+            assert bpy.ops.gp2m.remove_instrument(index=index) == {"FINISHED"}
+        finally:
+            sub("operators").remove_material_slot = original
+        assert modes == ["OBJECT"]
+        assert obj.mode == "EDIT"  # back where it was
+        assert name not in [s.material.name for s in obj.material_slots]
+        bpy.ops.object.mode_set(mode="OBJECT")
+    finally:
+        if obj.mode != "OBJECT":
+            bpy.ops.object.mode_set(mode="OBJECT")
+        sub("engine")._state.pop(obj.name, None)
+
+
+def test_board_layers_wait_for_edit_mode_to_end(addon):
+    """0.0.56: the playhead layers are not made again while the composition is in Edit
+    Mode (Blender 5.3 crashed drawing it); they are as soon as it leaves."""
+    board = sub("board")
+    assert bpy.ops.gp2m.add_composition() == {"FINISHED"}
+    obj = bpy.context.view_layer.objects.active
+    calls = []
+    original = board.rebuild
+    board.rebuild = lambda comp, scene=None: calls.append(comp.mode) if comp == obj else None
+    try:
+        bpy.ops.object.mode_set(mode="EDIT")
+        assert board.structure_busy(obj)
+        board.request_rebuild(obj)
+        assert board._rebuild_pending() == board.STRUCTURE_POLL
+        assert calls == [] and obj.name in board._pending
+        bpy.ops.object.mode_set(mode="PAINT_GREASE_PENCIL")
+        assert not board.structure_busy(obj)
+        assert board._rebuild_pending() is None
+        assert calls == ["PAINT_GREASE_PENCIL"]
+    finally:
+        board.rebuild = original
+        board._pending.discard(obj.name)
+        if obj.mode != "OBJECT":
+            bpy.ops.object.mode_set(mode="OBJECT")
+        sub("engine")._state.pop(obj.name, None)

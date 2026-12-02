@@ -166,9 +166,15 @@ def flush(background=False):
         if obj is None or not obj.gp2m.is_composition:
             continue
         try:  # one broken composition must not stop the others (nor the timer)
-            if not board.has_board(obj):  # file from 0.0.1, or board removed
-                board.rebuild(obj, engine.scene_of(obj))
-            board.ensure_order(obj.data)  # layers added with Blender's own "+"
+            if board.structure_busy(obj):  # Edit Mode: the layers wait (see board)
+                if not board.has_board(obj):
+                    board.request_rebuild(obj)
+                if board.needs_order(obj.data):
+                    request_layer_sync(obj.data)
+            else:
+                if not board.has_board(obj):  # file from 0.0.1, or board removed
+                    board.rebuild(obj, engine.scene_of(obj))
+                board.ensure_order(obj.data)  # layers added with Blender's own "+"
             feedback.sync(obj)  # also keeps every modifier off the board
         except Exception as error:
             print(f"[Doodle Music] board update failed: {error!r}")
@@ -390,10 +396,14 @@ def _layer_sync_tick():
             continue
         try:
             props.ensure_layer_settings(obj.data)
-            board.ensure_order(obj.data)
+            if board.structure_busy(obj):
+                if board.needs_order(obj.data):
+                    _layer_syncs.add(obj.data.name)  # ordered when it leaves Edit Mode
+            else:
+                board.ensure_order(obj.data)
         except Exception as error:
             print(f"[Doodle Music] layer settings update failed: {error!r}")
-    return None
+    return board.STRUCTURE_POLL if _layer_syncs else None
 
 
 def _stack_count(obj):

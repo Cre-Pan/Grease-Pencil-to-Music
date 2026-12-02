@@ -364,6 +364,17 @@
   tenendo premuto uno strumento lo senti suonare di più: un accordo arpeggiato che resta, o un
   piccolo ritmo per le percussioni.
 
+## 0.0.56
+
+- **Due crash di Blender 5.3 evitati** (provando la Composizione Voce): togliendo uno strumento
+  (o un livello) mentre la composizione era in Modifica, Blender poteva chiudersi poco dopo,
+  disegnando la vista o il pannello Proprietà. Ora lo strumento si toglie passando un attimo in
+  Modalità Oggetto e poi si torna nella modalità di prima. In Modifica (e Scultura, Peso,
+  Colore vertici) la testina e l'ordine dei livelli della tavola aspettano che tu esca, invece di
+  essere rifatti sotto la selezione. Il pannello Voce non avvia più il motore mentre si disegna,
+  e il motore non viene mai creato due volte insieme dal suono in sottofondo e dall'interfaccia.
+  Anche la lista dei preset di un SoundFont resta la stessa finché non cambia.
+
 ## 0.0.54
 
 - **La Voce**: un nuovo strumento che canta e parla con una voce umana simulata da

@@ -189,13 +189,16 @@ _lock = threading.Lock()  # one wasm instance: one call at a time
 
 
 def engine():
-    """The shared :class:`Engine`, or None when it cannot run (no ``wasmtime``, no wasm)."""
+    """The shared :class:`Engine`, or None when it cannot run (no ``wasmtime``, no wasm).
+    Made once, under the lock: the render thread and Blender's thread never make two."""
     global _engine, _engine_error
     if _engine is None and _engine_error is None:
-        try:
-            _engine = Engine()
-        except Exception as error:  # noqa: BLE001 - the choir synth sings instead
-            _engine_error = error
+        with _lock:
+            if _engine is None and _engine_error is None:
+                try:
+                    _engine = Engine()
+                except Exception as error:  # noqa: BLE001 - the choir synth sings instead
+                    _engine_error = error
     return _engine
 
 
@@ -216,6 +219,22 @@ def available():
 def unavailable_reason():
     engine()
     return "" if _engine is not None else str(_engine_error or "")
+
+
+def problem():
+    """Why the voice cannot sing, without starting the engine ("" = it can, or it has not
+    been tried yet). For the interface: its panels never start the wasm engine while
+    they are drawn."""
+    if _engine_error is not None:
+        return str(_engine_error) or type(_engine_error).__name__
+    if _engine is not None:
+        return ""
+    import importlib.util
+    if importlib.util.find_spec("wasmtime") is None:
+        return "wasmtime non installato"
+    if not pathlib.Path(WASM).exists():
+        return "chimera.wasm mancante"
+    return ""
 
 
 # ------------------------------------------------------------------ text

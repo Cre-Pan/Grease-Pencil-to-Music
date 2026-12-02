@@ -384,8 +384,42 @@ def append_instrument(comp, material):
     return index
 
 
+class object_mode:
+    """``with object_mode(comp):`` the composition is in Object Mode inside the block, and
+    back in its mode after it. Taking an instrument (a material) or a layer away from the
+    drawing while it is in Edit, Draw, Sculpt... Mode leaves that mode's caches pointing at
+    what is gone: Blender 5.3 crashed a moment later, while drawing."""
+
+    def __init__(self, comp):
+        self.comp = comp
+        self.mode = getattr(comp, "mode", "OBJECT")
+
+    def _set(self, mode):
+        with bpy.context.temp_override(object=self.comp, active_object=self.comp,
+                                       selected_objects=[self.comp],
+                                       selected_editable_objects=[self.comp]):
+            bpy.ops.object.mode_set(mode=mode)
+
+    def __enter__(self):
+        if self.mode != "OBJECT":
+            try:
+                self._set("OBJECT")
+            except (RuntimeError, TypeError):
+                self.mode = "OBJECT"  # nothing to restore
+        return self
+
+    def __exit__(self, *_exc):
+        if self.mode != "OBJECT" and self.comp.mode == "OBJECT":
+            try:
+                self._set(self.mode)
+            except (RuntimeError, TypeError) as error:
+                print(f"[Doodle Music] mode not restored: {error!r}")
+        return False
+
+
 def remove_material_slot(comp, index):
-    """Remove a slot; its strokes go to the first instrument of the composition."""
+    """Remove a slot; its strokes go to the first instrument of the composition.
+    Call it in Object Mode (see :class:`object_mode`)."""
     gp = comp.data
     for layer in gp.layers:
         for frame in layer.frames:
@@ -628,7 +662,8 @@ class GP2M_OT_remove_instrument(bpy.types.Operator):
         if not 0 <= index < len(comp.material_slots) or board.is_board_material(
                 comp.material_slots[index].material) or _instrument_count(comp) < 2:
             return {"CANCELLED"}  # the last one stays: its strokes would go to the board
-        remove_material_slot(comp, index)
+        with object_mode(comp):
+            remove_material_slot(comp, index)
         comp.active_material_index = max(0, min(index, len(comp.material_slots) - 1) - 1)
         return {"FINISHED"}
 
@@ -681,20 +716,22 @@ class GP2M_OT_remove_layer(bpy.types.Operator):
         name = layer.name
         layers = board.user_layers(gp)
         position = [l.name for l in layers].index(name)
-        gp.layers.remove(layer)
-        for index, item in enumerate(gp.gp2m_layers):
-            if item.name == name:
-                gp.gp2m_layers.remove(index)
-                break
-        # Its instruments go too, unless strokes of other layers still use them.
-        used = {stroke.material_index for other in board.user_layers(gp)
-                for frame in other.frames if frame.drawing is not None
-                for stroke in frame.drawing.strokes}
-        for index, material in sorted(board.layer_instruments(comp, name), reverse=True):
-            if index in used:
-                material.gp2m_layer = ""
-            else:
-                remove_material_slot(comp, index)
+        with object_mode(comp):
+            gp.layers.remove(gp.layers.get(name))
+            for index, item in enumerate(gp.gp2m_layers):
+                if item.name == name:
+                    gp.gp2m_layers.remove(index)
+                    break
+            # Its instruments go too, unless strokes of other layers still use them.
+            used = {stroke.material_index for other in board.user_layers(gp)
+                    for frame in other.frames if frame.drawing is not None
+                    for stroke in frame.drawing.strokes}
+            for index, material in sorted(board.layer_instruments(comp, name),
+                                          reverse=True):
+                if index in used:
+                    material.gp2m_layer = ""
+                else:
+                    remove_material_slot(comp, index)
         props.apply_solo(gp)  # the layer in Solo is gone: the others light up again
         layers = board.user_layers(gp)
         use_instrument(comp, layers[max(0, position - 1)].name)

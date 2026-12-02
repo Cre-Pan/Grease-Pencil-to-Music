@@ -702,13 +702,12 @@ def draw_layer_voice(layout, s):
     sub.prop(s, "voice_child", slider=True)
     if s.voice_mode == "SING":
         col.prop(s, "voice_vibrato")
-    if not voice.available():
+    reason = voice.problem()  # never starts the engine while the panel is drawn
+    if reason:
         box = layout.box()
         box.alert = True
         box.label(text="Motore della voce non disponibile: canta il Coro", icon="ERROR")
-        reason = voice.unavailable_reason()
-        if reason:
-            box.label(text=reason[:120])
+        box.label(text=reason[:120])
 
 
 LAYER_PANELS = (

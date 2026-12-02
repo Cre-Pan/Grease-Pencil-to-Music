@@ -91,7 +91,8 @@ def test_phrases_and_melismas():
 def test_voice_is_the_last_instrument():
     """New instruments go last: the enum numbers of saved files do not move."""
     assert synth.INSTRUMENTS[-1].ident == voice.IDENT
-    assert synth.INSTRUMENTS[len(synth.INSTRUMENTS) - 2].ident.startswith(synth.SAMPLED_PREFIX)
+    # Its own enum number: the numbers of saved files do not move.
+    assert synth.ENUM_NUMBERS[voice.IDENT] == synth.VOICE_ENUM_BASE
 
 
 # --- engine -----------------------------------------------------------------------

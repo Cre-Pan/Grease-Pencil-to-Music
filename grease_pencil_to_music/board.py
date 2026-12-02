@@ -1442,6 +1442,18 @@ def _set_playhead_driver(gp, scene, seconds_width, offset_frames=0):
     driver.expression = _playhead_expression(seconds_width, offset_frames)
 
 
+def needs_order(gp):
+    """True if :func:`ensure_order` would move a group."""
+    roots = list(gp.root_nodes)
+    head = gp.layer_groups.get(HEAD_GROUP)
+    if head is not None and head.parent_group is None and roots \
+            and roots[-1].name != HEAD_GROUP:
+        return True
+    tavola = gp.layer_groups.get(BOARD_GROUP)
+    return (tavola is not None and tavola.parent_group is None and bool(roots)
+            and roots[0].name != BOARD_GROUP)
+
+
 def ensure_order(gp):
     """Board group at the bottom, playhead group on top (writes only if needed)."""
     head = gp.layer_groups.get(HEAD_GROUP)
@@ -1695,6 +1707,19 @@ def _build_playhead(comp, scene):
 _pending = set()
 
 
+# Modes where the layers of the drawing are not removed, added or moved: Edit Mode keeps
+# its selection and its caches on them (Blender 5.3 crashed drawing them after the
+# playhead layers were made again). Draw Mode is fine: the length changes while drawing.
+STRUCTURE_BUSY_MODES = frozenset(("EDIT", "SCULPT_GREASE_PENCIL", "WEIGHT_GREASE_PENCIL",
+                                  "VERTEX_GREASE_PENCIL"))
+STRUCTURE_POLL = 0.25  # seconds between checks while a composition is in one of them
+
+
+def structure_busy(comp):
+    """True while the layers of ``comp`` must not be removed, added or moved."""
+    return getattr(comp, "mode", "OBJECT") in STRUCTURE_BUSY_MODES
+
+
 def _rebuild_pending():
     from .handlers import TRANSFORM_POLL, board_transform_running
     if board_transform_running():
@@ -1703,16 +1728,20 @@ def _rebuild_pending():
         return TRANSFORM_POLL
     names = list(_pending)
     _pending.clear()
+    waiting = False
     for name in names:
         obj = bpy.data.objects.get(name)
-        if obj is not None and obj.gp2m.is_composition:
+        if obj is not None and obj.gp2m.is_composition and structure_busy(obj):
+            _pending.add(name)  # made when it leaves Edit Mode
+            waiting = True
+        elif obj is not None and obj.gp2m.is_composition:
             try:
                 rebuild(obj)
             except Exception as error:  # keep Blender responsive
                 print(f"[Doodle Music] rebuild failed: {error!r}")
     if names:
         tag_redraw_views()  # also while a handle is dragged (no other redraw comes)
-    return None
+    return STRUCTURE_POLL if waiting else None
 
 
 def apply_grid_opacity(comp):
