@@ -949,5 +949,22 @@
  "tracce oltre il limite di 16 livelli": "条轨道超出 16 个图层的上限",
  "Tastiera MIDI": "MIDI 键盘",
  "Apri un file .mid (anche da GarageBand, o trascinalo qui): scegli quali tracce, con quale strumento, e se fare una nuova composizione o aggiungere livelli. Il pedale di risonanza del file allunga le note.": "打开 .mid 文件（也可来自 GarageBand，或拖到这里）：选择哪些轨道、用什么乐器，以及新建作品还是添加图层。文件中的延音踏板会延长音符。",
- "Con Chrome o Edge: velocity e pedale di risonanza; i pad della batteria (canale 10) suonano il Beat e, in Pad, registrano nel pattern.": "使用 Chrome 或 Edge：支持力度和延音踏板；鼓垫（第 10 通道）演奏节拍，在打击垫模式下会录入节奏型。"
+ "Con Chrome o Edge: velocity e pedale di risonanza; i pad della batteria (canale 10) suonano il Beat e, in Pad, registrano nel pattern.": "使用 Chrome 或 Edge：支持力度和延音踏板；鼓垫（第 10 通道）演奏节拍，在打击垫模式下会录入节奏型。",
+ "Filtro": "滤波器",
+ "Spento": "关闭",
+ "Preset": "预设",
+ "P. basso": "低通",
+ "P. alto": "高通",
+ "P. banda": "带通",
+ "Passa basso": "低通",
+ "Passa alto": "高通",
+ "Passa banda": "带通",
+ "Sott'acqua": "水下",
+ "Telefono": "电话",
+ "Radio lontana": "远处的收音机",
+ "Fischio": "哨声",
+ "Pad del filtro: X = Cutoff, Y = Risonanza": "滤波器面板：X = 截止频率，Y = 共振",
+ "Mix": "混合",
+ "Cutoff": "截止频率",
+ "Risonanza": "共振"
 }

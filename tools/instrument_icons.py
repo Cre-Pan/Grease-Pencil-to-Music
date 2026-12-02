@@ -276,10 +276,22 @@ def found(color):
 
 
 
+def ambient(color):
+    """A cloud with rain: the generated textures (noise, rain, wind, sea...)."""
+    p = Pen(color)
+    p.circle(22, 26, 10)
+    p.circle(36, 20, 13)
+    p.circle(47, 29, 9)
+    p.rect(12, 28, 56, 38, r=5)
+    for x in (18, 32, 46):
+        p.stick(x + 2, 46, x - 3, 58, 4.5, t="s")
+    return p.done()
+
+
 # One icon per category (see grease_pencil_to_music/families.py). organ, bell, harp (a lyre),
 # pad and square are drawn too, but not used: the instruments have no icon of their own.
 ICONS = {
     "keys": keys, "mallets": mallets, "violin": violin, "guitar": guitar, "wind": wind,
     "trumpet": trumpet, "choir": choir, "saw": saw, "snare": snare, "cymbal": cymbal,
-    "found": found,
+    "found": found, "ambient": ambient,
 }

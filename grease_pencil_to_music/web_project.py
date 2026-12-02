@@ -203,6 +203,7 @@ class Layer:
     harmony: str = "OFF"
     strokes: list = field(default_factory=list)
     mods: dict = field(default_factory=dict)  # layer settings of the modifiers (mods_to_settings)
+    filter: dict = None  # DJ filter: {"type", "cutoff", "res", "mix"} (read_filter), None = off
 
 
 @dataclass
@@ -396,6 +397,7 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
             volume=_clamp(_num(raw.get("volume"), 0.85), 0.0, 1.0),
             reverb=_clamp(_num(raw.get("reverb"), 0.0), 0.0, 1.0),
             harmony=harmony if harmony in HARMONIES else "OFF",
+            filter=read_filter(raw.get("filter")),
             mods=mods_to_settings((raw.get("mods") if isinstance(raw.get("mods"), list) else [])
                                   + (state.get("mods") if isinstance(state.get("mods"), list)
                                      else []), board.low_note, board.octaves),
@@ -434,6 +436,23 @@ _FADE_SCOPES = {"stroke": "STROKE", "song": "SONG"}
 
 def _key(table, value, default):
     return table.get(value, default)
+
+
+FILTER_TYPES = ("LOWPASS", "HIGHPASS", "BANDPASS")  # effects.FILTER_TYPES
+
+
+def read_filter(raw):
+    """The DJ filter of a layer of the web app, checked: ``{"type": LOWPASS | HIGHPASS |
+    BANDPASS, "cutoff": 0..1, "res": 0..1, "mix": 0..1}``, or None when it is off."""
+    if not isinstance(raw, dict):
+        return None
+    mix = _clamp(_num(raw.get("mix"), 0.0), 0.0, 1.0)
+    if mix <= 0 or raw.get("on") is False:
+        return None
+    kind = raw.get("type") if raw.get("type") in FILTER_TYPES else "LOWPASS"
+    return {"type": kind, "cutoff": round(_clamp(_num(raw.get("cutoff"), 1.0), 0.0, 1.0), 4),
+            "res": round(_clamp(_num(raw.get("res"), 0.0), 0.0, 1.0), 4),
+            "mix": round(mix, 4)}
 
 
 def mods_to_settings(mods, low_note=48, octaves=3):
@@ -564,6 +583,8 @@ def dump(project):
         mods = settings_to_mods(layer.mods, board.low_note, board.octaves)
         if mods:
             entry["mods"] = mods
+        if read_filter(layer.filter):
+            entry["filter"] = read_filter(layer.filter)
         layers.append(entry)
         for stroke in layer.strokes:
             if len(stroke.x) == 0:

@@ -408,7 +408,8 @@ def test_panels_menus_and_preferences_draw(comp):
     log = []
     settings = sub("props").find_layer_settings(comp.data, comp.data.layers.active.name)
     for toggle in ("use_array", "use_mirror", "use_transpose", "use_fade", "use_noise",
-                   "use_echo", "use_reverb", "use_lofi", "use_canon"):
+                   "use_echo", "use_reverb", "use_lofi", "use_canon", "use_repeat",
+                   "use_gate", "use_vinyl", "use_varispeed"):
         setattr(settings, toggle, True)  # the "N attivi" summaries
     for panel in ui.classes:
         is_material = getattr(panel, "bl_context", "") == "material"
@@ -484,7 +485,8 @@ def test_panels_menus_and_preferences_draw(comp):
             "GP2M_PT_help_modifiers", "GP2M_PT_help_table", "GP2M_UL_compositions",
             "gp2m.composition_move", "gp2m.composition_toggle", "gp2m.table_stack",
             "gp2m.board_octaves", "gp2m.mod_copy", "gp2m.mod_paste",
-            "gp2m.mod_apply"} <= drawn
+            "gp2m.mod_apply", "use_repeat", "repeat_mix", "gate_shape", "vinyl_amount",
+            "varispeed", "gp2m.perform_fx"} <= drawn
     assert sum(1 for entry in log if entry[0] == "markdown") == len(sub("help").classes)
 
 
@@ -1803,8 +1805,8 @@ def test_installed_addon_plays_the_web_app_recordings(comp):
            "PAD", "BASS", "DRUM", "KICK", "SNARE", "HIHAT", "OPENHAT", "CRASH", "CLAP", "TOM",
            "COWBELL", "RIM", "SHAKER", "SAMPLE", "LIBRARY")  # the 0.0.10 list, in its order
     assert [values[ident] for ident in old] == list(range(len(old)))
-    assert len(values) == len(synth.INSTRUMENTS) == 97
-    assert values["VOICE"] == 96  # added after the recorded ones (0.0.50)
+    assert len(values) == len(synth.INSTRUMENTS) == 96 + len(synth.AMBIENT_INSTRUMENTS) + 1
+    assert values["VOICE"] == synth.VOICE_ENUM_BASE  # a number of its own (0.0.54)
     material = sub("board").instrument_material(synth.get_instrument("S_HARP"))
     assert material.gp2m_instrument == "S_HARP" and material.name.startswith("Arpa")
     sub("operators").append_instrument(comp, material)
@@ -2493,7 +2495,11 @@ def test_instrument_icons_are_loaded(addon):
     items = bpy.types.Material.bl_rna.properties["gp2m_instrument"].enum_items
     numbers = {i.identifier: i.value for i in items}
     synth = sub("synth")
-    assert numbers == {inst.ident: n for n, inst in enumerate(synth.INSTRUMENTS)}
+    assert numbers == synth.ENUM_NUMBERS
+    regular = [inst for inst in synth.INSTRUMENTS if inst not in synth.AMBIENT_INSTRUMENTS
+               and inst not in synth.VOICE_INSTRUMENTS]
+    assert all(numbers[inst.ident] == n for n, inst in enumerate(regular))
+    assert numbers["AMB_WHITE"] == synth.AMBIENT_ENUM_BASE
     order = [i.identifier for i in items]
     assert order.index("S_FLUTE") < order.index("SINE") < order.index("S_TRUMPET")
 
@@ -4271,6 +4277,134 @@ def test_editing_the_curves_updates_the_sound(comp):
     handlers._full.clear()
 
 
+def _step(owner, prop, frames_values):
+    """Keyframes of ``owner.prop`` that jump (constant interpolation)."""
+    for frame, value in frames_values:
+        setattr(owner, prop, value)
+        owner.keyframe_insert(prop, frame=frame)
+    curve = _curve(owner.id_data, owner.path_from_id(prop))
+    for point in curve.keyframe_points:
+        point.interpolation = "CONSTANT"
+    curve.update()
+    return curve
+
+
+def _difference(a, b, rate, start, stop):
+    n = min(len(a), len(b))
+    lo, hi = int(start * rate), min(int(stop * rate), n)
+    return float(np.sqrt(np.mean((np.asarray(a[lo:hi], np.float64)
+                                  - np.asarray(b[lo:hi], np.float64)) ** 2)))
+
+
+def test_layer_effect_with_keyframes_changes_in_time(comp):
+    """Lo-fi keyframed on the layer (0, then 1 from 4 s): the sound is crushed only from
+    there, and editing the curve renders again."""
+    engine, props, handlers = sub("engine"), sub("props"), sub("handlers")
+    scene = bpy.context.scene
+    fps = scene.render.fps / scene.render.fps_base
+    comp.gp2m.length = 8.0
+    layer = _steady_stroke(comp)
+    clean = engine.regenerate(comp)
+    item = props.find_layer_settings(comp.data, layer.name)
+    item.use_lofi = True
+    curve = _step(item, "lofi", [(scene.frame_start, 0.0),
+                                 (scene.frame_start + round(4 * fps), 1.0)])
+    scene.frame_set(scene.frame_start + round(5 * fps))  # the value of this frame: 1
+    result = engine.regenerate(comp)
+    rate = result.sample_rate
+    before = _difference(result.audio, clean.audio, rate, 0.5, 3.5)
+    after = _difference(result.audio, clean.audio, rate, 4.5, 7.5)
+    assert after > 0.01 and before < after * 0.1
+    # The same sound from any frame: the curve is read, not this frame's value.
+    scene.frame_set(scene.frame_start)
+    assert engine.regenerate(comp).key == result.key
+    # Editing the curve in the Graph Editor marks the composition for a new render.
+    bpy.context.view_layer.update()
+    handlers._dirty.clear()
+    curve.keyframe_points[1].co.x = scene.frame_start + round(2 * fps)
+    curve.update()
+    comp.data.animation_data.action.update_tag()
+    bpy.context.view_layer.update()
+    assert comp.name in handlers._dirty
+    handlers._dirty.clear()
+    handlers._full.clear()
+    moved = engine.regenerate(comp)
+    assert _difference(moved.audio, clean.audio, rate, 2.5, 3.5) > 0.01
+
+
+def test_effect_checkbox_with_keyframes_switches_it(comp):
+    engine, props = sub("engine"), sub("props")
+    scene = bpy.context.scene
+    fps = scene.render.fps / scene.render.fps_base
+    comp.gp2m.length = 8.0
+    layer = _steady_stroke(comp)
+    clean = engine.regenerate(comp)
+    item = props.find_layer_settings(comp.data, layer.name)
+    item.lofi = 1.0
+    _step(item, "use_lofi", [(scene.frame_start, False),
+                             (scene.frame_start + round(4 * fps), True)])
+    result = engine.regenerate(comp)
+    rate = result.sample_rate
+    before = _difference(result.audio, clean.audio, rate, 0.5, 3.5)
+    after = _difference(result.audio, clean.audio, rate, 4.5, 7.5)
+    assert after > 0.01 and before < after * 0.1
+
+
+def test_instrument_effect_with_keyframes_changes_in_time(comp):
+    """The instrument's (material's) effects follow their keyframes too, and an edit of
+    the material's curves renders again."""
+    engine, handlers = sub("engine"), sub("handlers")
+    scene = bpy.context.scene
+    fps = scene.render.fps / scene.render.fps_base
+    comp.gp2m.length = 8.0
+    _steady_stroke(comp)
+    clean = engine.regenerate(comp)
+    material = comp.material_slots[0].material
+    curve = _step(material.gp2m_fx, "lofi", [(scene.frame_start, 0.0),
+                                             (scene.frame_start + round(4 * fps), 1.0)])
+    scene.frame_set(scene.frame_start)  # the value of this frame: 0 (it used to be off)
+    result = engine.regenerate(comp)
+    rate = result.sample_rate
+    before = _difference(result.audio, clean.audio, rate, 0.5, 3.5)
+    after = _difference(result.audio, clean.audio, rate, 4.5, 7.5)
+    assert after > 0.01 and before < after * 0.1
+    bpy.context.view_layer.update()
+    handlers._dirty.clear()
+    curve.keyframe_points[1].co.y = 0.0
+    curve.update()
+    material.animation_data.action.update_tag()
+    bpy.context.view_layer.update()
+    assert comp.name in handlers._dirty
+    handlers._dirty.clear()
+    handlers._full.clear()
+    material.animation_data_clear()
+    material.gp2m_fx.lofi = 0.0
+
+
+def test_animated_effect_in_sections_changes_every_repetition(comp):
+    """With keyframe sections every repetition of a loop reads the curve at its own
+    moment: lo-fi from 3 s crushes the second half of the second repetition on."""
+    engine, props = sub("engine"), sub("props")
+    scene = bpy.context.scene
+    fps = scene.render.fps / scene.render.fps_base
+    start = scene.frame_start
+    comp.gp2m.length = 2.0
+    layer = _steady_stroke(comp)
+    add_stroke(comp, 0, line(comp, 0.05, 1.95, 64, n=200), frame=start + round(6 * fps))
+    comp.gp2m.use_sections = True
+    clean = engine.regenerate(comp)
+    assert clean.sections == (0.0, 6.0)
+    item = props.find_layer_settings(comp.data, layer.name)
+    item.use_lofi = True
+    _step(item, "lofi", [(start, 0.0), (start + round(3 * fps), 1.0)])
+    result = engine.regenerate(comp)
+    rate = result.sample_rate
+    assert _difference(result.audio, clean.audio, rate, 0.3, 2.7) < 1e-3
+    assert _difference(result.audio, clean.audio, rate, 3.3, 3.8) > 0.01
+    assert _difference(result.audio, clean.audio, rate, 4.3, 5.7) > 0.01
+    comp.gp2m.use_sections = False
+
+
 def test_timeline_notes_preview_and_layer_colors(comp):
     """The Timeline shows the notes of the strokes before their sound is computed,
     colored like the layer's clip in the Sequencer."""
@@ -4296,6 +4430,222 @@ def test_timeline_notes_preview_and_layer_colors(comp):
     result = engine.regenerate(comp)
     data = engine.state(comp)["timeline"]
     assert data["peaks"] is not None and len(data["notes"]) == len(result.notes) == 2
+
+
+def test_performance_effects_render_and_autokey(comp):
+    """Ripetitore, Gate, Stop disco and Varispeed reach the layer's sound; with the
+    record button on, changing their amount keys it at the current frame."""
+    engine, props = sub("engine"), sub("props")
+    scene = bpy.context.scene
+    add_stroke(comp, 0, line(comp, 1.0, 3.0, 60))
+    plain = engine.regenerate(comp)
+    item = props.find_layer_settings(comp.data, comp.data.layers.active.name)
+    scene.tool_settings.use_keyframe_insert_auto = False
+    for toggle, amount in (("use_repeat", "repeat_mix"), ("use_gate", "gate_depth"),
+                           ("use_vinyl", "vinyl_amount")):
+        setattr(item, toggle, True)
+        assert getattr(item, amount) == pytest.approx(1.0)  # switched on, it sounds
+    item.use_varispeed = True
+    item.varispeed = -5.0
+    fx = engine._layer_fx(item)
+    assert fx.repeat_mix == 1.0 and fx.varispeed == -5.0 and fx.gate_shape == "SQUARE"
+    played = engine.regenerate(comp)
+    assert played.key != plain.key
+    assert not sub("animix").fcurves(comp.data)  # nothing keyed without auto-keying
+    try:
+        scene.tool_settings.use_keyframe_insert_auto = True
+        scene.frame_set(scene.frame_start + 12)
+        item.gate_depth = 0.4
+        curves = sub("animix").fcurves(comp.data)
+        curve = curves[item.path_from_id("gate_depth")]
+        assert curve.keyframe_points[0].co.x == pytest.approx(scene.frame_current)
+        assert curve.keyframe_points[0].co.y == pytest.approx(0.4)
+    finally:
+        scene.tool_settings.use_keyframe_insert_auto = False
+        scene.frame_set(scene.frame_start)
+
+
+def test_live_pad_keys_are_steps(comp):
+    """The live pad keys an effect on where its key is pressed and off where it is let
+    go (CONSTANT steps), starting from 0 at the start of the scene."""
+    perform, props, animix = sub("perform"), sub("props"), sub("animix")
+    scene = bpy.context.scene
+    item = props.find_layer_settings(comp.data, comp.data.layers.active.name)
+    perform.switch_on(item, "use_repeat")
+    perform._start_off(item, "repeat_mix", scene.frame_start)
+    perform.key(item, "repeat_mix", 1.0, 20, constant=True)
+    perform.key(item, "repeat_mix", 0.0, 30, constant=True)
+    curve = animix.fcurves(comp.data)[item.path_from_id("repeat_mix")]
+    points = [(p.co.x, p.co.y, p.interpolation) for p in curve.keyframe_points]
+    assert points == [(scene.frame_start, 0.0, "CONSTANT"), (20.0, 1.0, "CONSTANT"),
+                      (30.0, 0.0, "CONSTANT")]
+    assert item.use_repeat
+    assert curve.evaluate(25) == pytest.approx(1.0) and curve.evaluate(19) == 0.0
+
+
+def test_keyed_effect_amounts_are_read_in_time(comp):
+    """Keyframes of a performance amount reach the render as a curve in time."""
+    engine, props, perform, effects = sub("engine"), sub("props"), sub("perform"), sub("effects")
+    scene = bpy.context.scene
+    comp.gp2m.length = 4.0
+    add_stroke(comp, 0, line(comp, 0.0, 4.0, 60))
+    plain = engine.regenerate(comp).audio.copy()
+    item = props.find_layer_settings(comp.data, comp.data.layers.active.name)
+    perform.switch_on(item, "use_gate")
+    perform._start_off(item, "gate_depth", scene.frame_start)
+    fps = scene.render.fps / scene.render.fps_base
+    perform.key(item, "gate_depth", 1.0, scene.frame_start + int(2 * fps), constant=True)
+    scene.frame_set(scene.frame_start)
+    reads = sub("reader").read_composition(comp, scene.frame_start)
+    fx = engine._layer_inputs(comp, reads, scene)[0].fx
+    assert isinstance(fx.gate_depth, effects.Automation)
+    assert fx.gate_depth.values[0] == 0.0 and fx.gate_depth.values[-1] == 1.0
+    item.use_gate = False  # switched off, its curve is not read
+    assert engine._layer_inputs(comp, reads, scene)[0].fx.gate_depth == 0.0
+    item.use_gate = True
+    result = engine.regenerate(comp)
+    audio, rate = result.audio, result.sample_rate
+
+    def energy(a, t0, t1):
+        return float(np.mean(a[int(t0 * rate):int(t1 * rate)] ** 2))
+    # Before the key the gate is open (the same sound); after it, it chops it.
+    assert energy(audio, 0.8, 1.6) == pytest.approx(energy(plain, 0.8, 1.6), rel=0.25)
+    assert energy(audio, 2.4, 3.6) < 0.7 * energy(plain, 2.4, 3.6)
+
+
+def test_colour_effects_ambients_and_voice(comp):
+    """0.0.53: Intonazione, Distorsione, Voce, Modulazione per layer; Ambienti; voice."""
+    props, engine, ui = sub("props"), sub("engine"), sub("ui")
+    add_stroke(comp, 0, line(comp, 1.0, 2.0, 60))
+    first = sub("board").user_layers(comp.data)[0].name
+    settings = props.find_layer_settings(comp.data, first)
+    fx = engine._layer_fx(settings)
+    assert fx.distortion == fx.mod_mix == fx.vocal_mix == fx.pitch_shift == 0
+    plain = engine.regenerate(comp, force=True).key
+    settings.use_distortion = settings.use_modulation = True
+    settings.use_vocal = settings.use_pitch = True
+    settings.vocal_kind = "UNDERWATER"
+    settings.mod_kind = "PHASER"
+    fx = engine._layer_fx(settings)
+    assert fx.distortion > 0 and fx.mod_mix > 0 and fx.vocal_mix > 0 and fx.pitch_shift == 12
+    assert fx.vocal_kind == "UNDERWATER" and fx.mod_kind == "PHASER"
+    assert engine.regenerate(comp, force=True).key != plain
+    panels = {key for key, *_rest in ui.LAYER_PANELS}
+    assert {"fx_pitch", "fx_distortion", "fx_vocal", "fx_modulation"} <= panels
+
+    # Keyframes: an animated parameter is read in time (an effects.Automation).
+    scene = bpy.context.scene
+    settings.pitch_shift = 0.0
+    settings.keyframe_insert("pitch_shift", frame=scene.frame_start)
+    settings.pitch_shift = 12.0
+    settings.keyframe_insert("pitch_shift", frame=scene.frame_start + 48)
+    fx = engine._layer_fx(settings, engine.fx_timing(comp, scene))
+    assert isinstance(fx.pitch_shift, sub("effects").Automation)
+    assert not isinstance(fx.distortion, sub("effects").Automation)
+    assert engine.regenerate(comp, force=True).key
+
+    # An Ambienti instrument plays like any other.
+    material = sub("board").instrument_material(sub("synth").get_instrument("AMB_RAIN"))
+    assert material.gp2m_instrument == "AMB_RAIN"
+    assert sub("families").family_of("AMB_RAIN").key == "AMBIENT"
+
+    # The voice from text: a Campione whose sound is packed in the .blend.
+    import importlib
+    tts = importlib.import_module(f"{MODULE}.tts")
+    if tts.engine() is None:
+        return
+    slot = comp.active_material_index
+    with bpy.context.temp_override(material=comp.material_slots[slot].material):
+        assert bpy.ops.gp2m.speak(text="Ciao") == {"FINISHED"}
+    spoken = comp.material_slots[slot].material
+    assert spoken.gp2m_instrument == "SAMPLE" and spoken.gp2m_sample is not None
+    assert spoken.gp2m_sample.packed_file is not None
+
+
+def test_dj_filter_layer_settings_presets_and_pad(comp):
+    """The DJ filter of a layer: checkbox, Hz view of the cutoff, presets, the XY pad
+    (keys while auto keying is on) and the sound."""
+    props, engine, dj_pad = sub("props"), sub("engine"), sub("dj_pad")
+    effects = sub("effects")
+    add_stroke(comp, 0, line(comp, 1.0, 2.0, 84))
+    first = sub("board").user_layers(comp.data)[0].name
+    comp.data.layers.active = comp.data.layers[first]
+    settings = props.find_layer_settings(comp.data, first)
+    assert engine._layer_fx(settings).filter_mix == 0
+    settings.use_filter = True
+    assert settings.filter_mix == 1.0 and engine._layer_fx(settings).filter_mix == 1.0
+    settings.filter_hz = 1000.0
+    assert effects.filter_hz(settings.filter_cutoff) == pytest.approx(1000.0, rel=1e-3)
+    assert settings.filter_hz == pytest.approx(1000.0, rel=1e-3)
+
+    with bpy.context.temp_override(active_object=comp, object=comp):
+        assert bpy.ops.gp2m.filter_preset(preset="UNDERWATER") == {"FINISHED"}
+    assert settings.filter_type == "LOWPASS" and settings.filter_cutoff == pytest.approx(0.32)
+    assert "Passa basso" in dj_pad.describe(settings)
+
+    # The pad: X = cutoff, Y = resonance, clamped to the pad.
+    rect = dj_pad.pad_rect(1000, 600)
+    x, y, w, h = rect
+    assert w == dj_pad.PAD_MAX_WIDTH and h == pytest.approx(w * dj_pad.PAD_ASPECT)
+    assert dj_pad.pad_value(rect, x + w / 4, y + h / 2) == pytest.approx((0.25, 0.5))
+    assert dj_pad.pad_value(rect, x - 50, y + 2 * h) == (0.0, 1.0)
+    assert dj_pad.inside(rect, x + 1, y + 1) and not dj_pad.inside(rect, x - 10, y)
+    small = dj_pad.pad_rect(200, 150)
+    assert small[2] <= 200 and small[1] + small[3] <= 150
+
+    settings.use_filter = False
+    dj_pad.set_from_pad(settings, 0.25, 0.75)  # touching the pad switches the filter on
+    assert settings.use_filter and settings.filter_resonance == pytest.approx(0.75)
+    dj_pad.set_from_pad(settings, 0.5, 0.1, frame=10)
+    dj_pad.set_from_pad(settings, 0.9, 0.2, frame=20)
+    curves = {fc.data_path: fc for fc in comp.data.animation_data.action.fcurves} \
+        if hasattr(comp.data.animation_data.action, "fcurves") else None
+    if curves is None:  # layered actions (Blender 5): the curves of the slot
+        from bpy_extras import anim_utils
+        bag = anim_utils.action_get_channelbag_for_slot(comp.data.animation_data.action,
+                                                        comp.data.animation_data.action_slot)
+        curves = {fc.data_path: fc for fc in bag.fcurves}
+    path = settings.path_from_id("filter_cutoff")
+    assert path in curves and len(curves[path].keyframe_points) == 2
+    assert curves[path].evaluate(20) == pytest.approx(0.9)
+
+    # The sound: a high note through a closed low pass is much quieter.
+    comp.data.animation_data_clear()
+    comp.gp2m.use_master = False  # the limiter would level the two
+    settings.use_filter = False
+    loud = np.abs(engine.render_composition(comp, bpy.context.scene)[0].audio).max()
+    settings.use_filter = True
+    settings.filter_type = "LOWPASS"
+    settings.filter_cutoff = 0.05
+    settings.filter_resonance = 0.0
+    settings.filter_mix = 1.0
+    quiet = np.abs(engine.render_composition(comp, bpy.context.scene)[0].audio).max()
+    assert quiet < 0.3 * loud
+
+
+def test_filter_with_keyframes_follows_the_curve(comp):
+    """Cutoff keyframed (open, then closed from 4 s): a bright stroke is filtered only
+    from there, whatever the current frame (the keys of the XY pad sound in time)."""
+    engine, props = sub("engine"), sub("props")
+    scene = bpy.context.scene
+    fps = scene.render.fps / scene.render.fps_base
+    comp.gp2m.length = 8.0
+    layer = _steady_stroke(comp)
+    clean = engine.regenerate(comp)
+    item = props.find_layer_settings(comp.data, layer.name)
+    item.use_filter = True
+    item.filter_type = "LOWPASS"
+    item.filter_resonance = 0.0
+    _step(item, "filter_cutoff", [(scene.frame_start, 1.0),
+                                  (scene.frame_start + round(4 * fps), 0.05)])
+    scene.frame_set(scene.frame_start)  # the value of this frame: open
+    result = engine.regenerate(comp)
+    rate = result.sample_rate
+    before = _difference(result.audio, clean.audio, rate, 0.5, 3.5)
+    after = _difference(result.audio, clean.audio, rate, 4.5, 7.5)
+    assert after > 0.01 and before < after * 0.2
+    scene.frame_set(scene.frame_start + round(6 * fps))
+    assert engine.regenerate(comp).key == result.key
 
 
 # --- Composizione Voce (Chimera) ---------------------------------------------------------

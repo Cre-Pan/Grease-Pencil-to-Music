@@ -3,9 +3,10 @@
 
 import math
 import os
+import tempfile
 
 import bpy
-from bpy.props import BoolProperty, EnumProperty, IntProperty, StringProperty
+from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty, StringProperty
 from mathutils import Euler, Vector
 
 from . import beat, board, engine, props, synth
@@ -538,6 +539,58 @@ class GP2M_OT_load_sample(bpy.types.Operator):
             return {"CANCELLED"}
         material.gp2m_instrument = "SAMPLE"
         material.gp2m_sample = sound
+        return {"FINISHED"}
+
+
+class GP2M_OT_speak(bpy.types.Operator):
+    """Scrivi una frase: la voce del computer la dice e diventa il suono dello strumento
+    attivo (un Campione, intonato sulle righe)"""
+
+    bl_idname = "gp2m.speak"
+    bl_label = "Voce dal testo…"
+    bl_options = {"REGISTER", "UNDO"}
+
+    text: StringProperty(name="Testo", default="Ciao, sono una voce disegnata",
+                         description="Cosa dice la voce")
+    language: EnumProperty(name="Lingua", default="it", items=(
+        ("it", "Italiano", ""), ("en", "Inglese", ""), ("fr", "Francese", ""),
+        ("de", "Tedesco", ""), ("es", "Spagnolo", "")),
+        description="Si usa una voce di questa lingua, se il computer ne ha una")
+    speed: FloatProperty(name="Velocità", default=1.0, min=0.5, max=2.0, subtype="FACTOR")
+
+    @classmethod
+    def poll(cls, context):
+        from . import tts
+        if tts.engine() is None:
+            cls.poll_message_set("Nessuna sintesi vocale sul computer "
+                                 "(su Linux installa espeak-ng)")
+            return False
+        material = getattr(context, "material", None) or _active_material(context)
+        return material is not None and not board.is_board_material(material)
+
+    def invoke(self, context, _event):
+        return context.window_manager.invoke_props_dialog(self, width=420)
+
+    def execute(self, context):
+        from . import tts
+        material = getattr(context, "material", None) or _active_material(context)
+        folder = (os.path.join(os.path.dirname(bpy.data.filepath), "voci") if bpy.data.filepath
+                  else os.path.join(bpy.app.tempdir or tempfile.gettempdir(), "gp2m_voci"))
+        try:
+            path = tts.speak(self.text, folder, stem=self.text[:24], language=self.language,
+                             speed=self.speed)
+            sound = bpy.data.sounds.load(path, check_existing=False)
+        except (tts.SpeechError, RuntimeError) as error:
+            self.report({"ERROR"}, str(error))
+            return {"CANCELLED"}
+        sound.name = "Voce: " + self.text[:40]
+        try:
+            sound.pack()  # the .blend carries the voice (also when it was not saved yet)
+        except RuntimeError:
+            pass
+        material.gp2m_instrument = "SAMPLE"
+        material.gp2m_sample = sound
+        material.gp2m_sample_loop = False
         return {"FINISHED"}
 
 
@@ -1232,6 +1285,7 @@ classes = (
     GP2M_OT_set_instrument,
     GP2M_OT_use_instrument,
     GP2M_OT_load_sample,
+    GP2M_OT_speak,
     GP2M_OT_remove_instrument,
     GP2M_OT_add_layer,
     GP2M_OT_remove_layer,

@@ -140,18 +140,52 @@ def board_spec(settings):
     )
 
 
-def _layer_fx(settings):
-    """The layer effects whose checkbox is on."""
+def _layer_fx(settings, timing=None, curves=None):
+    """The layer effects whose checkbox is on. With ``timing`` (:func:`fx_timing`) the
+    parameters with keyframes or F-Curve modifiers are :class:`effects.Automation`."""
     if settings is None:
         return mixer.LayerFx()
-    return mixer.LayerFx(
-        delay_mix=settings.delay_mix if settings.use_echo else 0.0,
-        delay_beats=settings.delay_beats,
-        delay_feedback=settings.delay_feedback,
-        reverb_mix=settings.reverb_mix if settings.use_reverb else 0.0,
-        reverb_size=settings.reverb_size,
-        lofi=settings.lofi if settings.use_lofi else 0.0,
+    s = settings
+    values = animix.fx_values(s, timing, curves, gates=True)
+    values.update(
+        varispeed=s.varispeed if s.use_varispeed else 0.0,
+        vinyl_amount=s.vinyl_amount if s.use_vinyl else 0.0,
+        vinyl_beats=s.vinyl_beats,
+        vinyl_every=s.vinyl_every,
+        vinyl_mode=s.vinyl_mode,
+        repeat_mix=s.repeat_mix if s.use_repeat else 0.0,
+        repeat_beats=effects.snap_beats(s.repeat_beats),
+        repeat_every=s.repeat_every,
+        gate_depth=s.gate_depth if s.use_gate else 0.0,
+        gate_beats=s.gate_beats,
+        gate_shape=s.gate_shape,
+        distortion=s.distortion if s.use_distortion else 0.0,
+        distortion_kind=s.distortion_kind,
+        distortion_tone=s.distortion_tone,
+        mod_kind=s.mod_kind,
+        mod_mix=s.mod_mix if s.use_modulation else 0.0,
+        mod_rate=s.mod_rate,
+        mod_depth=s.mod_depth,
+        mod_feedback=s.mod_feedback,
+        vocal_kind=s.vocal_kind,
+        vocal_mix=s.vocal_mix if s.use_vocal else 0.0,
+        vocal_rate=s.vocal_rate,
+        vocal_shift=s.vocal_shift,
+        pitch_shift=s.pitch_shift if s.use_pitch else 0.0,
+        pitch_mix=s.pitch_mix,
     )
+    values.update(animix.performance_values(s, timing, curves))
+    values.update(animix.color_values(s, timing, curves))
+    return mixer.LayerFx(**values)
+
+
+def fx_timing(obj, scene):
+    """``(first frame, seconds, fps)`` the animated effect parameters are read for:
+    the span of the animated volume and pan (the whole piece). None without a scene."""
+    if scene is None:
+        return None
+    start, seconds = _envelope_span(obj, scene)
+    return start, seconds, _fps(scene)
 
 
 def voice_settings(settings):
@@ -256,7 +290,9 @@ def _layer_inputs(obj, reads, scene=None, envelopes=None):
     """``envelopes``: ``{layer: Envelope}``, or None to read them now (with ``scene``)."""
     if envelopes is None:
         envelopes = layer_envelopes(obj, scene, [read.name for read in reads])
-    curves = animix.fcurves(obj.data) if envelopes else {}
+    all_curves = animix.fcurves(obj.data)
+    curves = all_curves if envelopes else {}
+    timing = fx_timing(obj, scene) if all_curves else None
     seconds_per_beat = 60.0 / max(obj.gp2m.bpm, 1e-6)
     bit = beat.is_beat(obj.gp2m)
     rows = 128 if bit else board.dimensions(obj.gp2m)[0]
@@ -277,7 +313,7 @@ def _layer_inputs(obj, reads, scene=None, envelopes=None):
             # An animated opacity is in the envelope: the render is at full volume.
             gain=(1.0 if read.name in envelopes
                   and animix.opacity_animated(obj.data, read.name, curves) else read.opacity),
-            fx=_layer_fx(settings),
+            fx=_layer_fx(settings, timing, all_curves),
             canon_voices=settings.canon_voices if settings and settings.use_canon else 1,
             canon_delay=settings.canon_delay * seconds_per_beat if settings else 0.0,
             canon_transpose=settings.canon_transpose if settings else 0,
@@ -304,7 +340,8 @@ def plan_composition(obj, scene, stems=False):
     # Following the scene, the last section repeats its loop until the scene End.
     until = scene_seconds(scene) if s.use_sections and follows_scene(obj, scene) else None
     if len(frames) == 1 and until is None:
-        reads = reader.read_composition(obj, frames[0], use_modifiers=s.use_modifiers)
+        reads = reader.read_composition(obj, frames[0], use_modifiers=s.use_modifiers,
+                                        fx_timing=fx_timing(obj, scene))
         inputs = _layer_inputs(obj, reads, scene)
 
         def compute_one():
@@ -320,7 +357,8 @@ def plan_composition(obj, scene, stems=False):
     envelopes = layer_envelopes(obj, scene, [layer.name for layer in obj.data.layers])
     part_stems = stems or bool(envelopes)
     for i, frame in enumerate(frames):
-        reads = reader.read_composition(obj, frame, use_modifiers=s.use_modifiers)
+        reads = reader.read_composition(obj, frame, use_modifiers=s.use_modifiers,
+                                        fx_timing=fx_timing(obj, scene))
         first_reads = reads if first_reads is None else first_reads
         if i + 1 < len(times):
             end = times[i + 1]
@@ -332,12 +370,23 @@ def plan_composition(obj, scene, stems=False):
         for item in inputs:
             if item.name in envelopes and animix.opacity_animated(obj.data, item.name):
                 item.gain = 1.0
-        plans.append((times[i], end, inputs))
+        if any(mixer.fx_animated(item) for item in inputs):
+            # Effects that change in time sound different at every repetition of the
+            # loop: each one is rendered from its own moment (the strokes come from
+            # the cache, only the effects are computed again).
+            begin = times[i]
+            while True:
+                plans.append((begin, min(begin + length, end), inputs))
+                begin += length
+                if begin >= end - 1e-9:
+                    break
+        else:
+            plans.append((times[i], end, inputs))
 
     def compute_sections():
         parts = [(start, end, mixer.render(inputs, spec, mapping, rate, loop=False,
                                            master_volume=master_volume, stems=part_stems,
-                                           room=fx.room))
+                                           room=fx.room, time_offset=start))
                  for start, end, inputs in plans]
         return mixer.sequence(parts, length, rate, loop=loop, master_fx=fx, stems=stems,
                               envelopes=envelopes)
@@ -538,7 +587,7 @@ def plan_active_layer(obj, scene):
            for name in names if name != active.name):
         return None, None
     reads = reader.read_composition(obj, scene.frame_start, use_modifiers=s.use_modifiers,
-                                    only={active.name})
+                                    only={active.name}, fx_timing=fx_timing(obj, scene))
     spec, mapping, rate = board_spec(s), prefs.get_mapping(), int(s.sample_rate)
     fx = master_fx(s)
     effects.room_ir(fx.room, rate)

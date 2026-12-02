@@ -160,6 +160,12 @@ def import_project(context, path):
             settings.mode = layer.mode
             settings.reverb_mix = layer.reverb
             settings.use_reverb = layer.reverb > 0
+            if layer.filter:
+                settings.filter_type = layer.filter["type"]
+                settings.filter_cutoff = layer.filter["cutoff"]
+                settings.filter_resonance = layer.filter["res"]
+                settings.filter_mix = layer.filter["mix"]
+                settings.use_filter = True
             for key, value in layer.mods.items():
                 try:
                     setattr(settings, key, value)
@@ -223,6 +229,9 @@ def collect_project(comp, scene):
             volume=props.layer_volume(gp, layer),
             reverb=float(settings.reverb_mix) if settings and settings.use_reverb else 0.0,
             harmony=getattr(settings, "harmony", "OFF") if settings else "OFF",
+            filter={"type": settings.filter_type, "cutoff": settings.filter_cutoff,
+                    "res": settings.filter_resonance, "mix": settings.filter_mix}
+            if settings and settings.use_filter else None,
             mods=props.layer_values(settings) if settings else {})
         project.layers.append(out)
         drawing = reader.drawing_at(layer, scene.frame_start)

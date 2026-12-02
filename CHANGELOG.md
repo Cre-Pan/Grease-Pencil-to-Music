@@ -2,6 +2,12 @@
 
 ## Web app (iPad)
 
+- **Filtro da DJ** in ogni livello (*Livelli → dettagli del livello*), come la modalità DJ (FX) di
+  GarageBand: Spento, Passa basso, Passa alto o Passa banda, e un **pad XY** disegnato dove X è il
+  Cutoff (da 20 Hz a 20 kHz) e Y la Risonanza. Trascinando sul pad il suono cambia mentre ti
+  muovi. Sotto c'è il Mix (quanto suono filtrato) e i preset *Sott'acqua*, *Telefono*, *Radio
+  lontana* e *Fischio*. Si salva nel progetto e passa all'add-on (e ritorno).
+
 - Ottica legata e Quantizzata legata: due tratti dello stesso strumento sovrapposti nel tempo
   (per esempio una nota molto alta sopra una molto bassa) suonano tutti e due. Prima si univano in
   una sola voce e quello iniziato dopo interrompeva l'altro.
@@ -358,7 +364,7 @@
   tenendo premuto uno strumento lo senti suonare di più: un accordo arpeggiato che resta, o un
   piccolo ritmo per le percussioni.
 
-## 0.0.50
+## 0.0.54
 
 - **La Voce**: un nuovo strumento che canta e parla con una voce umana simulata da
   [Chimera](https://github.com/jamesondh/chimera-vocal-synth) (MIT): polmoni, corde vocali,
@@ -373,6 +379,74 @@
   turco, finlandese, IPA; coreano, giapponese e russo dalla scrittura.
 - Il motore è `chimera/chimera.wasm` (1,3 MB), eseguito con la wheel `wasmtime` inclusa nello
   zip; senza, la Voce suona come il Coro. Il disegno dal vivo e la tastiera usano il Coro.
+
+## 0.0.53
+
+Colore e generatori.
+
+- **Quattro effetti nuovi per livello** (*Effetti*, ognuno con la sua spunta, come Eco e
+  Riverbero):
+  - **Intonazione**: più acuto o più grave di tanti semitoni **senza cambiare la durata**
+    (phase vocoder con aggancio di fase, niente effetto "metallico" sui suoni tenuti). Con
+    *Quantità* sotto il 100% si sente anche l'originale: un armonizzatore.
+  - **Distorsione**: Saturazione (nastro), Overdrive, Fuzz e Wavefolder, con *Spinta* e
+    *Tono*. Il volume resta quello di prima: cambia il colore, non quanto è forte.
+  - **Voce**: il suono dice una vocale (a, e, i, o, u, con le formanti di una voce vera),
+    **Parla** (le vocali si susseguono, come un talkbox) o va **Sott'acqua** (ovattato e
+    ondeggiante). *Gola* sposta le formanti: cartone animato in su, orco in giù.
+  - **Modulazione**: Chorus, Flanger e Phaser, con velocità, profondità e risonanza. Destra e
+    sinistra si muovono in modo diverso: il suono si allarga.
+- **Ambienti**: una nuova categoria di strumenti che sono texture generate, non note: Rumore
+  bianco, rosa e marrone, Pioggia, Vento, Onde del mare, Fuoco, Vinile e Riser (rumore che sale
+  per tutta la durata del tratto, come prima di un drop). Il tratto dura quanto la texture, la
+  riga decide quanto è brillante, lo spessore quanto è forte. Sono calcolati dall'add-on: nessuna
+  registrazione, nessuna licenza. Nei file salvati hanno numeri propri, quindi strumenti
+  registrati aggiunti in futuro non li spostano.
+- **Voce dal testo** (*Campione → Voce dal testo…*): scrivi una frase, la voce del computer la
+  dice e diventa il suono dello strumento, intonato sulle righe. Usa le voci che il sistema ha già
+  (Windows, `say` su macOS, `espeak-ng` su Linux): nulla da installare su Windows e Mac. Il suono
+  è impacchettato nel .blend.
+
+## 0.0.52
+
+- **Filtro da DJ** tra gli effetti del livello (*Effetti → Filtro*): Passa basso, Passa alto o
+  Passa banda, con **Cutoff** (da 20 Hz a 20 kHz, in scala logaritmica; accanto lo stesso valore
+  in Hz), **Risonanza** e **Mix**. Agisce dopo eco e riverbero, quindi ovatta anche le code. È lo
+  stesso filtro della web app (la risposta del BiquadFilterNode, calcolata con NumPy).
+- **Pad XY** (*Filtro → Pad XY*): un pad come quello di GarageBand compare sulla Vista 3D; X è il
+  Cutoff, Y la Risonanza. Trascina per suonare il filtro, Tab cambia tipo, R lo riapre, Esc o
+  Invio chiude; intanto Spazio fa partire il loop. Con la registrazione automatica dei keyframe
+  accesa (il pallino rosso della Timeline) ogni movimento diventa un keyframe di Cutoff e
+  Risonanza: il suono segue la curva nel tempo (il filtro si ricalcola a blocchi di 2048 campioni)
+  e la puoi ritoccare nel Graph Editor. Anche Mix e la casella Filtro si animano.
+- **Preset** del filtro: *Sott'acqua*, *Telefono*, *Radio lontana*, *Fischio*.
+
+## 0.0.51
+
+- **Effetti performance**, come il pad DJ di GarageBand: nella tendina *Effetti* del livello
+  arrivano *Ripetitore* (stutter a tempo, il frammento sotto la testina ripetuto da 1/2 a 1/32
+  di battito), *Gate / Tremolo* (Gate, Tremolo o Pompa da sidechain, a tempo), *Stop disco*
+  (il disco frena fino a fermarsi alla fine di ogni battuta, o seguendo la sua curva) e
+  *Varispeed* (altezza e tempo insieme, come un giradischi). Le loro quantità si animano con
+  keyframe e Graph Editor, come gli altri effetti.
+- **Keyframe registrati**: con l'auto-keying acceso, cambiare la quantità di questi effetti
+  inserisce un keyframe al fotogramma corrente; durante la riproduzione il suono aspetta lo
+  stop invece di ricalcolarsi a ogni movimento.
+- **Dal vivo**: un pulsante che fa suonare la composizione e trasforma i tasti 1-4 tenuti
+  premuti (Ripetitore, Gate, Stop disco, Varispeed col mouse) in keyframe del livello attivo,
+  da ritoccare poi nel Graph Editor. Esc finisce la ripresa.
+
+## 0.0.50
+
+- **Effetti animabili con keyframe e Graph Editor**: i parametri degli effetti (Eco, Tempo eco,
+  Ripetizioni, Riverbero, Ampiezza stanza, Lo-fi) del livello e dello strumento (materiale) possono
+  avere keyframe e modificatori di F-Curve (Noise, onde, Cycles...). Il suono li segue nel tempo:
+  prima si sentiva solo il valore del fotogramma in cui veniva calcolato. Anche le caselle Eco,
+  Riverbero e Lo-fi si possono animare per accenderli e spegnerli. Eco e riverbero sono "mandate":
+  abbassando il mix le code già partite si spengono da sole; cambiando il tempo dell'eco le
+  ripetizioni si piegano come un nastro, cambiando l'ampiezza della stanza le code si fondono.
+  Con le sezioni dei keyframe ogni ripetizione del loop legge la curva al suo momento. Modificando
+  le curve (anche quelle del materiale) il suono si aggiorna da solo.
 
 ## 0.0.49
 

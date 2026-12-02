@@ -243,6 +243,142 @@ def test_effects_shapes():
     assert effects.delay(buf, SR, 0.25, 0.5, 0.0) is buf
 
 
+# --- performance effects (Ripetitore, Gate, Stop disco, Varispeed) --------------
+
+def _ramp(seconds=2.0):
+    """A stereo ramp: every sample tells where it was read from."""
+    n = int(seconds * SR)
+    x = (np.arange(n, dtype=np.float32) / n)
+    return np.stack((x, -x), axis=1)
+
+
+def test_performance_effects_off_return_the_buffer():
+    buf = _ramp()
+    settings = mixer.LayerFx()
+    assert effects.apply_performance(buf, SR, settings, 120) is buf
+    assert effects.varispeed(buf, SR, effects.Automation(10, [0.0, 0.0])) is buf
+    assert effects.gate(buf, SR, effects.Automation(10, [0.0] * 5), 120) is buf
+
+
+def test_performance_curves_are_read_from_the_offset():
+    """An Automation is read from where the buffer starts in the piece; the bars of the
+    rhythm are counted from the start of the buffer (a loop, a section)."""
+    bpm = 120
+    buf = np.ones((2 * SR, 2), dtype=np.float32)
+    depth = effects.Automation(100, [0.0] * 200 + [1.0] * 400)  # on from 2 s
+    early = effects.gate(buf, SR, depth, bpm, beats=0.5)
+    late = effects.gate(buf, SR, depth, bpm, beats=0.5, offset=2.0)
+    steady = effects.gate(buf, SR, 1.0, bpm, beats=0.5)
+    assert np.allclose(early[:SR], 1.0)
+    assert np.allclose(late, steady, atol=1e-5)
+
+
+def test_varispeed_octave_reads_twice_as_fast():
+    buf = _ramp()
+    up = effects.varispeed(buf, SR, 12.0)
+    assert up.shape == buf.shape
+    assert up[1000, 0] == pytest.approx(buf[2000, 0], abs=1e-5)
+    # The loop is read again from its start (a turntable spinning faster).
+    half = len(buf) // 2
+    assert up[half + 10, 0] == pytest.approx(buf[20, 0], abs=1e-4)
+    down = effects.varispeed(buf, SR, -12.0)
+    assert down[2000, 0] == pytest.approx(buf[1000, 0], abs=1e-5)
+
+
+def test_varispeed_curve_glides():
+    buf = _ramp()
+    glide = effects.varispeed(buf, SR, effects.Automation(1, [0.0, 0.0, 12.0]))
+    assert np.allclose(glide[:SR // 2], buf[:SR // 2], atol=1e-4)  # untouched at first
+    late = int(1.8 * SR)
+    step = np.diff(glide[late:late + 100, 0]).mean()
+    assert step > np.diff(buf[late:late + 100, 0]).mean() * 1.5  # then faster
+
+
+def test_vinyl_stop_brakes_at_the_end_of_each_cycle():
+    bpm = 120  # half a second per beat: one bar = 2 s
+    buf = _ramp(4.0)
+    out = effects.vinyl_stop(buf, SR, 1.0, bpm, beats=1.0, every=4.0)
+    assert out.shape == buf.shape
+    bar = 2 * SR
+    assert np.allclose(out[:int(1.5 * SR)], buf[:int(1.5 * SR)], atol=1e-5)
+    # In the brake the record falls behind, slows down and its level fades out...
+    behind = int(1.9 * SR)
+    assert abs(out[behind, 0]) < buf[behind, 0]
+    assert abs(out[bar - 10, 0]) < 0.05
+    assert np.diff(out[bar - 2000:bar - 1000, 0]).max() < np.diff(buf[:1000, 0]).mean()
+    # ...and the next bar starts again on the beat.
+    assert out[bar + 100, 0] == pytest.approx(buf[bar + 100, 0], abs=1e-5)
+
+
+def _steps(*spans):
+    """A keyed on/off Automation at the control rate: ``(seconds, value)`` spans."""
+    rate = interpret.CONTROL_RATE
+    return effects.Automation(rate, [v for seconds, v in spans for _ in range(int(seconds * rate))])
+
+
+def test_vinyl_stop_follows_its_curve_and_restarts_on_the_beat():
+    buf = _ramp(3.0)
+    # Off for 1 s, then the brake engages for 1 s, then it is let go.
+    curve = _steps((1.0, 0.0), (1.0, 1.0), (1.0, 0.0))
+    out = effects.vinyl_stop(buf, SR, curve, 120, mode="CURVE")
+    assert np.allclose(out[:int(0.99 * SR)], buf[:int(0.99 * SR)], atol=1e-5)
+    assert abs(out[int(1.8 * SR), 0]) < 0.05  # stopped
+    late = int(2.6 * SR)
+    assert out[late, 0] == pytest.approx(buf[late, 0], abs=1e-5)  # back in time
+
+
+def test_gate_shapes_follow_the_beat():
+    bpm = 120
+    buf = np.ones((2 * SR, 2), dtype=np.float32)
+    sixteenth = int(0.125 * SR)  # 0.25 beats at 120 BPM
+    square = effects.gate(buf, SR, 1.0, bpm, beats=0.25)
+    assert square[sixteenth // 4, 0] == pytest.approx(1.0)
+    assert square[3 * sixteenth // 4, 0] == pytest.approx(0.0)
+    assert np.abs(np.diff(square[:, 0])).max() < 0.02  # short ramps, no clicks
+    sine = effects.gate(buf, SR, 0.5, bpm, beats=0.25, shape="SINE")
+    assert sine[0, 0] == pytest.approx(1.0) and sine[sixteenth // 2, 0] == pytest.approx(0.5)
+    pump = effects.gate(buf, SR, 1.0, bpm, beats=1.0, shape="PUMP")
+    assert pump[0, 0] == pytest.approx(0.0) and pump[int(0.4 * SR), 0] == pytest.approx(1.0)
+    half = effects.gate(buf, SR, effects.Automation(1, [0.0, 0.0, 1.0]), bpm)
+    assert half[3 * sixteenth // 4, 0] == pytest.approx(1.0)  # depth 0 at the start
+
+
+def test_repeater_holds_the_slice_under_the_playhead():
+    bpm = 120
+    buf = _ramp(4.0)
+    sixteenth = int(round(0.125 * SR))
+    out = effects.repeater(buf, SR, 1.0, bpm, beats=0.25, every=4.0)
+    # The first sixteenth of every bar plays again and again.
+    middle = 5 * sixteenth + sixteenth // 2
+    assert out[middle, 0] == pytest.approx(buf[sixteenth // 2, 0], abs=1e-6)
+    bar = 2 * SR
+    assert out[bar + middle, 0] == pytest.approx(buf[bar + sixteenth // 2, 0], abs=1e-6)
+    assert effects.snap_beats(0.3) == 0.25 and effects.snap_beats(0.7) == 0.5
+    assert effects.snap_beats(100) == 4.0
+
+
+def test_repeater_keyed_on_catches_the_slice_where_it_starts():
+    bpm = 120
+    buf = _ramp(4.0)
+    sixteenth = int(round(0.125 * SR))
+    # Off until 1 s, on until 2 s.
+    curve = _steps((1.0, 0.0), (1.0, 1.0), (2.0, 0.0))
+    out = effects.repeater(buf, SR, curve, bpm, beats=0.25)
+    assert np.allclose(out[:int(0.99 * SR)], buf[:int(0.99 * SR)])
+    catch = SR  # 1 s is on the sixteenth grid at 120 BPM
+    probe = catch + 3 * sixteenth + sixteenth // 2
+    assert out[probe, 0] == pytest.approx(buf[catch + sixteenth // 2, 0], abs=1e-6)
+    assert np.allclose(out[int(2.01 * SR):], buf[int(2.01 * SR):])
+
+
+def test_layer_fx_with_performance_renders():
+    bpm = 120
+    buf = _ramp(2.0)
+    settings = mixer.LayerFx(repeat_mix=1.0, gate_depth=0.5, vinyl_amount=1.0, varispeed=-5.0)
+    out = effects.apply_chain(buf, SR, settings, bpm)
+    assert out.shape == buf.shape and np.isfinite(out).all()
+
+
 # --- mixer ---------------------------------------------------------------------
 
 def test_mix_has_exact_loop_length_and_is_cached():
@@ -469,6 +605,139 @@ def test_render_with_an_envelope_follows_it():
     first = np.abs(faded.audio[: n // 2 - 2205]).max()
     second = np.abs(faded.audio[n // 2 + 2205: n - 4410]).max()
     assert first > 0.01 and second < first * 0.05
+
+
+def _auto(fn, seconds=4.0, rate=50.0):
+    t = np.arange(int(seconds * rate) + 2) / rate
+    return effects.Automation(rate, fn(t))
+
+
+def _rms(audio, start, stop, rate=SR):
+    part = np.asarray(audio[int(start * rate):int(stop * rate)], dtype=np.float64)
+    return float(np.sqrt(np.mean(part ** 2))) if len(part) else 0.0
+
+
+def test_automation_is_a_hashable_curve():
+    a = _auto(lambda t: t / 4.0)
+    b = _auto(lambda t: t / 4.0)
+    assert a == b and hash(a) == hash(b) and repr(a) == repr(b)
+    assert a != _auto(lambda t: t / 8.0)
+    assert round(a, 4) is a  # the keys that round numbers keep the curve
+    assert a.low == 0.0 and a.high > 1.0
+    # One value per sample, linear between the curve's samples, last value past the end.
+    values = a.sample(4, 50.0, offset=1.0)
+    assert values == pytest.approx([0.25, 0.255, 0.26, 0.265])
+    assert a.sample(1, 50.0, offset=100.0)[0] == pytest.approx(a.values[-1])
+    fx = mixer.LayerFx(lofi=a)
+    assert effects.is_animated(fx) and not effects.is_animated(mixer.LayerFx())
+    assert effects.is_animated((0.0, 0.75, 0.35, 0.0, 0.5, a))
+    assert repr(a) in repr(fx)
+    from dataclasses import astuple
+    assert astuple(fx)[5] is a  # not copied (lofi: the sixth field)
+
+
+def test_flat_automation_sounds_like_the_number():
+    rng = np.random.default_rng(3)
+    dry = (rng.normal(0.0, 0.2, (SR, 2))).astype(np.float32)
+    flat = lambda v: _auto(lambda t: np.full(len(t), v), seconds=3.0)  # noqa: E731
+    plain = effects.delay(dry, SR, 0.25, 0.4, 0.5)
+    curve = effects.delay(dry, SR, flat(0.25), flat(0.4), flat(0.5))
+    assert len(curve) >= len(plain)
+    assert np.abs(curve[:len(plain)] - plain).max() < 1e-3
+    plain = effects.reverb(dry, SR, 0.5, 0.5)
+    curve = effects.reverb(dry, SR, flat(0.5), flat(0.5))
+    assert len(curve) == len(plain)
+    assert np.abs(curve - plain).max() < 1e-4
+    plain = effects.lofi(dry, SR, 0.6)
+    curve = effects.lofi(dry, SR, flat(0.6))
+    assert np.abs(curve - plain).max() < 1e-4
+
+
+def test_automated_mix_is_heard_only_where_it_is_up():
+    """Echo and reverb are sends: what enters while the mix is 0 has no echo."""
+    tone = np.zeros((3 * SR, 2), dtype=np.float32)
+    for start in (0.2, 1.7):  # two clicks, one with the mix down, one with it up
+        tone[int(start * SR):int(start * SR) + 200] = 0.8
+    up_late = _auto(lambda t: np.where(t < 1.5, 0.0, 1.0))
+    out = effects.delay(tone, SR, 0.3, 0.0, up_late)
+    assert _rms(out, 0.45, 0.6) < 1e-6  # the first click: no echo
+    assert _rms(out, 1.95, 2.1) > 0.01  # the second: its echo 0.3 s later
+    out = effects.reverb(tone, SR, up_late, 0.3)
+    assert _rms(out, 0.25, 1.4) < 1e-6
+    assert _rms(out, 1.75, 2.5) > 1e-3
+
+
+def test_automated_lofi_leaves_the_sound_alone_where_it_is_zero():
+    t = np.arange(2 * SR) / SR
+    dry = np.stack([0.3 * np.sin(2 * np.pi * 440 * t)] * 2, axis=1).astype(np.float32)
+    amount = _auto(lambda t: np.where(t < 1.0, 0.0, 1.0), seconds=2.0)
+    out = effects.lofi(dry, SR, amount)
+    assert np.array_equal(out[:int(0.98 * SR)], dry[:int(0.98 * SR)])
+    assert np.abs(out[int(1.1 * SR):] - dry[int(1.1 * SR):]).max() > 0.01
+    # The offset moves the curve: from second 1 it is crushed from the first sample.
+    shifted = effects.lofi(dry, SR, amount, offset=1.0)
+    assert np.abs(shifted[:SR // 2] - dry[:SR // 2]).max() > 0.01
+
+
+def test_automated_delay_time_bends_the_echo():
+    t = np.arange(2 * SR) / SR
+    dry = np.stack([0.3 * np.sin(2 * np.pi * 440 * t)] * 2, axis=1).astype(np.float32)
+    dry[SR:] = 0.0
+    sweep = _auto(lambda t: 0.2 + 0.2 * t, seconds=4.0)  # the echo gets later and later
+    out = effects.delay(dry, SR, sweep, 0.0, 1.0, ping_pong=False)
+    # The echo of a tone read by a moving head is lower: count its zero crossings.
+    echo = out[int(1.25 * SR):int(1.35 * SR), 0]
+    crossings = np.count_nonzero(np.diff(np.signbit(echo)))
+    assert 0 < crossings < 0.1 * 2 * 440 * 0.9
+
+
+def test_automated_reverb_size_blends_the_rooms():
+    tone = np.zeros((2 * SR, 2), dtype=np.float32)
+    tone[:200] = 0.8
+    tone[SR:SR + 200] = 0.8
+    second = tone.copy()
+    second[:SR] = 0.0
+    small, big = effects.reverb(tone, SR, 1.0, 0.0), effects.reverb(second, SR, 1.0, 1.0)
+    grows = _auto(lambda t: np.where(t < 0.9, 0.0, 1.0), seconds=2.0)
+    out = effects.reverb(tone, SR, 1.0, grows)
+    # The first click rings like the small room, the second like the big one.
+    assert np.abs(out[:int(0.9 * SR)] - small[:int(0.9 * SR)]).max() < 1e-4
+    assert _rms(out, 1.6, 2.5) == pytest.approx(_rms(big, 1.6, 2.5), rel=0.1)
+
+
+def test_render_with_an_animated_effect_follows_it():
+    spec = interpret.BoardSpec()
+    mapping = interpret.Mapping()
+    layer = mixer.LayerInput(name="L", strokes=[_stroke_line(0.0, spec.length * spec.seconds_width
+                                                             * 0.99, 1.0)])
+    plain = mixer.render([layer], spec, mapping, 22050, master_fx=None)
+    crushed = _auto(lambda t: np.where(t < spec.length / 2, 0.0, 1.0), seconds=spec.length)
+    fx = mixer.LayerFx(lofi=crushed)
+    animated = mixer.render([replace(layer, fx=fx)], spec, mapping, 22050, master_fx=None)
+    assert animated.key != plain.key
+    n = len(plain.audio)
+    first = slice(2205, n // 2 - 2205)
+    second = slice(n // 2 + 2205, n - 4410)
+    assert np.abs(animated.audio[first] - plain.audio[first]).max() < 1e-4
+    assert np.abs(animated.audio[second] - plain.audio[second]).max() > 0.01
+    # Another moment of the curve is another sound (a repetition of a section).
+    later = mixer.render([replace(layer, fx=fx)], spec, mapping, 22050, master_fx=None,
+                         time_offset=spec.length / 2)
+    assert later.key != animated.key
+    # A plain layer ignores the moment: same key, the cache is shared.
+    assert mixer.render([layer], spec, mapping, 22050, master_fx=None,
+                        time_offset=3.0).key == plain.key
+    # Instrument effects (on the strokes) follow their curve too.
+    stroke = replace(layer.strokes[0], fx=astuple_fx(fx))
+    inst = mixer.render([replace(layer, strokes=[stroke])], spec, mapping, 22050,
+                        master_fx=None)
+    assert np.abs(inst.audio[first] - plain.audio[first]).max() < 1e-4
+    assert np.abs(inst.audio[second] - plain.audio[second]).max() > 0.01
+
+
+def astuple_fx(fx):
+    from dataclasses import astuple
+    return astuple(fx)
 
 
 def test_preview_gives_the_notes_of_the_render():
@@ -1800,3 +2069,104 @@ def test_a_stroke_fading_in_over_another_does_not_silence_it(mode):
     for t0 in (1.1, 1.6, 2.1):
         assert _energy_at(both.audio, 60, t0, t0 + 0.3) == pytest.approx(
             _energy_at(alone.audio, 60, t0, t0 + 0.3), rel=0.05)
+
+
+# --- DJ filter ------------------------------------------------------------------------------
+
+def _tone(freq, seconds=1.0):
+    t = np.arange(int(seconds * SR)) / SR
+    s = np.sin(2 * np.pi * freq * t)
+    return np.stack([s, s], axis=1).astype(np.float32)
+
+
+def _gain_db(out, ref):
+    n = len(ref)
+    mid = slice(n // 4, 3 * n // 4)
+    return 20 * np.log10(np.sqrt(np.mean(out[mid] ** 2)) / np.sqrt(np.mean(ref[mid] ** 2)))
+
+
+def test_filter_scales_are_logarithmic_and_invert():
+    assert effects.filter_hz(0.0) == pytest.approx(20.0)
+    assert effects.filter_hz(1.0) == pytest.approx(20000.0)
+    assert effects.filter_cutoff(effects.filter_hz(0.37)) == pytest.approx(0.37)
+    assert effects.filter_q(0.0) == pytest.approx(0.5) and effects.filter_q(1.0) == pytest.approx(18)
+
+
+def test_filter_types_cut_what_they_should():
+    """At the cutoff (Q 0.5) low and high pass are 6 dB down; far from it they cut a lot."""
+    cutoff = float(effects.filter_cutoff(1000.0))
+    low = [_gain_db(effects.dj_filter(_tone(f), SR, "LOWPASS", cutoff, 0.0), _tone(f))
+           for f in (100, 1000, 8000)]
+    high = [_gain_db(effects.dj_filter(_tone(f), SR, "HIGHPASS", cutoff, 0.0), _tone(f))
+            for f in (100, 1000, 8000)]
+    band = [_gain_db(effects.dj_filter(_tone(f), SR, "BANDPASS", cutoff, 0.0), _tone(f))
+            for f in (100, 1000, 8000)]
+    assert low[0] > -0.5 and low[1] == pytest.approx(-6.0, abs=0.2) and low[2] < -30
+    assert high[0] < -30 and high[1] == pytest.approx(-6.0, abs=0.2) and high[2] > -0.5
+    assert band[1] == pytest.approx(0.0, abs=0.2) and band[0] < -10 and band[2] < -10
+
+
+def test_filter_is_the_biquad_of_the_web_app():
+    """The same output as the recursive biquad (Audio EQ Cookbook) of BiquadFilterNode."""
+    rng = np.random.default_rng(3)
+    x = rng.normal(size=(4000, 2)).astype(np.float32)
+    hz, q = float(effects.filter_hz(0.6)), float(effects.filter_q(0.5))
+    w0 = 2 * np.pi * hz / SR
+    cos, alpha = np.cos(w0), np.sin(w0) / (2 * q)
+    b = np.array([(1 - cos) / 2, 1 - cos, (1 - cos) / 2])
+    a = np.array([1 + alpha, -2 * cos, 1 - alpha])
+    ref = np.zeros(len(x))
+    x1 = x2 = y1 = y2 = 0.0
+    for i, v in enumerate(x[:, 0].astype(np.float64)):
+        y = (b[0] * v + b[1] * x1 + b[2] * x2 - a[1] * y1 - a[2] * y2) / a[0]
+        x2, x1, y2, y1 = x1, v, y1, y
+        ref[i] = y
+    out = effects.dj_filter(x, SR, "LOWPASS", 0.6, 0.5, 1.0)
+    assert np.max(np.abs(out[:len(x), 0] - ref)) < 1e-5
+
+
+def test_filter_mix_and_off():
+    x = _tone(5000, 0.5)
+    assert effects.dj_filter(x, SR, "LOWPASS", 0.2, 0.0, 0.0) is x  # mix 0: untouched
+    half = effects.dj_filter(x, SR, "LOWPASS", 0.2, 0.0, 0.5)
+    assert _gain_db(half, x) == pytest.approx(-6.0, abs=0.3)  # dry half + almost nothing
+
+
+def test_filter_automation_follows_the_values_in_time():
+    """Arrays (one value per sample) go in blocks: constant arrays sound as the numbers,
+    a sweep opens the filter while it plays."""
+    rng = np.random.default_rng(5)
+    x = (rng.normal(size=(2 * SR, 2)) * 0.1).astype(np.float32)
+    n = len(x)
+    static = effects.dj_filter(x, SR, "LOWPASS", 0.5, 0.4, 1.0)
+    blocks = effects.dj_filter(x, SR, "LOWPASS", np.full(n, 0.5), np.full(n, 0.4), 1.0)
+    m = min(len(static), len(blocks))
+    assert np.max(np.abs(static[:m] - blocks[:m])) < 1e-4
+    sweep = effects.dj_filter(x, SR, "LOWPASS", np.linspace(0.1, 1.0, n), 0.2, 1.0)
+    early, late = sweep[:n // 4], sweep[3 * n // 4:n]
+    assert np.sqrt(np.mean(late ** 2)) > 3 * np.sqrt(np.mean(early ** 2))
+    fading = effects.dj_filter(x, SR, "LOWPASS", 0.1, 0.2, np.linspace(1.0, 0.0, n))
+    assert np.allclose(fading[n - 10:n], x[n - 10:n], atol=1e-3)  # mix 0 at the end: dry
+
+
+def test_filter_in_the_layer_chain():
+    x = _tone(6000, 0.5)
+    fx = mixer.LayerFx(filter_type="LOWPASS", filter_cutoff=0.3, filter_mix=1.0)
+    out = effects.apply_chain(x, SR, fx, 120)
+    assert _gain_db(out, x) < -30
+    assert effects.apply_chain(x, SR, mixer.LayerFx(), 120) is x
+
+
+def test_web_filter_round_trip():
+    available = set(synth.INSTRUMENT_BY_ID)
+    text = _web(layers=[{"id": "a", "name": "A", "filter": {
+        "on": True, "type": "HIGHPASS", "cutoff": 0.4, "res": 0.7, "mix": 0.8}},
+        {"id": "b", "name": "B", "filter": {"on": False, "type": "LOWPASS", "mix": 1}},
+        {"id": "c", "name": "C", "filter": {"type": "NOPE", "cutoff": 9, "mix": 1}}])
+    project = web_project.parse(text, available)
+    a, b, c = project.layers
+    assert a.filter == {"type": "HIGHPASS", "cutoff": 0.4, "res": 0.7, "mix": 0.8}
+    assert b.filter is None
+    assert c.filter == {"type": "LOWPASS", "cutoff": 1.0, "res": 0.0, "mix": 1.0}
+    again = web_project.parse(web_project.dump(project), available)
+    assert [layer.filter for layer in again.layers] == [a.filter, None, c.filter]
