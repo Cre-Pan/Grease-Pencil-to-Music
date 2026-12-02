@@ -52,6 +52,10 @@ class LayerFx:
     vocal_shift: float = 0.0
     pitch_shift: float = 0.0
     pitch_mix: float = 1.0
+    filter_type: str = "LOWPASS"  # effects.FILTER_TYPES
+    filter_cutoff: float = 1.0  # 0..1 (effects.filter_hz)
+    filter_resonance: float = 0.0  # 0..1 (effects.filter_q)
+    filter_mix: float = 0.0  # 0 = no filter
 
 
 @dataclass

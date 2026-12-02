@@ -4511,7 +4511,7 @@ def test_keyed_effect_amounts_are_read_in_time(comp):
 
 
 def test_colour_effects_ambients_and_voice(comp):
-    """0.0.52: Intonazione, Distorsione, Voce, Modulazione per layer; Ambienti; voice."""
+    """0.0.53: Intonazione, Distorsione, Voce, Modulazione per layer; Ambienti; voice."""
     props, engine, ui = sub("props"), sub("engine"), sub("ui")
     add_stroke(comp, 0, line(comp, 1.0, 2.0, 60))
     first = sub("board").user_layers(comp.data)[0].name
@@ -4557,3 +4557,89 @@ def test_colour_effects_ambients_and_voice(comp):
     spoken = comp.material_slots[slot].material
     assert spoken.gp2m_instrument == "SAMPLE" and spoken.gp2m_sample is not None
     assert spoken.gp2m_sample.packed_file is not None
+
+
+def test_dj_filter_layer_settings_presets_and_pad(comp):
+    """The DJ filter of a layer: checkbox, Hz view of the cutoff, presets, the XY pad
+    (keys while auto keying is on) and the sound."""
+    props, engine, dj_pad = sub("props"), sub("engine"), sub("dj_pad")
+    effects = sub("effects")
+    add_stroke(comp, 0, line(comp, 1.0, 2.0, 84))
+    first = sub("board").user_layers(comp.data)[0].name
+    comp.data.layers.active = comp.data.layers[first]
+    settings = props.find_layer_settings(comp.data, first)
+    assert engine._layer_fx(settings).filter_mix == 0
+    settings.use_filter = True
+    assert settings.filter_mix == 1.0 and engine._layer_fx(settings).filter_mix == 1.0
+    settings.filter_hz = 1000.0
+    assert effects.filter_hz(settings.filter_cutoff) == pytest.approx(1000.0, rel=1e-3)
+    assert settings.filter_hz == pytest.approx(1000.0, rel=1e-3)
+
+    with bpy.context.temp_override(active_object=comp, object=comp):
+        assert bpy.ops.gp2m.filter_preset(preset="UNDERWATER") == {"FINISHED"}
+    assert settings.filter_type == "LOWPASS" and settings.filter_cutoff == pytest.approx(0.32)
+    assert "Passa basso" in dj_pad.describe(settings)
+
+    # The pad: X = cutoff, Y = resonance, clamped to the pad.
+    rect = dj_pad.pad_rect(1000, 600)
+    x, y, w, h = rect
+    assert w == dj_pad.PAD_MAX_WIDTH and h == pytest.approx(w * dj_pad.PAD_ASPECT)
+    assert dj_pad.pad_value(rect, x + w / 4, y + h / 2) == pytest.approx((0.25, 0.5))
+    assert dj_pad.pad_value(rect, x - 50, y + 2 * h) == (0.0, 1.0)
+    assert dj_pad.inside(rect, x + 1, y + 1) and not dj_pad.inside(rect, x - 10, y)
+    small = dj_pad.pad_rect(200, 150)
+    assert small[2] <= 200 and small[1] + small[3] <= 150
+
+    settings.use_filter = False
+    dj_pad.set_from_pad(settings, 0.25, 0.75)  # touching the pad switches the filter on
+    assert settings.use_filter and settings.filter_resonance == pytest.approx(0.75)
+    dj_pad.set_from_pad(settings, 0.5, 0.1, frame=10)
+    dj_pad.set_from_pad(settings, 0.9, 0.2, frame=20)
+    curves = {fc.data_path: fc for fc in comp.data.animation_data.action.fcurves} \
+        if hasattr(comp.data.animation_data.action, "fcurves") else None
+    if curves is None:  # layered actions (Blender 5): the curves of the slot
+        from bpy_extras import anim_utils
+        bag = anim_utils.action_get_channelbag_for_slot(comp.data.animation_data.action,
+                                                        comp.data.animation_data.action_slot)
+        curves = {fc.data_path: fc for fc in bag.fcurves}
+    path = settings.path_from_id("filter_cutoff")
+    assert path in curves and len(curves[path].keyframe_points) == 2
+    assert curves[path].evaluate(20) == pytest.approx(0.9)
+
+    # The sound: a high note through a closed low pass is much quieter.
+    comp.data.animation_data_clear()
+    comp.gp2m.use_master = False  # the limiter would level the two
+    settings.use_filter = False
+    loud = np.abs(engine.render_composition(comp, bpy.context.scene)[0].audio).max()
+    settings.use_filter = True
+    settings.filter_type = "LOWPASS"
+    settings.filter_cutoff = 0.05
+    settings.filter_resonance = 0.0
+    settings.filter_mix = 1.0
+    quiet = np.abs(engine.render_composition(comp, bpy.context.scene)[0].audio).max()
+    assert quiet < 0.3 * loud
+
+
+def test_filter_with_keyframes_follows_the_curve(comp):
+    """Cutoff keyframed (open, then closed from 4 s): a bright stroke is filtered only
+    from there, whatever the current frame (the keys of the XY pad sound in time)."""
+    engine, props = sub("engine"), sub("props")
+    scene = bpy.context.scene
+    fps = scene.render.fps / scene.render.fps_base
+    comp.gp2m.length = 8.0
+    layer = _steady_stroke(comp)
+    clean = engine.regenerate(comp)
+    item = props.find_layer_settings(comp.data, layer.name)
+    item.use_filter = True
+    item.filter_type = "LOWPASS"
+    item.filter_resonance = 0.0
+    _step(item, "filter_cutoff", [(scene.frame_start, 1.0),
+                                  (scene.frame_start + round(4 * fps), 0.05)])
+    scene.frame_set(scene.frame_start)  # the value of this frame: open
+    result = engine.regenerate(comp)
+    rate = result.sample_rate
+    before = _difference(result.audio, clean.audio, rate, 0.5, 3.5)
+    after = _difference(result.audio, clean.audio, rate, 4.5, 7.5)
+    assert after > 0.01 and before < after * 0.2
+    scene.frame_set(scene.frame_start + round(6 * fps))
+    assert engine.regenerate(comp).key == result.key

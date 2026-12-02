@@ -663,6 +663,19 @@ def draw_fx_pitch(layout, s):
     col.prop(s, "pitch_mix", slider=True)
 
 
+def draw_fx_filter(layout, s):
+    col = _split(layout)
+    col.row().prop(s, "filter_type", expand=True)
+    sub = col.column(align=True)
+    sub.prop(s, "filter_cutoff", slider=True)
+    sub.prop(s, "filter_hz")
+    sub.prop(s, "filter_resonance", slider=True)
+    sub.prop(s, "filter_mix", slider=True)
+    row = col.row(align=True)
+    row.operator("gp2m.filter_pad", text="Pad XY", icon="MOUSE_MOVE")
+    row.menu("GP2M_MT_filter_presets", text="Preset", icon="PRESET")
+
+
 def draw_fx_canon(layout, s):
     col = _split(layout).column(align=True)
     col.prop(s, "canon_voices", text="Voci")
@@ -689,6 +702,7 @@ LAYER_PANELS = (
     ("fx_distortion", "Distorsione", "fx", draw_fx_distortion, "use_distortion", None),
     ("fx_vocal", "Voce", "fx", draw_fx_vocal, "use_vocal", None),
     ("fx_modulation", "Modulazione", "fx", draw_fx_modulation, "use_modulation", None),
+    ("fx_filter", "Filtro", "fx", draw_fx_filter, "use_filter", None),
     ("fx_canon", "Canone", "fx", draw_fx_canon, "use_canon", None),
     ("fx_repeat", "Ripetitore", "fx", draw_fx_repeat, "use_repeat", None),
     ("fx_gate", "Gate / Tremolo", "fx", draw_fx_gate, "use_gate", None),

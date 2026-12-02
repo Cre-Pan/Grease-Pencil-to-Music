@@ -633,7 +633,7 @@ def test_automation_is_a_hashable_curve():
     assert effects.is_animated((0.0, 0.75, 0.35, 0.0, 0.5, a))
     assert repr(a) in repr(fx)
     from dataclasses import astuple
-    assert astuple(fx)[5] is a  # not copied (lofi)
+    assert astuple(fx)[5] is a  # not copied (lofi: the sixth field)
 
 
 def test_flat_automation_sounds_like_the_number():
@@ -2069,3 +2069,104 @@ def test_a_stroke_fading_in_over_another_does_not_silence_it(mode):
     for t0 in (1.1, 1.6, 2.1):
         assert _energy_at(both.audio, 60, t0, t0 + 0.3) == pytest.approx(
             _energy_at(alone.audio, 60, t0, t0 + 0.3), rel=0.05)
+
+
+# --- DJ filter ------------------------------------------------------------------------------
+
+def _tone(freq, seconds=1.0):
+    t = np.arange(int(seconds * SR)) / SR
+    s = np.sin(2 * np.pi * freq * t)
+    return np.stack([s, s], axis=1).astype(np.float32)
+
+
+def _gain_db(out, ref):
+    n = len(ref)
+    mid = slice(n // 4, 3 * n // 4)
+    return 20 * np.log10(np.sqrt(np.mean(out[mid] ** 2)) / np.sqrt(np.mean(ref[mid] ** 2)))
+
+
+def test_filter_scales_are_logarithmic_and_invert():
+    assert effects.filter_hz(0.0) == pytest.approx(20.0)
+    assert effects.filter_hz(1.0) == pytest.approx(20000.0)
+    assert effects.filter_cutoff(effects.filter_hz(0.37)) == pytest.approx(0.37)
+    assert effects.filter_q(0.0) == pytest.approx(0.5) and effects.filter_q(1.0) == pytest.approx(18)
+
+
+def test_filter_types_cut_what_they_should():
+    """At the cutoff (Q 0.5) low and high pass are 6 dB down; far from it they cut a lot."""
+    cutoff = float(effects.filter_cutoff(1000.0))
+    low = [_gain_db(effects.dj_filter(_tone(f), SR, "LOWPASS", cutoff, 0.0), _tone(f))
+           for f in (100, 1000, 8000)]
+    high = [_gain_db(effects.dj_filter(_tone(f), SR, "HIGHPASS", cutoff, 0.0), _tone(f))
+            for f in (100, 1000, 8000)]
+    band = [_gain_db(effects.dj_filter(_tone(f), SR, "BANDPASS", cutoff, 0.0), _tone(f))
+            for f in (100, 1000, 8000)]
+    assert low[0] > -0.5 and low[1] == pytest.approx(-6.0, abs=0.2) and low[2] < -30
+    assert high[0] < -30 and high[1] == pytest.approx(-6.0, abs=0.2) and high[2] > -0.5
+    assert band[1] == pytest.approx(0.0, abs=0.2) and band[0] < -10 and band[2] < -10
+
+
+def test_filter_is_the_biquad_of_the_web_app():
+    """The same output as the recursive biquad (Audio EQ Cookbook) of BiquadFilterNode."""
+    rng = np.random.default_rng(3)
+    x = rng.normal(size=(4000, 2)).astype(np.float32)
+    hz, q = float(effects.filter_hz(0.6)), float(effects.filter_q(0.5))
+    w0 = 2 * np.pi * hz / SR
+    cos, alpha = np.cos(w0), np.sin(w0) / (2 * q)
+    b = np.array([(1 - cos) / 2, 1 - cos, (1 - cos) / 2])
+    a = np.array([1 + alpha, -2 * cos, 1 - alpha])
+    ref = np.zeros(len(x))
+    x1 = x2 = y1 = y2 = 0.0
+    for i, v in enumerate(x[:, 0].astype(np.float64)):
+        y = (b[0] * v + b[1] * x1 + b[2] * x2 - a[1] * y1 - a[2] * y2) / a[0]
+        x2, x1, y2, y1 = x1, v, y1, y
+        ref[i] = y
+    out = effects.dj_filter(x, SR, "LOWPASS", 0.6, 0.5, 1.0)
+    assert np.max(np.abs(out[:len(x), 0] - ref)) < 1e-5
+
+
+def test_filter_mix_and_off():
+    x = _tone(5000, 0.5)
+    assert effects.dj_filter(x, SR, "LOWPASS", 0.2, 0.0, 0.0) is x  # mix 0: untouched
+    half = effects.dj_filter(x, SR, "LOWPASS", 0.2, 0.0, 0.5)
+    assert _gain_db(half, x) == pytest.approx(-6.0, abs=0.3)  # dry half + almost nothing
+
+
+def test_filter_automation_follows_the_values_in_time():
+    """Arrays (one value per sample) go in blocks: constant arrays sound as the numbers,
+    a sweep opens the filter while it plays."""
+    rng = np.random.default_rng(5)
+    x = (rng.normal(size=(2 * SR, 2)) * 0.1).astype(np.float32)
+    n = len(x)
+    static = effects.dj_filter(x, SR, "LOWPASS", 0.5, 0.4, 1.0)
+    blocks = effects.dj_filter(x, SR, "LOWPASS", np.full(n, 0.5), np.full(n, 0.4), 1.0)
+    m = min(len(static), len(blocks))
+    assert np.max(np.abs(static[:m] - blocks[:m])) < 1e-4
+    sweep = effects.dj_filter(x, SR, "LOWPASS", np.linspace(0.1, 1.0, n), 0.2, 1.0)
+    early, late = sweep[:n // 4], sweep[3 * n // 4:n]
+    assert np.sqrt(np.mean(late ** 2)) > 3 * np.sqrt(np.mean(early ** 2))
+    fading = effects.dj_filter(x, SR, "LOWPASS", 0.1, 0.2, np.linspace(1.0, 0.0, n))
+    assert np.allclose(fading[n - 10:n], x[n - 10:n], atol=1e-3)  # mix 0 at the end: dry
+
+
+def test_filter_in_the_layer_chain():
+    x = _tone(6000, 0.5)
+    fx = mixer.LayerFx(filter_type="LOWPASS", filter_cutoff=0.3, filter_mix=1.0)
+    out = effects.apply_chain(x, SR, fx, 120)
+    assert _gain_db(out, x) < -30
+    assert effects.apply_chain(x, SR, mixer.LayerFx(), 120) is x
+
+
+def test_web_filter_round_trip():
+    available = set(synth.INSTRUMENT_BY_ID)
+    text = _web(layers=[{"id": "a", "name": "A", "filter": {
+        "on": True, "type": "HIGHPASS", "cutoff": 0.4, "res": 0.7, "mix": 0.8}},
+        {"id": "b", "name": "B", "filter": {"on": False, "type": "LOWPASS", "mix": 1}},
+        {"id": "c", "name": "C", "filter": {"type": "NOPE", "cutoff": 9, "mix": 1}}])
+    project = web_project.parse(text, available)
+    a, b, c = project.layers
+    assert a.filter == {"type": "HIGHPASS", "cutoff": 0.4, "res": 0.7, "mix": 0.8}
+    assert b.filter is None
+    assert c.filter == {"type": "LOWPASS", "cutoff": 1.0, "res": 0.0, "mix": 1.0}
+    again = web_project.parse(web_project.dump(project), available)
+    assert [layer.filter for layer in again.layers] == [a.filter, None, c.filter]

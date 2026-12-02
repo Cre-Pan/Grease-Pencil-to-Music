@@ -127,7 +127,7 @@ def _recorded_instruments():
 
 SAMPLED_INSTRUMENTS = _recorded_instruments()
 
-# Ambienti (0.0.52): generated textures (ambient.py). They come after the recorded
+# Ambienti (0.0.53): generated textures (ambient.py). They come after the recorded
 # instruments but have numbers of their own (ENUM_NUMBERS), so recordings added later
 # do not move them in saved files.
 AMBIENT_INSTRUMENTS = tuple(

@@ -545,6 +545,23 @@ def migrate_layer_settings(item):
     item.settings_version = SETTINGS_VERSION
 
 
+FILTER_TYPE_ITEMS = (
+    ("LOWPASS", "Passa basso", "Toglie gli acuti: suono cupo, ovattato (sott'acqua)"),
+    ("HIGHPASS", "Passa alto", "Toglie i bassi: suono sottile, lontano"),
+    ("BANDPASS", "Passa banda", "Tiene solo una banda attorno al Cutoff (telefono, radio)"),
+)
+
+
+def _get_filter_hz(self):
+    from . import effects
+    return float(effects.filter_hz(self.filter_cutoff))
+
+
+def _set_filter_hz(self, value):
+    from . import effects
+    self.filter_cutoff = float(effects.filter_cutoff(value))
+
+
 def _get_pan_percent(self):
     return (self.clip_pan + 1.0) * 50.0
 
@@ -657,7 +674,7 @@ class GP2M_LayerSettings(bpy.types.PropertyGroup):
         description="Durata di un ciclo: 0.25 = sedicesimi, 0.5 = ottavi, 1 = quarti")
     gate_shape: EnumProperty(name="Forma", items=GATE_SHAPES, default="SQUARE",
                              update=_sound_changed)
-    # Colour effects (0.0.52, color_fx.py): on with their checkbox (use_*).
+    # Colour effects (0.0.53, color_fx.py): on with their checkbox (use_*).
     distortion: FloatProperty(name="Spinta", default=0.5, min=0.0, max=1.0, subtype="FACTOR",
                               update=_sound_changed,
                               description="Quanto il suono è spinto dentro la distorsione")
@@ -774,6 +791,30 @@ class GP2M_LayerSettings(bpy.types.PropertyGroup):
                             update=_switch_on("use_canon", "canon_voices", 2),
                             description="Il livello si ripete in altre voci che entrano una "
                             "dopo l'altra")
+
+    # DJ filter (effects.dj_filter): its cutoff and resonance are the X and Y of the pad.
+    use_filter: BoolProperty(name="Filtro", default=False,
+                             update=_switch_on("use_filter", "filter_mix", 1.0),
+                             description="Filtro da DJ: taglia gli acuti (passa basso), i "
+                             "bassi (passa alto) o tutto tranne una banda; Cutoff e Risonanza "
+                             "si animano con i keyframe o si suonano sul pad XY")
+    filter_type: EnumProperty(name="Tipo", items=FILTER_TYPE_ITEMS, default="LOWPASS",
+                              update=_sound_changed)
+    filter_cutoff: FloatProperty(
+        name="Cutoff", default=0.5, min=0.0, max=1.0, subtype="FACTOR", update=_sound_changed,
+        description="Frequenza di taglio, da 20 Hz (0) a 20 kHz (1) in scala logaritmica: "
+        "è la X del pad")
+    filter_hz: FloatProperty(
+        name="Cutoff (Hz)", min=20.0, max=20000.0, precision=0, get=_get_filter_hz,
+        set=_set_filter_hz, description="La frequenza di taglio in Hz (è lo stesso Cutoff)")
+    filter_resonance: FloatProperty(
+        name="Risonanza", default=0.2, min=0.0, max=1.0, subtype="FACTOR",
+        update=_sound_changed,
+        description="Quanto suona la frequenza di taglio: alta, il filtro fischia (la Y "
+        "del pad)")
+    filter_mix: FloatProperty(name="Mix", default=0.0, min=0.0, max=1.0, subtype="FACTOR",
+                              update=_sound_changed,
+                              description="Quanto suono filtrato (il resto passa com'è)")
 
     # Non-destructive modifiers, as in the web app (layer_mods.py).
     use_array: BoolProperty(name="Array", default=False, update=_mods_changed,
@@ -1318,7 +1359,8 @@ def find_layer_settings(gp_data, layer_name):
     return None
 
 
-_COPY_SKIP = {"rna_type", "name", "is_group", "solo", "hidden", "color", "color_assigned"}
+_COPY_SKIP = {"rna_type", "name", "is_group", "solo", "hidden", "color", "color_assigned",
+              "filter_hz"}
 
 
 # What "Copia impostazioni" carries from a layer to another: reading, modifiers,
