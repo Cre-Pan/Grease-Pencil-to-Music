@@ -134,7 +134,8 @@ def test_add_composition_has_its_grid_apart(comp):
     assert board_materials == ["GP2M Testina", "GP2M Presa"]
     instruments = [slot.material.gp2m_instrument for slot in comp.material_slots
                    if not board.is_board_material(slot.material)]
-    assert len(instruments) == 25 and {"PLUCK", "KICK", "SNARE", "HIHAT"} <= set(instruments)
+    assert len(instruments) == 26
+    assert {"PLUCK", "KICK", "SNARE", "HIHAT", "VOICE"} <= set(instruments)
     labels = board.grid_object(comp).data.layers.get("GP2M Etichette").frames[0].drawing
     assert len(labels.strokes) == 3  # a dot on every whole C (3 octaves)
     # Empty composition: a silent strip already exists and the scene loops 8 s.
@@ -1804,7 +1805,8 @@ def test_installed_addon_plays_the_web_app_recordings(comp):
            "PAD", "BASS", "DRUM", "KICK", "SNARE", "HIHAT", "OPENHAT", "CRASH", "CLAP", "TOM",
            "COWBELL", "RIM", "SHAKER", "SAMPLE", "LIBRARY")  # the 0.0.10 list, in its order
     assert [values[ident] for ident in old] == list(range(len(old)))
-    assert len(values) == len(synth.INSTRUMENTS) == 96 + len(synth.AMBIENT_INSTRUMENTS)
+    assert len(values) == len(synth.INSTRUMENTS) == 96 + len(synth.AMBIENT_INSTRUMENTS) + 1
+    assert values["VOICE"] == synth.VOICE_ENUM_BASE  # a number of its own (0.0.54)
     material = sub("board").instrument_material(synth.get_instrument("S_HARP"))
     assert material.gp2m_instrument == "S_HARP" and material.name.startswith("Arpa")
     sub("operators").append_instrument(comp, material)
@@ -2494,7 +2496,8 @@ def test_instrument_icons_are_loaded(addon):
     numbers = {i.identifier: i.value for i in items}
     synth = sub("synth")
     assert numbers == synth.ENUM_NUMBERS
-    regular = [inst for inst in synth.INSTRUMENTS if inst not in synth.AMBIENT_INSTRUMENTS]
+    regular = [inst for inst in synth.INSTRUMENTS if inst not in synth.AMBIENT_INSTRUMENTS
+               and inst not in synth.VOICE_INSTRUMENTS]
     assert all(numbers[inst.ident] == n for n, inst in enumerate(regular))
     assert numbers["AMB_WHITE"] == synth.AMBIENT_ENUM_BASE
     order = [i.identifier for i in items]
@@ -4643,3 +4646,104 @@ def test_filter_with_keyframes_follows_the_curve(comp):
     assert after > 0.01 and before < after * 0.2
     scene.frame_set(scene.frame_start + round(6 * fps))
     assert engine.regenerate(comp).key == result.key
+
+
+# --- Composizione Voce (Chimera) ---------------------------------------------------------
+
+def test_voice_composition_sings_the_layer_text(addon):
+    voice = sub("voice")
+    assert bpy.ops.gp2m.add_composition(voice=True) == {"FINISHED"}
+    obj = bpy.context.view_layer.objects.active
+    try:
+        assert obj.name.startswith("Composizione Voce")
+        assert obj.gp2m.kind == "NOTES"
+        layer = sub("board").user_layers(obj.data)[0]
+        own = sub("board").layer_instruments(obj, layer.name)
+        assert [material.gp2m_instrument for _index, material in own] == ["VOICE"]
+        settings = sub("props").find_layer_settings(obj.data, layer.name)
+        assert sub("ui").layer_has_voice(obj, layer)
+        settings.voice_text = "can-ta-re"
+        settings.voice_female = 1.0
+        add_stroke(obj, 0, line(obj, 0.5, 1.4, 69))
+        add_stroke(obj, 0, line(obj, 1.5, 2.4, 72))
+        inputs = sub("engine")._layer_inputs(
+            obj, sub("reader").read_composition(obj, bpy.context.scene.frame_start),
+            bpy.context.scene)
+        assert inputs[0].voice == voice.VoiceSettings(text="can-ta-re", female=1.0)
+        result = sub("engine").regenerate(obj)
+        assert sorted(n.pitch for n in result.notes) == [69, 72]
+        try:
+            import wasmtime  # noqa: F401 - the wheel the add-on bundles
+        except ImportError:
+            pytest.skip("no wasmtime: the choir sings the Voce")
+        assert voice.available(), voice.unavailable_reason()
+        assert result.errors == 0
+        rate, samples = read_wav(sub("engine").find_strip(bpy.context.scene, obj).sound.filepath)
+        assert np.abs(samples[int(1.0 * rate):int(1.2 * rate)]).max() > 500
+        # The panel draws (the Voce sub-panel only for a layer with the Voce).
+        for panel in ("GP2M_PT_data_layer_voice", "GP2M_PT_view_layer_voice"):
+            assert hasattr(bpy.types, panel)
+    finally:
+        sub("engine")._state.pop(obj.name, None)
+
+
+def test_instrument_removed_in_edit_mode_goes_through_object_mode(addon):
+    """0.0.56: taking an instrument away in Edit Mode switches to Object Mode for it (and
+    back): Blender 5.3 crashed drawing after a slot went away under Edit Mode."""
+    assert bpy.ops.gp2m.add_composition(voice=True) == {"FINISHED"}
+    obj = bpy.context.view_layer.objects.active
+    try:
+        assert bpy.ops.gp2m.add_instrument(instrument="EPIANO", layer="Livello 1") == {
+            "FINISHED"}
+        index = [slot.material.gp2m_instrument for slot in obj.material_slots].index("EPIANO")
+        name = obj.material_slots[index].material.name
+        add_stroke(obj, 0, line(obj, 0.5, 1.4, 69))
+        add_stroke(obj, 0, line(obj, 1.5, 2.4, 72), material_index=index)
+        modes = []
+        original = sub("operators").remove_material_slot
+
+        def spy(comp, slot):
+            modes.append(comp.mode)
+            original(comp, slot)
+
+        sub("operators").remove_material_slot = spy
+        try:
+            bpy.ops.object.mode_set(mode="EDIT")
+            assert bpy.ops.gp2m.remove_instrument(index=index) == {"FINISHED"}
+        finally:
+            sub("operators").remove_material_slot = original
+        assert modes == ["OBJECT"]
+        assert obj.mode == "EDIT"  # back where it was
+        assert name not in [s.material.name for s in obj.material_slots]
+        bpy.ops.object.mode_set(mode="OBJECT")
+    finally:
+        if obj.mode != "OBJECT":
+            bpy.ops.object.mode_set(mode="OBJECT")
+        sub("engine")._state.pop(obj.name, None)
+
+
+def test_board_layers_wait_for_edit_mode_to_end(addon):
+    """0.0.56: the playhead layers are not made again while the composition is in Edit
+    Mode (Blender 5.3 crashed drawing it); they are as soon as it leaves."""
+    board = sub("board")
+    assert bpy.ops.gp2m.add_composition() == {"FINISHED"}
+    obj = bpy.context.view_layer.objects.active
+    calls = []
+    original = board.rebuild
+    board.rebuild = lambda comp, scene=None: calls.append(comp.mode) if comp == obj else None
+    try:
+        bpy.ops.object.mode_set(mode="EDIT")
+        assert board.structure_busy(obj)
+        board.request_rebuild(obj)
+        assert board._rebuild_pending() == board.STRUCTURE_POLL
+        assert calls == [] and obj.name in board._pending
+        bpy.ops.object.mode_set(mode="PAINT_GREASE_PENCIL")
+        assert not board.structure_busy(obj)
+        assert board._rebuild_pending() is None
+        assert calls == ["PAINT_GREASE_PENCIL"]
+    finally:
+        board.rebuild = original
+        board._pending.discard(obj.name)
+        if obj.mode != "OBJECT":
+            bpy.ops.object.mode_set(mode="OBJECT")
+        sub("engine")._state.pop(obj.name, None)

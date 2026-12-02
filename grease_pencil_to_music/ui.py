@@ -10,7 +10,8 @@
 
 import bpy
 
-from . import beat, board, engine, families, help, music, operators, prefs, props, reader
+from . import (beat, board, engine, families, help, music, operators, prefs, props, reader,
+               voice)
 from .icons import composition_icon, family_icon, icon, icon_kwargs, instrument_icon
 from .operators import active_composition
 
@@ -685,8 +686,33 @@ def draw_fx_canon(layout, s):
 
 # (key, label, parent key, draw, checkbox, help) of the sub-panels under the layer list,
 # in the order they are shown. The modifiers are applied in this same order.
+def layer_has_voice(comp, layer):
+    """Whether one of the layer's instruments is the Voce (it then has a text to sing)."""
+    return any(material.gp2m_instrument == voice.IDENT
+               for _index, material in board.layer_instruments(comp, layer.name))
+
+
+def draw_layer_voice(layout, s):
+    col = _split(layout)
+    col.row().prop(s, "voice_mode", expand=True)
+    col.prop(s, "voice_text")
+    col.prop(s, "voice_language")
+    sub = col.column(align=True)
+    sub.prop(s, "voice_female", slider=True)
+    sub.prop(s, "voice_child", slider=True)
+    if s.voice_mode == "SING":
+        col.prop(s, "voice_vibrato")
+    reason = voice.problem()  # never starts the engine while the panel is drawn
+    if reason:
+        box = layout.box()
+        box.alert = True
+        box.label(text="Motore della voce non disponibile: canta il Coro", icon="ERROR")
+        box.label(text=reason[:120])
+
+
 LAYER_PANELS = (
     ("instruments", "Strumenti", None, None, None, None),
+    ("voice", "Voce", None, draw_layer_voice, None, "VOICE"),
     ("reading", "Lettura e armonia", None, draw_layer_reading, None, "READING"),
     ("mods", "Modificatori", None, None, None, "MODIFIERS"),
     ("mod_array", "Array", "mods", draw_mod_array, "use_array", None),
@@ -741,7 +767,9 @@ def _layer_panel(base, prefix, layer_parent, key, label, parent, draw, toggle, h
     children = tuple(k for k, _l, p, _d, _t, _h in LAYER_PANELS if p == key)
 
     def poll(cls, context):
-        _comp, layer, settings = active_layer(context)
+        comp, layer, settings = active_layer(context)
+        if key == "voice" and (layer is None or not layer_has_voice(comp, layer)):
+            return False
         return layer is not None and (key == "instruments" or settings is not None)
 
     def draw_header(self, context):
@@ -767,7 +795,7 @@ def _layer_panel(base, prefix, layer_parent, key, label, parent, draw, toggle, h
                 draw_mod_actions(self.layout, MOD_KINDS[key])
 
     attrs = {"bl_idname": idname, "bl_label": label, "bl_parent_id": parent_id,
-             "bl_options": set() if key == "instruments" else {"DEFAULT_CLOSED"},
+             "bl_options": set() if key in ("instruments", "voice") else {"DEFAULT_CLOSED"},
              "poll": classmethod(poll), "draw": draw_panel}
     if toggle:
         attrs["draw_header"] = draw_header
@@ -1386,6 +1414,8 @@ class VIEW3D_MT_gp2m_add(bpy.types.Menu):
                              **composition_icon())
         self.layout.operator("gp2m.add_composition", text="Composizione Ritmica",
                              **composition_icon(beat=True)).kind = "BEAT"
+        self.layout.operator("gp2m.add_composition", text="Composizione Voce",
+                             **composition_icon()).voice = True
         self.layout.operator("gp2m.import_midi", text="Composizione da MIDI…", icon="IMPORT")
         self.layout.operator("gp2m.import_web", text="Composizione dalla web app…", icon="URL")
 

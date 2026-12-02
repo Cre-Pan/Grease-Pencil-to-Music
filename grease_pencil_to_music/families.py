@@ -42,7 +42,7 @@ MELODIC = (
            ("SINE", "TRIANGLE")),
     Family("BRASS", "Ottoni", "trumpet", ("TRUMPET", "TROMBONE", "HORN", "TUBA", "SAX"),
            ("BRASS",)),
-    Family("VOICES", "Voci e pad", "choir", (), ("CHOIR", "PAD")),
+    Family("VOICES", "Voci e pad", "choir", (), ("VOICE", "CHOIR", "PAD")),
     Family("SYNTH", "Synth", "saw", (), ("SAW", "SQUARE")),
 )
 

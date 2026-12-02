@@ -138,6 +138,7 @@ ADDON_TO_WEB = {
     "DRUM": "SNARE", "KICK": "KICK", "SNARE": "SNARE", "HIHAT": "HAT", "OPENHAT": "OHAT",
     "CRASH": "CRASH", "CLAP": "CLAP", "TOM": "TOM", "COWBELL": "COWBELL", "RIM": "RIM",
     "SHAKER": "SHAKER", "ORGAN": "ORGAN", "CHOIR": "CHOIR", "BRASS": "BRASS",
+    "VOICE": "CHOIR",  # the web app has no Chimera voice yet: its choir sings the notes
 }
 ADDON_TO_WEB.update({"S_" + web: web for web in RECORDED})
 ROOMS = {"hall": "HALL", "room": "ROOM", "concert": "CONCERT", "church": "CHURCH"}

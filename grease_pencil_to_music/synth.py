@@ -135,11 +135,22 @@ AMBIENT_INSTRUMENTS = tuple(
     for ident, label, description, color, program in ambient.AMBIENTS)
 AMBIENT_ENUM_BASE = 1000
 
-INSTRUMENTS = INSTRUMENTS + SAMPLED_INSTRUMENTS + AMBIENT_INSTRUMENTS
+# The Voce (0.0.54): sung by Chimera, a physically modelled voice (voice.py): the text of
+# the layer, one syllable per note. Without the engine (and in the live preview) the choir
+# sings. A number of its own too.
+VOICE_INSTRUMENTS = (
+    Instrument("VOICE", "Voce", "Voce umana a modello fisico (Chimera): canta o dice il testo "
+               "del livello, una sillaba per nota", (0.98, 0.45, 0.62, 1.0), 53, 0.3, 1.1),
+)
+VOICE_ENUM_BASE = 2000
+
+INSTRUMENTS = INSTRUMENTS + SAMPLED_INSTRUMENTS + AMBIENT_INSTRUMENTS + VOICE_INSTRUMENTS
 # Number of each instrument in Blender's enum (the one saved in .blend files).
 ENUM_NUMBERS = {inst.ident: index for index, inst in enumerate(INSTRUMENTS)}
 ENUM_NUMBERS.update({inst.ident: AMBIENT_ENUM_BASE + index
                      for index, inst in enumerate(AMBIENT_INSTRUMENTS)})
+ENUM_NUMBERS.update({inst.ident: VOICE_ENUM_BASE + index
+                     for index, inst in enumerate(VOICE_INSTRUMENTS)})
 INSTRUMENT_BY_ID = {inst.ident: inst for inst in INSTRUMENTS}
 SYNTH_INSTRUMENTS = tuple(i for i in INSTRUMENTS if not i.ident.startswith(SAMPLED_PREFIX)
                           and i.ident not in ("SAMPLE", "LIBRARY")
@@ -622,8 +633,8 @@ def _choir(freq, ts, sample_rate, brightness):
 
 # Instruments that use the brightness themselves (no extra dulling lowpass).
 SELF_BRIGHT = ("BELL", "SINE", "SAMPLE", "LIBRARY", NOISE_BAND, "EPIANO", "MARIMBA", "PAD",
-               "BASS", "ORGAN", "CHOIR", "BRASS") + ambient.IDENTS
-SLOW_ATTACK = {"STRINGS": 0.12, "PAD": 0.4, "CHOIR": 0.22}
+               "BASS", "ORGAN", "CHOIR", "BRASS", "VOICE") + ambient.IDENTS
+SLOW_ATTACK = {"STRINGS": 0.12, "PAD": 0.4, "CHOIR": 0.22, "VOICE": 0.12}
 AMBIENT_ATTACK = 0.08  # seconds: a texture fades in (no click), on time
 
 
@@ -762,7 +773,7 @@ def render_voice(voice, sample_rate=44100, vibrato_rate=5.5, on_time=True):
         signal = _recorded(voice, inst, freq, ts, sample_rate, brightness, lead)
     elif inst.ident == "ORGAN":
         signal = _organ(freq, ts, sample_rate, brightness, rng)
-    elif inst.ident == "CHOIR":
+    elif inst.ident in ("CHOIR", "VOICE"):
         signal = _choir(freq, ts, sample_rate, brightness)
     elif inst.ident == "BRASS":
         signal = _brass(freq, ts, sample_rate, brightness)

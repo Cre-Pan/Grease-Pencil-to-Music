@@ -90,7 +90,11 @@ def preset_items(material, _context):
                      for index, bank, program, name in _soundfont(path).preset_list()]
         except Exception as error:
             items = [("0", f"Errore: {error}", "")]
-    _preset_items[path] = items or [("0", "(nessun preset)", "")]
+    items = items or [("0", "(nessun preset)", "")]
+    # The same list as before when nothing changed: Blender's buttons keep pointing at
+    # the strings of the last list, and freeing it under them crashed the interface.
+    if _preset_items.get(path) != items:
+        _preset_items[path] = items
     return _preset_items[path]
 
 

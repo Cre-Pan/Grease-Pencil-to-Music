@@ -258,6 +258,30 @@ con scelta del preset; librerie libere: GeneralUser GS, FluidR3 (SF2), Versilian
 CC0) — vedi [RESEARCH.md](RESEARCH.md). Ogni strumento ha anche i suoi effetti (scheda Materiale). Nel MIDI le percussioni usano
 le note General MIDI della batteria.
 
+### La Voce (Chimera)
+
+**Shift+A → Doodle Music → Composizione Voce** crea una tavola con lo strumento **Voce**:
+una voce umana simulata da [Chimera](https://github.com/jamesondh/chimera-vocal-synth)
+(polmoni, corde vocali, gola, bocca e naso, senza campioni). La Voce si può anche aggiungere
+a qualsiasi composizione con *+ Strumento → Voci e pad*.
+
+- Nel pannello **Voce** del livello si scrive il **Testo**: ogni tratto è una nota e canta una
+  sillaba, da sinistra a destra (`can-ta-re` o `cantare`, è lo stesso). Un trattino da solo
+  (`ca - sa`) tiene la vocale su un'altra nota; le note in più cantano "la".
+- **Canto** o **Parlato**: nel Parlato ogni tratto dice la frase successiva, alla sua altezza
+  e nella sua durata.
+- **Lingua**: italiano (lettore dell'add-on), inglese, turco, finlandese o IPA; coreano,
+  giapponese (kana) e russo si riconoscono dalla scrittura.
+- **Donna** e **Bambino** cambiano il corpo della voce con continuità; **Vibrato** sulle note
+  tenute. Lo spessore del tratto è il volume.
+- Una voce è una gola sola: nello stesso livello la nota che parte taglia quella prima. Per un
+  coro, più livelli.
+
+Il motore è il file WebAssembly di Chimera (`chimera/chimera.wasm`, MIT), eseguito con la wheel
+`wasmtime`: circa 2,5 volte più veloce del tempo reale per livello. Il disegno dal vivo e la
+tastiera usano il Coro; senza `wasmtime` la Voce suona come il Coro. Nella web app per ora la
+Voce è il Coro. `python tools/build_chimera.py` ricompila il motore.
+
 ### Preferences dell'add-on
 
 | Voce | Opzioni (default in grassetto) |
@@ -476,7 +500,7 @@ I test usano Blender come modulo Python (`bpy` da PyPI):
 
 ```bash
 python -m venv .venv
-.venv/bin/pip install bpy==5.3.0 pytest
+.venv/bin/pip install bpy==5.3.0 pytest wasmtime
 .venv/bin/python -m pytest
 python tools/build_zip.py          # -> dist/grease_pencil_to_music-<versione>-windows_x64.zip
 ```
@@ -485,7 +509,11 @@ Vedi [DESIGN.md](DESIGN.md) per decisioni e roadmap, [RESEARCH.md](RESEARCH.md) 
 
 ## Licenza
 
-GPL-3.0-or-later. La visualizzazione nella Timeline si ispira a
+GPL-3.0-or-later. La voce dello strumento Voce è
+[Chimera](https://github.com/jamesondh/chimera-vocal-synth) di Jameson Hodge (MIT), con il
+dizionario di pronuncia CMU (licenza BSD); vedi `grease_pencil_to_music/chimera/`. La wheel
+[wasmtime](https://github.com/bytecodealliance/wasmtime-py) è Apache-2.0.
+La visualizzazione nella Timeline si ispira a
 [Timeline Audio Visualizer](https://github.com/OwOpq/timeline-audio-visualizer) (GPL-3.0).
 
 Gli strumenti campionati e le percussioni registrate della web app
