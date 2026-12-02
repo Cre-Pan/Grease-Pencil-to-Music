@@ -271,3 +271,55 @@ def fx_animated(owner, curves=None):
         return False
     names = FX_PROPS + tuple(FX_GATES.values())
     return any(is_animated(owner, prop, curves) for prop in names if hasattr(owner, prop))
+
+
+# The amounts of the performance effects (Ripetitore, Gate, Stop disco, Varispeed) of a
+# layer, read in time like FX_PROPS; each one is heard only with its checkbox on.
+PERFORMANCE_PROPS = {"varispeed": "use_varispeed", "vinyl_amount": "use_vinyl",
+                     "repeat_mix": "use_repeat", "gate_depth": "use_gate",
+                     "gate_beats": "use_gate"}
+
+
+def performance_values(item, timing, curves=None):
+    """``{amount: number or Automation}`` of the animated performance amounts of a
+    layer's settings ``item`` whose effect is on (the others keep their static value)."""
+    if timing is None:
+        return {}
+    curves = fcurves(item.id_data) if curves is None else curves
+    if not curves:
+        return {}
+    out = {}
+    for prop, gate in PERFORMANCE_PROPS.items():
+        if not getattr(item, gate):
+            continue
+        found = automation(item, prop, timing, curves, *_limits(item, prop))
+        if found is not None:
+            out[prop] = found
+    return out
+
+
+# The colour effects (Intonazione, Distorsione, Voce, Modulazione, color_fx.py): every
+# number of an effect whose checkbox is on can have keyframes too.
+COLOR_PROPS = {"distortion": "use_distortion", "distortion_tone": "use_distortion",
+               "mod_mix": "use_modulation", "mod_rate": "use_modulation",
+               "mod_depth": "use_modulation", "mod_feedback": "use_modulation",
+               "vocal_mix": "use_vocal", "vocal_rate": "use_vocal", "vocal_shift": "use_vocal",
+               "pitch_shift": "use_pitch", "pitch_mix": "use_pitch"}
+
+
+def color_values(item, timing, curves=None):
+    """``{parameter: number or Automation}`` of the animated colour parameters of a
+    layer's settings ``item`` whose effect is on (the others keep their static value)."""
+    if timing is None:
+        return {}
+    curves = fcurves(item.id_data) if curves is None else curves
+    if not curves:
+        return {}
+    out = {}
+    for prop, gate in COLOR_PROPS.items():
+        if not getattr(item, gate, False):
+            continue
+        found = automation(item, prop, timing, curves, *_limits(item, prop))
+        if found is not None:
+            out[prop] = found
+    return out

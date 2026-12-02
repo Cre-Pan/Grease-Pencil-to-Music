@@ -364,6 +364,33 @@
   tenendo premuto uno strumento lo senti suonare di più: un accordo arpeggiato che resta, o un
   piccolo ritmo per le percussioni.
 
+## 0.0.53
+
+Colore e generatori.
+
+- **Quattro effetti nuovi per livello** (*Effetti*, ognuno con la sua spunta, come Eco e
+  Riverbero):
+  - **Intonazione**: più acuto o più grave di tanti semitoni **senza cambiare la durata**
+    (phase vocoder con aggancio di fase, niente effetto "metallico" sui suoni tenuti). Con
+    *Quantità* sotto il 100% si sente anche l'originale: un armonizzatore.
+  - **Distorsione**: Saturazione (nastro), Overdrive, Fuzz e Wavefolder, con *Spinta* e
+    *Tono*. Il volume resta quello di prima: cambia il colore, non quanto è forte.
+  - **Voce**: il suono dice una vocale (a, e, i, o, u, con le formanti di una voce vera),
+    **Parla** (le vocali si susseguono, come un talkbox) o va **Sott'acqua** (ovattato e
+    ondeggiante). *Gola* sposta le formanti: cartone animato in su, orco in giù.
+  - **Modulazione**: Chorus, Flanger e Phaser, con velocità, profondità e risonanza. Destra e
+    sinistra si muovono in modo diverso: il suono si allarga.
+- **Ambienti**: una nuova categoria di strumenti che sono texture generate, non note: Rumore
+  bianco, rosa e marrone, Pioggia, Vento, Onde del mare, Fuoco, Vinile e Riser (rumore che sale
+  per tutta la durata del tratto, come prima di un drop). Il tratto dura quanto la texture, la
+  riga decide quanto è brillante, lo spessore quanto è forte. Sono calcolati dall'add-on: nessuna
+  registrazione, nessuna licenza. Nei file salvati hanno numeri propri, quindi strumenti
+  registrati aggiunti in futuro non li spostano.
+- **Voce dal testo** (*Campione → Voce dal testo…*): scrivi una frase, la voce del computer la
+  dice e diventa il suono dello strumento, intonato sulle righe. Usa le voci che il sistema ha già
+  (Windows, `say` su macOS, `espeak-ng` su Linux): nulla da installare su Windows e Mac. Il suono
+  è impacchettato nel .blend.
+
 ## 0.0.52
 
 - **Filtro da DJ** tra gli effetti del livello (*Effetti → Filtro*): Passa basso, Passa alto o
@@ -377,6 +404,21 @@
   Risonanza: il suono segue la curva nel tempo (il filtro si ricalcola a blocchi di 2048 campioni)
   e la puoi ritoccare nel Graph Editor. Anche Mix e la casella Filtro si animano.
 - **Preset** del filtro: *Sott'acqua*, *Telefono*, *Radio lontana*, *Fischio*.
+
+## 0.0.51
+
+- **Effetti performance**, come il pad DJ di GarageBand: nella tendina *Effetti* del livello
+  arrivano *Ripetitore* (stutter a tempo, il frammento sotto la testina ripetuto da 1/2 a 1/32
+  di battito), *Gate / Tremolo* (Gate, Tremolo o Pompa da sidechain, a tempo), *Stop disco*
+  (il disco frena fino a fermarsi alla fine di ogni battuta, o seguendo la sua curva) e
+  *Varispeed* (altezza e tempo insieme, come un giradischi). Le loro quantità si animano con
+  keyframe e Graph Editor, come gli altri effetti.
+- **Keyframe registrati**: con l'auto-keying acceso, cambiare la quantità di questi effetti
+  inserisce un keyframe al fotogramma corrente; durante la riproduzione il suono aspetta lo
+  stop invece di ricalcolarsi a ogni movimento.
+- **Dal vivo**: un pulsante che fa suonare la composizione e trasforma i tasti 1-4 tenuti
+  premuti (Ripetitore, Gate, Stop disco, Varispeed col mouse) in keyframe del livello attivo,
+  da ritoccare poi nel Graph Editor. Esc finisce la ripresa.
 
 ## 0.0.50
 

@@ -141,7 +141,7 @@ Tutto si controlla dalla barra laterale **N → Musica**:
 | ↳ Strumenti | gli strumenti del livello attivo (colore, nome, ▾ cambia, **volume**, occhio, ×) e *Aggiungi strumento* |
 | ↳ Lettura e armonia | glissando e unione dei tratti (letture legate), forme piene, **armonia** |
 | ↳ Modificatori | **Array**, **Simmetria**, **Trasponi**, **Fade**, **Noise**: ognuno con la spunta nell'intestazione, come i modificatori di Blender |
-| ↳ Effetti | **Eco**, **Riverbero**, **Lo-fi**, **Canone**, con la spunta |
+| ↳ Effetti | **Eco**, **Riverbero**, **Lo-fi**, **Intonazione**, **Distorsione**, **Voce**, **Modulazione**, **Canone**, **Ripetitore**, **Gate / Tremolo**, **Stop disco**, **Varispeed**, con la spunta; **Dal vivo** per suonarli e registrarli in keyframe |
 | Esporta | **WAV**, **MP3**, **MIDI** |
 
 ### Come viene letto un tratto
@@ -194,6 +194,17 @@ su ogni tratto o su tutto il loop) e *Noise* (piccole imperfezioni di altezza, v
 I tratti disegnati non cambiano: cambia solo quello che si sente, export e MIDI compresi.
 Lavorano dall'alto in basso, nell'ordine delle tendine. La tendina **Effetti** ha *Eco*,
 *Riverbero*, *Lo-fi* e *Canone* del livello. Ogni tendina ha la spunta nell'intestazione.
+
+Gli **effetti performance**, come il pad DJ di GarageBand o Beat Repeat di Ableton, seguono
+il BPM: *Ripetitore* (ripete il frammento sotto la testina, da 1/2 a 1/32 di battito),
+*Gate / Tremolo* (volume a scatti, ondeggiante, o la "pompa" di un sidechain), *Stop disco*
+(il disco frena fino a fermarsi, a ogni ciclo o dove lo animi) e *Varispeed* (altezza e tempo
+insieme, come un giradischi). Le loro quantità si possono animare: con il pulsante di
+registrazione (auto-keying) della Timeline acceso, ogni modifica diventa un keyframe, da
+ritoccare poi nel Graph Editor. **Dal vivo** fa partire la riproduzione: tieni premuti
+1 Ripetitore, 2 Gate, 3 Stop disco, 4 Varispeed (muovendo il mouse a destra o a sinistra);
+quello che suoni diventa keyframe ed Esc finisce. Il suono è ricalcolato alla fine della
+ripresa, non in tempo reale.
 **Copia / Incolla** (icone nell'intestazione *Livelli*, o nel menu ▾) portano lettura,
 armonia, modificatori ed effetti su un altro livello o su tutti.
 

@@ -14,7 +14,7 @@ Pure Python: no ``bpy`` import.
 
 from dataclasses import dataclass
 
-from . import synth
+from . import ambient, synth
 
 
 @dataclass(frozen=True)
@@ -60,6 +60,10 @@ PERCUSSION = (
            ("ANVIL", "METAL", "SPOONS", "CHAIN", "BRICK", "BUBBLES", "GLASS"), ()),
 )
 
+AMBIENT = (
+    Family("AMBIENT", "Ambienti", "ambient", (), ambient.IDENTS),
+)
+
 OWN = (
     Family("OWN", "Suoni tuoi", "", (), ("SAMPLE", "LIBRARY")),
 )
@@ -67,10 +71,11 @@ OWN = (
 SECTIONS = (
     ("Melodici", MELODIC),
     ("Percussioni", PERCUSSION),
+    ("Ambienti", AMBIENT),
     ("Suoni tuoi", OWN),
 )
 
-ALL = MELODIC + PERCUSSION + OWN
+ALL = MELODIC + PERCUSSION + AMBIENT + OWN
 
 # Blender's own icons for the instruments that are not an instrument.
 BUILTIN_ICONS = {"SAMPLE": "FILE_SOUND", "LIBRARY": "ASSET_MANAGER"}
