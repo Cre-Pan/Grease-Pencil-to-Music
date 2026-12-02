@@ -590,6 +590,19 @@ def draw_fx_lofi(layout, s):
     _split(layout).prop(s, "lofi", text="Quantità", slider=True)
 
 
+def draw_fx_filter(layout, s):
+    col = _split(layout)
+    col.row().prop(s, "filter_type", expand=True)
+    sub = col.column(align=True)
+    sub.prop(s, "filter_cutoff", slider=True)
+    sub.prop(s, "filter_hz")
+    sub.prop(s, "filter_resonance", slider=True)
+    sub.prop(s, "filter_mix", slider=True)
+    row = col.row(align=True)
+    row.operator("gp2m.filter_pad", text="Pad XY", icon="MOUSE_MOVE")
+    row.menu("GP2M_MT_filter_presets", text="Preset", icon="PRESET")
+
+
 def draw_fx_canon(layout, s):
     col = _split(layout).column(align=True)
     col.prop(s, "canon_voices", text="Voci")
@@ -612,6 +625,7 @@ LAYER_PANELS = (
     ("fx_echo", "Eco", "fx", draw_fx_echo, "use_echo", None),
     ("fx_reverb", "Riverbero", "fx", draw_fx_reverb, "use_reverb", None),
     ("fx_lofi", "Lo-fi", "fx", draw_fx_lofi, "use_lofi", None),
+    ("fx_filter", "Filtro", "fx", draw_fx_filter, "use_filter", None),
     ("fx_canon", "Canone", "fx", draw_fx_canon, "use_canon", None),
 )
 

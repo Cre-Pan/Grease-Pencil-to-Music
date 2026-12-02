@@ -390,9 +390,153 @@ def _lofi_automated(buffer, sample_rate, amount, seed, offset):
     return out.astype(np.float32)
 
 
+# --- Filter (DJ filter, as GarageBand's Live Loops FX) ------------------------------------
+#
+# A low pass, high pass or band pass with cutoff and resonance, like Web Audio's
+# BiquadFilterNode (the web app uses one): the response is that of the same biquad
+# (Audio EQ Cookbook), applied in the frequency domain, so only NumPy is needed.
+# Constant settings: one FFT over the whole buffer. Settings that change in time
+# (arrays, one value per sample: automation) go in short overlapping blocks (STFT),
+# each with the response of the settings at its centre.
+
+FILTER_TYPES = ("LOWPASS", "HIGHPASS", "BANDPASS")
+FILTER_MIN_HZ = 20.0
+FILTER_MAX_HZ = 20000.0
+FILTER_Q_MIN = 0.5  # resonance 0: no peak at all
+FILTER_Q_MAX = 18.0  # resonance 1: a sharp, whistling peak
+FILTER_TAIL_MAX = 2.0  # seconds of ringing kept after the buffer (resonant low cutoffs)
+STFT_FRAME = 2048  # samples of one block of the time-varying filter
+STFT_HOP = STFT_FRAME // 4  # Hann blocks overlapping by 3/4 add up to a constant (2)
+STFT_FFT = 4 * STFT_FRAME  # zero padding: the ringing of a block does not wrap around
+STFT_CHUNK = 128  # blocks transformed together (memory stays bounded)
+
+# Presets: (name, type, cutoff 0..1, resonance 0..1, mix)
+FILTER_PRESETS = (
+    ("UNDERWATER", "Sott'acqua", "LOWPASS", 0.32, 0.35, 1.0),
+    ("PHONE", "Telefono", "BANDPASS", 0.6, 0.3, 1.0),
+    ("RADIO", "Radio lontana", "HIGHPASS", 0.45, 0.2, 1.0),
+    ("SWEEP", "Fischio", "LOWPASS", 0.55, 0.85, 1.0),
+)
+
+
+def filter_hz(cutoff):
+    """Cutoff 0..1 (the X of the pad) to Hz: logarithmic, 20 Hz .. 20 kHz."""
+    x = np.clip(cutoff, 0.0, 1.0)
+    return FILTER_MIN_HZ * (FILTER_MAX_HZ / FILTER_MIN_HZ) ** x
+
+
+def filter_cutoff(hz):
+    """Inverse of :func:`filter_hz`."""
+    hz = np.clip(hz, FILTER_MIN_HZ, FILTER_MAX_HZ)
+    return np.log(hz / FILTER_MIN_HZ) / np.log(FILTER_MAX_HZ / FILTER_MIN_HZ)
+
+
+def filter_q(resonance):
+    """Resonance 0..1 (the Y of the pad) to the Q of the biquad: logarithmic."""
+    r = np.clip(resonance, 0.0, 1.0)
+    return FILTER_Q_MIN * (FILTER_Q_MAX / FILTER_Q_MIN) ** r
+
+
+def biquad_response(kind, freqs, rate, hz, q):
+    """Complex response at ``freqs`` (Hz) of the biquad of BiquadFilterNode.
+
+    ``hz`` and ``q`` may be arrays of shape (frames, 1): one response per row.
+    ``q`` is the linear Q (Web Audio takes it in dB for the low and high pass:
+    20 * log10(q))."""
+    w0 = 2.0 * np.pi * np.clip(hz, 1.0, 0.49 * rate) / rate
+    cos, sin = np.cos(w0), np.sin(w0)
+    alpha = sin / (2.0 * np.maximum(q, 1e-3))
+    if kind == "HIGHPASS":
+        b0, b1, b2 = (1 + cos) / 2, -(1 + cos), (1 + cos) / 2
+    elif kind == "BANDPASS":  # constant 0 dB peak gain (Web Audio's band pass)
+        b0, b1, b2 = alpha, 0.0 * cos, -alpha
+    else:
+        b0, b1, b2 = (1 - cos) / 2, 1 - cos, (1 - cos) / 2
+    a0, a1, a2 = 1 + alpha, -2 * cos, 1 - alpha
+    z1 = np.exp(-2j * np.pi * np.asarray(freqs) / rate)
+    z2 = z1 * z1
+    return (b0 + b1 * z1 + b2 * z2) / (a0 + a1 * z1 + a2 * z2)
+
+
+def _filter_tail(hz, q, rate):
+    """Samples of ringing kept after the buffer: the poles decay as exp(-pi f t / Q)."""
+    seconds = 7.0 * float(np.max(q)) / (np.pi * max(float(np.min(hz)), 1.0)) + 0.005
+    return int(min(seconds, FILTER_TAIL_MAX) * rate)
+
+
+def _filter_static(x, rate, kind, hz, q):
+    n = len(x)
+    out_n = n + _filter_tail(hz, q, rate)
+    size = _fast_size(out_n)
+    spectrum = np.fft.rfft(np.ascontiguousarray(x.T), size, axis=-1)
+    spectrum *= biquad_response(kind, np.fft.rfftfreq(size, 1.0 / rate), rate, hz, q)
+    return np.fft.irfft(spectrum, size, axis=-1)[:, :out_n].T
+
+
+def _filter_blocks(x, rate, kind, hz, q):
+    """Time-varying filter: Hann blocks, each filtered with the settings at its centre."""
+    n = len(x)
+    tail = STFT_FFT - STFT_FRAME
+    frames = (n + STFT_FRAME) // STFT_HOP + 1
+    padded = np.zeros((STFT_FRAME + frames * STFT_HOP + STFT_FFT, x.shape[1]))
+    padded[STFT_FRAME:STFT_FRAME + n] = x  # starts one frame early: the first samples
+    out = np.zeros_like(padded)            # get the full overlap too
+    window = 0.5 - 0.5 * np.cos(2 * np.pi * np.arange(STFT_FRAME) / STFT_FRAME)
+    freqs = np.fft.rfftfreq(STFT_FFT, 1.0 / rate)
+    centres = np.arange(frames) * STFT_HOP + STFT_FRAME // 2 - STFT_FRAME
+    at = np.clip(centres, 0, n - 1)
+    hz_f = np.broadcast_to(hz, (n,))[at][:, None]
+    q_f = np.broadcast_to(q, (n,))[at][:, None]
+    starts = np.arange(frames) * STFT_HOP
+    for first in range(0, frames, STFT_CHUNK):
+        rows = starts[first:first + STFT_CHUNK]
+        idx = rows[:, None] + np.arange(STFT_FRAME)[None, :]
+        blocks = padded[idx] * window[None, :, None]  # (blocks, frame, channels)
+        spectrum = np.fft.rfft(blocks, STFT_FFT, axis=1)
+        spectrum *= biquad_response(kind, freqs, rate, hz_f[first:first + STFT_CHUNK],
+                                    q_f[first:first + STFT_CHUNK])[:, :, None]
+        wet = np.fft.irfft(spectrum, STFT_FFT, axis=1)
+        for k, start in enumerate(rows):
+            out[start:start + STFT_FFT] += wet[k]
+    out *= STFT_HOP / window.sum()  # the overlapping windows add up to 2
+    end = min(STFT_FRAME + n + min(tail, _filter_tail(hz, q, rate)), len(out))
+    return out[STFT_FRAME:end]
+
+
+def dj_filter(buffer, sample_rate, kind="LOWPASS", cutoff=1.0, resonance=0.0, mix=1.0,
+              offset=0.0):
+    """DJ filter. ``cutoff`` and ``resonance`` are 0..1 (the X and Y of the pad,
+    :func:`filter_hz` and :func:`filter_q`), ``mix`` the share of filtered sound.
+    Each may be a number, an array with one value per sample or an :class:`Automation`
+    (``offset``: seconds of the curves at the first sample of ``buffer``).
+
+    The result is longer than ``buffer`` by the ringing of the filter."""
+    if len(buffer) == 0 or peak(mix) <= 0.0:
+        return buffer
+    n = len(buffer)
+    cutoff, resonance, mix = (param(v, n, sample_rate, offset) if isinstance(v, Automation)
+                              else v for v in (cutoff, resonance, mix))
+    mix = np.clip(np.asarray(mix, dtype=np.float64), 0.0, 1.0)
+    if not np.any(mix > 0.0):
+        return buffer
+    x = np.asarray(buffer, dtype=np.float64)
+    hz = filter_hz(np.asarray(cutoff, dtype=np.float64))
+    q = filter_q(np.asarray(resonance, dtype=np.float64))
+    if hz.ndim == 0 and q.ndim == 0:
+        wet = _filter_static(x, sample_rate, kind, float(hz), float(q))
+    else:
+        wet = _filter_blocks(x, sample_rate, kind, hz, q)
+    if mix.ndim:  # the dry part follows the mix sample by sample; after the end, the last
+        mix = np.concatenate((mix, np.full(len(wet) - n, mix[-1])))[:, None]
+    out = wet * mix
+    out[:n] += x * (1.0 - mix[:n] if np.ndim(mix) else 1.0 - mix)
+    return out.astype(np.float32)
+
+
 def apply_chain(buffer, sample_rate, settings, bpm, room="HALL", offset=0.0):
     """``settings``: object with delay_mix, delay_beats, delay_feedback,
-    reverb_mix, reverb_size and lofi attributes; ``room``: the composition's room.
+    reverb_mix, reverb_size and lofi attributes (and optionally filter_type,
+    filter_cutoff, filter_resonance, filter_mix); ``room``: the composition's room.
 
     Any of them may be an :class:`Automation`; ``offset``: seconds of the curves at the
     first sample of ``buffer`` (where it starts in the composition's sound)."""
@@ -404,6 +548,10 @@ def apply_chain(buffer, sample_rate, settings, bpm, room="HALL", offset=0.0):
                 offset=offset)
     out = reverb(out, sample_rate, settings.reverb_mix, settings.reverb_size, room=room,
                  offset=offset)
+    filter_mix = getattr(settings, "filter_mix", 0.0)
+    if peak(filter_mix) > 0.0:  # last: the filter acts on the echoes and the room too
+        out = dj_filter(out, sample_rate, settings.filter_type, settings.filter_cutoff,
+                        settings.filter_resonance, filter_mix, offset=offset)
     return out
 
 
