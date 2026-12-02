@@ -25,6 +25,18 @@ class LayerFx:
     reverb_mix: float = 0.0
     reverb_size: float = 0.5
     lofi: float = 0.0
+    # Performance effects (effects.apply_performance): amounts may be effects.Curve.
+    varispeed: float = 0.0  # semitones
+    vinyl_amount: float = 0.0
+    vinyl_beats: float = 1.0
+    vinyl_every: float = 4.0
+    vinyl_mode: str = "CYCLE"  # effects.VINYL_MODES
+    repeat_mix: float = 0.0
+    repeat_beats: float = 0.25
+    repeat_every: float = 4.0
+    gate_depth: float = 0.0
+    gate_beats: float = 0.25
+    gate_shape: str = "SQUARE"
 
 
 @dataclass

@@ -40,6 +40,24 @@ def is_playing():
                for window in wm.windows)
 
 
+_recording = [False]  # effects keyed during playback: the sound waits for the stop
+RECORDING_POLL = 0.25
+
+
+def start_recording():
+    """Keyframes are being recorded while playing (auto-keying of the effects): the
+    sound is computed once, when the playback stops, not at every movement."""
+    _recording[0] = True
+    _ensure_timer()
+
+
+def recording():
+    """True while a take of keyframes is going on (cleared once playback stops)."""
+    if _recording[0] and not is_playing():
+        _recording[0] = False
+    return _recording[0]
+
+
 def _ensure_timer():
     if not bpy.app.timers.is_registered(_tick):
         bpy.app.timers.register(_tick, first_interval=prefs.get_prefs().debounce)
@@ -301,6 +319,8 @@ def _tick():
         # (board, layers, modifiers, strips) under it crashes Blender.
         # The edits stay pending and run as soon as the transform ends.
         return TRANSFORM_POLL
+    if recording():
+        return RECORDING_POLL  # the take goes on: the sound follows at the stop
     if brush_running():
         # The pen is still down (it may just be resting): rendering now would stall
         # the stroke. The sound follows when it is lifted.

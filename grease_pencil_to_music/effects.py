@@ -390,13 +390,203 @@ def _lofi_automated(buffer, sample_rate, amount, seed, offset):
     return out.astype(np.float32)
 
 
+# --- Performance effects (the DJ pad of GarageBand, Beat Repeat of Ableton) ---------
+#
+# Every amount may be a number or an :class:`Automation` (keyframes and the Graph
+# Editor); ``offset`` is where the buffer starts in the composition's sound (where its
+# curves are read from). The rhythmic ones follow the BPM, with their bars counted from
+# the start of the buffer: every render starts a loop (a section, or a repetition).
+
+def _silent(value):
+    """True when an amount is zero everywhere (the effect does nothing)."""
+    if np.ndim(value) == 0:
+        return float(value) <= 0.0
+    return not np.any(np.asarray(value) > 0.0)
+
+
+def _flat(value):
+    """A per-sample array that never changes becomes its number (the fast path)."""
+    if np.ndim(value) and len(value) and np.all(value == value[0]):
+        return float(value[0])
+    return value
+
+
+def _read(buffer, position, wrap=False):
+    """``buffer`` read at fractional sample ``position`` (linear interpolation);
+    outside the buffer: silence, or the buffer again with ``wrap``."""
+    n = len(buffer)
+    if wrap:
+        position = np.mod(position, n)
+    base = np.floor(position).astype(np.int64)
+    frac = (position - base).astype(np.float32)[:, None]
+    inside = (base >= 0) & (base < n)
+    lo = np.clip(base, 0, n - 1)
+    hi = np.mod(lo + 1, n) if wrap else np.clip(lo + 1, 0, n - 1)
+    out = buffer[lo] * (1.0 - frac) + buffer[hi] * frac
+    if not wrap:
+        out[~inside] = 0.0
+    return out.astype(np.float32, copy=False)
+
+
+def varispeed(buffer, sample_rate, semitones, offset=0.0):
+    """Tape / turntable speed: +12 = twice as fast and an octave higher.
+
+    The pitch and the tempo change together (no time stretching). The buffer is
+    a loop, so a faster speed reads it again from the start."""
+    n = len(buffer)
+    st = _flat(param(semitones, n, sample_rate, offset)) if n else 0.0
+    if n == 0 or (np.ndim(st) == 0 and st == 0.0):
+        return buffer
+    speed = np.power(2.0, np.asarray(st, dtype=np.float64) / 12.0)
+    if np.ndim(speed) == 0:
+        position = np.arange(n, dtype=np.float64) * float(speed)
+    else:
+        position = np.concatenate(([0.0], np.cumsum(speed[:-1])))
+    return _read(np.asarray(buffer, dtype=np.float32), position, wrap=True)
+
+
+VINYL_MODES = ("CYCLE", "CURVE")
+
+
+def vinyl_stop(buffer, sample_rate, amount, bpm, beats=1.0, every=4.0, mode="CYCLE",
+               offset=0.0):
+    """Disc stop.
+
+    ``CYCLE``: in the last ``beats`` of every ``every`` beats the record slows down
+    (``amount`` 1 = to a stop), then the next cycle starts again at full speed.
+    ``CURVE``: the speed is ``1 - amount`` at every moment (keyframes, or the live
+    pad); where ``amount`` goes back to 0 the record is let go, back on the beat."""
+    n = len(buffer)
+    if n == 0 or peak(amount) <= 0.0:
+        return buffer
+    amt = param(amount, n, sample_rate, offset)
+    index = np.arange(n, dtype=np.int64)
+    if mode == "CURVE":
+        slow = np.clip(np.broadcast_to(amt, (n,)), 0.0, 1.0)
+        braking = slow > 0.0
+        starts = braking & ~np.concatenate(([False], braking[:-1]))
+        start = np.maximum.accumulate(np.where(starts, index, 0))
+        start = np.where(braking, start, index)
+    else:
+        beat = 60.0 / bpm if bpm > 0 else 0.5
+        period = max(1, int(round(every * beat * sample_rate)))
+        brake = max(1, min(period, int(round(beats * beat * sample_rate))))
+        phase = index % period
+        into = (phase - (period - brake)).astype(np.float64) / brake  # 0..1 in the brake
+        slow = np.clip(amt, 0.0, 1.0) * np.clip(into, 0.0, 1.0)
+        start = index - phase
+    speed = 1.0 - slow
+    played = np.concatenate(([0.0], np.cumsum(speed[:-1])))  # samples read before i
+    position = start + played - played[start]
+    out = _read(np.asarray(buffer, dtype=np.float32), position)
+    # A real deck also loses level as it stops (the slowest bit is a low rumble).
+    out *= np.clip(speed * 1.5, 0.0, 1.0).astype(np.float32)[:, None]
+    return out
+
+
+GATE_SHAPES = ("SQUARE", "SINE", "PUMP")  # gate, tremolo, sidechain "pump"
+GATE_EDGE = 0.003  # seconds of the gate's edges (no clicks)
+
+
+def gate(buffer, sample_rate, depth, bpm, beats=0.25, shape="SQUARE", offset=0.0):
+    """Rhythmic volume: open and closed every ``beats`` (Gate), a smooth wave
+    (Tremolo) or a duck at every pulse that swells back (Pompa, like a sidechain).
+    ``depth`` 1 = down to silence; ``beats`` may also change in time."""
+    n = len(buffer)
+    if n == 0 or peak(depth) <= 0.0:
+        return buffer
+    dep = _flat(param(depth, n, sample_rate, offset))
+    beat = 60.0 / bpm if bpm > 0 else 0.5
+    period = np.maximum(np.asarray(_flat(param(beats, n, sample_rate, offset)),
+                                   dtype=np.float64), 1.0 / 64.0) * beat * sample_rate
+    if np.ndim(period) == 0:
+        phase = np.mod(np.arange(n, dtype=np.float64) / float(period), 1.0)
+    else:
+        phase = np.mod(np.concatenate(([0.0], np.cumsum(1.0 / period[:-1]))), 1.0)
+    if shape == "SINE":
+        lfo = 0.5 + 0.5 * np.cos(2.0 * np.pi * phase)
+    elif shape == "PUMP":
+        lfo = np.sin(0.5 * np.pi * np.minimum(phase / 0.6, 1.0)) ** 2
+    else:  # open in the first half of each cycle, with short ramps
+        edge = np.maximum(GATE_EDGE * sample_rate / period, 1e-6)
+        signed = np.where(phase < 0.5, np.minimum(phase, 0.5 - phase),
+                          -np.minimum(phase - 0.5, 1.0 - phase))
+        lfo = np.clip(0.5 + signed / edge, 0.0, 1.0)
+    gain = 1.0 - np.clip(dep, 0.0, 1.0) * (1.0 - lfo)
+    return (np.asarray(buffer, dtype=np.float32) * gain.astype(np.float32)[:, None])
+
+
+REPEAT_FADE = 0.002  # seconds faded at both ends of each repeated slice
+
+
+def snap_beats(beats):
+    """The grid of the Repeater: the nearest power of two of a beat (2, 1, 1/2...)."""
+    beats = min(max(float(beats), 1.0 / 32.0), 4.0)
+    return float(2.0 ** round(np.log2(beats)))
+
+
+def repeater(buffer, sample_rate, mix, bpm, beats=0.25, every=4.0, offset=0.0):
+    """Beat repeat: where ``mix`` is above zero, the slice of ``beats`` under the
+    playhead is held and repeated (a stutter), and caught again every ``every`` beats.
+
+    Keyed on and off, the slice is the one at the moment it was switched on
+    (snapped to the grid, as the pad of GarageBand does)."""
+    n = len(buffer)
+    if n == 0 or peak(mix) <= 0.0:
+        return buffer
+    m = _flat(param(mix, n, sample_rate, offset))
+    beat = 60.0 / bpm if bpm > 0 else 0.5
+    length = max(8, int(round(snap_beats(beats) * beat * sample_rate)))
+    interval = max(length, int(round(max(every, 0.0) * beat * sample_rate)) or n)
+    index = np.arange(n, dtype=np.int64)
+    bar = (index // interval) * interval
+    if np.ndim(m) == 0:
+        catch = bar
+    else:
+        active = m > 0.0
+        starts = active & ~np.concatenate(([False], active[:-1]))
+        run_start = np.maximum.accumulate(np.where(starts, index, 0))
+        # Snapped to the nearest line of the grid (a sampled step starts a hair early).
+        snapped = ((run_start + length // 2) // length) * length
+        catch = np.maximum(snapped, bar)
+    into = (index - catch) % length
+    source = np.minimum(catch + into, n - 1)
+    fade = max(1.0, REPEAT_FADE * sample_rate)
+    window = np.minimum(1.0, np.minimum(into + 1.0, length - into) / fade)
+    x = np.asarray(buffer, dtype=np.float32)
+    held = x[source] * window.astype(np.float32)[:, None]
+    m = np.clip(m, 0.0, 1.0)
+    if np.ndim(m) == 0:
+        return x * np.float32(1.0 - m) + held * np.float32(m)
+    m = m.astype(np.float32)[:, None]
+    return x * (1.0 - m) + held * m
+
+
+def apply_performance(buffer, sample_rate, settings, bpm, offset=0.0):
+    """Varispeed, Stop disco, Ripetitore and Gate of ``settings`` (each left out when
+    its amount is zero; settings without them, as the instrument's, change nothing)."""
+    out = varispeed(buffer, sample_rate, getattr(settings, "varispeed", 0.0), offset)
+    out = vinyl_stop(out, sample_rate, getattr(settings, "vinyl_amount", 0.0), bpm,
+                     getattr(settings, "vinyl_beats", 1.0), getattr(settings, "vinyl_every", 4.0),
+                     getattr(settings, "vinyl_mode", "CYCLE"), offset)
+    out = repeater(out, sample_rate, getattr(settings, "repeat_mix", 0.0), bpm,
+                   getattr(settings, "repeat_beats", 0.25),
+                   getattr(settings, "repeat_every", 4.0), offset)
+    out = gate(out, sample_rate, getattr(settings, "gate_depth", 0.0), bpm,
+               getattr(settings, "gate_beats", 0.25), getattr(settings, "gate_shape", "SQUARE"),
+               offset)
+    return out
+
+
 def apply_chain(buffer, sample_rate, settings, bpm, room="HALL", offset=0.0):
     """``settings``: object with delay_mix, delay_beats, delay_feedback,
-    reverb_mix, reverb_size and lofi attributes; ``room``: the composition's room.
+    reverb_mix, reverb_size and lofi attributes (and optionally the performance
+    effects of :func:`apply_performance`); ``room``: the composition's room.
 
     Any of them may be an :class:`Automation`; ``offset``: seconds of the curves at the
     first sample of ``buffer`` (where it starts in the composition's sound)."""
-    out = lofi(buffer, sample_rate, settings.lofi, offset=offset)
+    out = apply_performance(buffer, sample_rate, settings, bpm, offset)
+    out = lofi(out, sample_rate, settings.lofi, offset=offset)
     beat = 60.0 / bpm if bpm > 0 else 0.5
     beats = settings.delay_beats
     seconds = beats.mapped(lambda v: v * beat) if isinstance(beats, Automation) else beats * beat

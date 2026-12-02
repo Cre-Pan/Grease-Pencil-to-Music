@@ -477,6 +477,47 @@ def _switch_on(prop, amount, value):
     return update
 
 
+def autokey(owner, prop, context=None):
+    """Auto-keying for the effects: with the record button of the Timeline on, a
+    change of ``owner.prop`` becomes a keyframe at the current frame (Blender itself
+    keys only what is already animated). During playback the sound waits for the
+    end of the take (handlers.recording)."""
+    context = context or bpy.context
+    scene = getattr(context, "scene", None)
+    tool = getattr(scene, "tool_settings", None)
+    if tool is None or not tool.use_keyframe_insert_auto:
+        return False
+    try:
+        owner.keyframe_insert(prop, frame=scene.frame_current)
+    except (TypeError, RuntimeError) as error:
+        print(f"[Doodle Music] keyframe of {prop} failed: {error!r}")
+        return False
+    from . import handlers
+    if handlers.is_playing():
+        handlers.start_recording()
+    return True
+
+
+def _performance_changed(prop):
+    """Update of an amount of the performance effects: auto-keyed, then the sound."""
+    def update(self, context):
+        autokey(self, prop, context)
+        _sound_changed(self, context)
+    return update
+
+
+VINYL_MODES = (
+    ("CYCLE", "A ogni ciclo", "Frena alla fine di ogni ciclo di battiti e riparte"),
+    ("CURVE", "Segue la Frenata", "La velocità è quella della Frenata in ogni momento: "
+     "animala, o suonala dal vivo; tornata a 0 il disco riparte a tempo"),
+)
+GATE_SHAPES = (
+    ("SQUARE", "Gate", "Aperto e chiuso a tempo, con fronti brevi"),
+    ("SINE", "Tremolo", "Il volume ondeggia morbido"),
+    ("PUMP", "Pompa", "Si abbassa a ogni impulso e risale, come un sidechain"),
+)
+
+
 PITCH_UNITS = (
     ("SCALE", "Gradi della scala", "Si muove sulle note della scala della composizione"),
     ("SEMITONES", "Semitoni", "Si muove a semitoni, anche fuori scala"),
@@ -572,6 +613,50 @@ class GP2M_LayerSettings(bpy.types.PropertyGroup):
                                subtype="FACTOR", update=_sound_changed)
     lofi: FloatProperty(name="Lo-fi", default=0.0, min=0.0, max=1.0, subtype="FACTOR",
                         update=_sound_changed)
+    # Performance effects (effects.apply_performance): their amounts can be keyed.
+    varispeed: FloatProperty(
+        name="Velocità (semitoni)", default=0.0, min=-36.0, max=24.0, soft_min=-24.0,
+        soft_max=12.0, update=_performance_changed("varispeed"),
+        description="Come un giradischi o un nastro: altezza e tempo cambiano insieme "
+        "(+12 = il doppio più veloce e un'ottava sopra). Con i keyframe fa glissandi")
+    vinyl_amount: FloatProperty(
+        name="Frenata", default=0.0, min=0.0, max=1.0, subtype="FACTOR",
+        update=_performance_changed("vinyl_amount"),
+        description="Quanto rallenta il disco (100% = si ferma). Animalo da 0 a 100% "
+                    "dove vuoi lo stop")
+    vinyl_mode: EnumProperty(name="Quando", items=VINYL_MODES, default="CYCLE",
+                             update=_sound_changed)
+    vinyl_beats: FloatProperty(name="Durata (battiti)", default=1.0, min=0.125, max=8.0,
+                               step=25, update=_sound_changed,
+                               description="Quanto dura la frenata, alla fine del ciclo")
+    vinyl_every: FloatProperty(name="Ogni (battiti)", default=4.0, min=0.25, max=64.0,
+                               step=25, update=_sound_changed,
+                               description="Il disco frena alla fine di ogni ciclo di "
+                               "tanti battiti (4 = ogni battuta) e riparte col successivo")
+    repeat_mix: FloatProperty(
+        name="Ripetitore", default=0.0, min=0.0, max=1.0, subtype="FACTOR",
+        update=_performance_changed("repeat_mix"),
+        description="Quanto si sente il frammento ripetuto. Con i keyframe: dove sale da "
+                    "0 il frammento sotto la testina viene catturato e ripetuto")
+    repeat_beats: FloatProperty(
+        name="Frammento (battiti)", default=0.25, min=1.0 / 32.0, max=4.0, step=5,
+        update=_performance_changed("repeat_beats"),
+        description="Lunghezza del frammento ripetuto, a scatti di potenze di due: "
+                    "1 = un quarto, 0.5 = un ottavo, 0.25 = un sedicesimo...")
+    repeat_every: FloatProperty(name="Cattura ogni (battiti)", default=4.0, min=0.25,
+                                max=64.0, step=25, update=_sound_changed,
+                                description="Ogni quanti battiti si cattura un frammento "
+                                "nuovo mentre il Ripetitore resta acceso")
+    gate_depth: FloatProperty(
+        name="Profondità", default=0.0, min=0.0, max=1.0, subtype="FACTOR",
+        update=_performance_changed("gate_depth"),
+        description="Quanto scende il volume (100% = fino al silenzio)")
+    gate_beats: FloatProperty(
+        name="Ciclo (battiti)", default=0.25, min=1.0 / 16.0, max=4.0, step=5,
+        update=_performance_changed("gate_beats"),
+        description="Durata di un ciclo: 0.25 = sedicesimi, 0.5 = ottavi, 1 = quarti")
+    gate_shape: EnumProperty(name="Forma", items=GATE_SHAPES, default="SQUARE",
+                             update=_sound_changed)
     harmony: EnumProperty(name="Armonia", items=[(i, l, d) for i, l, d, _ in music.HARMONIES],
                           default="OFF", update=_sound_changed,
                           description="Aggiunge voci che accompagnano le note disegnate, "
@@ -621,6 +706,20 @@ class GP2M_LayerSettings(bpy.types.PropertyGroup):
     use_lofi: BoolProperty(name="Lo-fi", default=False,
                            update=_switch_on("use_lofi", "lofi", 0.4),
                            description="Suono sporco, come un vecchio campionatore")
+    use_varispeed: BoolProperty(name="Varispeed", default=False, update=_sound_changed,
+                                description="Cambia la velocità del livello come un "
+                                "giradischi: altezza e tempo insieme")
+    use_vinyl: BoolProperty(name="Stop disco", default=False,
+                            update=_switch_on("use_vinyl", "vinyl_amount", 1.0),
+                            description="Il disco rallenta fino a fermarsi alla fine di "
+                            "ogni battuta, o dove lo animi")
+    use_repeat: BoolProperty(name="Ripetitore", default=False,
+                             update=_switch_on("use_repeat", "repeat_mix", 1.0),
+                             description="Ripete a tempo un frammento (stutter), come "
+                             "Beat Repeat o il pad DJ di GarageBand")
+    use_gate: BoolProperty(name="Gate / Tremolo", default=False,
+                           update=_switch_on("use_gate", "gate_depth", 1.0),
+                           description="Il volume si apre e si chiude a tempo")
     use_canon: BoolProperty(name="Canone", default=False,
                             update=_switch_on("use_canon", "canon_voices", 2),
                             description="Il livello si ripete in altre voci che entrano una "
