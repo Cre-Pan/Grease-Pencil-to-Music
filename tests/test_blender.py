@@ -407,7 +407,8 @@ def test_panels_menus_and_preferences_draw(comp):
     log = []
     settings = sub("props").find_layer_settings(comp.data, comp.data.layers.active.name)
     for toggle in ("use_array", "use_mirror", "use_transpose", "use_fade", "use_noise",
-                   "use_echo", "use_reverb", "use_lofi", "use_canon"):
+                   "use_echo", "use_reverb", "use_lofi", "use_canon", "use_repeat",
+                   "use_gate", "use_vinyl", "use_varispeed"):
         setattr(settings, toggle, True)  # the "N attivi" summaries
     for panel in ui.classes:
         is_material = getattr(panel, "bl_context", "") == "material"
@@ -483,7 +484,8 @@ def test_panels_menus_and_preferences_draw(comp):
             "GP2M_PT_help_modifiers", "GP2M_PT_help_table", "GP2M_UL_compositions",
             "gp2m.composition_move", "gp2m.composition_toggle", "gp2m.table_stack",
             "gp2m.board_octaves", "gp2m.mod_copy", "gp2m.mod_paste",
-            "gp2m.mod_apply"} <= drawn
+            "gp2m.mod_apply", "use_repeat", "repeat_mix", "gate_shape", "vinyl_amount",
+            "varispeed", "gp2m.perform_fx"} <= drawn
     assert sum(1 for entry in log if entry[0] == "markdown") == len(sub("help").classes)
 
 
@@ -4422,3 +4424,84 @@ def test_timeline_notes_preview_and_layer_colors(comp):
     result = engine.regenerate(comp)
     data = engine.state(comp)["timeline"]
     assert data["peaks"] is not None and len(data["notes"]) == len(result.notes) == 2
+
+
+def test_performance_effects_render_and_autokey(comp):
+    """Ripetitore, Gate, Stop disco and Varispeed reach the layer's sound; with the
+    record button on, changing their amount keys it at the current frame."""
+    engine, props = sub("engine"), sub("props")
+    scene = bpy.context.scene
+    add_stroke(comp, 0, line(comp, 1.0, 3.0, 60))
+    plain = engine.regenerate(comp)
+    item = props.find_layer_settings(comp.data, comp.data.layers.active.name)
+    scene.tool_settings.use_keyframe_insert_auto = False
+    for toggle, amount in (("use_repeat", "repeat_mix"), ("use_gate", "gate_depth"),
+                           ("use_vinyl", "vinyl_amount")):
+        setattr(item, toggle, True)
+        assert getattr(item, amount) == pytest.approx(1.0)  # switched on, it sounds
+    item.use_varispeed = True
+    item.varispeed = -5.0
+    fx = engine._layer_fx(item)
+    assert fx.repeat_mix == 1.0 and fx.varispeed == -5.0 and fx.gate_shape == "SQUARE"
+    played = engine.regenerate(comp)
+    assert played.key != plain.key
+    assert not sub("animix").fcurves(comp.data)  # nothing keyed without auto-keying
+    try:
+        scene.tool_settings.use_keyframe_insert_auto = True
+        scene.frame_set(scene.frame_start + 12)
+        item.gate_depth = 0.4
+        curves = sub("animix").fcurves(comp.data)
+        curve = curves[item.path_from_id("gate_depth")]
+        assert curve.keyframe_points[0].co.x == pytest.approx(scene.frame_current)
+        assert curve.keyframe_points[0].co.y == pytest.approx(0.4)
+    finally:
+        scene.tool_settings.use_keyframe_insert_auto = False
+        scene.frame_set(scene.frame_start)
+
+
+def test_live_pad_keys_are_steps(comp):
+    """The live pad keys an effect on where its key is pressed and off where it is let
+    go (CONSTANT steps), starting from 0 at the start of the scene."""
+    perform, props, animix = sub("perform"), sub("props"), sub("animix")
+    scene = bpy.context.scene
+    item = props.find_layer_settings(comp.data, comp.data.layers.active.name)
+    perform.switch_on(item, "use_repeat")
+    perform._start_off(item, "repeat_mix", scene.frame_start)
+    perform.key(item, "repeat_mix", 1.0, 20, constant=True)
+    perform.key(item, "repeat_mix", 0.0, 30, constant=True)
+    curve = animix.fcurves(comp.data)[item.path_from_id("repeat_mix")]
+    points = [(p.co.x, p.co.y, p.interpolation) for p in curve.keyframe_points]
+    assert points == [(scene.frame_start, 0.0, "CONSTANT"), (20.0, 1.0, "CONSTANT"),
+                      (30.0, 0.0, "CONSTANT")]
+    assert item.use_repeat
+    assert curve.evaluate(25) == pytest.approx(1.0) and curve.evaluate(19) == 0.0
+
+
+def test_keyed_effect_amounts_are_read_in_time(comp):
+    """Keyframes of a performance amount reach the render as a curve in time."""
+    engine, props, perform, effects = sub("engine"), sub("props"), sub("perform"), sub("effects")
+    scene = bpy.context.scene
+    comp.gp2m.length = 4.0
+    add_stroke(comp, 0, line(comp, 0.0, 4.0, 60))
+    plain = engine.regenerate(comp).audio.copy()
+    item = props.find_layer_settings(comp.data, comp.data.layers.active.name)
+    perform.switch_on(item, "use_gate")
+    perform._start_off(item, "gate_depth", scene.frame_start)
+    fps = scene.render.fps / scene.render.fps_base
+    perform.key(item, "gate_depth", 1.0, scene.frame_start + int(2 * fps), constant=True)
+    scene.frame_set(scene.frame_start)
+    reads = sub("reader").read_composition(comp, scene.frame_start)
+    fx = engine._layer_inputs(comp, reads, scene)[0].fx
+    assert isinstance(fx.gate_depth, effects.Automation)
+    assert fx.gate_depth.values[0] == 0.0 and fx.gate_depth.values[-1] == 1.0
+    item.use_gate = False  # switched off, its curve is not read
+    assert engine._layer_inputs(comp, reads, scene)[0].fx.gate_depth == 0.0
+    item.use_gate = True
+    result = engine.regenerate(comp)
+    audio, rate = result.audio, result.sample_rate
+
+    def energy(a, t0, t1):
+        return float(np.mean(a[int(t0 * rate):int(t1 * rate)] ** 2))
+    # Before the key the gate is open (the same sound); after it, it chops it.
+    assert energy(audio, 0.8, 1.6) == pytest.approx(energy(plain, 0.8, 1.6), rel=0.25)
+    assert energy(audio, 2.4, 3.6) < 0.7 * energy(plain, 2.4, 3.6)

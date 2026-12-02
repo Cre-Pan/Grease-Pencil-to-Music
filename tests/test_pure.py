@@ -243,6 +243,142 @@ def test_effects_shapes():
     assert effects.delay(buf, SR, 0.25, 0.5, 0.0) is buf
 
 
+# --- performance effects (Ripetitore, Gate, Stop disco, Varispeed) --------------
+
+def _ramp(seconds=2.0):
+    """A stereo ramp: every sample tells where it was read from."""
+    n = int(seconds * SR)
+    x = (np.arange(n, dtype=np.float32) / n)
+    return np.stack((x, -x), axis=1)
+
+
+def test_performance_effects_off_return_the_buffer():
+    buf = _ramp()
+    settings = mixer.LayerFx()
+    assert effects.apply_performance(buf, SR, settings, 120) is buf
+    assert effects.varispeed(buf, SR, effects.Automation(10, [0.0, 0.0])) is buf
+    assert effects.gate(buf, SR, effects.Automation(10, [0.0] * 5), 120) is buf
+
+
+def test_performance_curves_are_read_from_the_offset():
+    """An Automation is read from where the buffer starts in the piece; the bars of the
+    rhythm are counted from the start of the buffer (a loop, a section)."""
+    bpm = 120
+    buf = np.ones((2 * SR, 2), dtype=np.float32)
+    depth = effects.Automation(100, [0.0] * 200 + [1.0] * 400)  # on from 2 s
+    early = effects.gate(buf, SR, depth, bpm, beats=0.5)
+    late = effects.gate(buf, SR, depth, bpm, beats=0.5, offset=2.0)
+    steady = effects.gate(buf, SR, 1.0, bpm, beats=0.5)
+    assert np.allclose(early[:SR], 1.0)
+    assert np.allclose(late, steady, atol=1e-5)
+
+
+def test_varispeed_octave_reads_twice_as_fast():
+    buf = _ramp()
+    up = effects.varispeed(buf, SR, 12.0)
+    assert up.shape == buf.shape
+    assert up[1000, 0] == pytest.approx(buf[2000, 0], abs=1e-5)
+    # The loop is read again from its start (a turntable spinning faster).
+    half = len(buf) // 2
+    assert up[half + 10, 0] == pytest.approx(buf[20, 0], abs=1e-4)
+    down = effects.varispeed(buf, SR, -12.0)
+    assert down[2000, 0] == pytest.approx(buf[1000, 0], abs=1e-5)
+
+
+def test_varispeed_curve_glides():
+    buf = _ramp()
+    glide = effects.varispeed(buf, SR, effects.Automation(1, [0.0, 0.0, 12.0]))
+    assert np.allclose(glide[:SR // 2], buf[:SR // 2], atol=1e-4)  # untouched at first
+    late = int(1.8 * SR)
+    step = np.diff(glide[late:late + 100, 0]).mean()
+    assert step > np.diff(buf[late:late + 100, 0]).mean() * 1.5  # then faster
+
+
+def test_vinyl_stop_brakes_at_the_end_of_each_cycle():
+    bpm = 120  # half a second per beat: one bar = 2 s
+    buf = _ramp(4.0)
+    out = effects.vinyl_stop(buf, SR, 1.0, bpm, beats=1.0, every=4.0)
+    assert out.shape == buf.shape
+    bar = 2 * SR
+    assert np.allclose(out[:int(1.5 * SR)], buf[:int(1.5 * SR)], atol=1e-5)
+    # In the brake the record falls behind, slows down and its level fades out...
+    behind = int(1.9 * SR)
+    assert abs(out[behind, 0]) < buf[behind, 0]
+    assert abs(out[bar - 10, 0]) < 0.05
+    assert np.diff(out[bar - 2000:bar - 1000, 0]).max() < np.diff(buf[:1000, 0]).mean()
+    # ...and the next bar starts again on the beat.
+    assert out[bar + 100, 0] == pytest.approx(buf[bar + 100, 0], abs=1e-5)
+
+
+def _steps(*spans):
+    """A keyed on/off Automation at the control rate: ``(seconds, value)`` spans."""
+    rate = interpret.CONTROL_RATE
+    return effects.Automation(rate, [v for seconds, v in spans for _ in range(int(seconds * rate))])
+
+
+def test_vinyl_stop_follows_its_curve_and_restarts_on_the_beat():
+    buf = _ramp(3.0)
+    # Off for 1 s, then the brake engages for 1 s, then it is let go.
+    curve = _steps((1.0, 0.0), (1.0, 1.0), (1.0, 0.0))
+    out = effects.vinyl_stop(buf, SR, curve, 120, mode="CURVE")
+    assert np.allclose(out[:int(0.99 * SR)], buf[:int(0.99 * SR)], atol=1e-5)
+    assert abs(out[int(1.8 * SR), 0]) < 0.05  # stopped
+    late = int(2.6 * SR)
+    assert out[late, 0] == pytest.approx(buf[late, 0], abs=1e-5)  # back in time
+
+
+def test_gate_shapes_follow_the_beat():
+    bpm = 120
+    buf = np.ones((2 * SR, 2), dtype=np.float32)
+    sixteenth = int(0.125 * SR)  # 0.25 beats at 120 BPM
+    square = effects.gate(buf, SR, 1.0, bpm, beats=0.25)
+    assert square[sixteenth // 4, 0] == pytest.approx(1.0)
+    assert square[3 * sixteenth // 4, 0] == pytest.approx(0.0)
+    assert np.abs(np.diff(square[:, 0])).max() < 0.02  # short ramps, no clicks
+    sine = effects.gate(buf, SR, 0.5, bpm, beats=0.25, shape="SINE")
+    assert sine[0, 0] == pytest.approx(1.0) and sine[sixteenth // 2, 0] == pytest.approx(0.5)
+    pump = effects.gate(buf, SR, 1.0, bpm, beats=1.0, shape="PUMP")
+    assert pump[0, 0] == pytest.approx(0.0) and pump[int(0.4 * SR), 0] == pytest.approx(1.0)
+    half = effects.gate(buf, SR, effects.Automation(1, [0.0, 0.0, 1.0]), bpm)
+    assert half[3 * sixteenth // 4, 0] == pytest.approx(1.0)  # depth 0 at the start
+
+
+def test_repeater_holds_the_slice_under_the_playhead():
+    bpm = 120
+    buf = _ramp(4.0)
+    sixteenth = int(round(0.125 * SR))
+    out = effects.repeater(buf, SR, 1.0, bpm, beats=0.25, every=4.0)
+    # The first sixteenth of every bar plays again and again.
+    middle = 5 * sixteenth + sixteenth // 2
+    assert out[middle, 0] == pytest.approx(buf[sixteenth // 2, 0], abs=1e-6)
+    bar = 2 * SR
+    assert out[bar + middle, 0] == pytest.approx(buf[bar + sixteenth // 2, 0], abs=1e-6)
+    assert effects.snap_beats(0.3) == 0.25 and effects.snap_beats(0.7) == 0.5
+    assert effects.snap_beats(100) == 4.0
+
+
+def test_repeater_keyed_on_catches_the_slice_where_it_starts():
+    bpm = 120
+    buf = _ramp(4.0)
+    sixteenth = int(round(0.125 * SR))
+    # Off until 1 s, on until 2 s.
+    curve = _steps((1.0, 0.0), (1.0, 1.0), (2.0, 0.0))
+    out = effects.repeater(buf, SR, curve, bpm, beats=0.25)
+    assert np.allclose(out[:int(0.99 * SR)], buf[:int(0.99 * SR)])
+    catch = SR  # 1 s is on the sixteenth grid at 120 BPM
+    probe = catch + 3 * sixteenth + sixteenth // 2
+    assert out[probe, 0] == pytest.approx(buf[catch + sixteenth // 2, 0], abs=1e-6)
+    assert np.allclose(out[int(2.01 * SR):], buf[int(2.01 * SR):])
+
+
+def test_layer_fx_with_performance_renders():
+    bpm = 120
+    buf = _ramp(2.0)
+    settings = mixer.LayerFx(repeat_mix=1.0, gate_depth=0.5, vinyl_amount=1.0, varispeed=-5.0)
+    out = effects.apply_chain(buf, SR, settings, bpm)
+    assert out.shape == buf.shape and np.isfinite(out).all()
+
+
 # --- mixer ---------------------------------------------------------------------
 
 def test_mix_has_exact_loop_length_and_is_cached():
@@ -497,7 +633,7 @@ def test_automation_is_a_hashable_curve():
     assert effects.is_animated((0.0, 0.75, 0.35, 0.0, 0.5, a))
     assert repr(a) in repr(fx)
     from dataclasses import astuple
-    assert astuple(fx)[-1] is a  # not copied
+    assert astuple(fx)[5] is a  # not copied (lofi)
 
 
 def test_flat_automation_sounds_like_the_number():

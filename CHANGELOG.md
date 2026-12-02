@@ -358,6 +358,21 @@
   tenendo premuto uno strumento lo senti suonare di più: un accordo arpeggiato che resta, o un
   piccolo ritmo per le percussioni.
 
+## 0.0.51
+
+- **Effetti performance**, come il pad DJ di GarageBand: nella tendina *Effetti* del livello
+  arrivano *Ripetitore* (stutter a tempo, il frammento sotto la testina ripetuto da 1/2 a 1/32
+  di battito), *Gate / Tremolo* (Gate, Tremolo o Pompa da sidechain, a tempo), *Stop disco*
+  (il disco frena fino a fermarsi alla fine di ogni battuta, o seguendo la sua curva) e
+  *Varispeed* (altezza e tempo insieme, come un giradischi). Le loro quantità si animano con
+  keyframe e Graph Editor, come gli altri effetti.
+- **Keyframe registrati**: con l'auto-keying acceso, cambiare la quantità di questi effetti
+  inserisce un keyframe al fotogramma corrente; durante la riproduzione il suono aspetta lo
+  stop invece di ricalcolarsi a ogni movimento.
+- **Dal vivo**: un pulsante che fa suonare la composizione e trasforma i tasti 1-4 tenuti
+  premuti (Ripetitore, Gate, Stop disco, Varispeed col mouse) in keyframe del livello attivo,
+  da ritoccare poi nel Graph Editor. Esc finisce la ripresa.
+
 ## 0.0.50
 
 - **Effetti animabili con keyframe e Graph Editor**: i parametri degli effetti (Eco, Tempo eco,

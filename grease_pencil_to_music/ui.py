@@ -590,6 +590,42 @@ def draw_fx_lofi(layout, s):
     _split(layout).prop(s, "lofi", text="Quantità", slider=True)
 
 
+def draw_fx_varispeed(layout, s):
+    _split(layout).prop(s, "varispeed", text="Semitoni")
+
+
+def draw_fx_vinyl(layout, s):
+    col = _split(layout).column(align=True)
+    col.prop(s, "vinyl_amount", slider=True)
+    col.prop(s, "vinyl_mode", text="")
+    if s.vinyl_mode == "CYCLE":
+        col.prop(s, "vinyl_beats")
+        col.prop(s, "vinyl_every")
+
+
+def draw_fx_repeat(layout, s):
+    col = _split(layout).column(align=True)
+    col.prop(s, "repeat_mix", text="Quantità", slider=True)
+    col.prop(s, "repeat_beats")
+    col.prop(s, "repeat_every")
+
+
+def draw_fx_gate(layout, s):
+    col = _split(layout).column(align=True)
+    col.prop(s, "gate_shape", text="")
+    col.prop(s, "gate_depth", slider=True)
+    col.prop(s, "gate_beats")
+
+
+def draw_fx_perform(layout, _s):
+    """The live pad: the performance effects keyed while the composition plays."""
+    col = layout.column(align=True)
+    col.operator("gp2m.perform_fx", icon="REC")
+    hint = col.row()
+    hint.active = False
+    hint.label(text="Tieni premuti 1-4 mentre suona; Esc per finire")
+
+
 def draw_fx_canon(layout, s):
     col = _split(layout).column(align=True)
     col.prop(s, "canon_voices", text="Voci")
@@ -613,6 +649,11 @@ LAYER_PANELS = (
     ("fx_reverb", "Riverbero", "fx", draw_fx_reverb, "use_reverb", None),
     ("fx_lofi", "Lo-fi", "fx", draw_fx_lofi, "use_lofi", None),
     ("fx_canon", "Canone", "fx", draw_fx_canon, "use_canon", None),
+    ("fx_repeat", "Ripetitore", "fx", draw_fx_repeat, "use_repeat", None),
+    ("fx_gate", "Gate / Tremolo", "fx", draw_fx_gate, "use_gate", None),
+    ("fx_vinyl", "Stop disco", "fx", draw_fx_vinyl, "use_vinyl", None),
+    ("fx_varispeed", "Varispeed", "fx", draw_fx_varispeed, "use_varispeed", None),
+    ("fx_perform", "Dal vivo", "fx", draw_fx_perform, None, None),
 )
 
 
