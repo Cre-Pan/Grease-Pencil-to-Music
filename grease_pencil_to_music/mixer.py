@@ -25,6 +25,10 @@ class LayerFx:
     reverb_mix: float = 0.0
     reverb_size: float = 0.5
     lofi: float = 0.0
+    filter_type: str = "LOWPASS"  # effects.FILTER_TYPES
+    filter_cutoff: float = 1.0  # 0..1 (effects.filter_hz)
+    filter_resonance: float = 0.0  # 0..1 (effects.filter_q)
+    filter_mix: float = 0.0  # 0 = no filter
 
 
 @dataclass

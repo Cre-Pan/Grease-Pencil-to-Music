@@ -182,8 +182,10 @@ def _pan_percent(values):
 # modifiers too. Each one that changes in time becomes an :class:`effects.Automation`,
 # its value for every moment of the sound, read inside the effects.
 
-FX_PROPS = ("delay_mix", "delay_beats", "delay_feedback", "reverb_mix", "reverb_size", "lofi")
-FX_GATES = {"delay_mix": "use_echo", "reverb_mix": "use_reverb", "lofi": "use_lofi"}
+FX_PROPS = ("delay_mix", "delay_beats", "delay_feedback", "reverb_mix", "reverb_size", "lofi",
+            "filter_cutoff", "filter_resonance", "filter_mix")  # the filter: layers only
+FX_GATES = {"delay_mix": "use_echo", "reverb_mix": "use_reverb", "lofi": "use_lofi",
+            "filter_mix": "use_filter"}
 
 
 def sample_curve(curve, start_frame, seconds, fps):
@@ -235,12 +237,18 @@ def fx_values(owner, timing, curves=None, gates=False):
     curves = fcurves(owner.id_data) if curves is None and timing is not None else curves
     out = {}
     for prop in FX_PROPS:
+        if not hasattr(owner, prop):  # an instrument has no filter
+            continue
         found = automation(owner, prop, timing, curves, *_limits(owner, prop)) \
             if curves else None
         out[prop] = float(getattr(owner, prop)) if found is None else found
+    if hasattr(owner, "filter_type"):
+        out["filter_type"] = owner.filter_type
     if not gates:
         return out
     for prop, gate in FX_GATES.items():
+        if prop not in out:
+            continue
         switch = automation(owner, gate, timing, curves) if curves else None
         if switch is None:
             switch = bool(getattr(owner, gate))

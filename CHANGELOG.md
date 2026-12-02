@@ -2,6 +2,12 @@
 
 ## Web app (iPad)
 
+- **Filtro da DJ** in ogni livello (*Livelli → dettagli del livello*), come la modalità DJ (FX) di
+  GarageBand: Spento, Passa basso, Passa alto o Passa banda, e un **pad XY** disegnato dove X è il
+  Cutoff (da 20 Hz a 20 kHz) e Y la Risonanza. Trascinando sul pad il suono cambia mentre ti
+  muovi. Sotto c'è il Mix (quanto suono filtrato) e i preset *Sott'acqua*, *Telefono*, *Radio
+  lontana* e *Fischio*. Si salva nel progetto e passa all'add-on (e ritorno).
+
 - Ottica legata e Quantizzata legata: due tratti dello stesso strumento sovrapposti nel tempo
   (per esempio una nota molto alta sopra una molto bassa) suonano tutti e due. Prima si univano in
   una sola voce e quello iniziato dopo interrompeva l'altro.
@@ -357,6 +363,20 @@
 - **Lista strumenti per famiglie** richiudibili (con i colori della famiglia in anteprima);
   tenendo premuto uno strumento lo senti suonare di più: un accordo arpeggiato che resta, o un
   piccolo ritmo per le percussioni.
+
+## 0.0.52
+
+- **Filtro da DJ** tra gli effetti del livello (*Effetti → Filtro*): Passa basso, Passa alto o
+  Passa banda, con **Cutoff** (da 20 Hz a 20 kHz, in scala logaritmica; accanto lo stesso valore
+  in Hz), **Risonanza** e **Mix**. Agisce dopo eco e riverbero, quindi ovatta anche le code. È lo
+  stesso filtro della web app (la risposta del BiquadFilterNode, calcolata con NumPy).
+- **Pad XY** (*Filtro → Pad XY*): un pad come quello di GarageBand compare sulla Vista 3D; X è il
+  Cutoff, Y la Risonanza. Trascina per suonare il filtro, Tab cambia tipo, R lo riapre, Esc o
+  Invio chiude; intanto Spazio fa partire il loop. Con la registrazione automatica dei keyframe
+  accesa (il pallino rosso della Timeline) ogni movimento diventa un keyframe di Cutoff e
+  Risonanza: il suono segue la curva nel tempo (il filtro si ricalcola a blocchi di 2048 campioni)
+  e la puoi ritoccare nel Graph Editor. Anche Mix e la casella Filtro si animano.
+- **Preset** del filtro: *Sott'acqua*, *Telefono*, *Radio lontana*, *Fischio*.
 
 ## 0.0.50
 
