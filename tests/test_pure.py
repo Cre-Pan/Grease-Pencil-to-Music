@@ -497,7 +497,7 @@ def test_automation_is_a_hashable_curve():
     assert effects.is_animated((0.0, 0.75, 0.35, 0.0, 0.5, a))
     assert repr(a) in repr(fx)
     from dataclasses import astuple
-    assert astuple(fx)[-1] is a  # not copied
+    assert astuple(fx)[5] is a  # not copied (lofi: the sixth field)
 
 
 def test_flat_automation_sounds_like_the_number():

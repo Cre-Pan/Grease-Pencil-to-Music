@@ -4483,3 +4483,28 @@ def test_dj_filter_layer_settings_presets_and_pad(comp):
     settings.filter_mix = 1.0
     quiet = np.abs(engine.render_composition(comp, bpy.context.scene)[0].audio).max()
     assert quiet < 0.3 * loud
+
+
+def test_filter_with_keyframes_follows_the_curve(comp):
+    """Cutoff keyframed (open, then closed from 4 s): a bright stroke is filtered only
+    from there, whatever the current frame (the keys of the XY pad sound in time)."""
+    engine, props = sub("engine"), sub("props")
+    scene = bpy.context.scene
+    fps = scene.render.fps / scene.render.fps_base
+    comp.gp2m.length = 8.0
+    layer = _steady_stroke(comp)
+    clean = engine.regenerate(comp)
+    item = props.find_layer_settings(comp.data, layer.name)
+    item.use_filter = True
+    item.filter_type = "LOWPASS"
+    item.filter_resonance = 0.0
+    _step(item, "filter_cutoff", [(scene.frame_start, 1.0),
+                                  (scene.frame_start + round(4 * fps), 0.05)])
+    scene.frame_set(scene.frame_start)  # the value of this frame: open
+    result = engine.regenerate(comp)
+    rate = result.sample_rate
+    before = _difference(result.audio, clean.audio, rate, 0.5, 3.5)
+    after = _difference(result.audio, clean.audio, rate, 4.5, 7.5)
+    assert after > 0.01 and before < after * 0.2
+    scene.frame_set(scene.frame_start + round(6 * fps))
+    assert engine.regenerate(comp).key == result.key

@@ -511,7 +511,7 @@ def dj_filter(buffer, sample_rate, kind="LOWPASS", cutoff=1.0, resonance=0.0, mi
     (``offset``: seconds of the curves at the first sample of ``buffer``).
 
     The result is longer than ``buffer`` by the ringing of the filter."""
-    if len(buffer) == 0 or peak(mix) <= 0.0:
+    if len(buffer) == 0:
         return buffer
     n = len(buffer)
     cutoff, resonance, mix = (param(v, n, sample_rate, offset) if isinstance(v, Automation)
