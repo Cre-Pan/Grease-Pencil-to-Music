@@ -364,6 +364,12 @@
   tenendo premuto uno strumento lo senti suonare di più: un accordo arpeggiato che resta, o un
   piccolo ritmo per le percussioni.
 
+## 0.0.55
+
+- Build unica con tutte le novità degli effetti: effetti animabili con keyframe (0.0.50),
+  effetti performance (0.0.51), filtro da DJ con pad XY (0.0.52), colore e generatori (0.0.53) e
+  la Voce con Chimera (0.0.54). Nessuna modifica al codice rispetto alla 0.0.54.
+
 ## 0.0.54
 
 - **La Voce**: un nuovo strumento che canta e parla con una voce umana simulata da
