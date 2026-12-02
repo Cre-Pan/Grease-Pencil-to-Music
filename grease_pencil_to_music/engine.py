@@ -159,8 +159,23 @@ def _layer_fx(settings, timing=None, curves=None):
         gate_depth=s.gate_depth if s.use_gate else 0.0,
         gate_beats=s.gate_beats,
         gate_shape=s.gate_shape,
+        distortion=s.distortion if s.use_distortion else 0.0,
+        distortion_kind=s.distortion_kind,
+        distortion_tone=s.distortion_tone,
+        mod_kind=s.mod_kind,
+        mod_mix=s.mod_mix if s.use_modulation else 0.0,
+        mod_rate=s.mod_rate,
+        mod_depth=s.mod_depth,
+        mod_feedback=s.mod_feedback,
+        vocal_kind=s.vocal_kind,
+        vocal_mix=s.vocal_mix if s.use_vocal else 0.0,
+        vocal_rate=s.vocal_rate,
+        vocal_shift=s.vocal_shift,
+        pitch_shift=s.pitch_shift if s.use_pitch else 0.0,
+        pitch_mix=s.pitch_mix,
     )
     values.update(animix.performance_values(s, timing, curves))
+    values.update(animix.color_values(s, timing, curves))
     return mixer.LayerFx(**values)
 
 

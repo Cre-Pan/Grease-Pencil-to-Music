@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from . import music, web_instruments
+from . import ambient, music, web_instruments
 from .interpret import CONTROL_RATE, NOISE_BAND
 
 
@@ -126,10 +126,24 @@ def _recorded_instruments():
 
 
 SAMPLED_INSTRUMENTS = _recorded_instruments()
-INSTRUMENTS = INSTRUMENTS + SAMPLED_INSTRUMENTS
+
+# Ambienti (0.0.52): generated textures (ambient.py). They come after the recorded
+# instruments but have numbers of their own (ENUM_NUMBERS), so recordings added later
+# do not move them in saved files.
+AMBIENT_INSTRUMENTS = tuple(
+    Instrument(ident, label, description, color, program, 0.35, 0.7)
+    for ident, label, description, color, program in ambient.AMBIENTS)
+AMBIENT_ENUM_BASE = 1000
+
+INSTRUMENTS = INSTRUMENTS + SAMPLED_INSTRUMENTS + AMBIENT_INSTRUMENTS
+# Number of each instrument in Blender's enum (the one saved in .blend files).
+ENUM_NUMBERS = {inst.ident: index for index, inst in enumerate(INSTRUMENTS)}
+ENUM_NUMBERS.update({inst.ident: AMBIENT_ENUM_BASE + index
+                     for index, inst in enumerate(AMBIENT_INSTRUMENTS)})
 INSTRUMENT_BY_ID = {inst.ident: inst for inst in INSTRUMENTS}
 SYNTH_INSTRUMENTS = tuple(i for i in INSTRUMENTS if not i.ident.startswith(SAMPLED_PREFIX)
-                          and i.ident not in ("SAMPLE", "LIBRARY"))
+                          and i.ident not in ("SAMPLE", "LIBRARY")
+                          and i.ident not in ambient.IDENTS)
 
 
 def is_sampled(ident):
@@ -608,8 +622,9 @@ def _choir(freq, ts, sample_rate, brightness):
 
 # Instruments that use the brightness themselves (no extra dulling lowpass).
 SELF_BRIGHT = ("BELL", "SINE", "SAMPLE", "LIBRARY", NOISE_BAND, "EPIANO", "MARIMBA", "PAD",
-               "BASS", "ORGAN", "CHOIR", "BRASS")
+               "BASS", "ORGAN", "CHOIR", "BRASS") + ambient.IDENTS
 SLOW_ATTACK = {"STRINGS": 0.12, "PAD": 0.4, "CHOIR": 0.22}
+AMBIENT_ATTACK = 0.08  # seconds: a texture fades in (no click), on time
 
 
 # --- Voice rendering ---------------------------------------------------------
@@ -751,6 +766,8 @@ def render_voice(voice, sample_rate=44100, vibrato_rate=5.5, on_time=True):
         signal = _choir(freq, ts, sample_rate, brightness)
     elif inst.ident == "BRASS":
         signal = _brass(freq, ts, sample_rate, brightness)
+    elif inst.ident in ambient.IDENTS:
+        signal = ambient.render(inst.ident, n, sample_rate, freq, voice.duration, rng)
     elif inst.ident == NOISE_BAND:
         low = music.midi_to_freq(ctrl(voice.band_low))
         high = music.midi_to_freq(ctrl(voice.band_high))
@@ -765,7 +782,8 @@ def render_voice(voice, sample_rate=44100, vibrato_rate=5.5, on_time=True):
     if voice.glide and inst.ident in GLIDE_HOLD and voice.duration > GLIDE_HOLD_MIN:
         signal = signal + _glide_hold(phase, ts, sample_rate, float(np.mean(brightness)))
 
-    attack = max(voice.attack, SLOW_ATTACK.get(inst.ident, 0.0))
+    attack = max(voice.attack, SLOW_ATTACK.get(inst.ident, 0.0),
+                 AMBIENT_ATTACK if inst.ident in ambient.IDENTS else 0.0)
     envelope = ctrl(voice.amp) * np.clip(ts / max(attack, 1e-4), 0.0, 1.0)
     if not inst.percussive:
         if inst.release > 0:

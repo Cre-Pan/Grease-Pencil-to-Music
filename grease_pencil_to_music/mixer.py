@@ -37,6 +37,21 @@ class LayerFx:
     gate_depth: float = 0.0
     gate_beats: float = 0.25
     gate_shape: str = "SQUARE"
+    # Colour effects (color_fx.py); an amount at zero is off.
+    distortion: float = 0.0
+    distortion_kind: str = "TAPE"
+    distortion_tone: float = 0.6
+    mod_kind: str = "CHORUS"
+    mod_mix: float = 0.0
+    mod_rate: float = 0.6
+    mod_depth: float = 0.6
+    mod_feedback: float = 0.4
+    vocal_kind: str = "A"
+    vocal_mix: float = 0.0
+    vocal_rate: float = 1.0
+    vocal_shift: float = 0.0
+    pitch_shift: float = 0.0
+    pitch_mix: float = 1.0
 
 
 @dataclass

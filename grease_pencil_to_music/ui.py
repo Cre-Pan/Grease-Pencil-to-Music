@@ -626,6 +626,43 @@ def draw_fx_perform(layout, _s):
     hint.label(text="Tieni premuti 1-4 mentre suona; Esc per finire")
 
 
+def draw_fx_distortion(layout, s):
+    col = _split(layout)
+    col.prop(s, "distortion_kind")
+    sub = col.column(align=True)
+    sub.prop(s, "distortion", slider=True)
+    sub.prop(s, "distortion_tone", slider=True)
+
+
+def draw_fx_modulation(layout, s):
+    col = _split(layout)
+    col.row().prop(s, "mod_kind", expand=True)
+    sub = col.column(align=True)
+    sub.prop(s, "mod_mix", slider=True)
+    sub.prop(s, "mod_rate")
+    sub.prop(s, "mod_depth", slider=True)
+    row = sub.row(align=True)
+    row.active = s.mod_kind != "CHORUS"
+    row.prop(s, "mod_feedback", slider=True)
+
+
+def draw_fx_vocal(layout, s):
+    col = _split(layout)
+    col.prop(s, "vocal_kind")
+    sub = col.column(align=True)
+    sub.prop(s, "vocal_mix", slider=True)
+    row = sub.row(align=True)
+    row.active = s.vocal_kind in ("TALK", "UNDERWATER")
+    row.prop(s, "vocal_rate")
+    sub.prop(s, "vocal_shift")
+
+
+def draw_fx_pitch(layout, s):
+    col = _split(layout).column(align=True)
+    col.prop(s, "pitch_shift")
+    col.prop(s, "pitch_mix", slider=True)
+
+
 def draw_fx_canon(layout, s):
     col = _split(layout).column(align=True)
     col.prop(s, "canon_voices", text="Voci")
@@ -648,6 +685,10 @@ LAYER_PANELS = (
     ("fx_echo", "Eco", "fx", draw_fx_echo, "use_echo", None),
     ("fx_reverb", "Riverbero", "fx", draw_fx_reverb, "use_reverb", None),
     ("fx_lofi", "Lo-fi", "fx", draw_fx_lofi, "use_lofi", None),
+    ("fx_pitch", "Intonazione", "fx", draw_fx_pitch, "use_pitch", None),
+    ("fx_distortion", "Distorsione", "fx", draw_fx_distortion, "use_distortion", None),
+    ("fx_vocal", "Voce", "fx", draw_fx_vocal, "use_vocal", None),
+    ("fx_modulation", "Modulazione", "fx", draw_fx_modulation, "use_modulation", None),
     ("fx_canon", "Canone", "fx", draw_fx_canon, "use_canon", None),
     ("fx_repeat", "Ripetitore", "fx", draw_fx_repeat, "use_repeat", None),
     ("fx_gate", "Gate / Tremolo", "fx", draw_fx_gate, "use_gate", None),
@@ -951,6 +992,7 @@ def draw_instrument_details(layout, material):
         col = layout.column(align=True)
         col.template_ID(material, "gp2m_sample", open="sound.open")
         col.operator("gp2m.load_sample", icon="FILEBROWSER")
+        col.operator("gp2m.speak", icon="OUTLINER_OB_SPEAKER")
         col = layout.column(align=True)
         col.prop(material, "gp2m_sample_root")
         col.prop(material, "gp2m_sample_loop")

@@ -581,11 +581,14 @@ def apply_performance(buffer, sample_rate, settings, bpm, offset=0.0):
 def apply_chain(buffer, sample_rate, settings, bpm, room="HALL", offset=0.0):
     """``settings``: object with delay_mix, delay_beats, delay_feedback,
     reverb_mix, reverb_size and lofi attributes (and optionally the performance
-    effects of :func:`apply_performance`); ``room``: the composition's room.
+    effects of :func:`apply_performance` and the colour effects of ``color_fx.apply``,
+    in this order, before them); ``room``: the composition's room.
 
     Any of them may be an :class:`Automation`; ``offset``: seconds of the curves at the
     first sample of ``buffer`` (where it starts in the composition's sound)."""
+    from . import color_fx
     out = apply_performance(buffer, sample_rate, settings, bpm, offset)
+    out = color_fx.apply(out, sample_rate, settings, offset)
     out = lofi(out, sample_rate, settings.lofi, offset=offset)
     beat = 60.0 / bpm if bpm > 0 else 0.5
     beats = settings.delay_beats

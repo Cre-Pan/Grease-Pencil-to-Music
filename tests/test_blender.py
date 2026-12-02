@@ -1804,7 +1804,7 @@ def test_installed_addon_plays_the_web_app_recordings(comp):
            "PAD", "BASS", "DRUM", "KICK", "SNARE", "HIHAT", "OPENHAT", "CRASH", "CLAP", "TOM",
            "COWBELL", "RIM", "SHAKER", "SAMPLE", "LIBRARY")  # the 0.0.10 list, in its order
     assert [values[ident] for ident in old] == list(range(len(old)))
-    assert len(values) == len(synth.INSTRUMENTS) == 96
+    assert len(values) == len(synth.INSTRUMENTS) == 96 + len(synth.AMBIENT_INSTRUMENTS)
     material = sub("board").instrument_material(synth.get_instrument("S_HARP"))
     assert material.gp2m_instrument == "S_HARP" and material.name.startswith("Arpa")
     sub("operators").append_instrument(comp, material)
@@ -2493,7 +2493,10 @@ def test_instrument_icons_are_loaded(addon):
     items = bpy.types.Material.bl_rna.properties["gp2m_instrument"].enum_items
     numbers = {i.identifier: i.value for i in items}
     synth = sub("synth")
-    assert numbers == {inst.ident: n for n, inst in enumerate(synth.INSTRUMENTS)}
+    assert numbers == synth.ENUM_NUMBERS
+    regular = [inst for inst in synth.INSTRUMENTS if inst not in synth.AMBIENT_INSTRUMENTS]
+    assert all(numbers[inst.ident] == n for n, inst in enumerate(regular))
+    assert numbers["AMB_WHITE"] == synth.AMBIENT_ENUM_BASE
     order = [i.identifier for i in items]
     assert order.index("S_FLUTE") < order.index("SINE") < order.index("S_TRUMPET")
 
@@ -4505,3 +4508,52 @@ def test_keyed_effect_amounts_are_read_in_time(comp):
     # Before the key the gate is open (the same sound); after it, it chops it.
     assert energy(audio, 0.8, 1.6) == pytest.approx(energy(plain, 0.8, 1.6), rel=0.25)
     assert energy(audio, 2.4, 3.6) < 0.7 * energy(plain, 2.4, 3.6)
+
+
+def test_colour_effects_ambients_and_voice(comp):
+    """0.0.52: Intonazione, Distorsione, Voce, Modulazione per layer; Ambienti; voice."""
+    props, engine, ui = sub("props"), sub("engine"), sub("ui")
+    add_stroke(comp, 0, line(comp, 1.0, 2.0, 60))
+    first = sub("board").user_layers(comp.data)[0].name
+    settings = props.find_layer_settings(comp.data, first)
+    fx = engine._layer_fx(settings)
+    assert fx.distortion == fx.mod_mix == fx.vocal_mix == fx.pitch_shift == 0
+    plain = engine.regenerate(comp, force=True).key
+    settings.use_distortion = settings.use_modulation = True
+    settings.use_vocal = settings.use_pitch = True
+    settings.vocal_kind = "UNDERWATER"
+    settings.mod_kind = "PHASER"
+    fx = engine._layer_fx(settings)
+    assert fx.distortion > 0 and fx.mod_mix > 0 and fx.vocal_mix > 0 and fx.pitch_shift == 12
+    assert fx.vocal_kind == "UNDERWATER" and fx.mod_kind == "PHASER"
+    assert engine.regenerate(comp, force=True).key != plain
+    panels = {key for key, *_rest in ui.LAYER_PANELS}
+    assert {"fx_pitch", "fx_distortion", "fx_vocal", "fx_modulation"} <= panels
+
+    # Keyframes: an animated parameter is read in time (an effects.Automation).
+    scene = bpy.context.scene
+    settings.pitch_shift = 0.0
+    settings.keyframe_insert("pitch_shift", frame=scene.frame_start)
+    settings.pitch_shift = 12.0
+    settings.keyframe_insert("pitch_shift", frame=scene.frame_start + 48)
+    fx = engine._layer_fx(settings, engine.fx_timing(comp, scene))
+    assert isinstance(fx.pitch_shift, sub("effects").Automation)
+    assert not isinstance(fx.distortion, sub("effects").Automation)
+    assert engine.regenerate(comp, force=True).key
+
+    # An Ambienti instrument plays like any other.
+    material = sub("board").instrument_material(sub("synth").get_instrument("AMB_RAIN"))
+    assert material.gp2m_instrument == "AMB_RAIN"
+    assert sub("families").family_of("AMB_RAIN").key == "AMBIENT"
+
+    # The voice from text: a Campione whose sound is packed in the .blend.
+    import importlib
+    tts = importlib.import_module(f"{MODULE}.tts")
+    if tts.engine() is None:
+        return
+    slot = comp.active_material_index
+    with bpy.context.temp_override(material=comp.material_slots[slot].material):
+        assert bpy.ops.gp2m.speak(text="Ciao") == {"FINISHED"}
+    spoken = comp.material_slots[slot].material
+    assert spoken.gp2m_instrument == "SAMPLE" and spoken.gp2m_sample is not None
+    assert spoken.gp2m_sample.packed_file is not None

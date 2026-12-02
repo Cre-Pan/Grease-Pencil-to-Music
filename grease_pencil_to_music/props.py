@@ -5,7 +5,7 @@ import bpy
 from bpy.props import (BoolProperty, CollectionProperty, EnumProperty, FloatProperty,
                        FloatVectorProperty, IntProperty, PointerProperty, StringProperty)
 
-from . import music, synth
+from . import color_fx, music, synth
 from .beat import KIND_ITEMS
 from .board import KEY_LABEL_ITEMS
 
@@ -657,6 +657,48 @@ class GP2M_LayerSettings(bpy.types.PropertyGroup):
         description="Durata di un ciclo: 0.25 = sedicesimi, 0.5 = ottavi, 1 = quarti")
     gate_shape: EnumProperty(name="Forma", items=GATE_SHAPES, default="SQUARE",
                              update=_sound_changed)
+    # Colour effects (0.0.52, color_fx.py): on with their checkbox (use_*).
+    distortion: FloatProperty(name="Spinta", default=0.5, min=0.0, max=1.0, subtype="FACTOR",
+                              update=_sound_changed,
+                              description="Quanto il suono è spinto dentro la distorsione")
+    distortion_kind: EnumProperty(name="Tipo", items=color_fx.DISTORTIONS, default="TAPE",
+                                  update=_sound_changed)
+    distortion_tone: FloatProperty(name="Tono", default=0.6, min=0.0, max=1.0,
+                                   subtype="FACTOR", update=_sound_changed,
+                                   description="Scuro (0) o brillante (1)")
+    mod_kind: EnumProperty(name="Tipo", items=color_fx.MODULATIONS, default="CHORUS",
+                           update=_sound_changed)
+    mod_mix: FloatProperty(name="Quantità", default=0.5, min=0.0, max=1.0, subtype="FACTOR",
+                           update=_sound_changed)
+    mod_rate: FloatProperty(name="Velocità (Hz)", default=0.6, min=0.02, max=10.0,
+                            soft_max=4.0, update=_sound_changed,
+                            description="Quante volte al secondo l'effetto va e torna")
+    mod_depth: FloatProperty(name="Profondità", default=0.6, min=0.0, max=1.0,
+                             subtype="FACTOR", update=_sound_changed)
+    mod_feedback: FloatProperty(name="Risonanza", default=0.4, min=-0.9, max=0.9,
+                                update=_sound_changed,
+                                description="Flanger e phaser: quanto il suono rientra "
+                                "nell'effetto (più metallico)")
+    vocal_kind: EnumProperty(name="Vocale", items=color_fx.VOCALS, default="A",
+                             update=_sound_changed)
+    vocal_mix: FloatProperty(name="Quantità", default=1.0, min=0.0, max=1.0,
+                             subtype="FACTOR", update=_sound_changed)
+    vocal_rate: FloatProperty(name="Velocità (Hz)", default=1.0, min=0.05, max=8.0,
+                              update=_sound_changed,
+                              description="Parla: vocali al secondo. Sott'acqua: velocità "
+                              "delle onde")
+    vocal_shift: FloatProperty(name="Gola (semitoni)", default=0.0, min=-12.0, max=12.0,
+                               update=_sound_changed,
+                               description="Sposta le formanti: in su una gola piccola "
+                               "(cartone animato), in giù una gola grande (orco)")
+    pitch_shift: FloatProperty(name="Semitoni", default=12.0, min=-24.0, max=24.0,
+                               step=100, update=_sound_changed,
+                               description="Alza o abbassa il livello senza cambiarne "
+                               "la durata (12 = un'ottava)")
+    pitch_mix: FloatProperty(name="Quantità", default=1.0, min=0.0, max=1.0,
+                             subtype="FACTOR", update=_sound_changed,
+                             description="100% = solo il suono spostato; meno, si sente "
+                             "anche l'originale (armonizzatore)")
     harmony: EnumProperty(name="Armonia", items=[(i, l, d) for i, l, d, _ in music.HARMONIES],
                           default="OFF", update=_sound_changed,
                           description="Aggiunge voci che accompagnano le note disegnate, "
@@ -720,6 +762,14 @@ class GP2M_LayerSettings(bpy.types.PropertyGroup):
     use_gate: BoolProperty(name="Gate / Tremolo", default=False,
                            update=_switch_on("use_gate", "gate_depth", 1.0),
                            description="Il volume si apre e si chiude a tempo")
+    use_distortion: BoolProperty(name="Distorsione", default=False, update=_sound_changed,
+                                 description="Saturazione, overdrive, fuzz o wavefolder")
+    use_modulation: BoolProperty(name="Modulazione", default=False, update=_sound_changed,
+                                 description="Chorus, flanger o phaser")
+    use_vocal: BoolProperty(name="Voce", default=False, update=_sound_changed,
+                            description="Il suono dice una vocale, parla o va sott'acqua")
+    use_pitch: BoolProperty(name="Intonazione", default=False, update=_sound_changed,
+                            description="Più acuto o più grave senza cambiare la durata")
     use_canon: BoolProperty(name="Canone", default=False,
                             update=_switch_on("use_canon", "canon_voices", 2),
                             description="Il livello si ripete in altre voci che entrano una "
@@ -836,7 +886,7 @@ ROOM_ITEMS = (
 
 def _drum_items():
     from . import beat
-    number = {inst.ident: index for index, inst in enumerate(synth.INSTRUMENTS)}
+    number = synth.ENUM_NUMBERS
     return [(ident, label, description, "NONE", number[ident])
             for ident, label, description in beat.drum_items()]
 
@@ -1026,7 +1076,7 @@ def _instrument_items():
     (where the list was shorter or in another order) keep their instruments. Built when the
     add-on is registered, after the icons are loaded."""
     from . import families
-    number = {inst.ident: index for index, inst in enumerate(synth.INSTRUMENTS)}
+    number = synth.ENUM_NUMBERS
     items, listed = [], set()
 
     def item(ident):
