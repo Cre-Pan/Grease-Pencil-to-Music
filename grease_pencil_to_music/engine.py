@@ -286,8 +286,11 @@ def layer_envelopes(obj, scene, names):
     return out
 
 
-def _layer_inputs(obj, reads, scene=None, envelopes=None):
-    """``envelopes``: ``{layer: Envelope}``, or None to read them now (with ``scene``)."""
+def _layer_inputs(obj, reads, scene=None, envelopes=None, use_modifiers=None):
+    """``envelopes``: ``{layer: Envelope}``, or None to read them now (with ``scene``).
+    ``use_modifiers``: the strokes were read evaluated (None: as the composition says)."""
+    if use_modifiers is None:
+        use_modifiers = obj.gp2m.use_modifiers
     if envelopes is None:
         envelopes = layer_envelopes(obj, scene, [read.name for read in reads])
     all_curves = animix.fcurves(obj.data)
@@ -298,7 +301,7 @@ def _layer_inputs(obj, reads, scene=None, envelopes=None):
     rows = 128 if bit else board.dimensions(obj.gp2m)[0]
     # Reading the evaluated strokes ("Usa modificatori"), the layer modifiers shown on
     # the strokes are already in them: they must not be applied a second time.
-    evaluated = _shown_on_strokes(obj) if obj.gp2m.use_modifiers else set()
+    evaluated = _shown_on_strokes(obj) if use_modifiers else set()
     layers = []
     for read in reads:
         settings = props.find_layer_settings(obj.data, read.name)
@@ -1873,11 +1876,25 @@ def timeline_notes(notes, curves, settings):
             "fit": bit}
 
 
-def preview_timeline(obj, scene=None):
+def evaluated_preview_ok(obj):
+    """True when the evaluated strokes give the same notes as the drawn ones: no
+    modifier of the user (the add-on's own are undone by the reader) and one keyframe
+    per layer (the evaluated drawing is the one of the current frame)."""
+    from . import feedback
+    return (not feedback.user_modifiers(obj)
+            and all(len(layer.frames) <= 1 for layer in board.user_layers(obj.data)))
+
+
+def preview_timeline(obj, scene=None, evaluated=False):
     """Show at once in the Timeline the notes of the strokes as they are now, before
     their sound is computed (which takes longer): the waveform stays the last one
     until the new sound arrives. False when it cannot (keyframe sections: their notes
-    come with the sound)."""
+    come with the sound).
+
+    ``evaluated``: read the evaluated strokes, never the drawn ones. While G, R, S or
+    Alt+S run in Edit Mode the transform writes into the arrays of the drawing: reading
+    them from Python then gives the drawing its own copy (copy-on-write), the transform
+    goes on writing in the old one and Blender crashes when that is freed."""
     s = obj.gp2m
     if not s.is_composition or s.use_sections:
         return False
@@ -1885,8 +1902,9 @@ def preview_timeline(obj, scene=None):
     if scene is None:
         return False
     st = state(obj)
-    reads = reader.read_composition(obj, scene.frame_start, use_modifiers=s.use_modifiers)
-    inputs = _layer_inputs(obj, reads, envelopes={})
+    use_modifiers = s.use_modifiers or evaluated
+    reads = reader.read_composition(obj, scene.frame_start, use_modifiers=use_modifiers)
+    inputs = _layer_inputs(obj, reads, envelopes={}, use_modifiers=use_modifiers)
     notes, curves = mixer.preview(inputs, board_spec(s), prefs.get_mapping(), loop=s.loop)
     data = dict(st.get("timeline") or {})
     data.update(timeline_notes(notes, curves, s))

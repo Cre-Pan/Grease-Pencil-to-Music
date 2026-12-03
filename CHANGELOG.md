@@ -364,6 +364,43 @@
   tenendo premuto uno strumento lo senti suonare di più: un accordo arpeggiato che resta, o un
   piccolo ritmo per le percussioni.
 
+## 0.0.58
+
+- **Batteria acustica vera**: 18 colpi registrati da *Big Rusty Drums* di Karoryfer Samples
+  (CC0, pubblico dominio), presi con i microfoni vicini e d'ambiente. **Batteria acustica**
+  (con le bacchette, per il rock): cassa, rullante, rimshot, bacchetta sul cerchio, hi-hat
+  chiuso, aperto e a pedale, tom alto, timpano, ride, campana del ride, crash. **Batteria jazz
+  (spazzole)**, morbida: rullante, spazzola strisciata (dura quanto il tratto), hi-hat chiuso
+  e aperto, ride e tom, tutti con le spazzole. Ci sono anche nella web app.
+- **Percussioni in gruppi, in un'unica finestra**: nella Composizione Ritmica *Aggiungi
+  strumento* e la tendina di ogni corsia mostrano tutte le percussioni divise in colonne:
+  Batteria acustica, Batteria jazz (spazzole), Batteria elettronica (i suoni sintetici di
+  prima), Percussioni intonate (marimba, xilofono, vibrafono... ora anche nelle corsie),
+  Tamburi, Piatti e metalli, Legni fruscii e sfregamenti, Strumenti concreti. Gli stessi
+  gruppi sono nella sezione Percussioni dei menu degli strumenti.
+- **Ascoltare prima di disegnare**: ogni corsia ha il pulsante ▶ che fa sentire la sua
+  percussione; scegliendone una dalla tendina la senti subito; passando il mouse su una
+  percussione nella finestra la senti. *Suona* (accanto ad *Aggiungi strumento*) apre la
+  tastiera: nella Ritmica A S D F G H J K L ò suonano le corsie dalla prima in alto (W E T Y U
+  O le corsie dalla 11 alla 16), e con R registri i colpi nella loro corsia. Una tastiera MIDI
+  suona le corsie dal Do2 in su.
+
+## 0.0.57
+
+- **Crash con Alt+S in Modifica evitato**: mentre Alt+S (spessore), G, R o S erano in corso in
+  Modalità Modifica, l'add-on leggeva i tratti per mostrare subito le note nella Timeline, e
+  questo dava al disegno una copia nuova dei suoi dati mentre Blender continuava a scrivere in
+  quella vecchia, poi liberata: Blender si chiudeva. Ora durante la trasformazione le note
+  vengono dai tratti valutati (se la composizione ha modificatori tuoi o più keyframe, arrivano
+  appena lasci il mouse).
+- **Composizione Ritmica, corsie vuote**: appena creata ha le otto corsie vuote, con scritto
+  «Vuota» sulla tavola; i tratti in una corsia vuota non suonano. Anche le corsie aggiunte
+  partono vuote.
+- **Strumenti per corsia**: nella Ritmica il pannello degli strumenti del livello mostra una riga
+  per corsia (Corsia 1 in cima) con la sua percussione, che si cambia dalla tendina o si toglie
+  con la X. *Aggiungi strumento* propone solo le percussioni e mette quella scelta nella prima
+  corsia vuota dall'alto (se sono tutte piene ne aggiunge una in cima).
+
 ## 0.0.56
 
 - **Due crash di Blender 5.3 evitati** (provando la Composizione Voce): togliendo uno strumento

@@ -1790,7 +1790,7 @@ def test_installed_addon_plays_the_web_app_recordings(comp):
     sounds = samples.sounds_dir()
     assert sounds.endswith("sounds") and os.path.isfile(os.path.join(sounds, "rooms", "church.mp3"))
     assert len([d for d in os.listdir(os.path.join(sounds, "samples"))
-                if os.path.isdir(os.path.join(sounds, "samples", d))]) == 69
+                if os.path.isdir(os.path.join(sounds, "samples", d))]) == 69 + 18
     # Recordings shared by two instruments are in the zip once (sounds/samples/aliases.txt),
     # and every note is decoded only when it first plays.
     assert not os.path.exists(os.path.join(sounds, "samples", "STRINGS", "53.mp3"))
@@ -1805,7 +1805,7 @@ def test_installed_addon_plays_the_web_app_recordings(comp):
            "PAD", "BASS", "DRUM", "KICK", "SNARE", "HIHAT", "OPENHAT", "CRASH", "CLAP", "TOM",
            "COWBELL", "RIM", "SHAKER", "SAMPLE", "LIBRARY")  # the 0.0.10 list, in its order
     assert [values[ident] for ident in old] == list(range(len(old)))
-    assert len(values) == len(synth.INSTRUMENTS) == 96 + len(synth.AMBIENT_INSTRUMENTS) + 1
+    assert len(values) == len(synth.INSTRUMENTS) == 96 + 18 + len(synth.AMBIENT_INSTRUMENTS) + 1
     assert values["VOICE"] == synth.VOICE_ENUM_BASE  # a number of its own (0.0.54)
     material = sub("board").instrument_material(synth.get_instrument("S_HARP"))
     assert material.gp2m_instrument == "S_HARP" and material.name.startswith("Arpa")
@@ -2497,9 +2497,10 @@ def test_instrument_icons_are_loaded(addon):
     synth = sub("synth")
     assert numbers == synth.ENUM_NUMBERS
     regular = [inst for inst in synth.INSTRUMENTS if inst not in synth.AMBIENT_INSTRUMENTS
-               and inst not in synth.VOICE_INSTRUMENTS]
+               and inst not in synth.VOICE_INSTRUMENTS and not synth.is_drum_kit(inst.ident)]
     assert all(numbers[inst.ident] == n for n, inst in enumerate(regular))
     assert numbers["AMB_WHITE"] == synth.AMBIENT_ENUM_BASE
+    assert numbers["S_AC_KICK"] == synth.KIT_ENUM_BASE  # the drum kit of 0.0.58
     order = [i.identifier for i in items]
     assert order.index("S_FLUTE") < order.index("SINE") < order.index("S_TRUMPET")
 
@@ -3940,9 +3941,9 @@ def test_bit_composition_has_eight_lanes_of_percussion(bit):
     s = bit.gp2m
     assert bit.name.startswith("Composizione Ritmica")
     assert s.kind == "BEAT" and s.lanes == 8 and len(s.lane_drums) == 8
-    drums = beat.lane_drums(s)
-    assert drums[0] == "KICK" and len(set(drums)) == 8
-    assert all(sub("synth").get_instrument(d).percussive for d in drums)
+    # The lanes start empty ("Vuota"): the percussions come when they are added.
+    assert beat.lane_drums(s) == [beat.EMPTY] * 8
+    assert beat.lane_label(beat.EMPTY) == "Vuota"
     # As tall as the three octaves of a note board (630 design px).
     assert board.dimensions(s)[2] == pytest.approx(36 * s.row_height)
     gp = _grid(bit)
@@ -3960,6 +3961,7 @@ def test_bit_lane_chooses_the_drum_whatever_the_height(bit):
     engine, beat = sub("engine"), sub("beat")
     s = bit.gp2m
     s.time_grid = "OFF"
+    s.lane_drums[0].drum, s.lane_drums[1].drum = "KICK", "SNARE"
     # Kick at the bottom of its lane, then at the top: the same hit.
     add_stroke(bit, 0, [(0.5 * s.seconds_width, _lane_z(bit, 0, 0.1)),
                         (0.6 * s.seconds_width, _lane_z(bit, 0, 0.2))])
@@ -3979,9 +3981,100 @@ def test_bit_lane_chooses_the_drum_whatever_the_height(bit):
     assert beat.lane_drums(s)[0] == "CLAP"
 
 
+def test_bit_empty_lanes_are_silent_and_added_percussions_fill_them(bit):
+    engine, beat, board = sub("engine"), sub("beat"), sub("board")
+    s = bit.gp2m
+    s.time_grid = "OFF"
+    add_stroke(bit, 0, [(0.5 * s.seconds_width, _lane_z(bit, 7)),
+                        (0.6 * s.seconds_width, _lane_z(bit, 7))])
+    assert engine.regenerate(bit).notes == []  # every lane is "Vuota"
+    slots = len(bit.material_slots)
+    # Added percussions go in the empty lanes from the top, no new pen.
+    assert bpy.ops.gp2m.add_instrument(instrument="KICK") == {"FINISHED"}
+    assert bpy.ops.gp2m.add_instrument(instrument="HIHAT") == {"FINISHED"}
+    assert beat.lane_drums(s)[::-1][:3] == ["KICK", "HIHAT", beat.EMPTY]
+    assert len(bit.material_slots) == slots
+    assert [n.instrument for n in engine.regenerate(bit).notes] == ["KICK"]
+    # A melodic instrument has no place on the rhythm board.
+    assert bpy.ops.gp2m.add_instrument(instrument="EPIANO") == {"CANCELLED"}
+    # The names on the board follow.
+    board.rebuild(bit)
+    signature = _grid(bit)[board.BOARD_KEY]
+    assert "KICK,HIHAT" in ",".join(beat.lane_drums(s)[::-1]) and "HIHAT" in signature
+    # Emptied again: silent, the stroke stays.
+    assert bpy.ops.gp2m.lane_drum(lane=7) == {"FINISHED"}
+    assert beat.lane_drums(s)[7] == beat.EMPTY
+    assert engine.regenerate(bit).notes == []
+    # Every lane taken: the next one goes on a new lane on top.
+    for lane in range(8):
+        s.lane_drums[lane].drum = "CLAP"
+    assert bpy.ops.gp2m.add_instrument(instrument="RIM") == {"FINISHED"}
+    assert s.lanes == 9 and beat.lane_drums(s)[8] == "RIM"
+
+
+def test_rhythm_window_groups_the_percussions_and_plays_them_before_drawing(bit):
+    beat, families, keyboard = sub("beat"), sub("families"), sub("keyboard")
+    s = bit.gp2m
+    titles = [f.title for f in families.RHYTHM]
+    assert titles[:4] == ["Batteria acustica", "Batteria jazz (spazzole)",
+                          "Batteria elettronica", "Percussioni intonate"]
+    # The lane menu: "Vuota", then one heading per group with its instruments.
+    items = s.lane_drums[0].bl_rna.properties["drum"].enum_items
+    names = [i.identifier for i in items]
+    assert names[0] == beat.EMPTY and {"S_AC_KICK", "S_BR_STIR", "KICK", "S_MARIMBA"} <= set(names)
+    # Acoustic kit, brushes and tuned percussions go in the lanes too.
+    for ident in ("S_AC_KICK", "S_BR_SNARE", "S_MARIMBA"):
+        assert bpy.ops.gp2m.add_instrument(instrument=ident) == {"FINISHED"}
+    assert beat.lane_drums(s)[::-1][:3] == ["S_AC_KICK", "S_BR_SNARE", "S_MARIMBA"]
+    s.time_grid = "OFF"
+    add_stroke(bit, 0, [(0.5 * s.seconds_width, _lane_z(bit, 7)),
+                        (0.6 * s.seconds_width, _lane_z(bit, 7))])
+    assert [n.instrument for n in sub("engine").regenerate(bit).notes] == ["S_AC_KICK"]
+    # Heard without drawing: the lane's play button, and the computer keyboard (A = Corsia 1).
+    assert bpy.ops.gp2m.preview_lane(lane=7) == {"FINISHED"}
+    assert bpy.ops.gp2m.preview_lane(lane=0) == {"CANCELLED"}  # an empty lane
+    assert keyboard._lane_pitch(bit, 0) == -1 - 7
+    assert keyboard._lane_pitch(bit, 8) is None
+    # A hit recorded from the keyboard goes in its lane.
+    scene = bpy.context.scene
+    assert keyboard.record_stroke(bit, scene, 0, 1.0, 1.2, 0, lane=7) == 1
+    assert sorted(n.instrument for n in sub("engine").regenerate(bit).notes) == \
+        ["S_AC_KICK", "S_AC_KICK"]
+
+
+def test_preview_under_a_transform_leaves_the_drawing_arrays_alone(bit):
+    """Alt+S (and G, R, S) in Edit Mode write into the arrays of the drawing: the notes
+    previewed meanwhile must come from the evaluated strokes, because reading the
+    drawn ones from Python gives the drawing new arrays (copy-on-write) and the
+    transform went on writing into freed memory (Blender crashed)."""
+    engine = sub("engine")
+    s = bit.gp2m
+    s.lane_drums[0].drum = "KICK"
+    bpy.context.scene.gp2m_timeline.enabled = True
+    add_stroke(bit, 0, [(0.5 * s.seconds_width, _lane_z(bit, 0)),
+                        (0.6 * s.seconds_width, _lane_z(bit, 0))])
+    drawing = bit.data.layers["Livello 1"].frames[0].drawing
+
+    def shared_then_pointer():
+        drawing.tag_positions_changed()
+        bit.data.update_tag()
+        bpy.context.evaluated_depsgraph_get().update()  # the evaluated copy shares them
+
+    shared_then_pointer()
+    before = drawing.attributes["radius"].data[0].as_pointer()
+    shared_then_pointer()
+    assert engine.evaluated_preview_ok(bit)
+    assert engine.preview_timeline(bit, evaluated=True)
+    assert drawing.attributes["radius"].data[0].as_pointer() == before
+    assert len(engine.state(bit)["timeline"]["notes"]) == 1
+
+
 def test_bit_lanes_grow_and_shrink_without_moving_the_drawing(bit):
     board, beat = sub("board"), sub("beat")
     s = bit.gp2m
+    for lane, drum in enumerate(("KICK", "SNARE", "CLAP", "TOM", "RIM", "HIHAT", "OPENHAT",
+                                 "CRASH")):
+        s.lane_drums[lane].drum = drum
     add_stroke(bit, 0, [(1.0, _lane_z(bit, 0)), (1.2, _lane_z(bit, 0))])
     point = bit.data.layers["Livello 1"].frames[0].drawing.strokes[0].points[0]
     world = bit.matrix_world @ point.position

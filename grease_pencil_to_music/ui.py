@@ -93,6 +93,10 @@ def _draw_sections(layout, context, change):
         material = target[2]
         current = material.gp2m_instrument if material is not None else None
     mine = families.family_of(current) if current else None
+    comp = active_composition(context)
+    if not change and comp is not None and beat.is_beat(comp.gp2m):
+        _draw_rhythm_window(layout, context)  # the rhythm board: a percussion per lane
+        return
     row = layout.row()
     for title, section in families.SECTIONS:
         col = row.column()
@@ -107,6 +111,25 @@ def _draw_sections(layout, context, change):
             else:
                 _instrument_button(col, context, idents[0], target, text=family.title,
                                    kwargs=icon_kwargs(*family_icon(family)))
+
+
+RHYTHM_COLUMNS = 4  # families side by side in the window of the percussions
+
+
+def _draw_rhythm_window(layout, context):
+    """Every percussion in one window, in groups (acoustic kit, jazz brushes, electronic,
+    tuned, drums, cymbals...): one column per group, every instrument a button (the mouse
+    resting on it plays it)."""
+    groups = [(family, idents) for family, idents in families.rhythm_idents() if idents]
+    for start in range(0, len(groups), RHYTHM_COLUMNS):
+        row = layout.row()
+        for family, idents in groups[start:start + RHYTHM_COLUMNS]:
+            col = row.column(align=True)
+            col.label(text=family.title, **icon_kwargs(*family_icon(family)))
+            for ident in idents:
+                _instrument_button(col, context, ident, None)
+        if start + RHYTHM_COLUMNS < len(groups):
+            layout.separator()
 
 
 class GP2M_MT_add_instrument(bpy.types.Menu):
@@ -462,7 +485,41 @@ def _clip_mix_props(col, settings):
     sub.prop(settings, "clip_volume", slider=True)
 
 
+def draw_lane_instruments(layout, comp, settings):
+    """Rhythm board: one row per lane, from the top, with its percussion ("Vuota" until
+    one is added)."""
+    s = comp.gp2m
+    col = layout.column(align=True)
+    count = beat.lane_count(s)
+    for lane in reversed(range(count)):
+        if lane >= len(s.lane_drums):
+            continue
+        item = s.lane_drums[lane]
+        empty = beat.is_empty(item.drum)
+        row = col.row(align=True)
+        split = row.split(factor=0.3, align=True)
+        split.label(text=f"Corsia {count - lane}")
+        right = split.row(align=True)
+        right.active = not empty
+        if empty:
+            right.prop(item, "drum", text="")
+        else:
+            right.prop(item, "drum", text="", **icon_kwargs(*instrument_icon(item.drum)))
+        sub = right.row(align=True)
+        sub.enabled = not empty
+        sub.operator("gp2m.preview_lane", text="", icon="PLAY_SOUND").lane = lane
+        sub.operator("gp2m.lane_drum", text="", icon="X", emboss=False).lane = lane
+    add = layout.row(align=True)
+    if settings is not None:
+        add.context_pointer_set("gp2m_layer", settings)
+    add.menu("GP2M_MT_add_instrument", text="Aggiungi strumento", icon="SPEAKER")
+    add.operator("gp2m.play_keyboard", text="Suona", icon="KEYTYPE_KEYFRAME_VEC")
+
+
 def draw_layer_instruments(layout, comp, layer, settings):
+    if beat.is_beat(comp.gp2m):
+        draw_lane_instruments(layout, comp, settings)
+        return
     col = layout.column(align=True)
     own = board.layer_instruments(comp, layer.name)
     for index, material in own:

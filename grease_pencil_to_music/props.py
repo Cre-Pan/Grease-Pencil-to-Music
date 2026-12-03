@@ -951,8 +951,13 @@ ROOM_ITEMS = (
 def _drum_items():
     from . import beat
     number = synth.ENUM_NUMBERS
-    return [(ident, label, description, "NONE", number[ident])
+    return [(ident, label, description) if not ident else
+            (ident, label, description, "NONE",
+             EMPTY_LANE_NUMBER if ident == beat.EMPTY else number[ident])
             for ident, label, description in beat.drum_items()]
+
+
+EMPTY_LANE_NUMBER = 99999  # "Vuota": a number no instrument will take
 
 
 DRUM_ITEMS = _drum_items()  # kept here: Blender keeps no copy of the items
@@ -974,7 +979,7 @@ def _lanes_changed(self, _context):
 
 
 def ensure_lanes(settings):
-    """One item of ``lane_drums`` per lane (new lanes get the next default drum)."""
+    """One item of ``lane_drums`` per lane (new lanes start empty, "Vuota")."""
     from . import beat
     items = settings.lane_drums
     count = beat.lane_count(settings)
@@ -983,11 +988,24 @@ def ensure_lanes(settings):
         items.add().drum = beat.default_drum(len(items), used)
 
 
+def _lane_drum_changed(self, context):
+    """A percussion chosen for a lane is heard at once (as in the instrument menus)."""
+    _board_changed(self, context)
+    from . import beat
+    if bpy.app.background or beat.is_empty(self.drum):
+        return
+    try:
+        from . import keyboard
+        keyboard.preview(self.drum, again=True)
+    except Exception as error:  # noqa: BLE001 - choosing must never fail
+        print(f"[Doodle Music] anteprima non suonata: {error!r}")
+
+
 class GP2M_Lane(bpy.types.PropertyGroup):
     """One lane of a Bit composition: the percussion it plays."""
 
     drum: EnumProperty(name="Percussione", items=DRUM_ITEMS, default="KICK",
-                       update=_board_changed,
+                       update=_lane_drum_changed,
                        description="La percussione di questa corsia: ogni tratto nella corsia "
                        "la suona, a qualunque altezza")
 

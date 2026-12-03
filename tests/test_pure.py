@@ -1353,7 +1353,7 @@ def test_reverb_impulse_is_computed_once():
 def test_every_web_instrument_has_its_own_addon_instrument():
     from grease_pencil_to_music import web_instruments
     available = set(synth.INSTRUMENT_BY_ID)
-    assert len(web_instruments.INSTRUMENTS) == 89
+    assert len(web_instruments.INSTRUMENTS) == 107  # 89 + the drum kit of 0.0.58
     for row in web_instruments.INSTRUMENTS:
         ident = web_project.addon_instrument(row["id"], available)
         if row["zones"]:  # recorded: the same recordings, not a synth stand-in
@@ -1792,8 +1792,15 @@ def test_bit_reads_each_stroke_on_its_lane_drum():
     assert slanted.instrument == "SNARE" and np.ptp(slanted.z) == 0
     assert tom.instrument == "TOM" and above.instrument == "TOM"  # clamped to the board
     assert round(tom.z[0] / 0.1 - 0.5) == beat.LANE_PITCH["TOM"]
-    assert all(beat.default_drum(0, used=beat.DEFAULT_DRUMS[:i]) == beat.DEFAULT_DRUMS[i]
+    assert all(beat.classic_drum(0, used=beat.DEFAULT_DRUMS[:i]) == beat.DEFAULT_DRUMS[i]
                for i in range(len(beat.DEFAULT_DRUMS)))
+    # New lanes start empty ("Vuota"): their strokes are not heard.
+    assert beat.default_drum(3) == beat.EMPTY
+    lanes.append(SimpleNamespace(drum=beat.EMPTY))
+    s.lanes = 4
+    assert beat.first_empty_lane(s) == 3
+    assert beat.read_strokes(s, [stroke(3.5 * h, 3.5 * h)]) == []
+    assert beat.lane_label(beat.EMPTY) == "Vuota" and beat.lane_label("KICK") != "Vuota"
 
 
 # --- Layer modifiers on the strokes (stroke_mods: the formulas of the nodes) ---------------
