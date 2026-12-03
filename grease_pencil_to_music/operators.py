@@ -75,8 +75,9 @@ class GP2M_OT_add_composition(bpy.types.Operator):
             return ("Crea una tavola per la voce: ogni tratto è una nota cantata, il testo "
                     "del livello dà una sillaba per nota (voce a modello fisico, Chimera)")
         if properties.kind == beat.BEAT:
-            return ("Crea una tavola del ritmo: otto corsie, una percussione ciascuna. "
-                    "Un tratto in una corsia suona la sua percussione, a qualunque altezza")
+            return ("Crea una tavola del ritmo: otto corsie vuote. Ogni percussione che "
+                    "aggiungi prende una corsia; un tratto in una corsia suona la sua "
+                    "percussione, a qualunque altezza")
         return cls.__doc__
 
     def execute(self, context):
@@ -477,6 +478,8 @@ class GP2M_OT_add_instrument(bpy.types.Operator):
 
     def execute(self, context):
         comp = active_composition(context)
+        if beat.is_beat(comp.gp2m):
+            return self._to_lane(comp)
         gp = comp.data
         layer_name = self.layer
         if not layer_name or gp.layers.get(layer_name) is None:
@@ -488,6 +491,50 @@ class GP2M_OT_add_instrument(bpy.types.Operator):
         material.gp2m_layer = layer_name
         index = append_instrument(comp, material)
         use_instrument(comp, layer_name, index)
+        return {"FINISHED"}
+
+
+    def _to_lane(self, comp):
+        """Rhythm board: the percussion goes in the first empty lane from the top (a new
+        lane on top when every lane has one); the board writes its name on the lane."""
+        s = comp.gp2m
+        inst = synth.INSTRUMENT_BY_ID.get(self.instrument)
+        if inst is None or not inst.percussive:
+            self.report({"WARNING"}, "Nella tavola del ritmo vanno solo le percussioni")
+            return {"CANCELLED"}
+        props.ensure_lanes(s)
+        lane = beat.first_empty_lane(s)
+        if lane is None:
+            if beat.lane_count(s) >= beat.MAX_LANES or \
+                    not board.shift_keys(comp, "TOP", 1):
+                self.report({"WARNING"}, f"Le {beat.MAX_LANES} corsie sono tutte occupate")
+                return {"CANCELLED"}
+            lane = beat.lane_count(s) - 1
+        s.lane_drums[lane].drum = inst.ident
+        return {"FINISHED"}
+
+
+class GP2M_OT_lane_drum(bpy.types.Operator):
+    """Svuota la corsia: i suoi tratti restano, ma non suonano finché non le dai una
+    percussione"""
+
+    bl_idname = "gp2m.lane_drum"
+    bl_label = "Svuota corsia"
+    bl_options = {"REGISTER", "UNDO", "INTERNAL"}
+
+    lane: IntProperty(default=0, min=0)
+
+    @classmethod
+    def poll(cls, context):
+        comp = active_composition(context)
+        return comp is not None and beat.is_beat(comp.gp2m)
+
+    def execute(self, context):
+        s = active_composition(context).gp2m
+        props.ensure_lanes(s)
+        if not 0 <= self.lane < len(s.lane_drums):
+            return {"CANCELLED"}
+        s.lane_drums[self.lane].drum = beat.EMPTY
         return {"FINISHED"}
 
 
@@ -1319,6 +1366,7 @@ classes = (
     GP2M_OT_rebuild_board,
     GP2M_OT_export,
     GP2M_OT_add_instrument,
+    GP2M_OT_lane_drum,
     GP2M_OT_set_instrument,
     GP2M_OT_use_instrument,
     GP2M_OT_load_sample,

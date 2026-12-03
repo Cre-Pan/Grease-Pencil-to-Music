@@ -976,7 +976,7 @@ def _beat_rows(s, index, lanes, width):
 
 
 def _beat_labels(s, index, lanes):
-    """The name of each lane's percussion, on the left panel ("Nessuna": none)."""
+    """The name of each lane's percussion, on the left panel ("Vuota": none yet)."""
     if s.key_labels == "NONE":
         return []
     u = unit(s)
@@ -984,7 +984,7 @@ def _beat_labels(s, index, lanes):
     x0, _z0, x1, _z1 = keyboard_box(s)
     cap = fonttext.metrics()["cap"]
     room = (x1 - x0) - 2 * LANE_LABEL_X * u
-    texts = [synth.get_instrument(ident).label.upper() for ident in beat.lane_drums(s)]
+    texts = [beat.lane_label(ident).upper() for ident in beat.lane_drums(s)]
     fonttext.prepare(texts)
     specs = []
     for lane, text in enumerate(texts):

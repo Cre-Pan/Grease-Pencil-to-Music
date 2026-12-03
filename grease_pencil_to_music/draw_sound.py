@@ -173,9 +173,9 @@ def _play(obj, tip, event):
     from . import beat
     if beat.is_beat(s):  # Bit: the drum of the lane where the stroke begins
         lane = beat.lane_at(s, z)
-        if event == "start" and lane is not None:
+        ident = beat.lane_drum(s, lane) if lane is not None else beat.EMPTY
+        if event == "start" and not beat.is_empty(ident):
             _silence()
-            ident = beat.lane_drum(s, lane)
             volume = (tip_volume(radius, interpret.full_radius(s.row_height),
                                  prefs.get_mapping())
                       * reader.material_gain(material) * max(layer.opacity, 0.0))

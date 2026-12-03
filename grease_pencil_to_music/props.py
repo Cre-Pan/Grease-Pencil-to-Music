@@ -951,8 +951,12 @@ ROOM_ITEMS = (
 def _drum_items():
     from . import beat
     number = synth.ENUM_NUMBERS
-    return [(ident, label, description, "NONE", number[ident])
+    return [(ident, label, description, "NONE",
+             EMPTY_LANE_NUMBER if ident == beat.EMPTY else number[ident])
             for ident, label, description in beat.drum_items()]
+
+
+EMPTY_LANE_NUMBER = 99999  # "Vuota": a number no instrument will take
 
 
 DRUM_ITEMS = _drum_items()  # kept here: Blender keeps no copy of the items
@@ -974,7 +978,7 @@ def _lanes_changed(self, _context):
 
 
 def ensure_lanes(settings):
-    """One item of ``lane_drums`` per lane (new lanes get the next default drum)."""
+    """One item of ``lane_drums`` per lane (new lanes start empty, "Vuota")."""
     from . import beat
     items = settings.lane_drums
     count = beat.lane_count(settings)

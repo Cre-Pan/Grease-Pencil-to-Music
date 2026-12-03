@@ -364,6 +364,22 @@
   tenendo premuto uno strumento lo senti suonare di più: un accordo arpeggiato che resta, o un
   piccolo ritmo per le percussioni.
 
+## 0.0.57
+
+- **Crash con Alt+S in Modifica evitato**: mentre Alt+S (spessore), G, R o S erano in corso in
+  Modalità Modifica, l'add-on leggeva i tratti per mostrare subito le note nella Timeline, e
+  questo dava al disegno una copia nuova dei suoi dati mentre Blender continuava a scrivere in
+  quella vecchia, poi liberata: Blender si chiudeva. Ora durante la trasformazione le note
+  vengono dai tratti valutati (se la composizione ha modificatori tuoi o più keyframe, arrivano
+  appena lasci il mouse).
+- **Composizione Ritmica, corsie vuote**: appena creata ha le otto corsie vuote, con scritto
+  «Vuota» sulla tavola; i tratti in una corsia vuota non suonano. Anche le corsie aggiunte
+  partono vuote.
+- **Strumenti per corsia**: nella Ritmica il pannello degli strumenti del livello mostra una riga
+  per corsia (Corsia 1 in cima) con la sua percussione, che si cambia dalla tendina o si toglie
+  con la X. *Aggiungi strumento* propone solo le percussioni e mette quella scelta nella prima
+  corsia vuota dall'alto (se sono tutte piene ne aggiunge una in cima).
+
 ## 0.0.56
 
 - **Due crash di Blender 5.3 evitati** (provando la Composizione Voce): togliendo uno strumento

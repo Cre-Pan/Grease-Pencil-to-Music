@@ -94,7 +94,11 @@ def _draw_sections(layout, context, change):
         current = material.gp2m_instrument if material is not None else None
     mine = families.family_of(current) if current else None
     row = layout.row()
+    comp = active_composition(context)
+    rhythm = not change and comp is not None and beat.is_beat(comp.gp2m)
     for title, section in families.SECTIONS:
+        if rhythm and section is not families.PERCUSSION:
+            continue  # the rhythm board: a percussion per lane
         col = row.column()
         col.label(text=title)
         for family in section:
@@ -462,7 +466,39 @@ def _clip_mix_props(col, settings):
     sub.prop(settings, "clip_volume", slider=True)
 
 
+def draw_lane_instruments(layout, comp, settings):
+    """Rhythm board: one row per lane, from the top, with its percussion ("Vuota" until
+    one is added)."""
+    s = comp.gp2m
+    col = layout.column(align=True)
+    count = beat.lane_count(s)
+    for lane in reversed(range(count)):
+        if lane >= len(s.lane_drums):
+            continue
+        item = s.lane_drums[lane]
+        empty = beat.is_empty(item.drum)
+        row = col.row(align=True)
+        split = row.split(factor=0.3, align=True)
+        split.label(text=f"Corsia {count - lane}")
+        right = split.row(align=True)
+        right.active = not empty
+        if empty:
+            right.prop(item, "drum", text="")
+        else:
+            right.prop(item, "drum", text="", **icon_kwargs(*instrument_icon(item.drum)))
+        sub = right.row(align=True)
+        sub.enabled = not empty
+        sub.operator("gp2m.lane_drum", text="", icon="X", emboss=False).lane = lane
+    add = layout.row()
+    if settings is not None:
+        add.context_pointer_set("gp2m_layer", settings)
+    add.menu("GP2M_MT_add_instrument", text="Aggiungi strumento", icon="SPEAKER")
+
+
 def draw_layer_instruments(layout, comp, layer, settings):
+    if beat.is_beat(comp.gp2m):
+        draw_lane_instruments(layout, comp, settings)
+        return
     col = layout.column(align=True)
     own = board.layer_instruments(comp, layer.name)
     for index, material in own:

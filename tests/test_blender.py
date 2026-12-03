@@ -3940,9 +3940,9 @@ def test_bit_composition_has_eight_lanes_of_percussion(bit):
     s = bit.gp2m
     assert bit.name.startswith("Composizione Ritmica")
     assert s.kind == "BEAT" and s.lanes == 8 and len(s.lane_drums) == 8
-    drums = beat.lane_drums(s)
-    assert drums[0] == "KICK" and len(set(drums)) == 8
-    assert all(sub("synth").get_instrument(d).percussive for d in drums)
+    # The lanes start empty ("Vuota"): the percussions come when they are added.
+    assert beat.lane_drums(s) == [beat.EMPTY] * 8
+    assert beat.lane_label(beat.EMPTY) == "Vuota"
     # As tall as the three octaves of a note board (630 design px).
     assert board.dimensions(s)[2] == pytest.approx(36 * s.row_height)
     gp = _grid(bit)
@@ -3960,6 +3960,7 @@ def test_bit_lane_chooses_the_drum_whatever_the_height(bit):
     engine, beat = sub("engine"), sub("beat")
     s = bit.gp2m
     s.time_grid = "OFF"
+    s.lane_drums[0].drum, s.lane_drums[1].drum = "KICK", "SNARE"
     # Kick at the bottom of its lane, then at the top: the same hit.
     add_stroke(bit, 0, [(0.5 * s.seconds_width, _lane_z(bit, 0, 0.1)),
                         (0.6 * s.seconds_width, _lane_z(bit, 0, 0.2))])
@@ -3979,9 +3980,70 @@ def test_bit_lane_chooses_the_drum_whatever_the_height(bit):
     assert beat.lane_drums(s)[0] == "CLAP"
 
 
+def test_bit_empty_lanes_are_silent_and_added_percussions_fill_them(bit):
+    engine, beat, board = sub("engine"), sub("beat"), sub("board")
+    s = bit.gp2m
+    s.time_grid = "OFF"
+    add_stroke(bit, 0, [(0.5 * s.seconds_width, _lane_z(bit, 7)),
+                        (0.6 * s.seconds_width, _lane_z(bit, 7))])
+    assert engine.regenerate(bit).notes == []  # every lane is "Vuota"
+    slots = len(bit.material_slots)
+    # Added percussions go in the empty lanes from the top, no new pen.
+    assert bpy.ops.gp2m.add_instrument(instrument="KICK") == {"FINISHED"}
+    assert bpy.ops.gp2m.add_instrument(instrument="HIHAT") == {"FINISHED"}
+    assert beat.lane_drums(s)[::-1][:3] == ["KICK", "HIHAT", beat.EMPTY]
+    assert len(bit.material_slots) == slots
+    assert [n.instrument for n in engine.regenerate(bit).notes] == ["KICK"]
+    # A melodic instrument has no place on the rhythm board.
+    assert bpy.ops.gp2m.add_instrument(instrument="EPIANO") == {"CANCELLED"}
+    # The names on the board follow.
+    board.rebuild(bit)
+    signature = _grid(bit)[board.BOARD_KEY]
+    assert "KICK,HIHAT" in ",".join(beat.lane_drums(s)[::-1]) and "HIHAT" in signature
+    # Emptied again: silent, the stroke stays.
+    assert bpy.ops.gp2m.lane_drum(lane=7) == {"FINISHED"}
+    assert beat.lane_drums(s)[7] == beat.EMPTY
+    assert engine.regenerate(bit).notes == []
+    # Every lane taken: the next one goes on a new lane on top.
+    for lane in range(8):
+        s.lane_drums[lane].drum = "CLAP"
+    assert bpy.ops.gp2m.add_instrument(instrument="RIM") == {"FINISHED"}
+    assert s.lanes == 9 and beat.lane_drums(s)[8] == "RIM"
+
+
+def test_preview_under_a_transform_leaves_the_drawing_arrays_alone(bit):
+    """Alt+S (and G, R, S) in Edit Mode write into the arrays of the drawing: the notes
+    previewed meanwhile must come from the evaluated strokes, because reading the
+    drawn ones from Python gives the drawing new arrays (copy-on-write) and the
+    transform went on writing into freed memory (Blender crashed)."""
+    engine = sub("engine")
+    s = bit.gp2m
+    s.lane_drums[0].drum = "KICK"
+    bpy.context.scene.gp2m_timeline.enabled = True
+    add_stroke(bit, 0, [(0.5 * s.seconds_width, _lane_z(bit, 0)),
+                        (0.6 * s.seconds_width, _lane_z(bit, 0))])
+    drawing = bit.data.layers["Livello 1"].frames[0].drawing
+
+    def shared_then_pointer():
+        drawing.tag_positions_changed()
+        bit.data.update_tag()
+        bpy.context.evaluated_depsgraph_get().update()  # the evaluated copy shares them
+
+    shared_then_pointer()
+    before = drawing.attributes["radius"].data[0].as_pointer()
+    shared_then_pointer()
+    assert engine.evaluated_preview_ok(bit)
+    assert engine.preview_timeline(bit, evaluated=True)
+    assert drawing.attributes["radius"].data[0].as_pointer() == before
+    assert len(engine.state(bit)["timeline"]["notes"]) == 1
+
+
 def test_bit_lanes_grow_and_shrink_without_moving_the_drawing(bit):
     board, beat = sub("board"), sub("beat")
     s = bit.gp2m
+    for lane, drum in enumerate(("KICK", "SNARE", "CLAP", "TOM", "RIM", "HIHAT", "OPENHAT",
+                                 "CRASH")):
+        s.lane_drums[lane].drum = drum
     add_stroke(bit, 0, [(1.0, _lane_z(bit, 0)), (1.2, _lane_z(bit, 0))])
     point = bit.data.layers["Livello 1"].frames[0].drawing.strokes[0].points[0]
     world = bit.matrix_world @ point.position

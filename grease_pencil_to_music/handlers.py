@@ -113,6 +113,8 @@ def _preview_tick():
     _previews.clear()
     _preview_last[0] = time.monotonic()
     busy = drawing_held()
+    moving = board_transform_running()
+    later = False
     for name in names:
         obj = bpy.data.objects.get(name)
         if obj is None or obj.type != "GREASEPENCIL" or not obj.gp2m.is_composition:
@@ -120,14 +122,21 @@ def _preview_tick():
         # Evaluated strokes ("Usa modificatori") are not read under a transform.
         if (busy and obj.gp2m.use_modifiers) or not _preview_wanted(obj):
             continue
+        # G, R, S, Alt+S in Edit (or Sculpt) Mode hold the arrays of the drawing: only
+        # the evaluated strokes may be read meanwhile (see engine.preview_timeline).
+        held = moving and board.structure_busy(obj)
+        if held and not engine.evaluated_preview_ok(obj):
+            _previews.add(name)  # the notes come when the transform ends
+            later = True
+            continue
         try:
-            if engine.preview_timeline(obj):
+            if engine.preview_timeline(obj, evaluated=held):
                 engine.state(obj)["previewed"] = True
         except Exception as error:  # the sound still comes: only the preview is lost
             if not _preview_failed[0]:
                 _preview_failed[0] = True
                 print(f"[Doodle Music] timeline preview failed: {error!r}")
-    return None
+    return TRANSFORM_POLL if later else None
 
 
 def _mark_full(name):
