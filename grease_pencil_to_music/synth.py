@@ -118,7 +118,9 @@ def _recorded_instruments():
                                       row["kind"])
         what = "colpo registrato" if hit else "strumento registrato"
         out.append(Instrument(
-            ident, row["name"], f"{row['name']}: {what} (VSCO 2 CE / VCSL, CC0)",
+            ident, row["name"], f"{row['name']}: {what} ("
+            f"{'Big Rusty Drums, Karoryfer' if row['id'].startswith(('AC_', 'BR_')) else 'VSCO 2 CE / VCSL'}"
+            ", CC0)",
             tuple(row["color"]), -1 if hit else int(row["gm"]),
             0.0 if hit else float(row["rel"]), SAMPLED_DRUM_GAIN if hit else SAMPLED_GAIN,
             hit, float(row["length"]) if hit else 0.0, int(row["drum"]) if hit else 0))
@@ -145,8 +147,21 @@ VOICE_INSTRUMENTS = (
 VOICE_ENUM_BASE = 2000
 
 INSTRUMENTS = INSTRUMENTS + SAMPLED_INSTRUMENTS + AMBIENT_INSTRUMENTS + VOICE_INSTRUMENTS
+# The acoustic drum kit (0.0.58, Big Rusty Drums): recordings with numbers of their own
+# too, so the instruments listed after them keep theirs.
+KIT_PREFIXES = (SAMPLED_PREFIX + "AC_", SAMPLED_PREFIX + "BR_")
+KIT_ENUM_BASE = 3000
+
+
+def is_drum_kit(ident):
+    return ident.startswith(KIT_PREFIXES)
+
+
 # Number of each instrument in Blender's enum (the one saved in .blend files).
-ENUM_NUMBERS = {inst.ident: index for index, inst in enumerate(INSTRUMENTS)}
+ENUM_NUMBERS = {inst.ident: index for index, inst in
+                enumerate(i for i in INSTRUMENTS if not is_drum_kit(i.ident))}
+ENUM_NUMBERS.update({inst.ident: KIT_ENUM_BASE + index for index, inst in
+                     enumerate(i for i in INSTRUMENTS if is_drum_kit(i.ident))})
 ENUM_NUMBERS.update({inst.ident: AMBIENT_ENUM_BASE + index
                      for index, inst in enumerate(AMBIENT_INSTRUMENTS)})
 ENUM_NUMBERS.update({inst.ident: VOICE_ENUM_BASE + index

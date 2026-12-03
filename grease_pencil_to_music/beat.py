@@ -29,18 +29,33 @@ DEFAULT_DRUMS = ("KICK", "SNARE", "CLAP", "TOM", "RIM", "HIHAT", "OPENHAT", "CRA
 EMPTY = "NONE"  # a lane with no percussion yet ("Vuota"): its strokes are silent
 EMPTY_LABEL = "Vuota"
 NEUTRAL_PITCH = 60  # the drums sound as designed (no retuning by the row)
-LANE_PITCH = {"TOM": 57}  # a mid tom
+LANE_PITCH = {"TOM": 57,  # a mid tom
+              # tuned percussions: a note in the middle of what was recorded
+              "S_GLOCK": 84, "S_XYLO": 76, "S_TUBULAR": 67, "S_KALIMBA": 67}
 
 
 def percussions():
-    """The percussive instruments (synth and recorded hits), in menu order."""
-    return [inst for inst in synth.INSTRUMENTS if inst.percussive]
+    """What a lane can play, in menu order: every percussion (acoustic, jazz brushes,
+    electronic, drums, cymbals...) and the tuned ones (marimba, xylophone...)."""
+    from . import families
+    return [synth.get_instrument(ident) for _family, idents in families.rhythm_idents()
+            for ident in idents]
+
+
+def can_play(ident):
+    return any(inst.ident == ident for inst in percussions())
 
 
 def drum_items():
-    """The choices of a lane: empty first, then every percussion."""
-    return [(EMPTY, EMPTY_LABEL, "Corsia vuota: i tratti qui non suonano")] + \
-        [(inst.ident, inst.label, inst.description) for inst in percussions()]
+    """The choices of a lane: empty first, then every percussion under the title of its
+    group (an item with no identifier is a column heading in Blender's menus)."""
+    from . import families
+    items = [(EMPTY, EMPTY_LABEL, "Corsia vuota: i tratti qui non suonano")]
+    for family, idents in families.rhythm_idents():
+        items.append(("", family.title, ""))
+        items += [(ident, synth.get_instrument(ident).label,
+                   synth.get_instrument(ident).description) for ident in idents]
+    return items
 
 
 def is_empty(ident):

@@ -23,6 +23,11 @@ from .operators import active_composition
 
 KEYMAP = {"A": 0, "W": 1, "S": 2, "E": 3, "D": 4, "F": 5, "T": 6, "G": 7, "Y": 8, "H": 9,
           "U": 10, "J": 11, "K": 12, "O": 13, "L": 14, "P": 15, "SEMI_COLON": 16}
+# Rhythm board: one key per lane, from the top (Corsia 1 = A).
+LANE_KEYS = ("A", "S", "D", "F", "G", "H", "J", "K", "L", "SEMI_COLON",
+             "W", "E", "T", "Y", "U", "O")
+LANE_KEY_NAMES = "A S D F G H J K L ò W E T Y U O"
+MIDI_FIRST_LANE = 36  # a MIDI keyboard on the rhythm board: C2 plays Corsia 1, C#2 the next...
 NOTE_SECONDS = 4.0  # held notes longer than this fade out
 
 _device = [None]
@@ -96,14 +101,15 @@ PREVIEW_SECONDS = 0.9
 _preview = {"handle": None, "ident": None, "time": -10.0}
 
 
-def preview(ident, sample_rate=44100):
+def preview(ident, sample_rate=44100, again=False):
     """A short note of an instrument: played when the mouse rests on it in the instrument
-    menus (Blender asks for its tooltip; there is no hover event for menu entries)."""
+    menus (Blender asks for its tooltip; there is no hover event for menu entries).
+    ``again``: also right after the same one (a button pressed twice)."""
     import time
     if ident in ("SAMPLE", "LIBRARY") or ident not in synth.INSTRUMENT_BY_ID:
         return
     now = time.monotonic()
-    if ident == _preview["ident"] and now - _preview["time"] < PREVIEW_SECONDS:
+    if not again and ident == _preview["ident"] and now - _preview["time"] < PREVIEW_SECONDS:
         return
     note_off(_preview["handle"])
     seconds = PREVIEW_SECONDS
@@ -170,13 +176,19 @@ def composition_seconds(comp, scene, frame):
     return (frame - scene.frame_start - offset) / fps
 
 
-def record_stroke(comp, scene, pitch, t0, t1, material_index):
+def record_stroke(comp, scene, pitch, t0, t1, material_index, lane=None):
     """Add a recorded note as a stroke on the active layer. Returns the stroke count.
 
     ``t0``/``t1`` are composition seconds; with keyframe sections the note goes
     into the drawing of the section being played, at its place inside the loop.
+    ``lane``: on the rhythm board, the lane the hit goes in (``pitch`` is not read).
     """
     s = comp.gp2m
+    if lane is not None:
+        from . import beat
+        if not 0 <= lane < beat.lane_count(s):
+            return 0
+        pitch = s.low_note  # the range check below; the height comes from the lane
     section, local = engine.locate(comp, max(t0, 0.0))
     span = s.length if t1 < t0 else t1 - t0  # wrapped around the end of the scene
     t0, t1 = local, min(local + span, s.length)
@@ -199,10 +211,29 @@ def record_stroke(comp, scene, pitch, t0, t1, material_index):
     from . import prefs
     count = max(2, int((t1 - t0) * 20) + 1)
     x = np.linspace(t0 * s.seconds_width, t1 * s.seconds_width, count)
-    z = np.full(count, (pitch - s.low_note + 0.5) * s.row_height)
+    if lane is not None:
+        from . import beat
+        z = np.full(count, (lane + 0.5) * beat.lane_height(s))
+    else:
+        z = np.full(count, (pitch - s.low_note + 0.5) * s.row_height)
     radius = np.full(count, s.row_height * prefs.get_prefs().record_thickness)
     board.add_strokes_bulk(drawing, [(x, z, radius, material_index)], board.local_offset(s))
     return 1
+
+
+def _rhythm(comp):
+    from . import beat
+    return beat.is_beat(comp.gp2m)
+
+
+def _lane_pitch(comp, from_top):
+    """The key of the ``from_top``-th lane (0 = Corsia 1) as the negative number the
+    player keeps instead of a pitch (-1 - lane index from the bottom); None outside."""
+    from . import beat
+    count = beat.lane_count(comp.gp2m)
+    if not 0 <= from_top < count:
+        return None
+    return -1 - (count - 1 - from_top)
 
 
 class GP2M_OT_play_keyboard(bpy.types.Operator):
@@ -221,8 +252,13 @@ class GP2M_OT_play_keyboard(bpy.types.Operator):
         style = prefs.get_prefs().note_naming
         state = "● REGISTRA" if self.recording else "R = registra"
         midi = f" · MIDI: {self.midi.name}" if self.midi is not None else ""
-        text = (f"Tastiera: A W S E D F T G Y H U J K = {music.note_name(self.base, style)}… "
-                f"· Z/X ottava · {state} · Spazio = play · Esc = esci{midi}")
+        comp = bpy.data.objects.get(getattr(self, "comp_name", ""))
+        if comp is not None and _rhythm(comp):
+            text = (f"Corsie: {LANE_KEY_NAMES} = Corsia 1, 2, 3… · {state} "
+                    f"· Spazio = play · Esc = esci{midi}")
+        else:
+            text = (f"Tastiera: A W S E D F T G Y H U J K = {music.note_name(self.base, style)}… "
+                    f"· Z/X ottava · {state} · Spazio = play · Esc = esci{midi}")
         area = self._area(context)
         if area is not None:
             area.header_text_set(text)
@@ -296,6 +332,16 @@ class GP2M_OT_play_keyboard(bpy.types.Operator):
         if key in self.sustained:
             self._end_note(context, comp, *self.sustained.pop(key))
         scene = context.scene
+        if pitch < 0:  # rhythm board: -1 - lane (see _lane_pitch)
+            from . import beat
+            instrument = beat.lane_drum(comp.gp2m, -1 - pitch)
+            if beat.is_empty(instrument):
+                return  # an empty lane: nothing to hear
+            handle = note_on(instrument, beat.lane_pitch(instrument),
+                             int(comp.gp2m.sample_rate), volume)
+            start = composition_seconds(comp, scene, scene.frame_current)
+            self.held[key] = (handle, pitch, start)
+            return
         instrument, _index = instrument_of(comp)
         handle = note_on(instrument, pitch, int(comp.gp2m.sample_rate), volume)
         start = composition_seconds(comp, scene, scene.frame_current)
@@ -317,11 +363,20 @@ class GP2M_OT_play_keyboard(bpy.types.Operator):
         if self.recording and playing:
             _instrument, index = instrument_of(comp)
             end = composition_seconds(comp, scene, scene.frame_current)
-            record_stroke(comp, scene, pitch, start, end, index)
+            if pitch < 0:
+                record_stroke(comp, scene, 0, start, end, index, lane=-1 - pitch)
+            else:
+                record_stroke(comp, scene, pitch, start, end, index)
 
     def _poll_midi(self, context, comp):
         for kind, note, value in self.midi.events():
             if kind == "on":
+                if _rhythm(comp):
+                    pitch = _lane_pitch(comp, note - MIDI_FIRST_LANE)
+                    if pitch is None:
+                        continue
+                    self._press(context, comp, note, pitch, velocity_volume(value))
+                    continue
                 self._press(context, comp, note, note, velocity_volume(value))
             elif kind == "off":
                 self._release(context, comp, note)
@@ -340,6 +395,14 @@ class GP2M_OT_play_keyboard(bpy.types.Operator):
             if self.midi is not None:
                 self._poll_midi(context, comp)
             return {"PASS_THROUGH"}
+        if _rhythm(comp) and event.type in LANE_KEYS:
+            if event.value == "PRESS" and not event.is_repeat and event.type not in self.held:
+                pitch = _lane_pitch(comp, LANE_KEYS.index(event.type))
+                if pitch is not None:
+                    self._press(context, comp, event.type, pitch)
+            elif event.value == "RELEASE":
+                self._release(context, comp, event.type)
+            return {"RUNNING_MODAL"}
         if event.type in KEYMAP:
             if event.value == "PRESS" and not event.is_repeat and event.type not in self.held:
                 self._press(context, comp, event.type, self.base + KEYMAP[event.type])

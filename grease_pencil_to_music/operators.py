@@ -499,7 +499,7 @@ class GP2M_OT_add_instrument(bpy.types.Operator):
         lane on top when every lane has one); the board writes its name on the lane."""
         s = comp.gp2m
         inst = synth.INSTRUMENT_BY_ID.get(self.instrument)
-        if inst is None or not inst.percussive:
+        if inst is None or not beat.can_play(inst.ident):
             self.report({"WARNING"}, "Nella tavola del ritmo vanno solo le percussioni")
             return {"CANCELLED"}
         props.ensure_lanes(s)
@@ -535,6 +535,30 @@ class GP2M_OT_lane_drum(bpy.types.Operator):
         if not 0 <= self.lane < len(s.lane_drums):
             return {"CANCELLED"}
         s.lane_drums[self.lane].drum = beat.EMPTY
+        return {"FINISHED"}
+
+
+class GP2M_OT_preview_lane(bpy.types.Operator):
+    """Ascolta la percussione della corsia (senza disegnare)"""
+
+    bl_idname = "gp2m.preview_lane"
+    bl_label = "Ascolta corsia"
+    bl_options = {"INTERNAL"}
+
+    lane: IntProperty(default=0, min=0)
+
+    @classmethod
+    def poll(cls, context):
+        comp = active_composition(context)
+        return comp is not None and beat.is_beat(comp.gp2m)
+
+    def execute(self, context):
+        s = active_composition(context).gp2m
+        ident = beat.lane_drum(s, self.lane)
+        if beat.is_empty(ident):
+            return {"CANCELLED"}
+        from . import keyboard
+        keyboard.preview(ident, int(s.sample_rate), again=True)
         return {"FINISHED"}
 
 
@@ -1367,6 +1391,7 @@ classes = (
     GP2M_OT_export,
     GP2M_OT_add_instrument,
     GP2M_OT_lane_drum,
+    GP2M_OT_preview_lane,
     GP2M_OT_set_instrument,
     GP2M_OT_use_instrument,
     GP2M_OT_load_sample,

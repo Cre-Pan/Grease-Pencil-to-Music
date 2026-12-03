@@ -520,4 +520,6 @@ Gli strumenti campionati e le percussioni registrate della web app
 vengono da [VS Chamber Orchestra: Community Edition](https://github.com/sgossner/VSCO-2-CE)
 di Versilian Studios (Sam Gossner, Simon Dalzell; pianoforte verticale di Simon Dalzell, Ivy
 Audio), in pubblico dominio (CC0 1.0); `tools/build_samples.py` li converte in
-`docs/app/samples/`.
+`docs/app/samples/`. La batteria acustica (con le bacchette e con le spazzole jazz) viene da
+[Big Rusty Drums](https://github.com/sfzinstruments/karoryfer.big-rusty-drums) di Karoryfer
+Samples, anch'essa in pubblico dominio (CC0 1.0); la converte `tools/build_drums.py`.

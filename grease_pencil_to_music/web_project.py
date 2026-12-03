@@ -114,6 +114,16 @@ WEB_TO_ADDON.update({
     "GLASS": WEB_TO_ADDON["CRASH"],
     "DARBUKA": WEB_TO_ADDON["CONGA"],
     "CAJON": WEB_TO_ADDON["SNARE"],
+    # The acoustic drum kit (0.0.58): its synth stand-ins.
+    "AC_KICK": WEB_TO_ADDON["KICK"], "AC_SNARE": WEB_TO_ADDON["SNARE"],
+    "AC_RIM": WEB_TO_ADDON["RIM"], "AC_STICK": WEB_TO_ADDON["RIM"],
+    "AC_HAT": WEB_TO_ADDON["HAT"], "AC_OHAT": WEB_TO_ADDON["OHAT"],
+    "AC_PEDAL": WEB_TO_ADDON["HAT"], "AC_TOM_HI": WEB_TO_ADDON["TOM"],
+    "AC_TOM_LO": WEB_TO_ADDON["TOM"], "AC_RIDE": WEB_TO_ADDON["CRASH"],
+    "AC_BELL": WEB_TO_ADDON["COWBELL"], "AC_CRASH": WEB_TO_ADDON["CRASH"],
+    "BR_SNARE": WEB_TO_ADDON["SNARE"], "BR_STIR": WEB_TO_ADDON["SHAKER"],
+    "BR_HAT": WEB_TO_ADDON["HAT"], "BR_OHAT": WEB_TO_ADDON["OHAT"],
+    "BR_RIDE": WEB_TO_ADDON["CRASH"], "BR_TOM": WEB_TO_ADDON["TOM"],
 })
 # The web app's own synths that the add-on now has too (0.0.11).
 WEB_TO_ADDON.update({"ORGAN": ("ORGAN", "SINE"), "CHOIR": ("CHOIR", "PAD", "STRINGS"),
@@ -128,7 +138,10 @@ RECORDED = ('PIANO', 'GRAND', 'HARPSI', 'PIPEORGAN', 'MARIMBA', 'VIBES', 'XYLO',
             'BONGO', 'TUMBA', 'DARBUKA', 'CAJON', 'GONG', 'SUSCYMB', 'CLASH', 'TRIANGLE', 'NEPAL',
             'SLEIGH', 'AGOGO', 'BRAKE', 'BELLTREE', 'CLAVES', 'TEMPLE', 'LOGDRUM', 'MARACAS',
             'CABASA', 'TAMB', 'TAMBROLL', 'GUIRO', 'RATCHET', 'RUB', 'BOW', 'GONGSCRAPE', 'ANVIL',
-            'METAL', 'SPOONS', 'CHAIN', 'BRICK', 'BUBBLES', 'GLASS')
+            'METAL', 'SPOONS', 'CHAIN', 'BRICK', 'BUBBLES', 'GLASS',
+            'AC_KICK', 'AC_SNARE', 'AC_RIM', 'AC_STICK', 'AC_HAT', 'AC_OHAT', 'AC_PEDAL',
+            'AC_TOM_HI', 'AC_TOM_LO', 'AC_RIDE', 'AC_BELL', 'AC_CRASH',
+            'BR_SNARE', 'BR_STIR', 'BR_HAT', 'BR_OHAT', 'BR_RIDE', 'BR_TOM')
 for _web in RECORDED:
     WEB_TO_ADDON[_web] = ("S_" + _web,) + WEB_TO_ADDON.get(_web, ())
 ADDON_TO_WEB = {

@@ -2000,6 +2000,24 @@ const INSTRUMENTS = [
   { id: "SHAKER", name: "Shaker", c: "green", drum: 70 },
   { id: "CRASH", name: "Piatto", c: "purple", drum: 49 },
   { id: "COWBELL", name: "Campanaccio", c: "orange", drum: 56 },
+  { id: "AC_KICK", name: "Cassa acustica", c: "pink", drum: 36, smp: true, fb: "KICK" },
+  { id: "AC_SNARE", name: "Rullante acustico", c: "mint", drum: 38, smp: true, fb: "SNARE" },
+  { id: "AC_RIM", name: "Rimshot acustico", c: "teal", drum: 40, smp: true, fb: "RIM" },
+  { id: "AC_STICK", name: "Bacchetta sul cerchio", c: "coral", drum: 37, smp: true, fb: "RIM" },
+  { id: "AC_HAT", name: "Hi-hat chiuso", c: "gray", drum: 42, smp: true, fb: "HAT" },
+  { id: "AC_OHAT", name: "Hi-hat aperto acustico", c: "cyan", drum: 46, smp: true, fb: "OHAT" },
+  { id: "AC_PEDAL", name: "Hi-hat a pedale", c: "slate", drum: 44, smp: true, fb: "HAT" },
+  { id: "AC_TOM_HI", name: "Tom alto", c: "brown", drum: 48, smp: true, fb: "TOM" },
+  { id: "AC_TOM_LO", name: "Timpano (floor tom)", c: "sienna", drum: 43, smp: true, fb: "TOM" },
+  { id: "AC_RIDE", name: "Ride", c: "gold", drum: 51, smp: true, fb: "CRASH" },
+  { id: "AC_BELL", name: "Campana del ride", c: "yellow", drum: 53, smp: true, fb: "COWBELL" },
+  { id: "AC_CRASH", name: "Crash acustico", c: "purple", drum: 49, smp: true, fb: "CRASH" },
+  { id: "BR_SNARE", name: "Rullante con spazzole", c: "mint", drum: 38, smp: true, fb: "SNARE" },
+  { id: "BR_STIR", name: "Spazzola strisciata", c: "lilac", drum: 38, smp: true, fb: "SHAKER", hold: true },
+  { id: "BR_HAT", name: "Hi-hat con spazzole", c: "gray", drum: 42, smp: true, fb: "HAT" },
+  { id: "BR_OHAT", name: "Hi-hat aperto con spazzole", c: "cyan", drum: 46, smp: true, fb: "OHAT" },
+  { id: "BR_RIDE", name: "Ride con spazzole", c: "gold", drum: 59, smp: true, fb: "CRASH" },
+  { id: "BR_TOM", name: "Tom con spazzole", c: "brown", drum: 45, smp: true, fb: "TOM" },
   { id: "CONGA", name: "Conga", c: "coral", drum: 63, smp: true, fb: "TOM" },
   { id: "GRANCASSA", name: "Gran cassa", c: "brown", drum: 35, smp: true, fb: "KICK" },
   { id: "SNARE_ORCH", name: "Rullante orchestrale", c: "mint", drum: 40, smp: true, fb: "SNARE" },
@@ -2043,7 +2061,7 @@ const INST = Object.fromEntries(INSTRUMENTS.map(i => [i.id, i]));
    tools/build_samples.py. Until its files arrive (or where they cannot, as in the artifact)
    the instrument's synth plays instead. */
 // SAMPLES:BEGIN
-const SAMPLE_ZONES = {"PIANO":[21,25,29,33,37,41,45,49,53,57,61,65,69,73,77,81,85,89,93,97,101,105,108],"FLUTE":[60,64,69,72,76,81,84,88,93,96],"CLARINET":[50,53,58,62,65,70,74,77,82,86,90],"OBOE":[58,62,65,70,74,77,82,86,89],"BASSOON":[34,37,41,45,46,48,55,60,63,68,69,72,75],"TRUMPET":[53,57,60,63,67,70,74,77,81,84],"HORN":[33,36,39,43,46,50,53,57,60,74,77],"TROMBONE":[34,37,39,41,46,50,53,60,61,63,65],"TUBA":[29,34,39,41,46,50,53,58,62],"VIOLIN":[55,57,60,64,67,69,72,76,79,81,84,88,91,93,96],"CELLO":[36,40,43,47,50,53,57,60,64,67,71,74,77],"HARP":[28,31,35,38,41,45,48,52,55,59,62,65,69,72,76,79,83,86,89,93,95,98,101],"GLOCK":[79,84,91,96,103,108],"VIOLIN_STAC":[55,57,60,64,67,69,72,76,79,81,84,88,91,93,96],"VIOLIN_PIZZ":[55,57,60,64,67,69,72,76,79,81,88,93],"CELLO_STAC":[36,40,43,47,50,53,57,60,64,67,71,74,77],"CELLO_PIZZ":[36,40,43,47,50,53,57,60,64,67,71,74,77],"STRINGS":[36,40,43,47,50,53,55,59,62,65,69,72,76,79,83,86],"STRINGS_PIZZ":[36,40,43,47,50,53,55,59,62,65,69,72,76,79,83,86],"STRINGS_TREM":[36,40,43,47,50,53,55,57,59,62,66,69,72,76,79,83,86],"GRANCASSA":[0],"SNARE_ORCH":[0],"BONGO":[0],"TUMBA":[0],"FRAME":[0],"TAIKO":[0],"GONG":[0],"SUSCYMB":[0],"CLASH":[0],"TRIANGLE":[0],"NEPAL":[0],"SLEIGH":[0],"AGOGO":[0],"ANVIL":[0],"BRAKE":[0],"BELLTREE":[0],"CLAVES":[0],"TEMPLE":[0],"LOGDRUM":[0],"TAMB":[0],"MARACAS":[0],"CABASA":[0],"GUIRO":[0],"RATCHET":[0],"TAMBROLL":[0],"RUB":[0],"BOW":[0],"GONGSCRAPE":[0],"SPOONS":[0],"METAL":[0],"CHAIN":[0],"BRICK":[0],"BUBBLES":[0],"GLASS":[0],"GRAND":[22,26,30,34,38,42,46,50,54,58,62,66,70,74,78,82,86,90,94,98,102],"HARPSI":[30,32,34,36,38,40,42,44,46,48,50,52,54,56,58,60,62,64,66,68,70,72,74,76,78,80,82,84],"PIPEORGAN":[36,39,42,45,48,51,54,57,60,63,66,69,72,75,78,81,84,87,90,93,96],"MARIMBA":[41,48,55,59,65,72,79,83,89,96],"VIBES":[53,57,60,64,67,71,74,77,81,84,88],"XYLO":[67,72,79,84,91,96,103,108],"TUBULAR":[60,62,64,65,67,69,71,72,74,76,77],"KALIMBA":[43,44,47,49,51,55,58,61,63,65,67,70,73,74,75,77,79,82,83,85,88,90,92,97],"OCARINA":[69,72,73,75,76,78,80,81,82,84],"RECORDER":[65,68,70,72,74,76,78,80,82,84,86,88],"HARMONICA":[60,64,72,76,79,84,88,91,96],"SAX":[46,48,50,52,54,58,60,62,64,66,70,72,74,76,79,80,82,84,86],"CONGA":[0],"CAJON":[0],"DARBUKA":[0]};
+const SAMPLE_ZONES = {"PIANO":[21,25,29,33,37,41,45,49,53,57,61,65,69,73,77,81,85,89,93,97,101,105,108],"FLUTE":[60,64,69,72,76,81,84,88,93,96],"CLARINET":[50,53,58,62,65,70,74,77,82,86,90],"OBOE":[58,62,65,70,74,77,82,86,89],"BASSOON":[34,37,41,45,46,48,55,60,63,68,69,72,75],"TRUMPET":[53,57,60,63,67,70,74,77,81,84],"HORN":[33,36,39,43,46,50,53,57,60,74,77],"TROMBONE":[34,37,39,41,46,50,53,60,61,63,65],"TUBA":[29,34,39,41,46,50,53,58,62],"VIOLIN":[55,57,60,64,67,69,72,76,79,81,84,88,91,93,96],"CELLO":[36,40,43,47,50,53,57,60,64,67,71,74,77],"HARP":[28,31,35,38,41,45,48,52,55,59,62,65,69,72,76,79,83,86,89,93,95,98,101],"GLOCK":[79,84,91,96,103,108],"VIOLIN_STAC":[55,57,60,64,67,69,72,76,79,81,84,88,91,93,96],"VIOLIN_PIZZ":[55,57,60,64,67,69,72,76,79,81,88,93],"CELLO_STAC":[36,40,43,47,50,53,57,60,64,67,71,74,77],"CELLO_PIZZ":[36,40,43,47,50,53,57,60,64,67,71,74,77],"STRINGS":[36,40,43,47,50,53,55,59,62,65,69,72,76,79,83,86],"STRINGS_PIZZ":[36,40,43,47,50,53,55,59,62,65,69,72,76,79,83,86],"STRINGS_TREM":[36,40,43,47,50,53,55,57,59,62,66,69,72,76,79,83,86],"GRANCASSA":[0],"SNARE_ORCH":[0],"BONGO":[0],"TUMBA":[0],"FRAME":[0],"TAIKO":[0],"GONG":[0],"SUSCYMB":[0],"CLASH":[0],"TRIANGLE":[0],"NEPAL":[0],"SLEIGH":[0],"AGOGO":[0],"ANVIL":[0],"BRAKE":[0],"BELLTREE":[0],"CLAVES":[0],"TEMPLE":[0],"LOGDRUM":[0],"TAMB":[0],"MARACAS":[0],"CABASA":[0],"GUIRO":[0],"RATCHET":[0],"TAMBROLL":[0],"RUB":[0],"BOW":[0],"GONGSCRAPE":[0],"SPOONS":[0],"METAL":[0],"CHAIN":[0],"BRICK":[0],"BUBBLES":[0],"GLASS":[0],"GRAND":[22,26,30,34,38,42,46,50,54,58,62,66,70,74,78,82,86,90,94,98,102],"HARPSI":[30,32,34,36,38,40,42,44,46,48,50,52,54,56,58,60,62,64,66,68,70,72,74,76,78,80,82,84],"PIPEORGAN":[36,39,42,45,48,51,54,57,60,63,66,69,72,75,78,81,84,87,90,93,96],"MARIMBA":[41,48,55,59,65,72,79,83,89,96],"VIBES":[53,57,60,64,67,71,74,77,81,84,88],"XYLO":[67,72,79,84,91,96,103,108],"TUBULAR":[60,62,64,65,67,69,71,72,74,76,77],"KALIMBA":[43,44,47,49,51,55,58,61,63,65,67,70,73,74,75,77,79,82,83,85,88,90,92,97],"OCARINA":[69,72,73,75,76,78,80,81,82,84],"RECORDER":[65,68,70,72,74,76,78,80,82,84,86,88],"HARMONICA":[60,64,72,76,79,84,88,91,96],"SAX":[46,48,50,52,54,58,60,62,64,66,70,72,74,76,79,80,82,84,86],"CONGA":[0],"CAJON":[0],"DARBUKA":[0],"BR_SNARE":[0],"BR_STIR":[0],"BR_HAT":[0],"BR_OHAT":[0],"BR_RIDE":[0],"BR_TOM":[0],"AC_KICK":[0],"AC_SNARE":[0],"AC_RIM":[0],"AC_STICK":[0],"AC_HAT":[0],"AC_OHAT":[0],"AC_PEDAL":[0],"AC_TOM_HI":[0],"AC_TOM_LO":[0],"AC_RIDE":[0],"AC_BELL":[0],"AC_CRASH":[0]};
 // SAMPLES:END
 const isDrum = id => !!INST[id].drum;
 /* The instrument list, by family (each family folds away). */
@@ -2058,7 +2076,9 @@ const MEL_FAMILIES = [
   ["Synth", ["SAW", "SQUARE"]],
 ];
 const DRUM_FAMILIES = [
-  ["Batteria", ["KICK", "SNARE", "CLAP", "HAT", "OHAT", "TOM", "CRASH", "RIM"]],
+  ["Batteria acustica", ["AC_KICK", "AC_SNARE", "AC_RIM", "AC_STICK", "AC_HAT", "AC_OHAT", "AC_PEDAL", "AC_TOM_HI", "AC_TOM_LO", "AC_RIDE", "AC_BELL", "AC_CRASH"]],
+  ["Batteria jazz (spazzole)", ["BR_SNARE", "BR_STIR", "BR_HAT", "BR_OHAT", "BR_RIDE", "BR_TOM"]],
+  ["Batteria elettronica", ["KICK", "SNARE", "CLAP", "HAT", "OHAT", "TOM", "CRASH", "RIM"]],
   ["Membrane", ["GRANCASSA", "SNARE_ORCH", "TAIKO", "FRAME", "BONGO", "CONGA", "TUMBA", "DARBUKA"]],
   ["Metalli", ["GONG", "SUSCYMB", "CLASH", "TRIANGLE", "NEPAL", "SLEIGH", "AGOGO", "COWBELL", "BRAKE", "BELLTREE"]],
   ["Legni e blocchi", ["CLAVES", "TEMPLE", "LOGDRUM", "CAJON"]],

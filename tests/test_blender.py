@@ -1790,7 +1790,7 @@ def test_installed_addon_plays_the_web_app_recordings(comp):
     sounds = samples.sounds_dir()
     assert sounds.endswith("sounds") and os.path.isfile(os.path.join(sounds, "rooms", "church.mp3"))
     assert len([d for d in os.listdir(os.path.join(sounds, "samples"))
-                if os.path.isdir(os.path.join(sounds, "samples", d))]) == 69
+                if os.path.isdir(os.path.join(sounds, "samples", d))]) == 69 + 18
     # Recordings shared by two instruments are in the zip once (sounds/samples/aliases.txt),
     # and every note is decoded only when it first plays.
     assert not os.path.exists(os.path.join(sounds, "samples", "STRINGS", "53.mp3"))
@@ -1805,7 +1805,7 @@ def test_installed_addon_plays_the_web_app_recordings(comp):
            "PAD", "BASS", "DRUM", "KICK", "SNARE", "HIHAT", "OPENHAT", "CRASH", "CLAP", "TOM",
            "COWBELL", "RIM", "SHAKER", "SAMPLE", "LIBRARY")  # the 0.0.10 list, in its order
     assert [values[ident] for ident in old] == list(range(len(old)))
-    assert len(values) == len(synth.INSTRUMENTS) == 96 + len(synth.AMBIENT_INSTRUMENTS) + 1
+    assert len(values) == len(synth.INSTRUMENTS) == 96 + 18 + len(synth.AMBIENT_INSTRUMENTS) + 1
     assert values["VOICE"] == synth.VOICE_ENUM_BASE  # a number of its own (0.0.54)
     material = sub("board").instrument_material(synth.get_instrument("S_HARP"))
     assert material.gp2m_instrument == "S_HARP" and material.name.startswith("Arpa")
@@ -2497,9 +2497,10 @@ def test_instrument_icons_are_loaded(addon):
     synth = sub("synth")
     assert numbers == synth.ENUM_NUMBERS
     regular = [inst for inst in synth.INSTRUMENTS if inst not in synth.AMBIENT_INSTRUMENTS
-               and inst not in synth.VOICE_INSTRUMENTS]
+               and inst not in synth.VOICE_INSTRUMENTS and not synth.is_drum_kit(inst.ident)]
     assert all(numbers[inst.ident] == n for n, inst in enumerate(regular))
     assert numbers["AMB_WHITE"] == synth.AMBIENT_ENUM_BASE
+    assert numbers["S_AC_KICK"] == synth.KIT_ENUM_BASE  # the drum kit of 0.0.58
     order = [i.identifier for i in items]
     assert order.index("S_FLUTE") < order.index("SINE") < order.index("S_TRUMPET")
 
@@ -4009,6 +4010,36 @@ def test_bit_empty_lanes_are_silent_and_added_percussions_fill_them(bit):
         s.lane_drums[lane].drum = "CLAP"
     assert bpy.ops.gp2m.add_instrument(instrument="RIM") == {"FINISHED"}
     assert s.lanes == 9 and beat.lane_drums(s)[8] == "RIM"
+
+
+def test_rhythm_window_groups_the_percussions_and_plays_them_before_drawing(bit):
+    beat, families, keyboard = sub("beat"), sub("families"), sub("keyboard")
+    s = bit.gp2m
+    titles = [f.title for f in families.RHYTHM]
+    assert titles[:4] == ["Batteria acustica", "Batteria jazz (spazzole)",
+                          "Batteria elettronica", "Percussioni intonate"]
+    # The lane menu: "Vuota", then one heading per group with its instruments.
+    items = s.lane_drums[0].bl_rna.properties["drum"].enum_items
+    names = [i.identifier for i in items]
+    assert names[0] == beat.EMPTY and {"S_AC_KICK", "S_BR_STIR", "KICK", "S_MARIMBA"} <= set(names)
+    # Acoustic kit, brushes and tuned percussions go in the lanes too.
+    for ident in ("S_AC_KICK", "S_BR_SNARE", "S_MARIMBA"):
+        assert bpy.ops.gp2m.add_instrument(instrument=ident) == {"FINISHED"}
+    assert beat.lane_drums(s)[::-1][:3] == ["S_AC_KICK", "S_BR_SNARE", "S_MARIMBA"]
+    s.time_grid = "OFF"
+    add_stroke(bit, 0, [(0.5 * s.seconds_width, _lane_z(bit, 7)),
+                        (0.6 * s.seconds_width, _lane_z(bit, 7))])
+    assert [n.instrument for n in sub("engine").regenerate(bit).notes] == ["S_AC_KICK"]
+    # Heard without drawing: the lane's play button, and the computer keyboard (A = Corsia 1).
+    assert bpy.ops.gp2m.preview_lane(lane=7) == {"FINISHED"}
+    assert bpy.ops.gp2m.preview_lane(lane=0) == {"CANCELLED"}  # an empty lane
+    assert keyboard._lane_pitch(bit, 0) == -1 - 7
+    assert keyboard._lane_pitch(bit, 8) is None
+    # A hit recorded from the keyboard goes in its lane.
+    scene = bpy.context.scene
+    assert keyboard.record_stroke(bit, scene, 0, 1.0, 1.2, 0, lane=7) == 1
+    assert sorted(n.instrument for n in sub("engine").regenerate(bit).notes) == \
+        ["S_AC_KICK", "S_AC_KICK"]
 
 
 def test_preview_under_a_transform_leaves_the_drawing_arrays_alone(bit):

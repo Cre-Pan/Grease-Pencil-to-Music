@@ -93,12 +93,12 @@ def _draw_sections(layout, context, change):
         material = target[2]
         current = material.gp2m_instrument if material is not None else None
     mine = families.family_of(current) if current else None
-    row = layout.row()
     comp = active_composition(context)
-    rhythm = not change and comp is not None and beat.is_beat(comp.gp2m)
+    if not change and comp is not None and beat.is_beat(comp.gp2m):
+        _draw_rhythm_window(layout, context)  # the rhythm board: a percussion per lane
+        return
+    row = layout.row()
     for title, section in families.SECTIONS:
-        if rhythm and section is not families.PERCUSSION:
-            continue  # the rhythm board: a percussion per lane
         col = row.column()
         col.label(text=title)
         for family in section:
@@ -111,6 +111,25 @@ def _draw_sections(layout, context, change):
             else:
                 _instrument_button(col, context, idents[0], target, text=family.title,
                                    kwargs=icon_kwargs(*family_icon(family)))
+
+
+RHYTHM_COLUMNS = 4  # families side by side in the window of the percussions
+
+
+def _draw_rhythm_window(layout, context):
+    """Every percussion in one window, in groups (acoustic kit, jazz brushes, electronic,
+    tuned, drums, cymbals...): one column per group, every instrument a button (the mouse
+    resting on it plays it)."""
+    groups = [(family, idents) for family, idents in families.rhythm_idents() if idents]
+    for start in range(0, len(groups), RHYTHM_COLUMNS):
+        row = layout.row()
+        for family, idents in groups[start:start + RHYTHM_COLUMNS]:
+            col = row.column(align=True)
+            col.label(text=family.title, **icon_kwargs(*family_icon(family)))
+            for ident in idents:
+                _instrument_button(col, context, ident, None)
+        if start + RHYTHM_COLUMNS < len(groups):
+            layout.separator()
 
 
 class GP2M_MT_add_instrument(bpy.types.Menu):
@@ -488,11 +507,13 @@ def draw_lane_instruments(layout, comp, settings):
             right.prop(item, "drum", text="", **icon_kwargs(*instrument_icon(item.drum)))
         sub = right.row(align=True)
         sub.enabled = not empty
+        sub.operator("gp2m.preview_lane", text="", icon="PLAY_SOUND").lane = lane
         sub.operator("gp2m.lane_drum", text="", icon="X", emboss=False).lane = lane
-    add = layout.row()
+    add = layout.row(align=True)
     if settings is not None:
         add.context_pointer_set("gp2m_layer", settings)
     add.menu("GP2M_MT_add_instrument", text="Aggiungi strumento", icon="SPEAKER")
+    add.operator("gp2m.play_keyboard", text="Suona", icon="KEYTYPE_KEYFRAME_VEC")
 
 
 def draw_layer_instruments(layout, comp, layer, settings):

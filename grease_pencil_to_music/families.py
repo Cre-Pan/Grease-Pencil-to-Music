@@ -47,15 +47,22 @@ MELODIC = (
 )
 
 PERCUSSION = (
-    Family("DRUMS", "Percussioni", "snare",
+    Family("KIT", "Batteria acustica", "snare",
+           ("AC_KICK", "AC_SNARE", "AC_RIM", "AC_STICK", "AC_HAT", "AC_OHAT", "AC_PEDAL",
+            "AC_TOM_HI", "AC_TOM_LO", "AC_RIDE", "AC_BELL", "AC_CRASH"), ()),
+    Family("BRUSHES", "Batteria jazz (spazzole)", "cymbal",
+           ("BR_SNARE", "BR_STIR", "BR_HAT", "BR_OHAT", "BR_RIDE", "BR_TOM"), ()),
+    Family("ELECTRO", "Batteria elettronica", "saw", (),
+           ("KICK", "SNARE", "CLAP", "RIM", "HIHAT", "OPENHAT", "TOM", "CRASH", "DRUM")),
+    Family("DRUMS", "Tamburi", "snare",
            ("GRANCASSA", "SNARE_ORCH", "TAIKO", "FRAME", "BONGO", "CONGA", "TUMBA", "DARBUKA",
-            "CAJON", "RUB", "CLAVES", "TEMPLE", "LOGDRUM", "SHAKER", "MARACAS", "CABASA",
-            "GUIRO", "RATCHET"),
-           ("DRUM", "KICK", "SNARE", "TOM", "RIM", "CLAP", "SHAKER")),
-    Family("CYMBALS", "Piatti", "cymbal",
+            "CAJON", "LOGDRUM"), ()),
+    Family("CYMBALS", "Piatti e metalli", "cymbal",
            ("SUSCYMB", "CLASH", "BOW", "GONG", "GONGSCRAPE", "NEPAL", "SLEIGH", "BELLTREE",
-            "TAMB", "TAMBROLL", "BRAKE"),
-           ("HIHAT", "OPENHAT", "CRASH")),
+            "BRAKE"), ()),
+    Family("SHAKERS", "Legni, fruscii e sfregamenti", "found",
+           ("CLAVES", "TEMPLE", "SHAKER", "MARACAS", "CABASA", "TAMB", "TAMBROLL", "GUIRO",
+            "RATCHET", "RUB"), ("SHAKER",)),
     Family("FOUND", "Strumenti concreti", "found",
            ("ANVIL", "METAL", "SPOONS", "CHAIN", "BRICK", "BUBBLES", "GLASS"), ()),
 )
@@ -76,6 +83,16 @@ SECTIONS = (
 )
 
 ALL = MELODIC + PERCUSSION + AMBIENT + OWN
+
+# The window of the percussions (the rhythm board's lanes, its "Aggiungi strumento"): every
+# family that is struck, the tuned ones included, side by side.
+MALLETS = next(f for f in MELODIC if f.key == "MALLETS")
+RHYTHM = PERCUSSION[:3] + (MALLETS,) + PERCUSSION[3:]
+
+
+def rhythm_idents():
+    """Every instrument a lane of the rhythm board can play, family by family."""
+    return [(family, idents(family)) for family in RHYTHM]
 
 # Blender's own icons for the instruments that are not an instrument.
 BUILTIN_ICONS = {"SAMPLE": "FILE_SOUND", "LIBRARY": "ASSET_MANAGER"}
