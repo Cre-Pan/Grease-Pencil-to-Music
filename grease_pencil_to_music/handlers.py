@@ -701,6 +701,8 @@ def on_load_post(*_args):
         _scene_timing[scene.name] = _timing(scene)
         _scene_preview[scene.name] = _preview(scene)
     _object_signature[0] = _signature()
+    for material in bpy.data.materials:  # instrument effects saved before 0.0.60
+        props.migrate_instrument_fx(material)
     for obj in compositions():
         for item in obj.data.gp2m_layers:  # files saved before 0.0.15
             if item.settings_version < props.SETTINGS_VERSION:

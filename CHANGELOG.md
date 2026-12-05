@@ -364,6 +364,24 @@
   tenendo premuto uno strumento lo senti suonare di più: un accordo arpeggiato che resta, o un
   piccolo ritmo per le percussioni.
 
+## 0.0.60
+
+- **Strumento / Livello / Mixer**: sotto la lista dei livelli tre pulsanti scelgono cosa
+  mostrano i pannelli sotto, nelle Proprietà e nella barra laterale.
+  - **Strumento**: gli strumenti del livello, poi lo *Strumento attivo* (Categoria,
+    Strumento, Volume, campione) e i suoi *Effetti*.
+  - **Livello**: *Lettura e armonia* (con la Lettura, che prima stava sotto la lista), Voce,
+    Modificatori ed Effetti del livello.
+  - **Mixer**: volume, pan, volume della clip, Solo e Muto del livello; se il livello è in un
+    gruppo, gli stessi controlli per il gruppo.
+- **Effetti dello strumento con la spunta**, come quelli del livello: spenti e chiusi
+  all'inizio. I file salvati prima suonano uguale: un effetto con la quantità sopra zero si
+  accende da solo all'apertura.
+- **Categoria** e **Strumento** su due righe, ognuna con la sua etichetta (pannello Strumento
+  attivo e scheda Materiale).
+- Più spazio tra i controlli: i cursori e i campi dei pannelli e delle Preferenze non sono più
+  incollati l'uno all'altro.
+
 ## 0.0.59
 
 - **Interfaccia coerente in tutto l'add-on**:

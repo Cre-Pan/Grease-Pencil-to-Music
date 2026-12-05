@@ -935,6 +935,41 @@ class GP2M_Effects(bpy.types.PropertyGroup):
                                subtype="FACTOR", update=_sound_changed)
     lofi: FloatProperty(name="Lo-fi", default=0.0, min=0.0, max=1.0, subtype="FACTOR",
                         update=_sound_changed)
+    # The checkboxes in the headers, as for the layer effects (animix.FX_GATES): an
+    # effect is heard only when it is on. Files saved before 0.0.60 had none: an amount
+    # above zero meant on (see migrate_instrument_fx).
+    use_echo: BoolProperty(name="Eco", default=False, update=_sound_changed,
+                           description="Ripete il suono dello strumento a tempo")
+    use_reverb: BoolProperty(name="Riverbero", default=False, update=_sound_changed,
+                             description="Lo strumento suona in una stanza (l'ambiente si "
+                             "sceglie in Mix)")
+    use_lofi: BoolProperty(name="Lo-fi", default=False, update=_sound_changed,
+                           description="Suono sporco, come un vecchio campionatore")
+
+
+INSTRUMENT_FX_GATES = (("delay_mix", "use_echo"), ("reverb_mix", "use_reverb"),
+                       ("lofi", "use_lofi"))
+
+
+def migrate_instrument_fx(material):
+    """Instrument effects saved before their checkboxes: an amount above zero whose
+    checkbox was never set turns it on, so the file sounds as it did."""
+    fx = getattr(material, "gp2m_fx", None)
+    if fx is None:
+        return
+    for amount, gate in INSTRUMENT_FX_GATES:
+        if getattr(fx, amount) > 0 and not fx.is_property_set(gate):
+            setattr(fx, gate, True)
+
+
+SCOPE_ITEMS = (
+    ("INSTRUMENT", "Strumento", "Lo strumento attivo del livello: suono, volume ed effetti",
+     "SPEAKER", 0),
+    ("LAYER", "Livello", "Il livello attivo: lettura, voce, modificatori ed effetti",
+     "OUTLINER_DATA_GP_LAYER", 1),
+    ("MIXER", "Mixer", "Volume e pan del livello attivo e del suo gruppo, Solo e muto",
+     "OPTIONS", 2),
+)
 
 
 SAMPLE_RATES = (("44100", "44.1 kHz", ""), ("48000", "48 kHz", ""))
@@ -1319,6 +1354,10 @@ def register_properties():
         description="Volume di questo strumento", update=_instrument_changed)
     bpy.types.GreasePencil.gp2m_active_layer = IntProperty(
         name="Livello attivo", get=_get_active_layer, set=_set_active_layer)
+    # Which settings the panels under the layer list show (the same in every editor).
+    bpy.types.WindowManager.gp2m_scope = EnumProperty(
+        name="Mostra", items=SCOPE_ITEMS, default="INSTRUMENT",
+        description="Le impostazioni mostrate sotto la lista dei livelli")
     # Kept in the file for Ctrl+Z (see handlers.tick_undo, engine.save_sync_state and
     # engine._follow_scene); registered only so that they stay out of the Custom
     # Properties panels. Written and read as custom properties (no update).
@@ -1339,6 +1378,7 @@ def unregister_properties():
     del bpy.types.Object.gp2m_sync
     for id_type in _TICK_TYPES:
         del id_type.gp2m_undo_tick
+    del bpy.types.WindowManager.gp2m_scope
     del bpy.types.GreasePencil.gp2m_active_layer
     del bpy.types.Material.gp2m_volume
     del bpy.types.Material.gp2m_library_preset

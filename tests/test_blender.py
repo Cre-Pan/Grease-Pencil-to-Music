@@ -411,17 +411,30 @@ def test_panels_menus_and_preferences_draw(comp):
                    "use_echo", "use_reverb", "use_lofi", "use_canon", "use_repeat",
                    "use_gate", "use_vinyl", "use_varispeed"):
         setattr(settings, toggle, True)  # the "N attivi" summaries
-    for panel in ui.classes:
-        is_material = getattr(panel, "bl_context", "") == "material"
-        if panel is ui.GP2M_PT_sequencer_group:
-            continue  # below, with a group active in the Sequencer
-        if issubclass(panel, bpy.types.Panel) and not is_material:
-            assert panel.poll(bpy.context) if hasattr(panel, "poll") else True, panel
-            panel.draw(_Drawer(log), bpy.context)
-            if hasattr(panel, "draw_header"):
-                panel.draw_header(_Drawer(log), bpy.context)
-        if hasattr(panel, "draw_header_preset") and not is_material:
-            panel.draw_header_preset(_Drawer(log), bpy.context)
+    # The panels under the layer list follow the Strumento / Livello / Mixer choice:
+    # every panel shows in one of them (the group mixer only for a layer in a group).
+    wm = bpy.context.window_manager
+    shown = set()
+    for scope in ("INSTRUMENT", "LAYER", "MIXER"):
+        wm.gp2m_scope = scope
+        for panel in ui.classes:
+            is_material = getattr(panel, "bl_context", "") == "material"
+            if panel is ui.GP2M_PT_sequencer_group:
+                continue  # below, with a group active in the Sequencer
+            if issubclass(panel, bpy.types.Panel) and not is_material:
+                if hasattr(panel, "poll") and not panel.poll(bpy.context):
+                    continue
+                shown.add(panel)
+                panel.draw(_Drawer(log), bpy.context)
+                if hasattr(panel, "draw_header"):
+                    panel.draw_header(_Drawer(log), bpy.context)
+            if hasattr(panel, "draw_header_preset") and not is_material:
+                panel.draw_header_preset(_Drawer(log), bpy.context)
+    wm.gp2m_scope = "INSTRUMENT"
+    hidden = {panel.__name__ for panel in ui.classes if issubclass(panel, bpy.types.Panel)
+              and getattr(panel, "bl_context", "") != "material"
+              and panel is not ui.GP2M_PT_sequencer_group and panel not in shown}
+    assert all(name.endswith("_layer_mix_group") for name in hidden), hidden
     # The group panel of the Sequencer: a group of compositions, then of layers.
     engine, seqsync = sub("engine"), sub("seqsync")
     editor = bpy.context.scene.sequence_editor
@@ -1959,10 +1972,15 @@ def test_layer_groups(comp):
     # The panel draws groups too.
     log = []
     sub("ui").draw_layers_and_instruments(MockLayout(log), comp)
+    # Mixer → Gruppo: the group of the active layer, with its volume, pan, Solo, muto.
+    found, group_settings = sub("ui").layer_group_settings(comp, gp.layers.active)
+    assert found.name == "Gruppo 1" and group_settings is not None
+    sub("ui").draw_group_mix(MockLayout(log), found, group_settings)
     sub("ui").GP2M_MT_layer_specials.draw(_Drawer(log), bpy.context)
     sub("ui").GP2M_MT_move_to_group.draw(_Drawer(log), bpy.context)
     drawn = {entry[1] for entry in log}
     assert {"is_expanded", "gp2m.duplicate_layer", "gp2m.add_group", "gp2m.move_to_group",
+            "clip_volume", "pan_percent",
             "gp2m.ungroup", "GP2M_MT_layer_specials"} <= drawn
     # Ungroup: the layers stay, the playhead stays on top.
     assert bpy.ops.gp2m.ungroup() == {"FINISHED"}
@@ -4453,6 +4471,7 @@ def test_instrument_effect_with_keyframes_changes_in_time(comp):
     _steady_stroke(comp)
     clean = engine.regenerate(comp)
     material = comp.material_slots[0].material
+    material.gp2m_fx.use_lofi = True  # the checkbox in its header
     curve = _step(material.gp2m_fx, "lofi", [(scene.frame_start, 0.0),
                                              (scene.frame_start + round(4 * fps), 1.0)])
     scene.frame_set(scene.frame_start)  # the value of this frame: 0 (it used to be off)
@@ -4472,6 +4491,35 @@ def test_instrument_effect_with_keyframes_changes_in_time(comp):
     handlers._full.clear()
     material.animation_data_clear()
     material.gp2m_fx.lofi = 0.0
+    material.gp2m_fx.use_lofi = False
+
+
+def test_instrument_effects_have_checkboxes(comp):
+    """0.0.60: an instrument effect is heard only with its checkbox on (off by default);
+    files saved before, with only the amount, are switched on when they load."""
+    engine, reader, props = sub("engine"), sub("reader"), sub("props")
+    material = comp.material_slots[0].material
+    fx = material.gp2m_fx
+    assert not (fx.use_echo or fx.use_reverb or fx.use_lofi)
+    fx.lofi = 0.8
+    assert reader.material_fx(material) is None  # an amount alone: still off
+    fx.use_lofi = True
+    assert reader.material_fx(material)[FX_LOFI] == 0.8
+    # A material from an old file: amount set, checkbox never written.
+    old = bpy.data.materials.new("Vecchio")
+    bpy.data.materials.create_gpencil_data(old)
+    old.gp2m_fx.reverb_mix = 0.5
+    props.migrate_instrument_fx(old)
+    assert old.gp2m_fx.use_reverb and not old.gp2m_fx.use_echo
+    # One switched off on purpose stays off.
+    fx.use_lofi = False
+    props.migrate_instrument_fx(material)
+    assert not fx.use_lofi
+    fx.lofi = 0.0
+    bpy.data.materials.remove(old)
+
+
+FX_LOFI = 5  # position of lofi in reader.FX_FIELDS
 
 
 def test_animated_effect_in_sections_changes_every_repetition(comp):

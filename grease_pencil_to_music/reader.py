@@ -85,9 +85,16 @@ def material_fx(material, timing=None):
         found = _fx_memo[key]
         if found is not False:
             return found
-    if fx.delay_mix <= 0 and fx.reverb_mix <= 0 and fx.lofi <= 0:
+    off = {amount for amount, gate in _GATES if not getattr(fx, gate, True)}
+    values = {name: 0.0 if name in off else round(float(getattr(fx, name)), 4)
+              for name in FX_FIELDS}
+    if values["delay_mix"] <= 0 and values["reverb_mix"] <= 0 and values["lofi"] <= 0:
         return None
-    return tuple(round(float(getattr(fx, name)), 4) for name in FX_FIELDS)
+    return tuple(values[name] for name in FX_FIELDS)
+
+
+# The checkbox of each instrument effect (props.INSTRUMENT_FX_GATES): off, it is silent.
+_GATES = (("delay_mix", "use_echo"), ("reverb_mix", "use_reverb"), ("lofi", "use_lofi"))
 
 
 _fx_memo = {}  # (material pointer, timing) -> tuple, None, or False (not animated)
@@ -98,7 +105,7 @@ def _animated_material_fx(fx, timing):
     from . import animix, effects
     if not animix.fx_animated(fx):
         return False
-    values = animix.fx_values(fx, timing)
+    values = animix.fx_values(fx, timing, gates=True)
     if all(effects.peak(values[name]) <= 0 for name in ("delay_mix", "reverb_mix", "lofi")):
         return None
     return tuple(values[name] if effects.is_automated(values[name])

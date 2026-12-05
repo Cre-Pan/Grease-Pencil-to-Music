@@ -193,7 +193,7 @@ class GP2M_Preferences(bpy.types.AddonPreferences):
         col = self._section(layout, "Tavola e riproduzione", "SEQ_PREVIEW")
         col.prop(self, "note_naming")
         col.prop(self, "volume_feedback")
-        sub = col.column(heading="Suoni", align=True)
+        sub = col.column(heading="Suoni")
         sub.prop(self, "draw_sound")
         sub.prop(self, "preview_instruments")
         sub.prop(self, "resume_after_undo")
@@ -208,10 +208,10 @@ class GP2M_Preferences(bpy.types.AddonPreferences):
         for ident, (label, _description, _values) in MAPPING_PRESETS.items():
             row.operator("gp2m.mapping_preset", text=label,
                          depress=ident == current).preset = ident
-        sub = col.column(align=True)
+        sub = col.column()
         for attr in ("map_thickness", "map_opacity", "map_vertex_color", "map_softness"):
             sub.prop(self, attr)
-        sub = col.column(align=True)
+        sub = col.column()
         sub.prop(self, "vibrato_depth")
         sub.prop(self, "vibrato_rate")
         col.prop(self, "attack_on_time")
@@ -223,7 +223,7 @@ class GP2M_Preferences(bpy.types.AddonPreferences):
                       ("new_scale", "new_time_grid"),
                       ("new_layers", "new_instruments", "new_sample_rate"),
                       ("enter_draw_mode",)):
-            sub = col.column(align=True)
+            sub = col.column()
             for attr in group:
                 sub.prop(self, attr)
 

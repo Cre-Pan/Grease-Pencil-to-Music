@@ -137,9 +137,11 @@ Tutto si controlla dalla barra laterale **N → Musica**:
 | Pannello | Cosa contiene |
 |---|---|
 | Doodle Music | *Auto* (aggiornamento automatico) con **solo livello attivo**, *Genera suono*, muto, tastiera, suona mentre disegni; stato e avvisi in una riga; **Ascolto** (insieme / solo l'attiva / una dopo l'altra) |
-| Livelli | lista dei livelli e dei **gruppi** come in Grease Pencil (+, nuovo gruppo, −, ▾, ↑ / ↓): lucchetto, occhio, nome, **audio** on/off, **Solo** (cuffie: gli altri al 10%); sotto, *Lettura* e *Volume* del livello attivo; **copia / incolla** le impostazioni del livello nell'intestazione |
+| Livelli | lista dei livelli e dei **gruppi** come in Grease Pencil (+, nuovo gruppo, −, ▾, ↑ / ↓): lucchetto, occhio, nome, **audio** on/off, **Solo** (cuffie: gli altri al 10%); sotto, i pulsanti **Strumento / Livello / Mixer** scelgono cosa mostrano i pannelli; **copia / incolla** le impostazioni del livello nell'intestazione |
 | ↳ Strumenti | gli strumenti del livello attivo (colore, nome, ▾ cambia, **volume**, occhio, ×) e *Aggiungi strumento* |
-| ↳ Lettura e armonia | glissando e unione dei tratti (letture legate), forme piene, **armonia** |
+| ↳ Strumento attivo, Effetti dello strumento | (Strumento) Categoria e Strumento, volume, campione; Eco, Riverbero, Lo-fi con la spunta |
+| ↳ Mixer: Livello, Gruppo | (Mixer) volume, pan, volume clip, Solo e Muto del livello e del suo gruppo |
+| ↳ Lettura e armonia | (Livello) lettura, glissando e unione dei tratti (letture legate), forme piene, **armonia** |
 | ↳ Modificatori | **Array**, **Simmetria**, **Trasponi**, **Fade**, **Noise**: ognuno con la spunta nell'intestazione, come i modificatori di Blender |
 | ↳ Effetti | **Eco**, **Riverbero**, **Lo-fi**, **Intonazione**, **Distorsione**, **Voce**, **Modulazione**, **Canone**, **Ripetitore**, **Gate / Tremolo**, **Stop disco**, **Varispeed**, con la spunta; **Dal vivo** per suonarli e registrarli in keyframe |
 | Esporta | **WAV**, **MP3**, **MIDI** |
