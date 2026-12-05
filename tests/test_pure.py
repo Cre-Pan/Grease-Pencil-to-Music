@@ -2177,3 +2177,91 @@ def test_web_filter_round_trip():
     assert c.filter == {"type": "LOWPASS", "cutoff": 1.0, "res": 0.0, "mix": 1.0}
     again = web_project.parse(web_project.dump(project), available)
     assert [layer.filter for layer in again.layers] == [a.filter, None, c.filter]
+
+
+# --- 0.0.59: damaged files ------------------------------------------------------------
+
+def _midi_file(count=20):
+    notes = [interpret.MidiNote(0.1 * i, 0.1 * i + 0.3, 60 + i % 12, 90) for i in range(count)]
+    return midi.build_midi([{"name": "Melodia", "program": 0, "notes": notes}], 120)
+
+
+def test_midi_parser_reports_damaged_files_as_midi_errors():
+    """A cut or damaged .mid is either read (what can be read of it) or refused with
+    MidiError: never IndexError / struct.error, which the import did not catch."""
+    import random
+    good = _midi_file()
+    rng = random.Random(3)
+    for i in range(1500):
+        data = bytearray(good)
+        if i % 3 == 0:
+            data = data[:rng.randrange(len(data))]
+        else:
+            for _ in range(rng.randrange(1, 6)):
+                data[rng.randrange(len(data))] = rng.randrange(256)
+        try:
+            midi.parse_midi(bytes(data))
+        except midi.MidiError:
+            pass
+    # A file cut in the middle of its notes keeps the notes before the cut.
+    tracks, _bpm = midi.parse_midi(good[:len(good) * 2 // 3])
+    assert 0 < len(tracks[0]["notes"]) < 20
+    with pytest.raises(midi.MidiError):
+        midi.parse_midi(b"MThd")  # only the start of a header
+
+
+def test_midi_tempo_changes_and_a_zero_tempo():
+    """Tempo changes are found by bisection (files with thousands of them), and a tempo
+    of 0 (damaged) is skipped instead of dividing by zero."""
+    def vlq(value):
+        return midi._vlq(value)
+    track = bytearray()
+    for i in range(400):  # a tempo change every beat, from 120 to 60 BPM
+        tempo = int(500000 + i * 1250)
+        track += vlq(0 if i == 0 else midi.PPQ) + b"\xff\x51\x03" + tempo.to_bytes(3, "big")
+    track += vlq(0) + b"\xff\x51\x03\x00\x00\x00"  # tempo 0
+    track += vlq(0) + bytes((0x90, 60, 100)) + vlq(midi.PPQ) + bytes((0x80, 60, 0))
+    track += vlq(0) + b"\xff\x2f\x00"
+    data = (b"MThd" + struct.pack(">IHHH", 6, 0, 1, midi.PPQ)
+            + b"MTrk" + struct.pack(">I", len(track)) + bytes(track))
+    tracks, bpm = midi.parse_midi(data)
+    assert bpm == pytest.approx(120.0)
+    start, end, pitch, _velocity = tracks[0]["notes"][0]
+    expected = sum((500000 + i * 1250) / 1e6 for i in range(399))  # 399 beats before it
+    assert start == pytest.approx(expected) and pitch == 60
+    assert end - start == pytest.approx((500000 + 399 * 1250) / 1e6)
+
+
+def test_web_project_with_wrong_types_is_refused_or_read():
+    """A project from another program (or damaged) with a list where a dict should be, a
+    number where a list should be...: ProjectError or a project, nothing else."""
+    import copy
+    base = {"version": 2, "state": {
+        "bpm": 100, "bars": 4, "layers": [{"id": "L1", "name": "x"}],
+        "strokes": [{"layer": "L1", "inst": "EPIANO", "pts": [[0, 60, 1, 0], [1, 61, 1, 100]]}],
+        "beat": {"on": True, "steps": 16, "tracks": {"KICK": {"p": [1, 0, 0, 0]}}}}}
+    weird = [None, 1, "x", [], {}, [1], [[1]], {"a": 1}, -1, True]
+
+    def paths(node, path=()):
+        yield path
+        if isinstance(node, dict):
+            for key, value in node.items():
+                yield from paths(value, path + (key,))
+        elif isinstance(node, list):
+            for index, value in enumerate(node):
+                yield from paths(value, path + (index,))
+
+    available = {"EPIANO", "SINE", "KICK"}
+    for path in list(paths(base))[1:]:
+        for value in weird:
+            data = copy.deepcopy(base)
+            node = data
+            for key in path[:-1]:
+                node = node[key]
+            node[path[-1]] = value
+            try:
+                web_project.parse(json.dumps(data), available)
+            except web_project.ProjectError:
+                pass
+    project = web_project.parse(json.dumps(base), available)
+    assert len(project.layers[0].strokes) == 1

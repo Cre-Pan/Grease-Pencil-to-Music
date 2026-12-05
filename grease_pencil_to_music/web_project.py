@@ -255,6 +255,17 @@ def _num(value, default):
     return value if math.isfinite(value) else default
 
 
+def _list(value):
+    """``value`` when it is a list, else an empty one (a damaged or foreign file)."""
+    return value if isinstance(value, list) else []
+
+
+def _ident(value):
+    """An id of the file (a layer's, a stroke's layer) usable as a key, else None."""
+    return value if isinstance(value, (str, int, float)) and not isinstance(value, bool) \
+        else None
+
+
 def addon_instrument(web_id, available):
     """Add-on instrument for a web instrument id (``available``: add-on ids)."""
     for ident in WEB_TO_ADDON.get(web_id, ()):
@@ -275,7 +286,7 @@ def grid_beats(ident):
 # --- Web → add-on -----------------------------------------------------------------------
 
 def _stroke_from_web(st, board, instrument):
-    pts = [q for q in st.get("pts", ()) if isinstance(q, (list, tuple)) and len(q) >= 3]
+    pts = [q for q in _list(st.get("pts")) if isinstance(q, (list, tuple)) and len(q) >= 3]
     pts = [q for q in pts if all(math.isfinite(_num(v, math.nan)) for v in q[:3])]
     if not pts:
         return None
@@ -303,11 +314,11 @@ def beat_hits(beat, bars):
     """``[(beat position, web drum id, velocity 0..1)]`` of the web Beat section."""
     if not isinstance(beat, dict) or not beat.get("on", True):
         return []
-    tracks = beat.get("tracks") or {}
+    tracks = beat.get("tracks") if isinstance(beat.get("tracks"), dict) else {}
     steps = int(_clamp(_num(beat.get("steps"), 16), 1, 32))
     swing = _clamp(_num(beat.get("swing"), 0.0), 0.0, 1.0)
     ab = bool(beat.get("ab"))
-    chain = beat.get("chain") or []
+    chain = _list(beat.get("chain"))
     hits = []
     for s in range(int(bars) * 16):
         i = s % steps
@@ -318,7 +329,7 @@ def beat_hits(beat, bars):
             tr = tracks.get(ident)
             if not isinstance(tr, dict) or tr.get("mute"):
                 continue
-            pattern = tr.get("pB" if which == "B" else "p") or []
+            pattern = _list(tr.get("pB" if which == "B" else "p"))
             v = int(_num(pattern[i], 0)) if i < len(pattern) else 0
             if not v:
                 continue
@@ -389,7 +400,7 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
         room=ROOMS.get(state.get("room"), "HALL"),
     )
     sounds = data.get("sounds") if isinstance(data.get("sounds"), dict) else {}
-    for meta in state.get("samples") or []:
+    for meta in _list(state.get("samples")):
         if isinstance(meta, dict) and str(meta.get("id", "")).startswith("SMP:"):
             project.sounds.append(Sound(
                 ident=meta["id"], name=str(meta.get("name") or "Suono")[:60],
@@ -416,9 +427,9 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
                                      else []), board.low_note, board.octaves),
         )
         project.layers.append(layer)
-        by_id[raw.get("id")] = layer
-    for st in state.get("strokes") or []:
-        if not isinstance(st, dict) or st.get("layer") not in by_id:
+        by_id[_ident(raw.get("id"))] = layer
+    for st in _list(state.get("strokes")):
+        if not isinstance(st, dict) or _ident(st.get("layer")) not in by_id:
             continue
         web_inst = str(st.get("inst") or "EPIANO")
         if web_inst in sound_ids:
@@ -431,7 +442,7 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
                 inst = addon_instrument("EPIANO", available) or "SINE"
         stroke = _stroke_from_web(st, board, inst)
         if stroke is not None:
-            by_id[st["layer"]].strokes.append(stroke)
+            by_id[_ident(st["layer"])].strokes.append(stroke)
     beat = _beat_layer(state, board, available, beat_layer_name)
     if beat is not None:
         project.layers.append(beat)
