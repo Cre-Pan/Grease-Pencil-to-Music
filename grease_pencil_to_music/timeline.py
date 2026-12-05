@@ -261,6 +261,77 @@ def drum_row_geometry(strip, width, rgb, alpha):
     return [("TRIS", background, (*rgb, 0.08 * alpha)), ("LINES", line, (*rgb, 0.45 * alpha))]
 
 
+# --- The lyrics row (0.0.60) -------------------------------------------------------------
+# The words of the Voce get a row of their own at the top of the overlay, like subtitles:
+# a block per sung syllable (or spoken phrase), over the notes that sing it.
+LYRIC_ROW = 17.0  # pixels (at UI scale 1)
+LYRIC_GAP = 3.0  # pixels between the row and the notes under it
+LYRIC_MIN_BAND = 44.0  # a shorter overlay has no room for words
+LYRIC_FONT = 11.0  # points (at UI scale 1)
+LYRIC_PAD = 3.0  # pixels of block around its text
+ELLIPSIS = "…"
+
+
+def split_lyrics(y0, y1, has_lyrics, scale=1.0):
+    """``((y0, y1) of the notes, (y0, y1) of the lyrics row or None)``: the row takes the
+    top of the overlay band (the percussion row the bottom, :func:`split_band`)."""
+    if not has_lyrics or y1 - y0 < LYRIC_MIN_BAND * scale:
+        return (y0, y1), None
+    row = LYRIC_ROW * scale
+    return (y0, y1 - row - LYRIC_GAP * scale), (y1 - row, y1)
+
+
+def fit_text(text, room, measure):
+    """``text`` cut (with an ellipsis) to ``room`` pixels wide; "" when not even its first
+    letter fits. ``measure(text)`` gives the width of a text in pixels."""
+    if room <= 0 or not text:
+        return ""
+    if measure(text) <= room:
+        return text
+    low, high = 0, len(text)  # longest prefix that fits with the ellipsis
+    while low < high:
+        middle = (low + high + 1) // 2
+        if measure(text[:middle] + ELLIPSIS) <= room:
+            low = middle
+        else:
+            high = middle - 1
+    return text[:low].rstrip() + ELLIPSIS if low else ""
+
+
+def lyric_geometry(lyrics, start_frame, fps, to_x, width, ly0, ly1, measure, color_of=None):
+    """Blocks and labels of the words of one composition.
+
+    ``lyrics``: ``(start, end, text, color[, layer])`` in seconds (engine.timeline_lyrics).
+    Returns ``(blocks, labels)``: ``[(TRIS vertices, rgb)]`` and ``[(x, y, text)]`` of the
+    texts that fit their block (cut with an ellipsis when they don't all fit)."""
+    blocks, labels = [], []
+    if not lyrics:
+        return blocks, labels
+    by_color = {}
+    pad = LYRIC_PAD
+    for item in lyrics:
+        start, end, text, rgb = item[0], item[1], item[2], item[3]
+        layer = item[4] if len(item) > 4 else ""
+        xa = float(to_x(start_frame + start * fps))
+        xb = float(to_x(start_frame + end * fps))
+        if xb < 0 or xa > width:
+            continue
+        xb = max(xb - 1.0, xa + 2.0)  # a pixel apart: one block per syllable
+        custom = color_of(layer) if color_of is not None and layer else None
+        rgb = _rgb(custom if custom is not None else rgb)
+        by_color.setdefault(rgb, []).append((xa, xb))
+        # the text stays inside the visible part of its block (a long block scrolled in)
+        left, right = max(xa, 0.0) + pad, min(xb, float(width)) - pad
+        shown = fit_text(text, right - left, measure)
+        if shown:
+            labels.append((left, ly0 + (ly1 - ly0) * 0.28, shown))
+    for rgb, spans in by_color.items():
+        xs = np.array(spans, dtype=np.float64)
+        blocks.append((_rects(xs[:, 0], np.full(len(xs), ly0), xs[:, 1], np.full(len(xs), ly1)),
+                       rgb))
+    return blocks, labels
+
+
 # --- Sources -----------------------------------------------------------------------
 
 def _peaks_of(sound):
@@ -528,7 +599,7 @@ def _settings_key(settings):
     return (settings.source, composition, settings.channel, settings.wave_style,
             tuple(settings.audio_color), tuple(settings.wave_color), settings.show_notes,
             settings.show_optical, round(settings.height, 4), round(settings.opacity, 4),
-            settings.color_by_layer)
+            settings.color_by_layer, getattr(settings, "show_lyrics", True))
 
 
 def _collect_cached(context, scene, settings, skey):
@@ -574,6 +645,11 @@ def _build(context, scene, settings, skey, region, view):
         out.append((primitive, batch_for_shader(shader, primitive, {"pos": vertices}),
                     rgba, width))
 
+    # The words of the Voce take the top of the band (the wave and the notes go under).
+    show_lyrics = getattr(settings, "show_lyrics", True)
+    scale = _ui_scale(context)
+    (y0, y1), row = split_lyrics(y0, y1, show_lyrics and any(
+        data.get("lyrics") for data, *_rest in items), scale)
     bins = max(1.0, min(4.0, ppf))
     for segments, color in ((audio, settings.audio_color), (composed, settings.wave_color)):
         if not segments:
@@ -583,6 +659,17 @@ def _build(context, scene, settings, skey, region, view):
                 to_x(frames), amplitude, y0, y1, settings.wave_style):
             add(primitive, vertices, (*color, 0.35 * alpha * weight))
 
+    if row is not None:
+        measure = _measure(LYRIC_FONT * scale)
+        for data, start, _end, obj in items:
+            color_of = layer_colors(obj) if settings.color_by_layer else None
+            blocks, labels = lyric_geometry(data.get("lyrics"), start, fps, to_x,
+                                            region.width, row[0], row[1], measure, color_of)
+            for vertices, rgb in blocks:
+                add("TRIS", vertices, (*rgb, 0.55 * alpha))
+            for x, y, text in labels:
+                out.append(("TEXT", (x, y, text, LYRIC_FONT * scale), (1.0, 1.0, 1.0, alpha),
+                            1.0))
     lanes = drum_lanes(data for data, *_rest in items) if settings.show_notes else {}
     (ny0, ny1), strip = split_band(y0, y1, len(lanes))
     drums = None
@@ -598,6 +685,36 @@ def _build(context, scene, settings, skey, region, view):
                 settings.show_optical, color_of, drums):
             add(primitive, vertices, (*rgb, alpha * weight), width)
     return out
+
+
+def _ui_scale(context):
+    try:
+        return float(context.preferences.system.ui_scale)
+    except AttributeError:
+        return 1.0
+
+
+def _measure(size):
+    """``measure(text)``: its width in pixels in the overlay's font at ``size``."""
+    import blf
+    widths = {}
+
+    def measure(text):
+        found = widths.get(text)
+        if found is None:
+            blf.size(0, size)
+            found = widths[text] = blf.dimensions(0, text)[0]
+        return found
+    return measure
+
+
+def _draw_text(item, rgba):
+    import blf
+    x, y, text, size = item
+    blf.size(0, size)
+    blf.color(0, *rgba)
+    blf.position(0, x, y, 0)
+    blf.draw(0, text)
 
 
 def _draw():
@@ -658,6 +775,9 @@ def draw_overlay(context):
         try:
             viewport = (float(width), float(height))
             for primitive, batch, rgba, line_width in draws:
+                if primitive == "TEXT":  # a word of the Voce (blf: not a batch)
+                    _draw_text(batch, rgba)
+                    continue
                 if primitive == "TRIS":
                     shader = _shader("UNIFORM_COLOR")
                 else:  # wide lines also on Vulkan and Metal, where line_width_set is ignored
@@ -721,6 +841,7 @@ class GP2M_PT_timeline(bpy.types.Panel):
         sub.active = settings.source in ("EVERYTHING", "ACTIVE", "ALL", "PICK")
         sub.prop(settings, "show_notes")
         sub.prop(settings, "show_optical")
+        sub.prop(settings, "show_lyrics")
         sub.prop(settings, "color_by_layer")
         col.separator()
         col.prop(settings, "height", slider=True)

@@ -202,6 +202,37 @@ def test_tts_speak_with_a_fake_engine(tmp_path):
         tts.speak("   ", str(tmp_path), name="espeak-ng", run=run)
 
 
+def test_tts_a_language_without_voice_says_so(tmp_path):
+    """0.0.60: Windows without a voice of the language used to speak with its default
+    voice (the language seemed ignored): now it says which voices there are."""
+    def run(argv, env, **_kw):
+        assert env["GP2M_TTS_LANG"] == "en" and "AllVoices" in argv[-1]  # OneCore voices too
+
+        class Result:
+            returncode = tts.NO_VOICE_EXIT
+            stderr = b"GP2M_NO_VOICE:it-IT,it-IT"
+        return Result()
+    with pytest.raises(tts.SpeechError, match="voce inglese.*italiana"):
+        tts.speak("Hello", str(tmp_path), language="en", name="windows", run=run)
+
+
+def test_tts_macos_picks_an_installed_voice_of_the_language():
+    listing = ("Alice               it_IT    # Ciao! Mi chiamo Alice.\n"
+               "Luca                it_IT    # Ciao! Mi chiamo Luca.\n"
+               "Daniel              en_GB    # Hello! My name is Daniel.\n"
+               "Eddy (Italiano (Italia)) it_IT    # Ciao!\n").encode()
+
+    def run(argv, **_kw):
+        class Result:
+            stdout = listing
+        return Result()
+    assert tts.mac_voice_for("it", run) == "Alice"
+    assert tts.mac_voice_for("en", run) == "Daniel"  # Samantha is not installed
+    assert tts.mac_voice_for("de", run) is None
+    argv, _env = tts.command("say", "/tmp/t.txt", "/tmp/o.aiff", "en", mac_voice="Daniel")
+    assert argv[argv.index("-v") + 1] == "Daniel"
+
+
 @pytest.mark.skipif(tts.engine() is None, reason="no speech engine on this computer")
 def test_tts_speaks_for_real(tmp_path):
     path = tts.speak("Ciao", str(tmp_path))
