@@ -69,10 +69,10 @@ disegna su una tavola, e la tavola suona.
 |---|---|
 | Proprietà → **Dati oggetto** → Musica | stato, tavola e tempo, lettura, **livelli con i loro strumenti**, canone, canale del Sequencer, **un canale per livello** |
 | Proprietà → **Materiale** → Strumento musicale | tipo di strumento, volume, campione, effetti dello strumento |
-| Proprietà → **Output** | export WAV / MP3 / MIDI, mix di tutta la scena |
-| Proprietà → **Scena** | ascolto delle composizioni (canali, ordine, muto) |
-| *File → Import / Export* | MIDI → Grease Pencil; composizione in WAV / MP3 / MIDI; **progetto della web app (.json)** |
-| **?** nell'intestazione dei pannelli | spiega quella parte (come il **?** della web app) |
+| Proprietà → **Output** → Musica | export WAV / MP3 / MIDI, mix di tutta la scena |
+| Proprietà → **Scena** → Musica | ascolto delle composizioni (canali, ordine, muto) |
+| *File → Import / Export* | composizione da MIDI; composizione in WAV / MP3 / MIDI; **progetto della web app (.json)** |
+| **?** nell'intestazione dei pannelli | spiega quella parte (come il **?** della web app): c'è in ogni pannello principale e in Tavola e tempo, Scala e ritmo, Modificatori, Effetti, Mix, Sequencer e ascolto |
 | Barra laterale **N → Musica** | versione compatta per quando disegni |
 | Preferences dell'add-on | mappatura degli attributi (con preset), valori delle nuove composizioni, tastiera MIDI |
 
@@ -137,9 +137,11 @@ Tutto si controlla dalla barra laterale **N → Musica**:
 | Pannello | Cosa contiene |
 |---|---|
 | Doodle Music | *Auto* (aggiornamento automatico) con **solo livello attivo**, *Genera suono*, muto, tastiera, suona mentre disegni; stato e avvisi in una riga; **Ascolto** (insieme / solo l'attiva / una dopo l'altra) |
-| Livelli | lista dei livelli e dei **gruppi** come in Grease Pencil (+, nuovo gruppo, −, ▾, ↑ / ↓): lucchetto, occhio, nome, **audio** on/off, **Solo** (cuffie: gli altri al 10%); sotto, *Lettura* e *Volume* del livello attivo; **copia / incolla** le impostazioni del livello nell'intestazione |
+| Livelli | lista dei livelli e dei **gruppi** come in Grease Pencil (+, nuovo gruppo, −, ▾, ↑ / ↓): lucchetto, occhio, nome, **audio** on/off, **Solo** (cuffie: gli altri al 10%); sotto, i pulsanti **Strumento / Livello / Mixer** scelgono cosa mostrano i pannelli; **copia / incolla** le impostazioni del livello nell'intestazione |
 | ↳ Strumenti | gli strumenti del livello attivo (colore, nome, ▾ cambia, **volume**, occhio, ×) e *Aggiungi strumento* |
-| ↳ Lettura e armonia | glissando e unione dei tratti (letture legate), forme piene, **armonia** |
+| ↳ Strumento attivo, Effetti dello strumento | (Strumento) Categoria e Strumento, volume, campione; Eco, Riverbero, Lo-fi con la spunta |
+| ↳ Mixer: Livello, Gruppo | (Mixer) volume, pan, volume clip, Solo e Muto del livello e del suo gruppo |
+| ↳ Lettura e armonia | (Livello) lettura, glissando e unione dei tratti (letture legate), forme piene, **armonia** |
 | ↳ Modificatori | **Array**, **Simmetria**, **Trasponi**, **Fade**, **Noise**: ognuno con la spunta nell'intestazione, come i modificatori di Blender |
 | ↳ Effetti | **Eco**, **Riverbero**, **Lo-fi**, **Intonazione**, **Distorsione**, **Voce**, **Modulazione**, **Canone**, **Ripetitore**, **Gate / Tremolo**, **Stop disco**, **Varispeed**, con la spunta; **Dal vivo** per suonarli e registrarli in keyframe |
 | Esporta | **WAV**, **MP3**, **MIDI** |
@@ -490,7 +492,7 @@ pagina il messaggio `{ doodlePencil: "squeeze" }`.
 - Senza *Sezioni da keyframe* viene letto solo il keyframe attivo all'inizio della scena.
 - Le librerie SF2/SFZ usano un campione per tasto (niente strati di velocity né inviluppi
   del SoundFont).
-- Con *Usa modificatori* vengono letti i tratti del frame corrente.
+- Con *Modificatori di Blender* vengono letti i tratti del frame corrente.
 - Gli effetti visivi (shader effects) non cambiano il suono.
 - La Chitarra non fa glissandi in modalità ottica.
 

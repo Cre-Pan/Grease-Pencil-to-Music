@@ -122,14 +122,14 @@ class GP2M_Preferences(bpy.types.AddonPreferences):
                                    default="NONE", update=_changed)
     map_softness: EnumProperty(name="Morbidezza", items=SOFTNESS_ITEMS, default="ATTACK",
                                update=_changed)
-    volume_feedback: EnumProperty(name="Volume visibile", items=FEEDBACK_ITEMS,
+    volume_feedback: EnumProperty(name="Volume visibile sui tratti", items=FEEDBACK_ITEMS,
                                   default="AUTO", update=_feedback_changed,
                                   description="Come il volume di uno strumento si vede sui "
                                   "suoi tratti")
     vibrato_depth: FloatProperty(name="Profondità vibrato", default=0.6, min=0.0, max=2.0,
                                  subtype="FACTOR", description="Semitoni di vibrato con il "
                                  "massimo jitter dello spessore", update=_changed)
-    vibrato_rate: FloatProperty(name="Velocità vibrato", default=5.5, min=1.0, max=12.0,
+    vibrato_rate: FloatProperty(name="Velocità vibrato (Hz)", default=5.5, min=1.0, max=12.0,
                                 unit="NONE", description="Oscillazioni al secondo (Hz)",
                                 update=_changed)
     attack_on_time: BoolProperty(
@@ -176,7 +176,7 @@ class GP2M_Preferences(bpy.types.AddonPreferences):
                                     max=1.0, subtype="FACTOR",
                                     description="Spessore dei tratti registrati con la "
                                     "tastiera, rispetto all'altezza della riga")
-    use_midi_input: BoolProperty(name="Tastiera MIDI", default=True,
+    use_midi_input: BoolProperty(name="Usa una tastiera MIDI", default=True,
                                  description="Nella modalità 'Suona con la tastiera' ascolta "
                                  "anche una tastiera MIDI collegata")
     midi_port: StringProperty(name="Porta MIDI", default="",
@@ -185,55 +185,65 @@ class GP2M_Preferences(bpy.types.AddonPreferences):
                               "accetta * come jolly)")
 
     def draw(self, _context):
+        # The same layout as the panels: labels on the left, values on the right.
         layout = self.layout
-        box = layout.box()
-        box.label(text="Tavola e riproduzione", icon="SEQ_PREVIEW")
-        grid = box.grid_flow(row_major=True, columns=2, even_columns=True, align=True)
-        for attr, label in (("note_naming", "Nomi delle note"),
-                            ("volume_feedback", "Volume visibile sui tratti")):
-            grid.label(text=label)
-            grid.prop(self, attr, text="")
-        box.prop(self, "draw_sound")
-        box.prop(self, "preview_instruments")
-        box.prop(self, "resume_after_undo")
-        box = layout.box()
-        box.label(text="Cosa suona nel tratto", icon="SOUND")
-        row = box.row(align=True)
-        row.label(text="Preset:")
+        layout.use_property_split = True
+        layout.use_property_decorate = False
+
+        col = self._section(layout, "Tavola e riproduzione", "SEQ_PREVIEW")
+        col.prop(self, "note_naming")
+        col.prop(self, "volume_feedback")
+        sub = col.column(heading="Suoni")
+        sub.prop(self, "draw_sound")
+        sub.prop(self, "preview_instruments")
+        sub.prop(self, "resume_after_undo")
+
+        col = self._section(layout, "Cosa suona nel tratto", "SOUND")
+        current = applied_preset(self)
+        split = col.split(factor=0.4, align=True)
+        label = split.row()
+        label.alignment = "RIGHT"
+        label.label(text="Preset")
+        row = split.row(align=True)
         for ident, (label, _description, _values) in MAPPING_PRESETS.items():
-            row.operator("gp2m.mapping_preset", text=label).preset = ident
-        grid = box.grid_flow(row_major=True, columns=2, even_columns=True, align=True)
-        for attr, label in (("map_thickness", "Spessore"), ("map_opacity", "Opacità"),
-                            ("map_vertex_color", "Vertex color"),
-                            ("map_softness", "Morbidezza (softness)")):
-            grid.label(text=label)
-            grid.prop(self, attr, text="")
-        col = box.column(align=True)
-        col.prop(self, "vibrato_depth")
-        col.prop(self, "vibrato_rate")
+            row.operator("gp2m.mapping_preset", text=label,
+                         depress=ident == current).preset = ident
+        sub = col.column()
+        for attr in ("map_thickness", "map_opacity", "map_vertex_color", "map_softness"):
+            sub.prop(self, attr)
+        sub = col.column()
+        sub.prop(self, "vibrato_depth")
+        sub.prop(self, "vibrato_rate")
         col.prop(self, "attack_on_time")
-        box = layout.box()
-        box.label(text="Nuove composizioni", icon="OUTLINER_OB_GREASEPENCIL")
-        grid = box.grid_flow(row_major=True, columns=2, even_columns=True, align=False)
-        for attr in ("new_bpm", "new_length", "new_low_note", "new_octaves", "new_row_height",
-                     "new_seconds_width", "new_scale", "new_time_grid", "new_key_labels",
-                     "new_layers", "new_instruments", "new_sample_rate", "new_follow_scene",
-                     "enter_draw_mode"):
-            grid.prop(self, attr)
-        box = layout.box()
-        box.label(text="Avanzate", icon="PREFERENCES")
-        col = box.column(align=True)
+
+        col = self._section(layout, "Nuove composizioni", "OUTLINER_OB_GREASEPENCIL")
+        for group in (("new_bpm", "new_length", "new_follow_scene"),
+                      ("new_low_note", "new_octaves"),
+                      ("new_row_height", "new_seconds_width", "new_key_labels"),
+                      ("new_scale", "new_time_grid"),
+                      ("new_layers", "new_instruments", "new_sample_rate"),
+                      ("enter_draw_mode",)):
+            sub = col.column()
+            for attr in group:
+                sub.prop(self, attr)
+
+        col = self._section(layout, "Tastiera MIDI", "EVENT_M")
+        col.prop(self, "use_midi_input")
+        sub = col.column()
+        sub.active = self.use_midi_input
+        sub.prop(self, "midi_port")
+        col.prop(self, "record_thickness", slider=True)
+
+        col = self._section(layout, "Avanzate", "PREFERENCES")
         col.prop(self, "debounce")
         col.prop(self, "background_render")
         col.prop(self, "mp3_bitrate")
-        col.prop(self, "record_thickness")
+
+    @staticmethod
+    def _section(layout, title, icon):
         box = layout.box()
-        box.label(text="Tastiera MIDI", icon="EVENT_M")
-        row = box.row()
-        row.prop(self, "use_midi_input", text="")
-        sub = row.row()
-        sub.active = self.use_midi_input
-        sub.prop(self, "midi_port", text="Porta")
+        box.label(text=title, icon=icon)
+        return box.column()
 
 
 def _midi_ports():

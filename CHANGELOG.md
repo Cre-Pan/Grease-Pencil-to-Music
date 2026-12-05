@@ -364,6 +364,51 @@
   tenendo premuto uno strumento lo senti suonare di più: un accordo arpeggiato che resta, o un
   piccolo ritmo per le percussioni.
 
+## 0.0.60
+
+- **Strumento / Livello / Mixer**: sotto la lista dei livelli tre pulsanti scelgono cosa
+  mostrano i pannelli sotto, nelle Proprietà e nella barra laterale.
+  - **Strumento**: gli strumenti del livello, poi lo *Strumento attivo* (Categoria,
+    Strumento, Volume, campione) e i suoi *Effetti*.
+  - **Livello**: *Lettura e armonia* (con la Lettura, che prima stava sotto la lista), Voce,
+    Modificatori ed Effetti del livello.
+  - **Mixer**: volume, pan, volume della clip, Solo e Muto del livello; se il livello è in un
+    gruppo, gli stessi controlli per il gruppo.
+- **Effetti dello strumento con la spunta**, come quelli del livello: spenti e chiusi
+  all'inizio. I file salvati prima suonano uguale: un effetto con la quantità sopra zero si
+  accende da solo all'apertura.
+- **Categoria** e **Strumento** su due righe, ognuna con la sua etichetta (pannello Strumento
+  attivo e scheda Materiale).
+- Più spazio tra i controlli: i cursori e i campi dei pannelli e delle Preferenze non sono più
+  incollati l'uno all'altro.
+
+## 0.0.59
+
+- **Interfaccia coerente in tutto l'add-on**:
+  - **Effetti**: ognuno comincia con **Quantità** (anche Intonazione e Filtro, che prima la
+    avevano in fondo o la chiamavano *Mix*), poi le sue regolazioni. *Forma* di Gate / Tremolo e
+    *Quando* di Stop disco hanno la loro etichetta e stanno in colonna con il resto.
+  - Gli **effetti dello strumento** (Materiale) usano gli stessi controlli e le stesse parole
+    degli effetti del livello (*Tempo (battiti)* invece di *Tempo eco (battiti)*).
+  - Le **unità** restano nelle etichette: *Trasposizione (semitoni)*, *Altezza (semitoni)* e
+    *Tempo (battiti)* di Noise, *Centro nel tempo* / *Centro in altezza* di Simmetria, *Unisci
+    tratti entro (battiti)*.
+  - **?** in più pannelli: *Tavola e tempo*, *Effetti*, *Mix*, *Sequencer e ascolto* e il
+    pannello della Scena hanno la loro spiegazione, come gli altri.
+  - I pannelli principali si chiamano **Musica** con la nota in ogni scheda delle Proprietà
+    (Dati oggetto, Output, Scena); anche *Doodle Music* nella barra laterale e *Gruppo* nel
+    Sequencer hanno la nota.
+  - **Suggerimenti in italiano** anche sui menu degli strumenti, sul menu ▾ dei livelli, sul
+    pannello Gruppo del Sequencer e sulla selezione delle copie (prima erano in inglese).
+  - **Preferenze** disposte come i pannelli (etichette a sinistra, valori a destra); il preset di
+    mappatura in uso resta evidenziato; lo spessore di registrazione sta con la Tastiera MIDI.
+  - *Gruppo* nel Sequencer: volume e pan in colonna, muto con l'altoparlante come nelle liste.
+  - Testi uniformi: niente punti finali nelle etichette, *Importa MIDI…* e *Apri progetto
+    web…* con i puntini (aprono una finestra), *File → Importa → Composizione musicale (.mid)*
+    come in Esporta, *Modificatori di Blender* con lo stesso nome nel pannello, negli avvisi e
+    nel messaggio che compare aggiungendo un modificatore (che indicava un pannello che non
+    c'è più).
+
 ## 0.0.58
 
 - **Batteria acustica vera**: 18 colpi registrati da *Big Rusty Drums* di Karoryfer Samples

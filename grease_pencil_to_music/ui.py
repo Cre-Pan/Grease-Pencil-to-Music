@@ -133,7 +133,9 @@ def _draw_rhythm_window(layout, context):
 
 
 class GP2M_MT_add_instrument(bpy.types.Menu):
-    """Instruments that can be added to a layer (the layer comes from the context)."""
+    """Aggiungi uno strumento al livello"""
+
+    # The layer comes from the context ("gp2m_layer").
 
     bl_idname = "GP2M_MT_add_instrument"
     bl_label = "Aggiungi strumento"
@@ -143,7 +145,9 @@ class GP2M_MT_add_instrument(bpy.types.Menu):
 
 
 class GP2M_MT_change_instrument(bpy.types.Menu):
-    """Instruments for the layer (or the instrument slot) taken from the context."""
+    """Cambia lo strumento del livello: i tratti restano e suonano con quello nuovo"""
+
+    # The layer (or the instrument slot) comes from the context.
 
     bl_idname = "GP2M_MT_change_instrument"
     bl_label = "Cambia strumento"
@@ -153,8 +157,10 @@ class GP2M_MT_change_instrument(bpy.types.Menu):
 
 
 class GP2M_MT_instrument_category(bpy.types.Menu):
-    """The categories of instruments: choosing one gives its first instrument (the one
-    in use if it is already there); the instrument is chosen in the menu beside it."""
+    """Scegli la famiglia di strumenti: l'altro menu sceglie lo strumento della famiglia"""
+
+    # Choosing a category gives its first instrument (the one in use if it is already
+    # there); the instrument is chosen in the menu beside it.
 
     bl_idname = "GP2M_MT_instrument_category"
     bl_label = "Categoria"
@@ -220,7 +226,9 @@ def _change_target(context):
 
 
 class GP2M_MT_layer_specials(bpy.types.Menu):
-    """Like Blender's layer specials menu (the board layers are never touched)."""
+    """Copia e incolla, duplica, mostra, blocca, unisci e raggruppa i livelli"""
+
+    # Like Blender's layer specials menu (the board layers are never touched).
 
     bl_idname = "GP2M_MT_layer_specials"
     bl_label = "Livelli e gruppi"
@@ -444,7 +452,8 @@ def active_layer(context):
 
 
 def draw_layer_list(layout, comp):
-    """Layer list like Blender's (top first), then reading and volume of the active layer."""
+    """Layer list like Blender's (top first), then the choice of what the panels under it
+    show: the active instrument, the active layer, or the mixer."""
     gp = comp.data
     rows = max(4, min(10, len(gp.gp2m_layers)))
     row = layout.row()
@@ -463,33 +472,82 @@ def draw_layer_list(layout, comp):
     layer = gp.layers.active
     if layer is None or board.is_board_layer(layer):
         return
-    settings = props.find_layer_settings(gp, layer.name)
-    col = layout.column()
-    col.use_property_split = True
-    col.use_property_decorate = False
-    if settings is not None:
-        col.prop(settings, "mode")
+    wm = bpy.context.window_manager
+    if wm is not None and hasattr(wm, "gp2m_scope"):
+        layout.row().prop(wm, "gp2m_scope", expand=True)
+
+
+def current_scope(context):
+    """What the panels under the layer list show: INSTRUMENT, LAYER or MIXER."""
+    wm = getattr(context, "window_manager", None)
+    return getattr(wm, "gp2m_scope", "INSTRUMENT") if wm is not None else "INSTRUMENT"
+
+
+def draw_layer_mix(layout, gp, layer, settings):
+    """Mixer → Livello: volume, pan, the clip in the Sequencer, Solo and audio."""
+    col = _split(layout)
     col.prop(layer, "opacity", text="Volume", slider=True)
-    if settings is not None:
-        col.prop(settings, "pan_percent", slider=True)
+    if settings is None:
+        return
+    col.prop(settings, "pan_percent", slider=True)
     _clip_mix_props(col, settings)
-    if settings is not None and settings.solo_saved_opacity >= 0.0:
+    _listen_row(col, settings)
+    if settings.solo_saved_opacity >= 0.0:
         col.label(text="Attenuato dal Solo di un altro livello", icon="INFO")
+
+
+def _listen_row(col, item):
+    """Solo and Muto as two buttons, with the icons of the layer list."""
+    row = _labelled(col, "Ascolto")
+    solo_icon = icon("solo_on" if item.solo else "solo_off")
+    if solo_icon:
+        row.prop(item, "solo", toggle=True, icon_value=solo_icon)
+    else:
+        row.prop(item, "solo", toggle=True, icon="SOLO_ON" if item.solo else "SOLO_OFF")
+    row.prop(item, "mute", text="Muto", toggle=True, icon=mute_icon(item.mute))
+
+
+def layer_group_settings(comp, layer):
+    """``(group, its settings)`` of the group the layer is in, or (None, None)."""
+    group = getattr(layer, "parent_group", None) if layer is not None else None
+    if group is None:
+        return None, None
+    return group, props.find_layer_settings(comp.data, group.name)
+
+
+def draw_group_mix(layout, group, settings):
+    """Mixer → Gruppo: the same controls for the group, applied to all its layers."""
+    layout.label(text=group.name, icon=group_icon(settings))
+    col = _split(layout)
+    col.prop(settings, "clip_volume", text="Volume", slider=True)
+    col.prop(settings, "pan_percent", slider=True)
+    _listen_row(col, settings)
+
+
+def active_instrument(context):
+    """``(composition, layer, material)`` of the instrument the Strumento panels show:
+    the active instrument if it belongs to the active layer, otherwise the layer's first."""
+    comp, layer, _settings = active_layer(context)
+    if layer is None:
+        return comp, None, None
+    index = layer_instrument_slot(comp, layer.name)
+    if index is None or not 0 <= index < len(comp.material_slots):
+        return comp, layer, None
+    return comp, layer, comp.material_slots[index].material
 
 
 def _clip_mix_props(col, settings):
     """Volume and pan of the layer's clip in the Sequencer (the same values)."""
     if settings is None:
         return
-    sub = col.column(align=True)
-    sub.prop(settings, "clip_volume", slider=True)
+    col.prop(settings, "clip_volume", slider=True)
 
 
 def draw_lane_instruments(layout, comp, settings):
     """Rhythm board: one row per lane, from the top, with its percussion ("Vuota" until
     one is added)."""
     s = comp.gp2m
-    col = layout.column(align=True)
+    col = layout.column()
     count = beat.lane_count(s)
     for lane in reversed(range(count)):
         if lane >= len(s.lane_drums):
@@ -520,21 +578,21 @@ def draw_layer_instruments(layout, comp, layer, settings):
     if beat.is_beat(comp.gp2m):
         draw_lane_instruments(layout, comp, settings)
         return
-    col = layout.column(align=True)
+    col = layout.column()
     own = board.layer_instruments(comp, layer.name)
     for index, material in own:
         _instrument_row(col, comp, layer.name, index, material,
                         index == comp.active_material_index)
     if not own:
         col.label(text="Nessuno strumento", icon="INFO")
-    add = layout.row()
+    add = layout.row(align=True)
     if settings is not None:
         add.context_pointer_set("gp2m_layer", settings)
     add.menu("GP2M_MT_add_instrument", text="Aggiungi strumento", icon="SPEAKER")
     loose = board.loose_instruments(comp)
     if loose:
         layout.label(text="Senza livello", icon="MATERIAL")
-        col = layout.column(align=True)
+        col = layout.column()
         for index, material in loose:
             _instrument_row(col, comp, "", index, material,
                             index == comp.active_material_index)
@@ -563,11 +621,12 @@ def _split(layout):
 
 def draw_layer_reading(layout, s):
     col = _split(layout)
-    sub = col.column(align=True)
+    col.prop(s, "mode")
+    sub = col.column()
     if s.mode == "LEGATO":
         sub.prop(s, "glide")
     if s.mode in ("LEGATO", "OPTICAL_LEGATO"):
-        sub.prop(s, "legato_gap", text="Unisci entro (battiti)")
+        sub.prop(s, "legato_gap")
         sub.prop(s, "legato_strength", slider=True)
     col.prop(s, "fill_mode")
     col.prop(s, "harmony")
@@ -581,7 +640,7 @@ def _unit_row(col, s, amount, unit, text):
 
 def draw_mod_array(layout, s):
     col = _split(layout)
-    sub = col.column(align=True)
+    sub = col.column()
     count = sub.row(align=True)
     count.active = not s.array_fill
     count.prop(s, "array_count")
@@ -593,17 +652,17 @@ def draw_mod_array(layout, s):
 
 def draw_mod_mirror(layout, s):
     col = _split(layout)
-    sub = col.column(heading="Specchia", align=True)
+    sub = col.column(heading="Specchia")
     sub.prop(s, "mirror_time")
     sub.prop(s, "mirror_pitch")
     sub.prop(s, "mirror_keep")
-    sub = col.column(align=True)
+    sub = col.column()
     row = sub.row(align=True)
     row.active = s.mirror_time
-    row.prop(s, "mirror_time_center", text="Centro tempo", slider=True)
+    row.prop(s, "mirror_time_center", slider=True)
     row = sub.row(align=True)
     row.active = s.mirror_pitch
-    row.prop(s, "mirror_pitch_center", text="Centro altezza", slider=True)
+    row.prop(s, "mirror_pitch_center", slider=True)
 
 
 def draw_mod_transpose(layout, s):
@@ -615,37 +674,41 @@ def draw_mod_fade(layout, s):
     col = _split(layout)
     col.row().prop(s, "fade_direction", expand=True)
     col.prop(s, "fade_scope")
-    sub = col.column(align=True)
+    sub = col.column()
     sub.prop(s, "fade_length", slider=True)
     sub.prop(s, "fade_minimum", slider=True)
 
 
 def draw_mod_noise(layout, s):
     col = _split(layout)
-    sub = col.column(align=True)
-    sub.prop(s, "noise_pitch", text="Altezza")
+    sub = col.column()
+    sub.prop(s, "noise_pitch")
     sub.prop(s, "noise_width", slider=True)
-    sub.prop(s, "noise_time", text="Tempo")
-    sub = col.column(align=True)
+    sub.prop(s, "noise_time")
+    sub = col.column()
     sub.prop(s, "noise_scale")
     sub.prop(s, "noise_seed")
 
 
+AMOUNT = "Quantità"  # the first slider of every effect: how much of it is heard
+
+
 def draw_fx_echo(layout, s):
-    col = _split(layout).column(align=True)
-    col.prop(s, "delay_mix", text="Quantità", slider=True)
+    """Eco of a layer or of an instrument (the same controls)."""
+    col = _split(layout)
+    col.prop(s, "delay_mix", text=AMOUNT, slider=True)
     col.prop(s, "delay_beats", text="Tempo (battiti)")
     col.prop(s, "delay_feedback", slider=True)
 
 
 def draw_fx_reverb(layout, s):
-    col = _split(layout).column(align=True)
-    col.prop(s, "reverb_mix", text="Quantità", slider=True)
+    col = _split(layout)
+    col.prop(s, "reverb_mix", text=AMOUNT, slider=True)
     col.prop(s, "reverb_size", slider=True)
 
 
 def draw_fx_lofi(layout, s):
-    _split(layout).prop(s, "lofi", text="Quantità", slider=True)
+    _split(layout).prop(s, "lofi", text=AMOUNT, slider=True)
 
 
 def draw_fx_varispeed(layout, s):
@@ -653,31 +716,33 @@ def draw_fx_varispeed(layout, s):
 
 
 def draw_fx_vinyl(layout, s):
-    col = _split(layout).column(align=True)
-    col.prop(s, "vinyl_amount", slider=True)
-    col.prop(s, "vinyl_mode", text="")
+    col = _split(layout)
+    col.prop(s, "vinyl_mode")
+    sub = col.column()
+    sub.prop(s, "vinyl_amount", slider=True)
     if s.vinyl_mode == "CYCLE":
-        col.prop(s, "vinyl_beats")
-        col.prop(s, "vinyl_every")
+        sub.prop(s, "vinyl_beats")
+        sub.prop(s, "vinyl_every")
 
 
 def draw_fx_repeat(layout, s):
-    col = _split(layout).column(align=True)
-    col.prop(s, "repeat_mix", text="Quantità", slider=True)
+    col = _split(layout).column()
+    col.prop(s, "repeat_mix", text=AMOUNT, slider=True)
     col.prop(s, "repeat_beats")
     col.prop(s, "repeat_every")
 
 
 def draw_fx_gate(layout, s):
-    col = _split(layout).column(align=True)
-    col.prop(s, "gate_shape", text="")
-    col.prop(s, "gate_depth", slider=True)
-    col.prop(s, "gate_beats")
+    col = _split(layout)
+    col.prop(s, "gate_shape")
+    sub = col.column()
+    sub.prop(s, "gate_depth", slider=True)
+    sub.prop(s, "gate_beats")
 
 
 def draw_fx_perform(layout, _s):
     """The live pad: the performance effects keyed while the composition plays."""
-    col = layout.column(align=True)
+    col = layout.column()
     col.operator("gp2m.perform_fx", icon="REC")
     hint = col.row()
     hint.active = False
@@ -687,7 +752,7 @@ def draw_fx_perform(layout, _s):
 def draw_fx_distortion(layout, s):
     col = _split(layout)
     col.prop(s, "distortion_kind")
-    sub = col.column(align=True)
+    sub = col.column()
     sub.prop(s, "distortion", slider=True)
     sub.prop(s, "distortion_tone", slider=True)
 
@@ -695,8 +760,8 @@ def draw_fx_distortion(layout, s):
 def draw_fx_modulation(layout, s):
     col = _split(layout)
     col.row().prop(s, "mod_kind", expand=True)
-    sub = col.column(align=True)
-    sub.prop(s, "mod_mix", slider=True)
+    sub = col.column()
+    sub.prop(s, "mod_mix", text=AMOUNT, slider=True)
     sub.prop(s, "mod_rate")
     sub.prop(s, "mod_depth", slider=True)
     row = sub.row(align=True)
@@ -707,8 +772,8 @@ def draw_fx_modulation(layout, s):
 def draw_fx_vocal(layout, s):
     col = _split(layout)
     col.prop(s, "vocal_kind")
-    sub = col.column(align=True)
-    sub.prop(s, "vocal_mix", slider=True)
+    sub = col.column()
+    sub.prop(s, "vocal_mix", text=AMOUNT, slider=True)
     row = sub.row(align=True)
     row.active = s.vocal_kind in ("TALK", "UNDERWATER")
     row.prop(s, "vocal_rate")
@@ -716,29 +781,29 @@ def draw_fx_vocal(layout, s):
 
 
 def draw_fx_pitch(layout, s):
-    col = _split(layout).column(align=True)
+    col = _split(layout).column()
+    col.prop(s, "pitch_mix", text=AMOUNT, slider=True)
     col.prop(s, "pitch_shift")
-    col.prop(s, "pitch_mix", slider=True)
 
 
 def draw_fx_filter(layout, s):
     col = _split(layout)
     col.row().prop(s, "filter_type", expand=True)
-    sub = col.column(align=True)
+    sub = col.column()
+    sub.prop(s, "filter_mix", text=AMOUNT, slider=True)
     sub.prop(s, "filter_cutoff", slider=True)
     sub.prop(s, "filter_hz")
     sub.prop(s, "filter_resonance", slider=True)
-    sub.prop(s, "filter_mix", slider=True)
     row = col.row(align=True)
     row.operator("gp2m.filter_pad", text="Pad XY", icon="MOUSE_MOVE")
     row.menu("GP2M_MT_filter_presets", text="Preset", icon="PRESET")
 
 
 def draw_fx_canon(layout, s):
-    col = _split(layout).column(align=True)
+    col = _split(layout).column()
     col.prop(s, "canon_voices", text="Voci")
     col.prop(s, "canon_delay")
-    col.prop(s, "canon_transpose", text="Trasposizione")
+    col.prop(s, "canon_transpose")
 
 
 # (key, label, parent key, draw, checkbox, help) of the sub-panels under the layer list,
@@ -754,7 +819,7 @@ def draw_layer_voice(layout, s):
     col.row().prop(s, "voice_mode", expand=True)
     col.prop(s, "voice_text")
     col.prop(s, "voice_language")
-    sub = col.column(align=True)
+    sub = col.column()
     sub.prop(s, "voice_female", slider=True)
     sub.prop(s, "voice_child", slider=True)
     if s.voice_mode == "SING":
@@ -777,7 +842,7 @@ LAYER_PANELS = (
     ("mod_transpose", "Trasponi", "mods", draw_mod_transpose, "use_transpose", None),
     ("mod_fade", "Fade", "mods", draw_mod_fade, "use_fade", None),
     ("mod_noise", "Noise", "mods", draw_mod_noise, "use_noise", None),
-    ("fx", "Effetti", None, None, None, None),
+    ("fx", "Effetti", None, None, None, "EFFECTS"),
     ("fx_echo", "Eco", "fx", draw_fx_echo, "use_echo", None),
     ("fx_reverb", "Riverbero", "fx", draw_fx_reverb, "use_reverb", None),
     ("fx_lofi", "Lo-fi", "fx", draw_fx_lofi, "use_lofi", None),
@@ -823,7 +888,11 @@ def _layer_panel(base, prefix, layer_parent, key, label, parent, draw, toggle, h
     parent_id = f"GP2M_PT_{prefix}_layer_{parent}" if parent else layer_parent
     children = tuple(k for k, _l, p, _d, _t, _h in LAYER_PANELS if p == key)
 
+    scope = "INSTRUMENT" if key == "instruments" else "LAYER"
+
     def poll(cls, context):
+        if parent is None and current_scope(context) != scope:
+            return False
         comp, layer, settings = active_layer(context)
         if key == "voice" and (layer is None or not layer_has_voice(comp, layer)):
             return False
@@ -852,7 +921,8 @@ def _layer_panel(base, prefix, layer_parent, key, label, parent, draw, toggle, h
                 draw_mod_actions(self.layout, MOD_KINDS[key])
 
     attrs = {"bl_idname": idname, "bl_label": label, "bl_parent_id": parent_id,
-             "bl_options": set() if key in ("instruments", "voice") else {"DEFAULT_CLOSED"},
+             "bl_options": (set() if key in ("instruments", "voice", "reading")
+                            else {"DEFAULT_CLOSED"}),
              "poll": classmethod(poll), "draw": draw_panel}
     if toggle:
         attrs["draw_header"] = draw_header
@@ -861,8 +931,95 @@ def _layer_panel(base, prefix, layer_parent, key, label, parent, draw, toggle, h
     return type(idname, (base, bpy.types.Panel), attrs)
 
 
+def _scope_panel(base, prefix, layer_parent, key, label, scope, poll_extra, draw,
+                 parent=None, header=None, closed=False):
+    """A panel under the layer list for the Strumento or Mixer choice (the Livello ones
+    come from LAYER_PANELS)."""
+    idname = f"GP2M_PT_{prefix}_layer_{key}"
+    parent_id = f"GP2M_PT_{prefix}_layer_{parent}" if parent else layer_parent
+
+    def poll(cls, context):
+        if parent is None and current_scope(context) != scope:
+            return False
+        return poll_extra(context)
+
+    def draw_panel(self, context):
+        draw(self.layout, context)
+
+    attrs = {"bl_idname": idname, "bl_label": label, "bl_parent_id": parent_id,
+             "bl_options": {"DEFAULT_CLOSED"} if closed else set(),
+             "poll": classmethod(poll), "draw": draw_panel}
+    if header is not None:
+        attrs["draw_header"] = lambda self, context: header(self.layout, context)
+    return type(idname, (base, bpy.types.Panel), attrs)
+
+
+def _has_instrument(context):
+    return active_instrument(context)[2] is not None
+
+
+def _draw_active_instrument(layout, context):
+    _comp, _layer, material = active_instrument(context)
+    draw_instrument_details(layout, material)
+
+
+def _draw_active_instrument_fx(layout, context):
+    draw_instrument_fx_summary(layout, active_instrument(context)[2].gp2m_fx)
+
+
+def _instrument_fx_scope_panels(base, prefix, layer_parent):
+    panels = []
+    for label, draw, _amount, gate in INSTRUMENT_FX:
+        def header(layout, context, gate=gate):
+            layout.prop(active_instrument(context)[2].gp2m_fx, gate, text="")
+
+        def body(layout, context, draw=draw, gate=gate):
+            fx = active_instrument(context)[2].gp2m_fx
+            col = layout.column()
+            col.active = getattr(fx, gate)
+            draw(col, fx)
+        panels.append(_scope_panel(base, prefix, layer_parent, f"ifx_{gate}", label,
+                                   "INSTRUMENT", _has_instrument, body, parent="ifx",
+                                   header=header, closed=True))
+    return panels
+
+
+def _has_layer(context):
+    return active_layer(context)[1] is not None
+
+
+def _draw_layer_mixer(layout, context):
+    comp, layer, settings = active_layer(context)
+    draw_layer_mix(layout, comp.data, layer, settings)
+
+
+def _in_group(context):
+    comp, layer, _settings = active_layer(context)
+    return layer is not None and layer_group_settings(comp, layer)[1] is not None
+
+
+def _draw_group_mixer(layout, context):
+    comp, layer, _settings = active_layer(context)
+    draw_group_mix(layout, *layer_group_settings(comp, layer))
+
+
 def _layer_panels(base, prefix, layer_parent):
-    return tuple(_layer_panel(base, prefix, layer_parent, *spec) for spec in LAYER_PANELS)
+    """Every panel under the layer list, in order: Strumento (the instruments of the layer,
+    the active one, its effects), Livello (LAYER_PANELS), Mixer (layer, group)."""
+    layer = [_layer_panel(base, prefix, layer_parent, *spec) for spec in LAYER_PANELS]
+    instrument = [
+        _scope_panel(base, prefix, layer_parent, "instrument", "Strumento attivo",
+                     "INSTRUMENT", _has_instrument, _draw_active_instrument),
+        _scope_panel(base, prefix, layer_parent, "ifx", "Effetti dello strumento",
+                     "INSTRUMENT", _has_instrument, _draw_active_instrument_fx, closed=True),
+    ] + _instrument_fx_scope_panels(base, prefix, layer_parent)
+    mixer = [
+        _scope_panel(base, prefix, layer_parent, "mix_layer", "Livello", "MIXER",
+                     _has_layer, _draw_layer_mixer),
+        _scope_panel(base, prefix, layer_parent, "mix_group", "Gruppo", "MIXER",
+                     _in_group, _draw_group_mixer),
+    ]
+    return tuple(layer[:1] + instrument + layer[1:] + mixer)
 
 
 # --- Shared drawing ------------------------------------------------------------------------
@@ -872,7 +1029,7 @@ def draw_status(layout, comp):
     if st.get("error"):
         box = layout.box()
         box.alert = True
-        box.label(text="Errore nella generazione:", icon="ERROR")
+        box.label(text="Errore nella generazione", icon="ERROR")
         box.label_multiline(text=st["error"], max_lines=6)
     stats = st.get("stats")
     if stats:
@@ -923,18 +1080,18 @@ def _split_layout(layout):
 def draw_board_time(layout, s):
     """Tavola e tempo → Tempo: how fast and how long, and what repeats."""
     _split_layout(layout)
-    col = layout.column(align=True)
+    col = layout.column()
     col.prop(s, "bpm")
     col.prop(s, "length")
-    col = layout.column(align=True)
+    col = layout.column()
     col.prop(s, "follow_scene", text="Segui In/Out")
     scene = bpy.context.scene
     if s.follow_scene and scene is not None:
-        sub = col.column(align=True)
+        sub = col.column()
         sub.active = scene.gp2m_play.mode != "SEQUENCE"
         sub.prop(scene, "frame_start", text="In")
         sub.prop(scene, "frame_end", text="Out")
-    col = layout.column(heading="Ripeti", align=True)
+    col = layout.column(heading="Ripeti")
     col.prop(s, "loop")
     col.prop(s, "use_sections")
 
@@ -946,7 +1103,7 @@ def draw_board_range(layout, s):
         draw_lanes(layout, s)
         return
     style = prefs.get_prefs().note_naming
-    col = layout.column(align=True)
+    col = layout.column()
     low = s.low_note
     col.prop(s, "low_note", text=f"Nota più bassa ({music.note_name(low, style)})")
     col.prop(s, "octaves",
@@ -964,7 +1121,7 @@ def draw_board_look(layout, s):
     else:
         layout.prop(s, "key_labels")
     layout.prop(s, "grid_opacity", slider=True)
-    col = layout.column(align=True)
+    col = layout.column()
     col.prop(s, "row_height")
     col.prop(s, "seconds_width")
     layout.prop(s, "show_beats")
@@ -974,7 +1131,7 @@ def draw_lanes(layout, s):
     """Bit: the lanes from the top, each with its percussion."""
     layout.prop(s, "lanes")
     _octave_buttons(layout, beat_lanes=True)
-    col = layout.column(align=True)
+    col = layout.column()
     for lane in reversed(range(beat.lane_count(s))):
         if lane < len(s.lane_drums):
             col.prop(s.lane_drums[lane], "drum", text=f"Corsia {beat.lane_count(s) - lane}")
@@ -985,7 +1142,7 @@ def _octave_buttons(layout, beat_lanes=False):
     lined up with the split properties: the label on the left, the buttons on the right."""
     what = "Corsie" if beat_lanes else "Ottave"
     add, remove = ("Aggiungi", "Togli") if beat_lanes else ("Mostra", "Nascondi")
-    col = layout.column(align=True)
+    col = layout.column()
     for edge, where in (("TOP", "in cima"), ("BOTTOM", "in fondo")):
         split = col.split(factor=0.4, align=True)
         left = split.row()
@@ -1001,17 +1158,17 @@ def draw_reading(layout, s):
     layout.use_property_split = True
     layout.use_property_decorate = False
     if not beat.is_beat(s):  # Bit: the lanes choose the sound, not the height
-        col = layout.column(align=True)
+        col = layout.column()
         col.prop(s, "scale")
         col.prop(s, "root")
-    col = layout.column(align=True)
+    col = layout.column()
     col.prop(s, "time_grid")
-    sub = col.column(align=True)
+    sub = col.column()
     sub.active = s.time_grid != "OFF"
     sub.prop(s, "swing", slider=True)
     sub.prop(s, "quantize_strength", slider=True)
     col.prop(s, "min_note")
-    layout.prop(s, "use_modifiers", text="Modificatori di Blender")
+    layout.prop(s, "use_modifiers")
 
 
 def draw_mix(layout, s):
@@ -1029,33 +1186,21 @@ def draw_master(layout, s):
     layout.prop(s, "ambience", slider=True)
 
 
-def draw_fx_instrument_echo(layout, fx):
-    col = _split(layout).column(align=True)
-    col.prop(fx, "delay_mix", text="Quantità", slider=True)
-    sub = col.column(align=True)
-    sub.active = fx.delay_mix > 0
-    sub.prop(fx, "delay_beats")
-    sub.prop(fx, "delay_feedback", slider=True)
-
-
-def draw_fx_instrument_reverb(layout, fx):
-    col = _split(layout).column(align=True)
-    col.prop(fx, "reverb_mix", text="Quantità", slider=True)
-    sub = col.column(align=True)
-    sub.active = fx.reverb_mix > 0
-    sub.prop(fx, "reverb_size", slider=True)
-
-
-def draw_fx_instrument_lofi(layout, fx):
-    _split(layout).prop(fx, "lofi", text="Quantità", slider=True)
-
-
-# (label, draw, amount) of the instrument effects: no checkboxes, an amount at zero is off.
+# (label, draw, amount, checkbox) of the instrument effects: the same controls as the
+# layer effects, each with its checkbox in the header (off by default).
 INSTRUMENT_FX = (
-    ("Eco", draw_fx_instrument_echo, "delay_mix"),
-    ("Riverbero", draw_fx_instrument_reverb, "reverb_mix"),
-    ("Lo-fi", draw_fx_instrument_lofi, "lofi"),
+    ("Eco", draw_fx_echo, "delay_mix", "use_echo"),
+    ("Riverbero", draw_fx_reverb, "reverb_mix", "use_reverb"),
+    ("Lo-fi", draw_fx_lofi, "lofi", "use_lofi"),
 )
+
+
+def draw_instrument_fx_summary(layout, fx):
+    """The body of "Effetti dello strumento": the ones that are on, or a hint."""
+    on = [label for label, _draw, _amount, gate in INSTRUMENT_FX if getattr(fx, gate)]
+    row = layout.row()
+    row.active = bool(on)
+    row.label(text=", ".join(on) if on else "Nessuno attivo")
 
 
 def draw_layer_details(layout, gp, layer):
@@ -1069,7 +1214,6 @@ def draw_layer_details(layout, gp, layer):
     if settings is None:
         col.label(text="Impostazioni in preparazione…")
         return
-    col.prop(settings, "mode")
     draw_layer_reading(layout, settings)
     for _key, label, parent, draw, toggle, _help in LAYER_PANELS:
         if parent and toggle:
@@ -1081,24 +1225,54 @@ def draw_layer_details(layout, gp, layer):
 def draw_instrument_details(layout, material):
     layout.use_property_split = True
     layout.use_property_decorate = False
-    col = layout.column(align=True)
-    split = col.split(factor=0.4, align=True)
-    split.alignment = "RIGHT"
-    split.label(text="Strumento")
-    draw_instrument_pickers(split, material, label=False)
+    col = layout.column()
+    draw_instrument_rows(col, material)
     col.prop(material, "gp2m_volume", slider=True)
     if material.gp2m_instrument == "SAMPLE":
-        col = layout.column(align=True)
+        col = layout.column()
         col.template_ID(material, "gp2m_sample", open="sound.open")
-        col.operator("gp2m.load_sample", icon="FILEBROWSER")
-        col.operator("gp2m.speak", icon="OUTLINER_OB_SPEAKER")
-        col = layout.column(align=True)
+        row = col.row()
+        row.operator("gp2m.load_sample", icon="FILEBROWSER")
+        row.operator("gp2m.speak", icon="OUTLINER_OB_SPEAKER")
         col.prop(material, "gp2m_sample_root")
         col.prop(material, "gp2m_sample_loop")
     if material.gp2m_instrument == "LIBRARY":
-        col = layout.column(align=True)
+        col = layout.column()
         col.prop(material, "gp2m_library_path", text="File")
         col.prop(material, "gp2m_library_preset")
+
+
+def _labelled(layout, text):
+    """A row lined up with the split properties: the label on the left, then the rest."""
+    split = layout.split(factor=0.4)
+    left = split.row()
+    left.alignment = "RIGHT"
+    left.label(text=text)
+    right = split.row()
+    right.use_property_split = False
+    return right
+
+
+def draw_instrument_rows(layout, material):
+    """Categoria and Strumento on two rows, each with its label (the layer list keeps the
+    compact pair of dropdowns, draw_instrument_pickers)."""
+    from . import synth
+    ident = material.gp2m_instrument
+    family = families.family_of(ident)
+    row = _labelled(layout, "Categoria")
+    row.context_pointer_set("gp2m_material", material)
+    row.menu(GP2M_MT_instrument_category.bl_idname,
+             text=family.title if family is not None else "Categoria",
+             **icon_kwargs(*(family_icon(family) if family is not None else ("SOUND", 0))))
+    row = _labelled(layout, "Strumento")
+    row.context_pointer_set("gp2m_material", material)
+    inst = synth.INSTRUMENT_BY_ID.get(ident)
+    text = inst.label if inst else ident
+    if family is not None:
+        row.menu(_family_menu_id(family, True), text=text,
+                 **icon_kwargs(*instrument_icon(ident)))
+    else:
+        row.menu(GP2M_MT_change_instrument.bl_idname, text=text)
 
 
 def draw_listening(layout, scene, comp=None):
@@ -1121,7 +1295,7 @@ def draw_latency(layout, scene):
     synced = scene.sync_mode == "AUDIO_SYNC"
     if latency <= LATENCY_WARN and synced:
         return
-    col = layout.column(align=True)
+    col = layout.column()
     if not synced:
         col.label(text="La riproduzione non segue l'audio", icon="ERROR")
     else:
@@ -1133,10 +1307,10 @@ def draw_sequencer(layout, scene, comp):
     """Where the composition's clip goes in the Video Sequencer."""
     _split_layout(layout)
     layout.prop(comp.gp2m, "layer_channels")
-    col = layout.column(align=True)
+    col = layout.column()
     col.prop(comp.gp2m, "channel", text="Canale (0 = auto)")
-    col = layout.column(align=True)
-    sub = col.column(align=True)
+    col = layout.column()
+    sub = col.column()
     sub.active = scene.gp2m_play.mode != "SEQUENCE"
     sub.prop(comp.gp2m, "frame_in")
     out = sub.row(align=True)
@@ -1215,7 +1389,9 @@ class GP2M_PT_data_board(_DataPanel, bpy.types.Panel):
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw_header_preset(self, _context):
-        self.layout.operator("gp2m.rebuild_board", text="", icon="FILE_REFRESH", emboss=False)
+        row = self.layout.row(align=True)
+        row.operator("gp2m.rebuild_board", text="", icon="FILE_REFRESH", emboss=False)
+        help.button(row, "BOARD")
 
     def draw(self, _context):
         pass  # everything is in the sub-panels
@@ -1263,6 +1439,9 @@ class GP2M_PT_data_mix(_DataPanel, bpy.types.Panel):
     bl_parent_id = "GP2M_PT_data"
     bl_options = {"DEFAULT_CLOSED"}
 
+    def draw_header_preset(self, _context):
+        help.button(self.layout, "MIX")
+
     def draw(self, context):
         draw_mix(self.layout, active_composition(context).gp2m)
 
@@ -1282,6 +1461,9 @@ class GP2M_PT_data_play(_DataPanel, bpy.types.Panel):
     bl_label = "Sequencer e ascolto"
     bl_parent_id = "GP2M_PT_data"
     bl_options = {"DEFAULT_CLOSED"}
+
+    def draw_header_preset(self, _context):
+        help.button(self.layout, "LISTEN")
 
     def draw(self, _context):
         pass  # everything is in the sub-panels
@@ -1334,24 +1516,24 @@ class GP2M_PT_material_fx(_MaterialPanel, bpy.types.Panel):
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
-        fx = context.material.gp2m_fx
-        on = [label for label, _draw, amount in INSTRUMENT_FX if getattr(fx, amount) > 0]
-        row = self.layout.row()
-        row.active = bool(on)
-        row.label(text=", ".join(on) if on else "Nessuno attivo")
+        draw_instrument_fx_summary(self.layout, context.material.gp2m_fx)
 
 
-def _instrument_fx_panel(index, label, draw, amount):
+def _instrument_fx_panel(index, label, draw, amount, gate):
     idname = f"GP2M_PT_material_fx_{amount}"
+
+    def draw_header(self, context):
+        self.layout.prop(context.material.gp2m_fx, gate, text="")
 
     def draw_panel(self, context):
         fx = context.material.gp2m_fx
-        self.layout.active = getattr(fx, amount) > 0
+        self.layout.active = getattr(fx, gate)
         draw(self.layout, fx)
 
     return type(idname, (_MaterialPanel, bpy.types.Panel), {
         "bl_idname": idname, "bl_label": label, "bl_parent_id": "GP2M_PT_material_fx",
-        "bl_options": {"DEFAULT_CLOSED"}, "bl_order": index, "draw": draw_panel})
+        "bl_options": {"DEFAULT_CLOSED"}, "bl_order": index, "draw": draw_panel,
+        "draw_header": draw_header})
 
 
 MATERIAL_FX_PANELS = tuple(_instrument_fx_panel(i, *spec) for i, spec in enumerate(INSTRUMENT_FX))
@@ -1361,7 +1543,7 @@ class GP2M_PT_output(bpy.types.Panel):
     bl_space_type = "PROPERTIES"
     bl_region_type = "WINDOW"
     bl_context = "output"
-    bl_label = "Doodle Music"
+    bl_label = "Musica"
 
     def draw_header(self, _context):
         self.layout.label(icon="FILE_SOUND")
@@ -1373,7 +1555,7 @@ class GP2M_PT_output(bpy.types.Panel):
         layout = self.layout
         comp = active_composition(context)
         if comp is None:
-            layout.label(text="Seleziona una composizione per esportarla.", icon="INFO")
+            layout.label(text="Nessuna composizione selezionata", icon="INFO")
         else:
             layout.label(text=comp.name, **composition_icon(comp))
             draw_export(layout)
@@ -1384,7 +1566,7 @@ class GP2M_PT_scene(bpy.types.Panel):
     bl_space_type = "PROPERTIES"
     bl_region_type = "WINDOW"
     bl_context = "scene"
-    bl_label = "Composizioni musicali"
+    bl_label = "Musica"
 
     @classmethod
     def poll(cls, context):
@@ -1393,10 +1575,14 @@ class GP2M_PT_scene(bpy.types.Panel):
     def draw_header(self, _context):
         self.layout.label(icon="FILE_SOUND")
 
+    def draw_header_preset(self, _context):
+        help.button(self.layout, "LISTEN")
+
     def draw(self, context):
         layout = self.layout
         draw_play(layout, context.scene)
-        col = layout.column(align=True)
+        layout.separator()
+        col = layout.column()
         for obj in engine.scene_compositions(context.scene):
             row = col.row(align=True)
             row.label(text=obj.name, **composition_icon(obj))
@@ -1429,6 +1615,9 @@ class _CompositionPanel(_Panel):
 class GP2M_PT_main(_Panel, bpy.types.Panel):
     bl_label = "Doodle Music"
 
+    def draw_header(self, _context):
+        self.layout.label(icon="FILE_SOUND")
+
     def draw_header_preset(self, _context):
         help.button(self.layout, "MAIN")
 
@@ -1436,11 +1625,11 @@ class GP2M_PT_main(_Panel, bpy.types.Panel):
         layout = self.layout
         comp = active_composition(context)
         if comp is None:
-            layout.label(text="Nessuna composizione selezionata.")
-            col = layout.column(align=True)
+            layout.label(text="Nessuna composizione selezionata", icon="INFO")
+            col = layout.column()
             col.operator("gp2m.add_composition", icon="ADD")
-            col.operator("gp2m.import_midi", icon="IMPORT")
-            col.operator("gp2m.import_web", icon="URL")
+            col.operator("gp2m.import_midi", text="Importa MIDI…", icon="IMPORT")
+            col.operator("gp2m.import_web", text="Apri progetto web…", icon="URL")
             return
         draw_actions(layout, comp)
         draw_status(layout, comp)
@@ -1508,7 +1697,7 @@ def _sequencer_group(context):
 
 
 class GP2M_PT_sequencer_group(bpy.types.Panel):
-    """Volume, pan and mute of a group: they apply to everything in it."""
+    """Volume, pan e muto del gruppo: valgono per tutto quello che contiene"""
 
     bl_space_type = "SEQUENCE_EDITOR"
     bl_region_type = "UI"
@@ -1519,22 +1708,30 @@ class GP2M_PT_sequencer_group(bpy.types.Panel):
     def poll(cls, context):
         return _sequencer_group(context) is not None
 
+    def draw_header(self, _context):
+        self.layout.label(icon="FILE_SOUND")
+
     def draw(self, context):
         strip, comp, settings = _sequencer_group(context)
-        col = self.layout.column(align=True)
+        layout = self.layout
         if comp is None:
-            col.label(text="Composizioni: " + str(sum(
-                1 for inner in strip.strips if engine._is_composition_strip(inner))))
-            if engine.BUS_VOLUME in strip:
-                col.prop(strip, f'["{engine.BUS_VOLUME}"]', text="Volume", slider=True)
-            if engine.BUS_PAN in strip:
-                col.prop(strip, f'["{engine.BUS_PAN}"]', text="Pan", slider=True)
-            col.prop(strip, "mute", text="Muto")
+            count = sum(1 for inner in strip.strips if engine._is_composition_strip(inner))
+            layout.label(text=f"Composizioni: {count}", icon="SEQ_STRIP_META")
+            owner, volume, pan = strip, f'["{engine.BUS_VOLUME}"]', f'["{engine.BUS_PAN}"]'
+            has_volume, has_pan = engine.BUS_VOLUME in strip, engine.BUS_PAN in strip
         elif settings is not None:
-            col.label(text=comp.name, **composition_icon(comp))
-            col.prop(settings, "clip_volume", text="Volume", slider=True)
-            col.prop(settings, "pan_percent", text="Pan", slider=True)
-            col.prop(settings, "mute", text="Muto")
+            layout.label(text=comp.name, **composition_icon(comp))
+            owner, volume, pan = settings, "clip_volume", "pan_percent"
+            has_volume = has_pan = True
+        else:
+            return
+        col = _split(layout).column()
+        if has_volume:
+            col.prop(owner, volume, text="Volume", slider=True)
+        if has_pan:
+            col.prop(owner, pan, text="Pan", slider=True)
+        muted = owner.mute
+        col.prop(owner, "mute", text="Muto", icon=mute_icon(muted), toggle=True)
 
 
 classes = CHANGE_FAMILY_MENUS + (
