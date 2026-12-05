@@ -558,6 +558,38 @@ def test_timeline_fits_the_drum_rows():
     assert timeline.pitch_range(data) == (36, 60)  # a note below the board stays visible
 
 
+def test_timeline_percussion_get_their_own_row_at_the_bottom():
+    """Percussion hits go to a row of their own under the notes, one lane per sound
+    (kick at the bottom), and do not stretch the rows of the melody."""
+    kick, hat = (36, "KICK"), (42, "HIHAT")
+    data = {"notes": [(0.0, 1.0, 60, (1, 0, 0), "Piano", 100, None),
+                      (1.0, 2.0, 64, (1, 0, 0), "Piano", 100, None),
+                      (0.0, 0.05, 20, (0, 1, 0), "Batteria", 100, kick),
+                      (0.5, 0.55, 90, (0, 0, 1), "Batteria", 100, hat)],
+            "low": 60, "high": 72}
+    assert timeline.pitch_range(data) == (20, 90)  # without the row: everything mixed
+    assert timeline.pitch_range(data, skip_drums=True) == (60, 72)
+    lanes = timeline.drum_lanes([data, {"notes": [(0.0, 1.0, 60, (1, 0, 0))]}])
+    assert lanes == {kick: 0, hat: 1}
+    (ny0, ny1), strip = timeline.split_band(0.0, 100.0, len(lanes))
+    assert strip[0] == 0.0 and strip[1] < ny0 and ny1 == 100.0
+    assert timeline.split_band(0.0, 100.0, 0) == ((0.0, 100.0), None)
+    parts = timeline.note_geometry(data, 0.0, 24.0, lambda f: np.asarray(f) * 10.0, 2000,
+                                   ny0, ny1, drums=(strip[0], strip[1], lanes))
+
+    def ys(rgb):
+        found = [v for p, v, c, _w, _lw in parts if p == "TRIS" and c == rgb]
+        return np.concatenate(found)[:, 1]
+    melody, kicks, hats = ys((1, 0, 0)), ys((0, 1, 0)), ys((0, 0, 1))
+    assert melody.min() >= ny0 - 1e-4 and melody.max() <= ny1 + 1e-4
+    assert kicks.min() >= strip[0] - 1e-4 and kicks.max() <= strip[1] + 1e-4
+    assert hats.min() >= kicks.max() - 1e-4 and hats.max() <= strip[1] + 1e-4  # kick lowest
+    widths = [np.ptp(v[:, 0]) for p, v, c, _w, _lw in parts if c == (0, 1, 0)]
+    assert min(widths) >= timeline.DRUM_HIT_PIXELS - 1e-4  # a short hit stays visible
+    background = timeline.drum_row_geometry(strip, 2000, (1.0, 1.0, 1.0), 1.0)
+    assert [p for p, _v, _c in background] == ["TRIS", "LINES"]
+
+
 def test_timeline_notes_many_are_fast():
     import time
     notes = [(i * 0.01, i * 0.01 + 0.2, 40 + i % 40, (1, 0, 0), f"L{i % 5}", i % 127)

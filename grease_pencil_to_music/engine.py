@@ -1855,6 +1855,16 @@ def timeline_data(result, settings):
     return data
 
 
+def drum_lane(ident, pitch):
+    """Lane key of a percussion hit in the Timeline's percussion row: ``(General MIDI
+    drum note, instrument)``, so that the lanes go from the kick up to the cymbals; None
+    for an instrument with pitch (it stays among the notes)."""
+    inst = synth.get_instrument(ident)
+    if inst.gm_program >= 0:
+        return None
+    return (int(synth.midi_drum_note(ident, pitch)), inst.ident)
+
+
 def timeline_notes(notes, curves, settings):
     """Note blocks and pitch curves of the Timeline overlay (see timeline.note_geometry):
     each with its layer, so that it takes the layer's color, and its velocity."""
@@ -1866,8 +1876,8 @@ def timeline_notes(notes, curves, settings):
             found = colors[ident] = synth.get_instrument(ident).color
         return found
     bit = beat.is_beat(settings)
-    return {"notes": [(n.start, n.end, n.pitch, color(n.instrument), n.layer, n.velocity)
-                      for n in notes],
+    return {"notes": [(n.start, n.end, n.pitch, color(n.instrument), n.layer, n.velocity,
+                       drum_lane(n.instrument, n.pitch)) for n in notes],
             "curves": [(curve[0], curve[1], color(curve[2]),
                         curve[3] if len(curve) > 3 else "") for curve in curves],
             "curve_rate": interpret.CONTROL_RATE / 4,
