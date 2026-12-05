@@ -364,6 +364,16 @@
   tenendo premuto uno strumento lo senti suonare di più: un accordo arpeggiato che resta, o un
   piccolo ritmo per le percussioni.
 
+## 0.0.59
+
+- **Riga delle percussioni nella Timeline**: le note disegnate nella Timeline (pulsante con la
+  nota musicale accanto a Overlays) mettono i colpi di percussione in una riga a parte in basso,
+  con uno sfondo leggero e una linea sopra. Dentro la riga c'è una corsia sottile per ogni suono,
+  dalla cassa in basso ai piatti in alto (ordine General MIDI), condivisa da tutte le
+  composizioni mostrate. Le note dello strumento melodico restano sopra e non vengono più
+  schiacciate dai colpi fuori tavola; un colpo breve resta comunque un blocchetto visibile. Le
+  percussioni intonate (marimba, xilofono, vibrafono...) restano tra le note.
+
 ## 0.0.58
 
 - **Batteria acustica vera**: 18 colpi registrati da *Big Rusty Drums* di Karoryfer Samples

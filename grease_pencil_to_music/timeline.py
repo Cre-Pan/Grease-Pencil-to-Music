@@ -104,12 +104,19 @@ def _lighter(rgb, amount=0.45):
     return tuple(round(c + (1.0 - c) * amount, 3) for c in rgb)
 
 
-def pitch_range(data):
+def is_drum(note):
+    """True for a hit of an unpitched percussion: its 7th field is its lane key."""
+    return len(note) > 6 and note[6] is not None
+
+
+def pitch_range(data, skip_drums=False):
     """``(low, high)`` rows of the overlay: the board's (widened to the notes outside
     it), or with ``fit`` (beat: drums on any MIDI note) only the rows of the notes that
-    are there, so that the blocks are not thin lines."""
+    are there, so that the blocks are not thin lines. ``skip_drums``: the percussion
+    hits have their own row (:func:`split_band`) and do not count."""
     low, high = data["low"], data["high"]
-    pitches = [note[2] for note in data.get("notes") or ()]
+    pitches = [note[2] for note in data.get("notes") or ()
+               if not (skip_drums and is_drum(note))]
     if pitches and data.get("fit"):
         low, high = max(min(pitches) - 1, 0), min(max(pitches) + 1, 127)
     elif pitches:  # notes moved off the board (canon, harmony, Trasponi) stay visible
@@ -117,18 +124,52 @@ def pitch_range(data):
     return low, max(high, low + 1)
 
 
+# --- The percussion row (0.0.59) ------------------------------------------------------
+# Percussion hits get a row of their own at the bottom of the overlay, one thin lane per
+# sound (kick at the bottom, cymbals at the top, in General MIDI order), so that a drum
+# part does not get mixed with the melody nor stretch its rows.
+DRUM_GAP = 3.0  # pixels between the percussion row and the notes above it
+DRUM_LANE = 7.0  # pixels per lane when there is room
+DRUM_MIN = 10.0  # the row is never thinner than this...
+DRUM_SHARE = 0.4  # ...nor taller than this share of the overlay
+DRUM_HIT_PIXELS = 3.0  # a short hit is still a visible block
+
+
+def drum_lanes(datas):
+    """``{lane key: index}`` (0 = bottom) of the percussion hits of several
+    compositions, so that they share the lanes of one row."""
+    keys = set()
+    for data in datas:
+        keys.update(tuple(note[6]) for note in data.get("notes") or () if is_drum(note))
+    return {key: index for index, key in enumerate(sorted(keys))}
+
+
+def split_band(y0, y1, lane_count):
+    """``((y0, y1) of the notes, (y0, y1) of the percussion row or None)``: the row
+    takes the bottom of the overlay band."""
+    if not lane_count:
+        return (y0, y1), None
+    height = y1 - y0
+    strip = min(max(lane_count * DRUM_LANE, DRUM_MIN), height * DRUM_SHARE)
+    gap = min(DRUM_GAP, height * 0.05)
+    return (y0 + strip + gap, y1), (y0, y0 + strip)
+
+
 def note_geometry(data, start_frame, fps, to_x, width, y0, y1, show_notes=True,
-                  show_curves=True, color_of=None):
+                  show_curves=True, color_of=None, drums=None):
     """Note blocks and pitch curves of one composition (vectorized).
 
-    ``data["notes"]``: ``(start, end, pitch, color[, layer[, velocity]])`` in seconds;
+    ``data["notes"]``: ``(start, end, pitch, color[, layer[, velocity[, lane]]])`` in
+    seconds (``lane``: the key of a percussion hit, None for a note);
     ``data["curves"]``: ``(start, pitch curve, color[, layer])``. ``color_of(layer)``
     gives the RGB of a layer (its color in the Sequencer) or None to keep the
-    instrument's color. Returns ``[(primitive, vertices, rgb, weight, line width)]``:
+    instrument's color. ``drums``: ``(y0, y1, {lane key: index})`` of the percussion
+    row (:func:`split_band`, :func:`drum_lanes`); without it the hits stay on the rows
+    of their pitch. Returns ``[(primitive, vertices, rgb, weight, line width)]``:
     the blocks (``TRIS``, paler for soft notes), a light mark where each note starts
     and the curves (``LINES``)."""
     out = []
-    low, high = pitch_range(data)
+    low, high = pitch_range(data, skip_drums=drums is not None)
     span = max(high - low + 1, 1)
     row = (y1 - y0) / span
     thickness = max(row * 0.82 if row >= 5.0 else row, 2.0)
@@ -144,18 +185,34 @@ def note_geometry(data, start_frame, fps, to_x, width, y0, y1, show_notes=True,
 
     notes = data.get("notes") or ()
     if show_notes and len(notes):
-        starts = np.fromiter((n[0] for n in notes), np.float64, len(notes))
-        ends = np.fromiter((n[1] for n in notes), np.float64, len(notes))
-        pitches = np.fromiter((n[2] for n in notes), np.float64, len(notes))
+        count = len(notes)
+        starts = np.fromiter((n[0] for n in notes), np.float64, count)
+        ends = np.fromiter((n[1] for n in notes), np.float64, count)
+        pitches = np.fromiter((n[2] for n in notes), np.float64, count)
         velocity = np.fromiter((n[5] if len(n) > 5 else 100 for n in notes), np.float64,
-                               len(notes))
+                               count)
         rgbs = [color(n[3], n[4] if len(n) > 4 else "") for n in notes]
         xa = np.asarray(to_x(start_frame + starts * fps), dtype=np.float64)
         xb = np.asarray(to_x(start_frame + ends * fps), dtype=np.float64)
-        visible = (xb >= 0) & (xa <= width) & (pitches >= low) & (pitches <= high)
+        visible = (xb >= 0) & (xa <= width)
         xb = np.maximum(xb, xa + 2.0)
         ya = y0 + (pitches - low) * row + (row - thickness) / 2.0
         yb = ya + thickness
+        tall = np.full(count, thickness)
+        drum = np.zeros(count, dtype=bool)
+        if drums is not None:
+            dy0, dy1, lanes = drums
+            drum = np.fromiter((is_drum(n) for n in notes), bool, count)
+            if np.any(drum):
+                lane = np.fromiter((lanes.get(tuple(n[6]), 0) if is_drum(n) else 0
+                                    for n in notes), np.float64, count)
+                lane_row = (dy1 - dy0) / max(len(lanes), 1)
+                lane_thick = max(lane_row * 0.8 if lane_row >= 5.0 else lane_row, 2.0)
+                ya = np.where(drum, dy0 + lane * lane_row + (lane_row - lane_thick) / 2.0, ya)
+                yb = np.where(drum, ya + lane_thick, yb)
+                tall = np.where(drum, lane_thick, tall)
+                xb = np.where(drum, np.maximum(xb, xa + DRUM_HIT_PIXELS), xb)
+        visible &= drum | ((pitches >= low) & (pitches <= high))
         level = np.clip(np.ceil(velocity / 127.0 * VELOCITY_LEVELS), 1, VELOCITY_LEVELS)
         palette = sorted(set(rgbs))
         position = {rgb: k for k, rgb in enumerate(palette)}
@@ -167,7 +224,7 @@ def note_geometry(data, start_frame, fps, to_x, width, y0, y1, show_notes=True,
                 if np.any(pick):
                     out.append(("TRIS", _rects(xa[pick], ya[pick], xb[pick], yb[pick]), rgb,
                                 0.45 + 0.55 * lv / VELOCITY_LEVELS, 1.0))
-            pick = visible & (index == k) & (xb - xa >= 6.0) & (thickness >= 3.0)
+            pick = visible & (index == k) & (xb - xa >= 6.0) & (tall >= 3.0)
             if np.any(pick):
                 out.append(("TRIS", _rects(xa[pick], ya[pick], mark[pick], yb[pick]),
                             _lighter(rgb), 1.0, 1.0))
@@ -190,6 +247,18 @@ def note_geometry(data, start_frame, fps, to_x, width, y0, y1, show_notes=True,
         for rgb, segments in lines.items():
             out.append(("LINES", np.concatenate(segments).astype(np.float32), rgb, 1.0, 2.0))
     return out
+
+
+def drum_row_geometry(strip, width, rgb, alpha):
+    """The percussion row's band: a faint background and a line above it, so that it
+    reads as a row of its own. ``[(primitive, vertices, rgba)]``."""
+    dy0, dy1 = strip
+    top = dy1 + 1.0
+    background = _rects(np.array([0.0]), np.array([dy0]), np.array([float(width)]),
+                        np.array([dy1]))
+    line = np.array([[0.0, top], [float(width), top]], dtype=np.float32)
+    rgb = tuple(rgb)[:3]
+    return [("TRIS", background, (*rgb, 0.08 * alpha)), ("LINES", line, (*rgb, 0.45 * alpha))]
 
 
 # --- Sources -----------------------------------------------------------------------
@@ -514,11 +583,19 @@ def _build(context, scene, settings, skey, region, view):
                 to_x(frames), amplitude, y0, y1, settings.wave_style):
             add(primitive, vertices, (*color, 0.35 * alpha * weight))
 
+    lanes = drum_lanes(data for data, *_rest in items) if settings.show_notes else {}
+    (ny0, ny1), strip = split_band(y0, y1, len(lanes))
+    drums = None
+    if strip is not None:
+        drums = (strip[0], strip[1], lanes)
+        for primitive, vertices, rgba in drum_row_geometry(strip, region.width,
+                                                           settings.wave_color, alpha):
+            add(primitive, vertices, rgba)
     for data, start, _end, obj in items:
         color_of = layer_colors(obj) if settings.color_by_layer else None
         for primitive, vertices, rgb, weight, width in note_geometry(
-                data, start, fps, to_x, region.width, y0, y1, settings.show_notes,
-                settings.show_optical, color_of):
+                data, start, fps, to_x, region.width, ny0, ny1, settings.show_notes,
+                settings.show_optical, color_of, drums):
             add(primitive, vertices, (*rgb, alpha * weight), width)
     return out
 
