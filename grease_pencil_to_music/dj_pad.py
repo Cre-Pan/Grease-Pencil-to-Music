@@ -128,6 +128,7 @@ class GP2M_MT_filter_presets(bpy.types.Menu):
 # --- XY pad ------------------------------------------------------------------------------
 
 _pad = {}  # the open pad: area pointer, composition and layer names, dragging, keyed
+_serial = [0]  # which pad operator owns _pad (opening a new pad ends the old one)
 
 
 def _scale():
@@ -282,8 +283,10 @@ class GP2M_OT_filter_pad(bpy.types.Operator):
         if _pad.get("handle") is not None:  # one pad at a time
             bpy.types.SpaceView3D.draw_handler_remove(_pad["handle"], "WINDOW")
         _pad.clear()
+        _serial[0] += 1
+        self.serial = _serial[0]
         _pad.update(area=area.as_pointer(), comp=comp.name, layer=layer.name, dragging=False,
-                    changed=False, recording=self._recording(context))
+                    changed=False, recording=self._recording(context), serial=self.serial)
         _pad["handle"] = bpy.types.SpaceView3D.draw_handler_add(_draw, (), "WINDOW",
                                                                 "POST_PIXEL")
         self.area, self.region = area, region
@@ -326,6 +329,10 @@ class GP2M_OT_filter_pad(bpy.types.Operator):
         return {"FINISHED"} if changed else {"CANCELLED"}
 
     def modal(self, context, event):
+        if _pad.get("serial") != self.serial:
+            # Another pad was opened (one at a time): this one ends without touching it
+            # (FINISHED: what it changed before stays in its Undo step).
+            return {"FINISHED"}
         try:
             self.region.width  # the area was closed or the screen changed
         except ReferenceError:

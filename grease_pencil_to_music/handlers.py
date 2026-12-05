@@ -199,8 +199,9 @@ def flush(background=False):
 
 
 def _signature():
-    """Changes when objects are added, deleted, renamed or duplicated."""
-    return hash(tuple(sorted(bpy.data.objects.keys())))
+    """Changes when objects are added, deleted, renamed or duplicated. (Blender keeps
+    ``bpy.data.objects`` sorted by name: no sorting here, it ran at every update.)"""
+    return hash(tuple(bpy.data.objects.keys()))
 
 
 def _modal_running(test):
@@ -695,6 +696,8 @@ def on_load_post(*_args):
     _layer_syncs.clear()  # names of the previous file
     _layer_names.clear()
     _shade_scenes.clear()
+    _previews.clear()  # names of the previous file
+    _popup_queue.clear()
     board._pending.clear()
     for scene in bpy.data.scenes:
         _scene_timing[scene.name] = _timing(scene)
@@ -873,4 +876,7 @@ def unregister():
     engine.stop_background()
     _layer_syncs.clear()
     _shade_scenes.clear()
+    _previews.clear()
+    _dirty.clear()
+    _full.clear()
     board._pending.clear()
