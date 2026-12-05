@@ -133,7 +133,9 @@ def _draw_rhythm_window(layout, context):
 
 
 class GP2M_MT_add_instrument(bpy.types.Menu):
-    """Instruments that can be added to a layer (the layer comes from the context)."""
+    """Aggiungi uno strumento al livello"""
+
+    # The layer comes from the context ("gp2m_layer").
 
     bl_idname = "GP2M_MT_add_instrument"
     bl_label = "Aggiungi strumento"
@@ -143,7 +145,9 @@ class GP2M_MT_add_instrument(bpy.types.Menu):
 
 
 class GP2M_MT_change_instrument(bpy.types.Menu):
-    """Instruments for the layer (or the instrument slot) taken from the context."""
+    """Cambia lo strumento del livello: i tratti restano e suonano con quello nuovo"""
+
+    # The layer (or the instrument slot) comes from the context.
 
     bl_idname = "GP2M_MT_change_instrument"
     bl_label = "Cambia strumento"
@@ -153,8 +157,10 @@ class GP2M_MT_change_instrument(bpy.types.Menu):
 
 
 class GP2M_MT_instrument_category(bpy.types.Menu):
-    """The categories of instruments: choosing one gives its first instrument (the one
-    in use if it is already there); the instrument is chosen in the menu beside it."""
+    """Scegli la famiglia di strumenti: l'altro menu sceglie lo strumento della famiglia"""
+
+    # Choosing a category gives its first instrument (the one in use if it is already
+    # there); the instrument is chosen in the menu beside it.
 
     bl_idname = "GP2M_MT_instrument_category"
     bl_label = "Categoria"
@@ -220,7 +226,9 @@ def _change_target(context):
 
 
 class GP2M_MT_layer_specials(bpy.types.Menu):
-    """Like Blender's layer specials menu (the board layers are never touched)."""
+    """Copia e incolla, duplica, mostra, blocca, unisci e raggruppa i livelli"""
+
+    # Like Blender's layer specials menu (the board layers are never touched).
 
     bl_idname = "GP2M_MT_layer_specials"
     bl_label = "Livelli e gruppi"
@@ -527,7 +535,7 @@ def draw_layer_instruments(layout, comp, layer, settings):
                         index == comp.active_material_index)
     if not own:
         col.label(text="Nessuno strumento", icon="INFO")
-    add = layout.row()
+    add = layout.row(align=True)
     if settings is not None:
         add.context_pointer_set("gp2m_layer", settings)
     add.menu("GP2M_MT_add_instrument", text="Aggiungi strumento", icon="SPEAKER")
@@ -567,7 +575,7 @@ def draw_layer_reading(layout, s):
     if s.mode == "LEGATO":
         sub.prop(s, "glide")
     if s.mode in ("LEGATO", "OPTICAL_LEGATO"):
-        sub.prop(s, "legato_gap", text="Unisci entro (battiti)")
+        sub.prop(s, "legato_gap")
         sub.prop(s, "legato_strength", slider=True)
     col.prop(s, "fill_mode")
     col.prop(s, "harmony")
@@ -600,10 +608,10 @@ def draw_mod_mirror(layout, s):
     sub = col.column(align=True)
     row = sub.row(align=True)
     row.active = s.mirror_time
-    row.prop(s, "mirror_time_center", text="Centro tempo", slider=True)
+    row.prop(s, "mirror_time_center", slider=True)
     row = sub.row(align=True)
     row.active = s.mirror_pitch
-    row.prop(s, "mirror_pitch_center", text="Centro altezza", slider=True)
+    row.prop(s, "mirror_pitch_center", slider=True)
 
 
 def draw_mod_transpose(layout, s):
@@ -623,29 +631,38 @@ def draw_mod_fade(layout, s):
 def draw_mod_noise(layout, s):
     col = _split(layout)
     sub = col.column(align=True)
-    sub.prop(s, "noise_pitch", text="Altezza")
+    sub.prop(s, "noise_pitch")
     sub.prop(s, "noise_width", slider=True)
-    sub.prop(s, "noise_time", text="Tempo")
+    sub.prop(s, "noise_time")
     sub = col.column(align=True)
     sub.prop(s, "noise_scale")
     sub.prop(s, "noise_seed")
 
 
-def draw_fx_echo(layout, s):
+AMOUNT = "Quantità"  # the first slider of every effect: how much of it is heard
+
+
+def draw_fx_echo(layout, s, amount_gates=False):
+    """Eco of a layer or of an instrument (the same controls; an instrument has no
+    checkbox: with ``amount_gates`` the rest is greyed while the amount is zero)."""
     col = _split(layout).column(align=True)
-    col.prop(s, "delay_mix", text="Quantità", slider=True)
-    col.prop(s, "delay_beats", text="Tempo (battiti)")
-    col.prop(s, "delay_feedback", slider=True)
+    col.prop(s, "delay_mix", text=AMOUNT, slider=True)
+    sub = col.column(align=True)
+    sub.active = not amount_gates or s.delay_mix > 0
+    sub.prop(s, "delay_beats", text="Tempo (battiti)")
+    sub.prop(s, "delay_feedback", slider=True)
 
 
-def draw_fx_reverb(layout, s):
+def draw_fx_reverb(layout, s, amount_gates=False):
     col = _split(layout).column(align=True)
-    col.prop(s, "reverb_mix", text="Quantità", slider=True)
-    col.prop(s, "reverb_size", slider=True)
+    col.prop(s, "reverb_mix", text=AMOUNT, slider=True)
+    sub = col.column(align=True)
+    sub.active = not amount_gates or s.reverb_mix > 0
+    sub.prop(s, "reverb_size", slider=True)
 
 
-def draw_fx_lofi(layout, s):
-    _split(layout).prop(s, "lofi", text="Quantità", slider=True)
+def draw_fx_lofi(layout, s, amount_gates=False):
+    _split(layout).prop(s, "lofi", text=AMOUNT, slider=True)
 
 
 def draw_fx_varispeed(layout, s):
@@ -653,26 +670,28 @@ def draw_fx_varispeed(layout, s):
 
 
 def draw_fx_vinyl(layout, s):
-    col = _split(layout).column(align=True)
-    col.prop(s, "vinyl_amount", slider=True)
-    col.prop(s, "vinyl_mode", text="")
+    col = _split(layout)
+    col.prop(s, "vinyl_mode")
+    sub = col.column(align=True)
+    sub.prop(s, "vinyl_amount", slider=True)
     if s.vinyl_mode == "CYCLE":
-        col.prop(s, "vinyl_beats")
-        col.prop(s, "vinyl_every")
+        sub.prop(s, "vinyl_beats")
+        sub.prop(s, "vinyl_every")
 
 
 def draw_fx_repeat(layout, s):
     col = _split(layout).column(align=True)
-    col.prop(s, "repeat_mix", text="Quantità", slider=True)
+    col.prop(s, "repeat_mix", text=AMOUNT, slider=True)
     col.prop(s, "repeat_beats")
     col.prop(s, "repeat_every")
 
 
 def draw_fx_gate(layout, s):
-    col = _split(layout).column(align=True)
-    col.prop(s, "gate_shape", text="")
-    col.prop(s, "gate_depth", slider=True)
-    col.prop(s, "gate_beats")
+    col = _split(layout)
+    col.prop(s, "gate_shape")
+    sub = col.column(align=True)
+    sub.prop(s, "gate_depth", slider=True)
+    sub.prop(s, "gate_beats")
 
 
 def draw_fx_perform(layout, _s):
@@ -696,7 +715,7 @@ def draw_fx_modulation(layout, s):
     col = _split(layout)
     col.row().prop(s, "mod_kind", expand=True)
     sub = col.column(align=True)
-    sub.prop(s, "mod_mix", slider=True)
+    sub.prop(s, "mod_mix", text=AMOUNT, slider=True)
     sub.prop(s, "mod_rate")
     sub.prop(s, "mod_depth", slider=True)
     row = sub.row(align=True)
@@ -708,7 +727,7 @@ def draw_fx_vocal(layout, s):
     col = _split(layout)
     col.prop(s, "vocal_kind")
     sub = col.column(align=True)
-    sub.prop(s, "vocal_mix", slider=True)
+    sub.prop(s, "vocal_mix", text=AMOUNT, slider=True)
     row = sub.row(align=True)
     row.active = s.vocal_kind in ("TALK", "UNDERWATER")
     row.prop(s, "vocal_rate")
@@ -717,18 +736,18 @@ def draw_fx_vocal(layout, s):
 
 def draw_fx_pitch(layout, s):
     col = _split(layout).column(align=True)
+    col.prop(s, "pitch_mix", text=AMOUNT, slider=True)
     col.prop(s, "pitch_shift")
-    col.prop(s, "pitch_mix", slider=True)
 
 
 def draw_fx_filter(layout, s):
     col = _split(layout)
     col.row().prop(s, "filter_type", expand=True)
     sub = col.column(align=True)
+    sub.prop(s, "filter_mix", text=AMOUNT, slider=True)
     sub.prop(s, "filter_cutoff", slider=True)
     sub.prop(s, "filter_hz")
     sub.prop(s, "filter_resonance", slider=True)
-    sub.prop(s, "filter_mix", slider=True)
     row = col.row(align=True)
     row.operator("gp2m.filter_pad", text="Pad XY", icon="MOUSE_MOVE")
     row.menu("GP2M_MT_filter_presets", text="Preset", icon="PRESET")
@@ -738,7 +757,7 @@ def draw_fx_canon(layout, s):
     col = _split(layout).column(align=True)
     col.prop(s, "canon_voices", text="Voci")
     col.prop(s, "canon_delay")
-    col.prop(s, "canon_transpose", text="Trasposizione")
+    col.prop(s, "canon_transpose")
 
 
 # (key, label, parent key, draw, checkbox, help) of the sub-panels under the layer list,
@@ -777,7 +796,7 @@ LAYER_PANELS = (
     ("mod_transpose", "Trasponi", "mods", draw_mod_transpose, "use_transpose", None),
     ("mod_fade", "Fade", "mods", draw_mod_fade, "use_fade", None),
     ("mod_noise", "Noise", "mods", draw_mod_noise, "use_noise", None),
-    ("fx", "Effetti", None, None, None, None),
+    ("fx", "Effetti", None, None, None, "EFFECTS"),
     ("fx_echo", "Eco", "fx", draw_fx_echo, "use_echo", None),
     ("fx_reverb", "Riverbero", "fx", draw_fx_reverb, "use_reverb", None),
     ("fx_lofi", "Lo-fi", "fx", draw_fx_lofi, "use_lofi", None),
@@ -872,7 +891,7 @@ def draw_status(layout, comp):
     if st.get("error"):
         box = layout.box()
         box.alert = True
-        box.label(text="Errore nella generazione:", icon="ERROR")
+        box.label(text="Errore nella generazione", icon="ERROR")
         box.label_multiline(text=st["error"], max_lines=6)
     stats = st.get("stats")
     if stats:
@@ -1011,7 +1030,7 @@ def draw_reading(layout, s):
     sub.prop(s, "swing", slider=True)
     sub.prop(s, "quantize_strength", slider=True)
     col.prop(s, "min_note")
-    layout.prop(s, "use_modifiers", text="Modificatori di Blender")
+    layout.prop(s, "use_modifiers")
 
 
 def draw_mix(layout, s):
@@ -1030,24 +1049,15 @@ def draw_master(layout, s):
 
 
 def draw_fx_instrument_echo(layout, fx):
-    col = _split(layout).column(align=True)
-    col.prop(fx, "delay_mix", text="Quantità", slider=True)
-    sub = col.column(align=True)
-    sub.active = fx.delay_mix > 0
-    sub.prop(fx, "delay_beats")
-    sub.prop(fx, "delay_feedback", slider=True)
+    draw_fx_echo(layout, fx, amount_gates=True)
 
 
 def draw_fx_instrument_reverb(layout, fx):
-    col = _split(layout).column(align=True)
-    col.prop(fx, "reverb_mix", text="Quantità", slider=True)
-    sub = col.column(align=True)
-    sub.active = fx.reverb_mix > 0
-    sub.prop(fx, "reverb_size", slider=True)
+    draw_fx_reverb(layout, fx, amount_gates=True)
 
 
 def draw_fx_instrument_lofi(layout, fx):
-    _split(layout).prop(fx, "lofi", text="Quantità", slider=True)
+    draw_fx_lofi(layout, fx, amount_gates=True)
 
 
 # (label, draw, amount) of the instrument effects: no checkboxes, an amount at zero is off.
@@ -1215,7 +1225,9 @@ class GP2M_PT_data_board(_DataPanel, bpy.types.Panel):
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw_header_preset(self, _context):
-        self.layout.operator("gp2m.rebuild_board", text="", icon="FILE_REFRESH", emboss=False)
+        row = self.layout.row(align=True)
+        row.operator("gp2m.rebuild_board", text="", icon="FILE_REFRESH", emboss=False)
+        help.button(row, "BOARD")
 
     def draw(self, _context):
         pass  # everything is in the sub-panels
@@ -1263,6 +1275,9 @@ class GP2M_PT_data_mix(_DataPanel, bpy.types.Panel):
     bl_parent_id = "GP2M_PT_data"
     bl_options = {"DEFAULT_CLOSED"}
 
+    def draw_header_preset(self, _context):
+        help.button(self.layout, "MIX")
+
     def draw(self, context):
         draw_mix(self.layout, active_composition(context).gp2m)
 
@@ -1282,6 +1297,9 @@ class GP2M_PT_data_play(_DataPanel, bpy.types.Panel):
     bl_label = "Sequencer e ascolto"
     bl_parent_id = "GP2M_PT_data"
     bl_options = {"DEFAULT_CLOSED"}
+
+    def draw_header_preset(self, _context):
+        help.button(self.layout, "LISTEN")
 
     def draw(self, _context):
         pass  # everything is in the sub-panels
@@ -1361,7 +1379,7 @@ class GP2M_PT_output(bpy.types.Panel):
     bl_space_type = "PROPERTIES"
     bl_region_type = "WINDOW"
     bl_context = "output"
-    bl_label = "Doodle Music"
+    bl_label = "Musica"
 
     def draw_header(self, _context):
         self.layout.label(icon="FILE_SOUND")
@@ -1373,7 +1391,7 @@ class GP2M_PT_output(bpy.types.Panel):
         layout = self.layout
         comp = active_composition(context)
         if comp is None:
-            layout.label(text="Seleziona una composizione per esportarla.", icon="INFO")
+            layout.label(text="Nessuna composizione selezionata", icon="INFO")
         else:
             layout.label(text=comp.name, **composition_icon(comp))
             draw_export(layout)
@@ -1384,7 +1402,7 @@ class GP2M_PT_scene(bpy.types.Panel):
     bl_space_type = "PROPERTIES"
     bl_region_type = "WINDOW"
     bl_context = "scene"
-    bl_label = "Composizioni musicali"
+    bl_label = "Musica"
 
     @classmethod
     def poll(cls, context):
@@ -1393,9 +1411,13 @@ class GP2M_PT_scene(bpy.types.Panel):
     def draw_header(self, _context):
         self.layout.label(icon="FILE_SOUND")
 
+    def draw_header_preset(self, _context):
+        help.button(self.layout, "LISTEN")
+
     def draw(self, context):
         layout = self.layout
         draw_play(layout, context.scene)
+        layout.separator()
         col = layout.column(align=True)
         for obj in engine.scene_compositions(context.scene):
             row = col.row(align=True)
@@ -1429,6 +1451,9 @@ class _CompositionPanel(_Panel):
 class GP2M_PT_main(_Panel, bpy.types.Panel):
     bl_label = "Doodle Music"
 
+    def draw_header(self, _context):
+        self.layout.label(icon="FILE_SOUND")
+
     def draw_header_preset(self, _context):
         help.button(self.layout, "MAIN")
 
@@ -1436,11 +1461,11 @@ class GP2M_PT_main(_Panel, bpy.types.Panel):
         layout = self.layout
         comp = active_composition(context)
         if comp is None:
-            layout.label(text="Nessuna composizione selezionata.")
+            layout.label(text="Nessuna composizione selezionata", icon="INFO")
             col = layout.column(align=True)
             col.operator("gp2m.add_composition", icon="ADD")
-            col.operator("gp2m.import_midi", icon="IMPORT")
-            col.operator("gp2m.import_web", icon="URL")
+            col.operator("gp2m.import_midi", text="Importa MIDI…", icon="IMPORT")
+            col.operator("gp2m.import_web", text="Apri progetto web…", icon="URL")
             return
         draw_actions(layout, comp)
         draw_status(layout, comp)
@@ -1508,7 +1533,7 @@ def _sequencer_group(context):
 
 
 class GP2M_PT_sequencer_group(bpy.types.Panel):
-    """Volume, pan and mute of a group: they apply to everything in it."""
+    """Volume, pan e muto del gruppo: valgono per tutto quello che contiene"""
 
     bl_space_type = "SEQUENCE_EDITOR"
     bl_region_type = "UI"
@@ -1519,22 +1544,30 @@ class GP2M_PT_sequencer_group(bpy.types.Panel):
     def poll(cls, context):
         return _sequencer_group(context) is not None
 
+    def draw_header(self, _context):
+        self.layout.label(icon="FILE_SOUND")
+
     def draw(self, context):
         strip, comp, settings = _sequencer_group(context)
-        col = self.layout.column(align=True)
+        layout = self.layout
         if comp is None:
-            col.label(text="Composizioni: " + str(sum(
-                1 for inner in strip.strips if engine._is_composition_strip(inner))))
-            if engine.BUS_VOLUME in strip:
-                col.prop(strip, f'["{engine.BUS_VOLUME}"]', text="Volume", slider=True)
-            if engine.BUS_PAN in strip:
-                col.prop(strip, f'["{engine.BUS_PAN}"]', text="Pan", slider=True)
-            col.prop(strip, "mute", text="Muto")
+            count = sum(1 for inner in strip.strips if engine._is_composition_strip(inner))
+            layout.label(text=f"Composizioni: {count}", icon="SEQ_STRIP_META")
+            owner, volume, pan = strip, f'["{engine.BUS_VOLUME}"]', f'["{engine.BUS_PAN}"]'
+            has_volume, has_pan = engine.BUS_VOLUME in strip, engine.BUS_PAN in strip
         elif settings is not None:
-            col.label(text=comp.name, **composition_icon(comp))
-            col.prop(settings, "clip_volume", text="Volume", slider=True)
-            col.prop(settings, "pan_percent", text="Pan", slider=True)
-            col.prop(settings, "mute", text="Muto")
+            layout.label(text=comp.name, **composition_icon(comp))
+            owner, volume, pan = settings, "clip_volume", "pan_percent"
+            has_volume = has_pan = True
+        else:
+            return
+        col = _split(layout).column(align=True)
+        if has_volume:
+            col.prop(owner, volume, text="Volume", slider=True)
+        if has_pan:
+            col.prop(owner, pan, text="Pan", slider=True)
+        muted = owner.mute
+        col.prop(owner, "mute", text="Muto", icon=mute_icon(muted), toggle=True)
 
 
 classes = CHANGE_FAMILY_MENUS + (

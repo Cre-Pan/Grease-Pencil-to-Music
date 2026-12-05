@@ -364,6 +364,33 @@
   tenendo premuto uno strumento lo senti suonare di più: un accordo arpeggiato che resta, o un
   piccolo ritmo per le percussioni.
 
+## 0.0.59
+
+- **Interfaccia coerente in tutto l'add-on**:
+  - **Effetti**: ognuno comincia con **Quantità** (anche Intonazione e Filtro, che prima la
+    avevano in fondo o la chiamavano *Mix*), poi le sue regolazioni. *Forma* di Gate / Tremolo e
+    *Quando* di Stop disco hanno la loro etichetta e stanno in colonna con il resto.
+  - Gli **effetti dello strumento** (Materiale) usano gli stessi controlli e le stesse parole
+    degli effetti del livello (*Tempo (battiti)* invece di *Tempo eco (battiti)*).
+  - Le **unità** restano nelle etichette: *Trasposizione (semitoni)*, *Altezza (semitoni)* e
+    *Tempo (battiti)* di Noise, *Centro nel tempo* / *Centro in altezza* di Simmetria, *Unisci
+    tratti entro (battiti)*.
+  - **?** in più pannelli: *Tavola e tempo*, *Effetti*, *Mix*, *Sequencer e ascolto* e il
+    pannello della Scena hanno la loro spiegazione, come gli altri.
+  - I pannelli principali si chiamano **Musica** con la nota in ogni scheda delle Proprietà
+    (Dati oggetto, Output, Scena); anche *Doodle Music* nella barra laterale e *Gruppo* nel
+    Sequencer hanno la nota.
+  - **Suggerimenti in italiano** anche sui menu degli strumenti, sul menu ▾ dei livelli, sul
+    pannello Gruppo del Sequencer e sulla selezione delle copie (prima erano in inglese).
+  - **Preferenze** disposte come i pannelli (etichette a sinistra, valori a destra); il preset di
+    mappatura in uso resta evidenziato; lo spessore di registrazione sta con la Tastiera MIDI.
+  - *Gruppo* nel Sequencer: volume e pan in colonna, muto con l'altoparlante come nelle liste.
+  - Testi uniformi: niente punti finali nelle etichette, *Importa MIDI…* e *Apri progetto
+    web…* con i puntini (aprono una finestra), *File → Importa → Composizione musicale (.mid)*
+    come in Esporta, *Modificatori di Blender* con lo stesso nome nel pannello, negli avvisi e
+    nel messaggio che compare aggiungendo un modificatore (che indicava un pannello che non
+    c'è più).
+
 ## 0.0.58
 
 - **Batteria acustica vera**: 18 colpi registrati da *Big Rusty Drums* di Karoryfer Samples

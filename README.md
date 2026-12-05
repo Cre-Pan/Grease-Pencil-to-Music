@@ -69,10 +69,10 @@ disegna su una tavola, e la tavola suona.
 |---|---|
 | Proprietà → **Dati oggetto** → Musica | stato, tavola e tempo, lettura, **livelli con i loro strumenti**, canone, canale del Sequencer, **un canale per livello** |
 | Proprietà → **Materiale** → Strumento musicale | tipo di strumento, volume, campione, effetti dello strumento |
-| Proprietà → **Output** | export WAV / MP3 / MIDI, mix di tutta la scena |
-| Proprietà → **Scena** | ascolto delle composizioni (canali, ordine, muto) |
-| *File → Import / Export* | MIDI → Grease Pencil; composizione in WAV / MP3 / MIDI; **progetto della web app (.json)** |
-| **?** nell'intestazione dei pannelli | spiega quella parte (come il **?** della web app) |
+| Proprietà → **Output** → Musica | export WAV / MP3 / MIDI, mix di tutta la scena |
+| Proprietà → **Scena** → Musica | ascolto delle composizioni (canali, ordine, muto) |
+| *File → Import / Export* | composizione da MIDI; composizione in WAV / MP3 / MIDI; **progetto della web app (.json)** |
+| **?** nell'intestazione dei pannelli | spiega quella parte (come il **?** della web app): c'è in ogni pannello principale e in Tavola e tempo, Scala e ritmo, Modificatori, Effetti, Mix, Sequencer e ascolto |
 | Barra laterale **N → Musica** | versione compatta per quando disegni |
 | Preferences dell'add-on | mappatura degli attributi (con preset), valori delle nuove composizioni, tastiera MIDI |
 
@@ -490,7 +490,7 @@ pagina il messaggio `{ doodlePencil: "squeeze" }`.
 - Senza *Sezioni da keyframe* viene letto solo il keyframe attivo all'inizio della scena.
 - Le librerie SF2/SFZ usano un campione per tasto (niente strati di velocity né inviluppi
   del SoundFont).
-- Con *Usa modificatori* vengono letti i tratti del frame corrente.
+- Con *Modificatori di Blender* vengono letti i tratti del frame corrente.
 - Gli effetti visivi (shader effects) non cambiano il suono.
 - La Chitarra non fa glissandi in modalità ottica.
 

@@ -1105,7 +1105,7 @@ class GP2M_CompositionSettings(bpy.types.PropertyGroup):
                                   description="I modificatori dei livelli (Array, Simmetria, "
                                   "Trasponi, Fade, Noise) cambiano anche il disegno, non solo "
                                   "il suono. I tratti restano come disegnati")
-    use_modifiers: BoolProperty(name="Usa modificatori", default=False,
+    use_modifiers: BoolProperty(name="Modificatori di Blender", default=False,
                                 description="Legge i tratti dopo modificatori come Noise o "
                                 "Array (dati valutati) invece dei tratti originali",
                                 update=_sound_changed)

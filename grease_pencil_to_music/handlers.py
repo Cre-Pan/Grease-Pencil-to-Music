@@ -433,8 +433,9 @@ def _check_stack(obj):
 
 def _draw_stack_popup(menu, _context):
     layout = menu.layout
-    layout.label(text="Modificatori ed effetti non cambiano il suono:")
-    layout.label(text="attiva 'Usa modificatori' (Proprietà → Dati oggetto → Musica → Lettura).")
+    layout.label(text="I modificatori di Blender non cambiano il suono", icon="INFO")
+    layout.label(text="Per sentirli: Proprietà → Dati oggetto → Musica → Scala e ritmo → "
+                 "Modificatori di Blender")
 
 
 def _show_popups():
