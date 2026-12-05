@@ -21,6 +21,7 @@ import atexit
 import gzip
 import json
 import pathlib
+import re
 import struct
 import threading
 from dataclasses import dataclass
@@ -297,7 +298,8 @@ def phrases(text, language="IT"):
     with _lock:
         if language == "IPA":
             return [{"segments": eng.call("tokenizeIpa", text=part), "intonation": "statement",
-                     "pause": 0.3} for part in text.replace("|", "/").split("/") if part.strip()]
+                     "pause": 0.3, "text": part.strip()}
+                    for part in text.replace("|", "/").split("/") if part.strip()]
         if language == "TR":
             found = eng.call("trPhrases", text=text)
         elif language == "FI":
@@ -306,7 +308,8 @@ def phrases(text, language="IT"):
             eng.load_dictionary()
             found = eng.call("g2pPhrases", text=text)
     return [{"segments": p["segments"], "intonation": p.get("intonation", "statement"),
-             "pause": p.get("pause", 0.3)} for p in found]
+             "pause": p.get("pause", 0.3), "text": " ".join(p.get("words") or ())}
+            for p in found]
 
 
 def _melisma_of(syllable):
@@ -427,6 +430,73 @@ def plan_speech(windows, settings):
         plans.append(plan["gestures"])
         end = max(end, plan["end"])
     return plans, end
+
+
+# ------------------------------------------------------------------ lyrics on the timeline
+
+def syllable_label(syllable):
+    """How a sung syllable is written on its block: ``can-`` ``ta-`` ``re`` (a hyphen
+    where the word goes on)."""
+    text = (syllable.get("text") or "").strip()
+    if not text:
+        text = (syllable.get("nucleus") or {}).get("ipa", "")
+    return text if syllable.get("wordEnd", True) else text + "-"
+
+
+def _plain_words(text):
+    """The words of ``text`` without the engine (languages Chimera reads, when it can't)."""
+    return [{"text": word, "wordEnd": True} for word in (text or "").split()
+            if word not in MELISMA_MARKS] or []
+
+
+MELISMA_MARKS = ("-", "~")
+
+
+def lyric_blocks(notes, windows, settings):
+    """The words the voice sings, where it sings them: ``[(start, end, text)]`` in
+    seconds, for the timeline (subtitles above the notes).
+
+    Singing: one block per syllable, on the note that sings it (the notes that hold a
+    syllable on, a melisma, lengthen its block). Speech: one block per window with the
+    phrase it says. Never raises: without the engine the words are split at the spaces."""
+    if settings.mode == "SPEAK":
+        windows = sorted(windows)
+        if not windows:
+            return []
+        try:
+            said = [p.get("text", "") for p in phrases(settings.text, settings.language)]
+        except Exception:  # noqa: BLE001 - only the subtitles
+            said = []
+        if not said:
+            said = [part.strip() for part in re.split(r"[.!?;:,]+", settings.text or "")
+                    if part.strip()]
+        if not said:
+            return []
+        out = []
+        for index, (start, stop, _pitch) in enumerate(windows):
+            if index + 1 < len(windows):
+                stop = min(stop, windows[index + 1][0])
+            if stop > start:
+                out.append((float(start), float(stop), said[index % len(said)]))
+        return out
+    sung = monophonic(notes)
+    if not sung:
+        return []
+    try:
+        lyrics = syllables(settings.text, settings.language)
+    except Exception:  # noqa: BLE001 - only the subtitles
+        lyrics = _plain_words(settings.text)
+    syls, _used = assign_syllables(sung, lyrics, italian.syllables(DEFAULT_LYRICS))
+    out = []
+    for note, syl in zip(sung, syls):
+        if syl is None:
+            continue
+        if syl.get("melisma") and out:
+            start, _end, text = out[-1]
+            out[-1] = (start, float(note.end), text)
+            continue
+        out.append((float(note.start), float(note.end), syllable_label(syl)))
+    return out
 
 
 def render(plans, end, settings, sample_rate):

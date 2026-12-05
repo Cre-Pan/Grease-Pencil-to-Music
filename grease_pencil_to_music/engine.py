@@ -1851,8 +1851,16 @@ def timeline_data(result, settings):
     top = max(float(peaks.max()) if len(peaks) else 0.0, 1e-6)
     data = timeline_notes(result.notes, result.curves, settings)
     data.update({"peaks": (peaks / top).astype(np.float32), "rate": PEAKS_PER_SECOND,
-                 "length": result.duration or settings.length})
+                 "length": result.duration or settings.length,
+                 "lyrics": timeline_lyrics(result.lyrics)})
     return data
+
+
+def timeline_lyrics(lyrics):
+    """The words of the Voce for the Timeline overlay (see timeline.lyric_geometry):
+    ``(start, end, text, color, layer)``, in the instrument's color."""
+    rgb = synth.get_instrument(voice.IDENT).color
+    return [(start, end, text, rgb, layer) for start, end, text, layer in lyrics]
 
 
 def drum_lane(ident, pitch):

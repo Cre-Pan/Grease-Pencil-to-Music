@@ -4787,6 +4787,14 @@ def test_voice_composition_sings_the_layer_text(addon):
         assert result.errors == 0
         rate, samples = read_wav(sub("engine").find_strip(bpy.context.scene, obj).sound.filepath)
         assert np.abs(samples[int(1.0 * rate):int(1.2 * rate)]).max() > 500
+        # 0.0.60: the words sung are in the Timeline overlay, one block per note.
+        assert [item[2] for item in result.lyrics] == ["can-", "ta-"]
+        lyrics = sub("engine").state(obj)["timeline"]["lyrics"]
+        assert [(text, layer_name) for _a, _b, text, _rgb, layer_name in lyrics] == [
+            ("can-", layer.name), ("ta-", layer.name)]
+        settings.voice_language = "EN"  # the language is read again: a new sound
+        english = sub("engine").regenerate(obj)
+        assert english.key != result.key
         # The panel draws (the Voce sub-panel only for a layer with the Voce).
         for panel in ("GP2M_PT_data_layer_voice", "GP2M_PT_view_layer_voice"):
             assert hasattr(bpy.types, panel)

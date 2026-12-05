@@ -35,20 +35,26 @@ def spoken(text):
 
 def test_italian_spelling_rules():
     assert spoken("ciao") == "tʃˈa o"
-    assert spoken("gatto") == "gˈa tːo"
+    assert spoken("gatto") == "gˈa t̪ːo"
     assert spoken("famiglia") == "fa mˈi ʎːa"
     assert spoken("gnocchi") == "ɲˈo kːi"
     assert spoken("scienza") == "ʃˈen tsa"
     assert spoken("chiesa") == "kjˈe za"
     assert spoken("piano") == "pjˈa no"
     assert spoken("mai") == "mˈaj"
+    # 0.0.60: n takes the place of the next consonant, the r is rolled, the t dental
+    assert spoken("anche") == "ˈaŋ ke"
+    assert spoken("campo") == "kˈam po"
+    assert spoken("inverno") == "iɱ vˈer no"
+    assert spoken("panna") == "pˈa nːa"  # a double n stays n
+    assert spoken("caro") == "kˈa ro"
 
 
 def test_italian_stress_and_accents():
-    assert spoken("perché") == "peɾ kˈe"
-    assert spoken("città") == "tʃi tːˈa"
+    assert spoken("perché") == "per kˈe"
+    assert spoken("città") == "tʃi t̪ːˈa"
     assert spoken("caffè") == "ka fːˈɛ"
-    assert spoken("il gatto") == "il gˈa tːo"  # the article has no stress of its own
+    assert spoken("il gatto") == "il gˈa t̪ːo"  # the article has no stress of its own
 
 
 def test_italian_melisma_and_phrases():
@@ -56,7 +62,7 @@ def test_italian_melisma_and_phrases():
     assert [s["text"] for s in syls] == ["ca", "~", "sa", "sì"]
     assert syls[1]["melisma"] and syls[1]["nucleus"]["ipa"] == "a"
     assert syls[2]["phraseEnd"] and syls[3]["phraseEnd"]
-    assert spoken("can-ta-re") == spoken("cantare") == "kan tˈa ɾe"
+    assert spoken("can-ta-re") == spoken("cantare") == "kan t̪ˈa re"
     said = italian.phrases("Ciao, come stai?")
     assert len(said) == 2 and said[1]["intonation"] == "question"
     assert said[0]["segments"][-1]["wordEnd"]
@@ -157,3 +163,34 @@ def test_without_engine_the_choir_sings(monkeypatch):
     result = mixer.render([layer], spec, interpret.Mapping(), SR, loop=False)
     assert result.errors == 0 and np.abs(result.audio).max() > 0.02
     mixer.clear_cache()
+
+
+# --- The words on the timeline (0.0.60) ---------------------------------------------
+
+def test_lyric_blocks_one_syllable_per_note():
+    notes = [voice.SungNote(0.0, 0.5, 60, 100, 0), voice.SungNote(0.5, 1.0, 62, 100, 1),
+             voice.SungNote(1.0, 1.5, 64, 100, 1),  # the same stroke: holds "ta" (melisma)
+             voice.SungNote(1.5, 2.0, 65, 100, 2), voice.SungNote(2.0, 2.5, 67, 100, 3)]
+    blocks = voice.lyric_blocks(notes, [], voice.VoiceSettings(text="can-ta-re"))
+    assert blocks == [(0.0, 0.5, "can-"), (0.5, 1.5, "ta-"), (1.5, 2.0, "re"),
+                      (2.0, 2.5, "la")]  # a note beyond the text sings "la"
+    sung = voice.lyric_blocks(notes[:2], [], voice.VoiceSettings(text="ciao amore"))
+    assert [text for _a, _b, text in sung] == ["cia-", "o"]
+
+
+def test_lyric_blocks_of_speech_are_phrases():
+    settings = voice.VoiceSettings(text="Ciao, come stai? Bene.", mode="SPEAK")
+    blocks = voice.lyric_blocks([], [(0.0, 2.0, 60), (1.5, 3.0, 60), (4.0, 5.0, 60),
+                                     (6.0, 7.0, 60)], settings)
+    assert blocks == [(0.0, 1.5, "Ciao"), (1.5, 3.0, "come stai"), (4.0, 5.0, "Bene"),
+                      (6.0, 7.0, "Ciao")]  # cut where the next begins; the text starts again
+
+
+def test_lyric_blocks_never_fail_without_the_engine(monkeypatch):
+    def broken(*_args, **_kwargs):
+        raise voice.ChimeraError("no engine")
+    monkeypatch.setattr(voice, "engine", broken)
+    notes = [voice.SungNote(0.0, 0.5, 60, 100, 0), voice.SungNote(0.5, 1.0, 62, 100, 1)]
+    blocks = voice.lyric_blocks(notes, [], voice.VoiceSettings(text="hello world",
+                                                                language="EN"))
+    assert [text for _a, _b, text in blocks] == ["hello", "world"]
