@@ -363,7 +363,9 @@ def harmonize(interp, harmony, spec):
         if voice.instrument == interpret.NOISE_BAND or synth.get_instrument(
                 voice.instrument).percussive:
             continue
-        shifted = music.harmony_pitches(voice.pitch, harmony, spec.scale, spec.root)
+        times = voice.start + np.arange(len(voice.pitch)) / interpret.CONTROL_RATE
+        shifted = music.harmony_pitches(voice.pitch, harmony, spec.scale, spec.root,
+                                        spec.changes, times)
         for k, pitch in enumerate(shifted):
             side = HARMONY_PAN if k % 2 == 0 else -HARMONY_PAN
             voices.append(replace(voice, pitch=pitch, amp=voice.amp * HARMONY_GAIN,
@@ -371,7 +373,8 @@ def harmonize(interp, harmony, spec):
     for note in interp.notes:
         if synth.get_instrument(note.instrument).percussive:
             continue
-        for pitch in music.harmony_pitches([note.pitch], harmony, spec.scale, spec.root):
+        for pitch in music.harmony_pitches([note.pitch], harmony, spec.scale, spec.root,
+                                           spec.changes, [note.start]):
             notes.append(replace(note, pitch=int(min(max(round(float(pitch[0])), 0), 127)),
                                  velocity=max(1, int(note.velocity * 0.75))))
     return interpret.Interpretation(voices, notes)

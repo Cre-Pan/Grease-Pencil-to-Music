@@ -1010,6 +1010,22 @@ class GP2M_Lane(bpy.types.PropertyGroup):
                        "la suona, a qualunque altezza")
 
 
+class GP2M_KeyChange(bpy.types.PropertyGroup):
+    """A key change of a composition: from its bar on, the drawing snaps to another
+    scale and tonic (a chord of a progression, or a modulation)."""
+
+    bar: FloatProperty(name="Battuta", default=1.0, min=1.0, max=999.0, step=25, precision=2,
+                       update=_board_changed,
+                       description="Da quale battuta vale (1 = l'inizio del loop; battute "
+                       "di 4 battiti al BPM della composizione). 2,5 = a metà della "
+                       "seconda battuta")
+    scale: EnumProperty(name="Scala", items=[(i, l, "") for i, l, _ in music.SCALES],
+                        default="MAJOR", update=_board_changed,
+                        description="La scala, o l'accordo, su cui cadono le note da qui")
+    root: EnumProperty(name="Tonica", items=[(n, n, "") for n in music.NOTE_NAMES],
+                       default="C", update=_board_changed)
+
+
 class GP2M_CompositionSettings(bpy.types.PropertyGroup):
     is_composition: BoolProperty(default=False)
     channel: IntProperty(name="Canale Sequencer", default=0, min=0, max=128,
@@ -1089,6 +1105,13 @@ class GP2M_CompositionSettings(bpy.types.PropertyGroup):
                         default="CHROMATIC", update=_sound_changed)
     root: EnumProperty(name="Tonica", items=[(n, n, "") for n in music.NOTE_NAMES],
                        default="C", update=_sound_changed)
+    use_key_changes: BoolProperty(
+        name="Cambi di tonalità", default=False, update=_board_changed,
+        description="Da certe battute il disegno cade su un'altra scala o su un accordo: "
+        "una melodia segue un giro di accordi o cambia tonalità. I cambi sono scritti "
+        "sopra la tavola")
+    key_changes: CollectionProperty(type=GP2M_KeyChange)
+    key_change_index: IntProperty(name="Cambio attivo", default=0, min=0)
     time_grid: EnumProperty(name="Quantizzazione ritmica",
                             items=[(i, l, "") for i, l, _ in music.TIME_GRIDS],
                             default="1_16", update=_sound_changed)
@@ -1280,7 +1303,8 @@ class GP2M_TimelineSettings(bpy.types.PropertyGroup):
                                     update=_timeline_changed)
 
 
-classes = (GP2M_LayerSettings, GP2M_Effects, GP2M_Lane, GP2M_CompositionSettings,
+classes = (GP2M_LayerSettings, GP2M_Effects, GP2M_Lane, GP2M_KeyChange,
+           GP2M_CompositionSettings,
            GP2M_PlaySettings, GP2M_TimelineSettings)
 
 

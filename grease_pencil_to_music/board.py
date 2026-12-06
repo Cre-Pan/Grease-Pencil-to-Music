@@ -827,6 +827,63 @@ def _dot(cx, cz, radius, steps=16):
              cz + radius * math.sin(2 * math.pi * i / steps)) for i in range(steps)]
 
 
+KEY_LABEL = 14.0  # design px, height of the key change names
+KEY_LABEL_PAD = 10.0
+
+
+def key_change_marks(settings):
+    """``[(x, text)]`` of the key changes written on the board, in time order (none
+    when the changes are off). A change at the start writes the key of the start."""
+    s = settings
+    if not getattr(s, "use_key_changes", False) or beat.is_beat(s):
+        return []
+    style = _note_style()
+    marks = {}
+    for change in s.key_changes:
+        t = music.bar_seconds(change.bar, s.bpm)
+        if t < s.length - 1e-9:
+            marks[round(t, 6)] = music.key_label(change.scale,
+                                                 music.NOTE_NAMES.index(change.root), style)
+    return [(t * s.seconds_width, text) for t, text in sorted(marks.items())]
+
+
+def _key_change_lines(s, index):
+    """A line where the key changes (a change at the start has none)."""
+    box = grid_box(s)
+    gr = GRID_RADIUS * unit(s)
+    specs = []
+    for x, _text in key_change_marks(s):
+        line = _vline(x, box, gr) if x > 1e-6 else None
+        if line:
+            specs.append((line, 2.0 * unit(s), index["GP2M Linea cambio"], "line"))
+    return specs
+
+
+def _key_change_labels(s, index, top):
+    """The name of each key change ('Am', 'G7'...), at the top of the grid, after
+    its line."""
+    marks = key_change_marks(s)
+    if not marks:
+        return []
+    u = unit(s)
+    cap = fonttext.metrics()["cap"]
+    size = KEY_LABEL * u / cap
+    fonttext.prepare(text for _x, text in marks)
+    specs = []
+    for k, (x, text) in enumerate(marks):
+        lines, width = fonttext.outline(text)
+        room = (marks[k + 1][0] if k + 1 < len(marks) else dimensions(s)[1]) - x \
+            - 2 * KEY_LABEL_PAD * u
+        fitted = fonttext.fit_size(width, size, room) if room > 0 else 0.0
+        if fitted <= 0:
+            continue
+        x0 = x + (KEY_LABEL_PAD + (GRID_RADIUS if x < 1e-6 else 0.0)) * u
+        baseline = top - KEY_LABEL_PAD * u - fitted * cap
+        specs += fonttext.specs(fonttext.place(lines, width, x0, baseline, fitted),
+                                index["GP2M Etichetta cambio"], ("keychange", k))
+    return specs
+
+
 def _labels(s, index, rows, top):
     """A dot on every C ("Solo Do", DO in the design), or the note names."""
     u = unit(s)
@@ -1619,11 +1676,12 @@ def rename_legacy_board(gp):
 _LAYER_MATERIALS = {
     "GP2M Sfondo": {"GP2M Finestra", "GP2M Riga bianca", "GP2M Banda tasti neri",
                     "GP2M Fondo corsie", "GP2M Corsia", "GP2M Corsia alterna"},
-    "GP2M Griglia": {"GP2M Linea battito", "GP2M Linea secondo"},
+    "GP2M Griglia": {"GP2M Linea battito", "GP2M Linea secondo", "GP2M Linea cambio"},
     "GP2M Righe": {"GP2M Linea ottava", "GP2M Bordo", "GP2M Bordo corsia"},
     "GP2M Tasti": {"GP2M Tasto bianco", "GP2M Tasto nero"},
     "GP2M Etichette": {"GP2M Pallino Do", "GP2M Etichetta tasti",
-                       "GP2M Etichetta tasti neri", "GP2M Etichetta corsia"},
+                       "GP2M Etichetta tasti neri", "GP2M Etichetta corsia",
+                       "GP2M Etichetta cambio"},
     SHADE_LAYER: {"GP2M Fuori anteprima"},
     HEAD_LAYER: {"GP2M Testina"},
     CATCH_LAYER: {"GP2M Presa"},
@@ -1678,7 +1736,7 @@ def board_signature(settings):
     return (f"{s.origin_version}|{s.bpm:.4f}|{s.length:.4f}|{s.low_note}|{s.octaves}|"
             f"{s.extra_keys}|"
             f"{s.row_height:.5f}|{s.seconds_width:.5f}|{int(s.show_beats)}|{s.key_labels}"
-            + lanes)
+            + lanes + "|" + ";".join(f"{x:.4f}:{text}" for x, text in key_change_marks(s)))
 
 
 def board_current(comp):
@@ -1736,10 +1794,11 @@ def build_grid(comp, scene=None):
                   ("GP2M Etichette", _beat_labels(s, index, rows)))
     else:
         pieces = (("GP2M Sfondo", _background(s, index, rows, width)),
-                  ("GP2M Griglia", _grid(s, index, width, top)),
+                  ("GP2M Griglia", _grid(s, index, width, top) + _key_change_lines(s, index)),
                   ("GP2M Righe", _rows(s, index, rows, width)),
                   ("GP2M Tasti", _keys(s, index, rows)),
-                  ("GP2M Etichette", _labels(s, index, rows, top)))
+                  ("GP2M Etichette", _labels(s, index, rows, top)
+                   + _key_change_labels(s, index, top)))
     pieces = (("GP2M Linguette", _tabs(s, index)),) + pieces  # under the window
     dx, dz = local_offset(s)
     cursor_text = str(scene.frame_current)

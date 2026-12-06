@@ -9,7 +9,7 @@ import bpy
 from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty, StringProperty
 from mathutils import Euler, Vector
 
-from . import beat, board, engine, props, synth
+from . import beat, board, engine, music, props, synth
 
 
 def active_composition(context):
@@ -148,6 +148,111 @@ class GP2M_OT_add_composition(bpy.types.Operator):
                 bpy.ops.object.mode_set(mode="PAINT_GREASE_PENCIL")
             except RuntimeError:
                 pass  # e.g. no 3D viewport (background mode)
+        return {"FINISHED"}
+
+
+def _key_changes_edited(obj):
+    from . import handlers
+    board.request_rebuild(obj)
+    handlers.mark_dirty(obj)
+
+
+def _composition_arg(context, name):
+    obj = bpy.data.objects.get(name) if name else active_composition(context)
+    return obj if obj is not None and obj.gp2m.is_composition else None
+
+
+class GP2M_OT_key_change_add(bpy.types.Operator):
+    """Aggiungi un cambio di tonalità una battuta dopo l'ultimo: da lì il disegno cade
+    su un'altra scala o su un accordo"""
+
+    bl_idname = "gp2m.key_change_add"
+    bl_label = "Aggiungi cambio di tonalità"
+    bl_options = {"REGISTER", "UNDO"}
+
+    name: StringProperty(options={"SKIP_SAVE"})
+
+    def execute(self, context):
+        obj = _composition_arg(context, self.name)
+        if obj is None:
+            return {"CANCELLED"}
+        s = obj.gp2m
+        changes = s.key_changes
+        last = max(changes, key=lambda c: c.bar, default=None)
+        item = changes.add()
+        if last is None:
+            item.bar, item.scale, item.root = 1.0, s.scale, s.root
+            if item.scale == "CHROMATIC":
+                item.scale = "MAJOR"
+        else:
+            item.bar, item.scale, item.root = last.bar + 1.0, last.scale, last.root
+        s.key_change_index = len(changes) - 1
+        s.use_key_changes = True
+        _key_changes_edited(obj)
+        return {"FINISHED"}
+
+
+class GP2M_OT_key_change_remove(bpy.types.Operator):
+    """Togli il cambio di tonalità selezionato"""
+
+    bl_idname = "gp2m.key_change_remove"
+    bl_label = "Togli cambio di tonalità"
+    bl_options = {"REGISTER", "UNDO"}
+
+    name: StringProperty(options={"SKIP_SAVE"})
+
+    def execute(self, context):
+        obj = _composition_arg(context, self.name)
+        if obj is None or not obj.gp2m.key_changes:
+            return {"CANCELLED"}
+        s = obj.gp2m
+        index = min(max(s.key_change_index, 0), len(s.key_changes) - 1)
+        s.key_changes.remove(index)
+        s.key_change_index = max(0, min(index, len(s.key_changes) - 1))
+        _key_changes_edited(obj)
+        return {"FINISHED"}
+
+
+PROGRESSION_ITEMS = [(ident, label, desc) for ident, label, desc, _c in music.PROGRESSIONS]
+CHORD_LENGTH_ITEMS = (("2", "Mezza battuta", "Un accordo ogni 2 battiti"),
+                      ("4", "Una battuta", "Un accordo ogni battuta (4 battiti)"),
+                      ("8", "Due battute", "Un accordo ogni 2 battute"))
+
+
+class GP2M_OT_key_progression(bpy.types.Operator):
+    """Sostituisci i cambi di tonalità con un giro di accordi sulla tonica della
+    composizione: le note disegnate cadono sugli accordi del giro"""
+
+    bl_idname = "gp2m.key_progression"
+    bl_label = "Giro di accordi"
+    bl_options = {"REGISTER", "UNDO"}
+    bl_property = "progression"
+
+    progression: EnumProperty(name="Giro", items=PROGRESSION_ITEMS, default="POP")
+    every: EnumProperty(name="Un accordo ogni", items=CHORD_LENGTH_ITEMS, default="4")
+    name: StringProperty(options={"SKIP_SAVE"})
+
+    def execute(self, context):
+        obj = _composition_arg(context, self.name)
+        if obj is None or beat.is_beat(obj.gp2m):
+            return {"CANCELLED"}
+        s = obj.gp2m
+        beats = float(self.every)
+        changes = music.progression_changes(
+            self.progression, music.NOTE_NAMES.index(s.root), s.scale, beats, 60.0 / s.bpm,
+            s.length)
+        s.key_changes.clear()
+        for k, (_start, scale, root) in enumerate(changes):
+            item = s.key_changes.add()
+            item.bar = 1.0 + k * beats / music.BEATS_PER_BAR
+            item.scale, item.root = scale, music.NOTE_NAMES[root]
+        s.key_change_index = 0
+        s.use_key_changes = True
+        _key_changes_edited(obj)
+        total = len(music.PROGRESSION_CHORDS.get(self.progression, ()))
+        if len(changes) < total:
+            self.report({"INFO"}, f"Nel loop ci stanno {len(changes)} accordi su {total}: "
+                        "allunga la Durata per sentirli tutti")
         return {"FINISHED"}
 
 
@@ -1386,6 +1491,9 @@ classes = (
     GP2M_OT_add_composition,
     GP2M_OT_fit_to_strip,
     GP2M_OT_board_octaves,
+    GP2M_OT_key_change_add,
+    GP2M_OT_key_change_remove,
+    GP2M_OT_key_progression,
     GP2M_OT_regenerate,
     GP2M_OT_rebuild_board,
     GP2M_OT_export,

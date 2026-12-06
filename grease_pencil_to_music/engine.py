@@ -115,6 +115,18 @@ def clip_order(obj):
     return order
 
 
+def key_changes(settings):
+    """``((seconds, scale, root), ...)`` of the key changes heard inside the loop."""
+    if not getattr(settings, "use_key_changes", False) or beat.is_beat(settings):
+        return ()
+    out = []
+    for change in settings.key_changes:
+        start = music.bar_seconds(change.bar, settings.bpm)
+        if start < settings.length - 1e-9:
+            out.append((round(start, 6), change.scale, music.NOTE_NAMES.index(change.root)))
+    return tuple(sorted(out, key=lambda c: c[0]))
+
+
 def board_spec(settings):
     if beat.is_beat(settings):
         # Bit: the strokes reach the reader on the row of their lane's pitch
@@ -137,6 +149,7 @@ def board_spec(settings):
         min_note=settings.min_note,
         swing=settings.swing,
         quantize=settings.quantize_strength,
+        changes=key_changes(settings),
     )
 
 

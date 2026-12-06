@@ -132,7 +132,7 @@ Note tecniche su Blender 5.2 / 5.3 emerse durante lo sviluppo:
 - Uscita MIDI in tempo reale verso sintetizzatori esterni / DAW.
 - Più testine (letture a velocità diverse dello stesso disegno).
 - Pennelli-asset per strumento.
-- Marker della Timeline come cambi di BPM o di scala.
+- ~~Cambi di scala nel tempo~~ (0.0.62, sulla tavola invece che con i marker). Restano i cambi di BPM.
 - Altre piattaforme (Linux, macOS).
 
 ### Web app

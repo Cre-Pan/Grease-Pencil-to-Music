@@ -78,20 +78,21 @@ class Tracker:
         return "stop" if was else None
 
 
-def tip_pitch(z, spec, mode, rows=None):
+def tip_pitch(z, spec, mode, rows=None, seconds=0.0):
     """MIDI pitch of the stroke tip at height ``z`` (None outside the board).
 
     Optical readings give a continuous pitch, the others the row snapped to
-    the scale, exactly like :mod:`interpret`. ``rows``: rows of the board.
+    the scale heard at ``seconds`` (key changes), exactly like :mod:`interpret`.
+    ``rows``: rows of the board.
     """
     row = z / max(spec.row_height, 1e-9)
     if row < 0 or (rows is not None and row >= rows):
         return None
     if mode in OPTICAL_MODES:
         return float(spec.low_note + row - 0.5)
-    lookup = music.scale_lookup(spec.scale, spec.root)
     index = int(np.clip(spec.low_note + np.floor(row), 0, 127))
-    return int(lookup[index])
+    return int(music.snap_in_time(np.array([index]), np.array([float(seconds)]), spec.scale,
+                                  spec.root, spec.changes)[0])
 
 
 def tip_volume(radius, full_radius, mapping):
@@ -128,7 +129,8 @@ def _composition(context):
 
 
 def _tip(obj, scene):
-    """(key, strokes, points of last stroke, tip z, tip radius, material, layer) or None."""
+    """(key, strokes, points of last stroke, tip z, tip radius, material, layer, tip x)
+    or None."""
     from . import board, reader
     gp = obj.data
     layer = gp.layers.active
@@ -140,24 +142,26 @@ def _tip(obj, scene):
     key = (obj.name, layer.name, drawing.as_pointer())
     strokes = len(drawing.strokes)
     if strokes == 0:
-        return key, 0, 0, None, None, None, layer
+        return key, 0, 0, None, None, None, layer, None
     offsets = drawing.curve_offsets
     end = int(offsets[strokes].value)
     start = int(offsets[strokes - 1].value)
     if end <= start:
-        return key, strokes, 0, None, None, None, layer
+        return key, strokes, 0, None, None, None, layer, None
     position = drawing.attributes.get("position")
     radius = drawing.attributes.get("radius")
     material = drawing.attributes.get("material_index")
-    z = float(position.data[end - 1].vector[2]) if position is not None else None
+    tip = position.data[end - 1].vector if position is not None else None
+    z = float(tip[2]) if tip is not None else None
+    x = float(tip[0]) if tip is not None else None
     r = float(radius.data[end - 1].value) if radius is not None else 0.01
     m = int(material.data[strokes - 1].value) if material is not None else 0
-    return key, strokes, end - start, z, r, m, layer
+    return key, strokes, end - start, z, r, m, layer, x
 
 
 def _play(obj, tip, event):
     from . import engine, keyboard, prefs, props, reader, synth
-    _key, _strokes, _points, z, radius, material_index, layer = tip
+    _key, _strokes, _points, z, radius, material_index, layer, x = tip
     if z is None:
         return
     s = obj.gp2m
@@ -181,7 +185,10 @@ def _play(obj, tip, event):
                       * reader.material_gain(material) * max(layer.opacity, 0.0))
             keyboard.note_on(ident, beat.lane_pitch(ident), int(s.sample_rate), volume)
         return
-    pitch = tip_pitch(z, engine.board_spec(s), mode, board.dimensions(s)[0])
+    seconds = 0.0
+    if x is not None:  # the key heard where the tip is (key changes)
+        seconds = (x + board.origin(s)[0]) / max(s.seconds_width, 1e-9)
+    pitch = tip_pitch(z, engine.board_spec(s), mode, board.dimensions(s)[0], seconds)
     if event == "start":
         _silence()
         _Live.instrument = reader.material_instrument(material)

@@ -167,6 +167,12 @@ fusione di Procreate):
 - **Armonia** (per livello): aggiunge voci che accompagnano le note disegnate, sempre nella
   scala della composizione: *Terza sopra*, *Sesta sotto*, *Accordo* (terza e quinta),
   *Quinta*, *Ottava sotto*. Le voci aggiunte suonano più piano e finiscono anche nel MIDI.
+- **Cambi di tonalità** (*Scala e ritmo → Cambi di tonalità*): da una certa battuta il
+  disegno cade su un'altra scala o su un accordo (*Accordo maggiore*, *minore*, *di
+  settima*). *Giro di accordi* li crea in un colpo sulla tonica della composizione (Pop
+  I–V–vi–IV, Canone, Jazz ii–V–I, Blues in 12 battute, Cadenza andalusa, Modulazioni per
+  quinte). Valgono per le letture quantizzate, i cluster, l'armonia e il disegno dal vivo;
+  i nomi dei cambi sono scritti in cima alla tavola.
 - **Canone** (per livello): il livello si ripete in 2–4 voci che entrano dopo N battiti,
   ognuna trasposta di N semitoni rispetto alla precedente; in loop le voci rientrano
   dall'inizio, come in un canone a ruota.

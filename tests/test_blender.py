@@ -171,6 +171,37 @@ def test_key_labels_options(comp):
     assert comp.data.layers.active.name == "Livello 1"
 
 
+def test_key_changes_and_progression(comp):
+    engine, board = sub("engine"), sub("board")
+    s = comp.gp2m
+    s.scale, s.root, s.bpm = "MAJOR", "C", 120.0
+    add_stroke(comp, 0, line(comp, 0.5, 3.5, 61))  # the C#4 row for three seconds
+    assert [n.pitch for n in engine.regenerate(comp).notes] == [60]
+    board._rebuild_pending()
+
+    def labels():
+        return len(_grid(comp).layers.get("GP2M Etichette").frames[0].drawing.strokes)
+    before = labels()
+    assert bpy.ops.gp2m.key_change_add() == {"FINISHED"}  # bar 1, the composition's key
+    assert bpy.ops.gp2m.key_change_add() == {"FINISHED"}  # bar 2 (2 s at 120 BPM)
+    s.key_changes[1].root = "E"
+    assert s.use_key_changes and engine.board_spec(s).changes == (
+        (0.0, "MAJOR", 0), (2.0, "MAJOR", 4))
+    result = engine.regenerate(comp)
+    assert [(n.pitch, round(n.start, 1)) for n in result.notes] == [(60, 0.5), (61, 2.0)]
+    board._rebuild_pending()
+    assert labels() > before  # "C maggiore" and "E maggiore" on top of the board
+    # A progression replaces the changes, one chord a bar (4 fit in 8 s).
+    assert bpy.ops.gp2m.key_progression(progression="POP", every="4") == {"FINISHED"}
+    assert [(c.bar, c.root, c.scale) for c in s.key_changes] == [
+        (1.0, "C", "CHORD_MAJOR"), (2.0, "G", "CHORD_MAJOR"), (3.0, "A", "CHORD_MINOR"),
+        (4.0, "F", "CHORD_MAJOR")]
+    s.use_key_changes = False
+    assert engine.board_spec(s).changes == ()
+    assert bpy.ops.gp2m.key_change_remove() == {"FINISHED"}
+    assert len(s.key_changes) == 3
+
+
 def test_drawing_produces_sound(comp):
     engine = sub("engine")
     add_stroke(comp, 0, line(comp, 1.0, 3.0, 60))  # C4 for two seconds

@@ -364,6 +364,29 @@
   tenendo premuto uno strumento lo senti suonare di più: un accordo arpeggiato che resta, o un
   piccolo ritmo per le percussioni.
 
+## 0.0.62
+
+Cambi di tonalità e giri di accordi.
+
+- **Cambi di tonalità** (*Scala e ritmo → Cambi di tonalità*, con la sua spunta): una lista di
+  cambi, ognuno con **Battuta** (anche 2,5 = metà della seconda), **Tonica** e **Scala**. Da
+  quella battuta il disegno cade sulla nuova scala: la stessa riga suona Do sotto Do maggiore e
+  Do# sotto Mi maggiore. Valgono per le letture Quantizzata, Quantizzata legata e Gesto, per i
+  cluster tonali, per l'**Armonia** (la terza sopra è minore sotto un accordo minore) e per il
+  suono che senti mentre disegni. L'Ottica resta continua, come prima.
+- **Accordi come scale**: tra le scale arrivano *Accordo maggiore*, *Accordo minore* e *Accordo
+  di settima*: le note cadono solo sulle note dell'accordo, quindi una linea diventa un
+  arpeggio. Si possono usare anche come scala di tutta la composizione.
+- **Giro di accordi**: un menu che riempie i cambi sulla tonica della composizione, un accordo
+  ogni mezza battuta, battuta o due battute: *Pop (I–V–vi–IV)*, *Canone*, *Jazz (ii–V–I)*,
+  *Blues in 12 battute*, *Cadenza andalusa* e *Modulazioni per quinte* (la scala della
+  composizione che sale di una quinta a ogni cambio). Se il loop è più corto del giro te lo
+  dice: allunga la Durata per sentirlo tutto.
+- **Sulla tavola**: in cima alla griglia c'è il nome di ogni cambio (*Am*, *G7*, *D dorica*,
+  con Do Re Mi se nelle preferenze hai scelto i nomi italiani) e una linea dove cambia.
+- Limiti: le battute sono di 4 battiti; i modificatori Array e Trasponi in gradi della scala e
+  la web app usano ancora la scala della composizione.
+
 ## 0.0.61
 
 Bug corretti e suono ricalcolato più in fretta.

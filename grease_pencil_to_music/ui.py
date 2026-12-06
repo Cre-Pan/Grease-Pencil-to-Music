@@ -1258,6 +1258,63 @@ class GP2M_PT_data_reading(_DataPanel, bpy.types.Panel):
         draw_reading(self.layout, active_composition(context).gp2m)
 
 
+class GP2M_UL_key_changes(bpy.types.UIList):
+    """The key changes of the composition: bar, tonic and scale (or chord)."""
+
+    bl_idname = "GP2M_UL_key_changes"
+
+    def draw_item(self, _context, layout, data, item, _icon, _active_data, _active_prop,
+                  _index=0, _flt_flag=0):
+        row = layout.row(align=True)
+        audible = music.bar_seconds(item.bar, data.bpm) < data.length - 1e-9
+        row.active = audible
+        row.prop(item, "bar", text="", emboss=False)
+        row.prop(item, "root", text="")
+        row.prop(item, "scale", text="")
+        if not audible:
+            row.label(text="", icon="ERROR")
+
+    def filter_items(self, _context, data, propname):
+        items = getattr(data, propname)
+        order = sorted(range(len(items)), key=lambda i: (items[i].bar, i))
+        new_order = [0] * len(items)
+        for position, index in enumerate(order):
+            new_order[index] = position
+        return [], new_order
+
+
+def draw_key_changes(layout, s):
+    layout.active = s.use_key_changes
+    row = layout.row()
+    row.template_list("GP2M_UL_key_changes", "", s, "key_changes", s, "key_change_index",
+                      rows=3)
+    col = row.column(align=True)
+    col.operator("gp2m.key_change_add", text="", icon="ADD")
+    col.operator("gp2m.key_change_remove", text="", icon="REMOVE")
+    row = layout.row(align=True)
+    row.operator_menu_enum("gp2m.key_progression", "progression", text="Giro di accordi",
+                           icon="PRESET")
+    if not s.key_changes:
+        layout.label(text="Prima della prima battuta vale la scala sopra", icon="INFO")
+
+
+class GP2M_PT_data_key_changes(_DataPanel, bpy.types.Panel):
+    bl_label = "Cambi di tonalità"
+    bl_parent_id = "GP2M_PT_data_reading"
+    bl_options = {"DEFAULT_CLOSED"}
+
+    @classmethod
+    def poll(cls, context):
+        comp = active_composition(context)
+        return comp is not None and not beat.is_beat(comp.gp2m)
+
+    def draw_header(self, context):
+        self.layout.prop(active_composition(context).gp2m, "use_key_changes", text="")
+
+    def draw(self, context):
+        draw_key_changes(self.layout, active_composition(context).gp2m)
+
+
 class GP2M_PT_data_mix(_DataPanel, bpy.types.Panel):
     bl_label = "Mix"
     bl_parent_id = "GP2M_PT_data"
@@ -1552,6 +1609,8 @@ classes = CHANGE_FAMILY_MENUS + (
     GP2M_PT_data_board_range,
     GP2M_PT_data_board_look,
     GP2M_PT_data_reading,
+    GP2M_UL_key_changes,
+    GP2M_PT_data_key_changes,
     GP2M_PT_data_mix,
     GP2M_PT_data_master,
     GP2M_PT_data_play,

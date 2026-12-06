@@ -94,6 +94,10 @@ con l'opzione **Ciclico** degli strumenti di disegno di Blender 5.3 torna al pri
 punto e suona anche il ritorno.
 
 Il **canone** ripete il livello in 2–4 voci che entrano una dopo l'altra.
+
+I **cambi di tonalità** (*Scala e ritmo → Cambi di tonalità*) fanno cadere il
+disegno su un'altra scala, o sugli accordi di un **giro** (Pop, Blues...), da una
+certa battuta in poi. I nomi dei cambi sono scritti in cima alla tavola.
 """,
     "INSTRUMENT": """\
 ## Strumenti

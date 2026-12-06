@@ -2177,3 +2177,76 @@ def test_web_filter_round_trip():
     assert c.filter == {"type": "LOWPASS", "cutoff": 1.0, "res": 0.0, "mix": 1.0}
     again = web_project.parse(web_project.dump(project), available)
     assert [layer.filter for layer in again.layers] == [a.filter, None, c.filter]
+
+
+# --- Key changes and chord progressions -----------------------------------------------
+
+def test_key_segments_and_key_at():
+    changes = ((4.0, "CHORD_MINOR", 9), (0.0, "MAJOR", 7), (2.0, "BLUES", 2))
+    assert music.key_segments("CHROMATIC", 0, changes) == [
+        (0.0, "MAJOR", 7), (2.0, "BLUES", 2), (4.0, "CHORD_MINOR", 9)]
+    assert music.key_at("MAJOR", 0, (), 3.0) == ("MAJOR", 0)
+    assert music.key_at("MAJOR", 0, ((2.0, "MINOR", 9),), 1.99) == ("MAJOR", 0)
+    assert music.key_at("MAJOR", 0, ((2.0, "MINOR", 9),), 2.0) == ("MINOR", 9)
+
+
+def test_snap_in_time_uses_the_key_heard_at_each_moment():
+    changes = ((2.0, "CHORD_MINOR", 9),)  # A minor chord from 2 s
+    snapped = music.snap_in_time([61, 61, 66], [0.5, 2.5, 3.0], "MAJOR", 0, changes)
+    assert list(snapped) == [60, 60, 64]  # C#: C in C major, C in Am; F#: E (A C E)
+    assert list(music.snap_in_time([61], [0.0], "MAJOR", 0, ())) == [60]
+    assert list(music.in_key(64, [1.0, 3.0], "PENTA_MINOR", 0, changes)) == [False, True]
+
+
+def test_quantized_stroke_follows_key_changes():
+    # A long stroke on the C#4 row: C in C major, then E in E major (C# is in it).
+    spec = free_spec(scale="MAJOR", changes=((2.0, "MAJOR", 4),))
+    res = interpret.interpret_stroke(stroke((0.5, 3.5), (C4_ROW + 1, C4_ROW + 1)), spec,
+                                     interpret.Mapping())
+    assert [(n.pitch, round(n.start, 2)) for n in res.notes] == [(60, 0.5), (61, 2.0)]
+    legato = interpret.interpret_stroke(stroke((0.5, 3.5), (C4_ROW + 1, C4_ROW + 1)), spec,
+                                        interpret.Mapping(), mode="LEGATO")
+    assert [n.pitch for n in legato.notes] == [60, 61]
+    # Optical reading is continuous: key changes leave it alone.
+    optical = interpret.interpret_stroke(stroke((0.5, 3.5), (C4_ROW + 1, C4_ROW + 1)), spec,
+                                         interpret.Mapping(), mode="OPTICAL")
+    assert np.allclose(optical.voices[0].pitch, 61, atol=0.05)
+
+
+def test_tonal_cluster_follows_key_changes():
+    spec = free_spec(scale="MAJOR", changes=((2.0, "CHORD_MINOR", 9),))
+    res = interpret.interpret_stroke(filled((1, 3), C4_ROW, C4_ROW + 4), spec,
+                                     interpret.Mapping())
+    # C D E, then the A minor chord: C and E go on, D stops where the key changes.
+    spans = sorted((n.pitch, round(n.start, 2), round(n.end, 2)) for n in res.notes)
+    assert spans == [(60, 1.0, 3.0), (62, 1.0, 2.0), (64, 1.0, 3.0)]
+
+
+def test_harmony_follows_key_changes():
+    spec = free_spec(scale="MAJOR", changes=((2.0, "MINOR", 0),))
+    layer = mixer.LayerInput("L1", [stroke((2.5, 3.0), (C4_ROW, C4_ROW))], harmony="THIRD")
+    result = mixer.render([layer], spec, interpret.Mapping(), SR)
+    assert sorted(n.pitch for n in result.notes) == [60, 63]  # minor third in C minor
+
+
+def test_draw_sound_tip_pitch_follows_key_changes():
+    from grease_pencil_to_music import draw_sound
+    spec = interpret.BoardSpec(low_note=48, row_height=H, scale="MAJOR", root=0,
+                               changes=((2.0, "MAJOR", 4),))
+    assert draw_sound.tip_pitch((13 + 0.5) * H, spec, "QUANTIZED", 36, 1.0) == 60
+    assert draw_sound.tip_pitch((13 + 0.5) * H, spec, "QUANTIZED", 36, 2.5) == 61
+
+
+def test_progressions_and_key_labels():
+    pop = music.progression_changes("POP", 2, "MAJOR", 4, 0.5, 8.0)  # D, 120 BPM, 4 bars
+    assert pop == [(0.0, "CHORD_MAJOR", 2), (2.0, "CHORD_MAJOR", 9), (4.0, "CHORD_MINOR", 11),
+                   (6.0, "CHORD_MAJOR", 7)]
+    blues = music.progression_changes("BLUES", 0, "MAJOR", 4, 0.5, 8.0)
+    assert len(blues) == 4  # only 4 bars fit in the loop
+    fifths = music.progression_changes("FIFTHS", 0, "DORIAN", 2, 0.5, 8.0)
+    assert [c[1:] for c in fifths] == [("DORIAN", 0), ("DORIAN", 7), ("DORIAN", 2),
+                                       ("DORIAN", 9)]
+    assert music.key_label("CHORD_MINOR", 9) == "Am"
+    assert music.key_label("CHORD_7", 7, "IT") == "Sol7"
+    assert music.key_label("DORIAN", 2) == "D dorica"
+    assert music.bar_seconds(3, 120) == pytest.approx(4.0)
