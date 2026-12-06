@@ -2250,3 +2250,71 @@ def test_progressions_and_key_labels():
     assert music.key_label("CHORD_7", 7, "IT") == "Sol7"
     assert music.key_label("DORIAN", 2) == "D dorica"
     assert music.bar_seconds(3, 120) == pytest.approx(4.0)
+
+
+# --- Grani and Freeze (grain_fx) ------------------------------------------------------
+
+from grease_pencil_to_music import grain_fx  # noqa: E402
+
+
+def _held(seconds, start, end, hz=440.0):
+    t = np.arange(int(seconds * SR)) / SR
+    x = np.zeros((len(t), 2), dtype=np.float32)
+    x[:, 0] = x[:, 1] = 0.3 * np.sin(2 * np.pi * hz * t) * ((t >= start) & (t < end))
+    return x
+
+
+def _rms_at(x, a, b):
+    return float(np.sqrt(np.mean(np.square(x[int(a * SR):int(b * SR)]))))
+
+
+def test_effects_off_leave_the_buffer_alone():
+    x = _held(1.0, 0.1, 0.5)
+    assert grain_fx.grain_delay(x, SR, 0.0, 120) is x
+    assert grain_fx.spectral_freeze(x, SR, 0.0, 120) is x
+    assert grain_fx.apply(x, SR, mixer.LayerFx(), 120) is x
+
+
+def test_grain_delay_comes_later_and_keeps_going():
+    x = _held(2.0, 0.0, 0.3)
+    y = grain_fx.grain_delay(x, SR, 1.0, 120, beats=1.0, size=0.08, spray=0.0, feedback=0.5)
+    assert len(y) > len(x)  # the cloud's tail
+    assert _rms_at(y, 0.0, 0.25) < 0.02  # fully wet: nothing before the delay (half a second)
+    assert _rms_at(y, 0.6, 0.75) > 0.05  # the grains, one beat later
+    assert _rms_at(y, 1.1, 1.25) > 0.01  # the feedback goes round again
+
+
+def test_grain_pitch_moves_the_grains():
+    y = grain_fx.grain_delay(_held(2.0, 0.0, 2.0), SR, 1.0, 120, beats=0.25, size=0.1,
+                             pitch=12.0, spray=0.0, feedback=0.0)
+    part = y[int(0.5 * SR):int(1.5 * SR), 0]
+    freqs = np.fft.rfftfreq(len(part), 1 / SR)
+    assert freqs[np.argmax(np.abs(np.fft.rfft(part)))] == pytest.approx(880.0, abs=5.0)
+
+
+def test_grain_delay_follows_automation_and_spray_is_wide():
+    curve = effects.Automation(100, np.linspace(0.0, 1.0, 300))
+    x = _held(3.0, 0.0, 3.0)
+    y = grain_fx.grain_delay(x, SR, curve, 120, size=curve.mapped(lambda v: 0.02 + 0.2 * v),
+                             spray=1.0, feedback=0.2)
+    assert _rms_at(y, 2.5, 2.9) > 0.05
+    assert not np.allclose(y[int(SR):int(2 * SR), 0], y[int(SR):int(2 * SR), 1])
+
+
+def test_spectral_freeze_holds_the_sound_until_the_next_period():
+    x = _held(4.0, 0.5, 1.0)  # a note from 0.5 to 1 s; a period lasts 4 beats = 2 s
+    z = grain_fx.spectral_freeze(x, SR, 1.0, 120, every=4.0, smear=0.3)
+    assert len(z) == len(x)
+    assert _rms_at(z, 0.1, 0.4) < 1e-6  # before the note: nothing to hold
+    assert _rms_at(z, 1.2, 1.9) > 0.1  # the note goes on after it ended
+    assert _rms_at(z, 2.2, 3.5) < 1e-3  # next period: a new (silent) photograph
+    part = z[int(1.2 * SR):int(1.9 * SR), 0]
+    freqs = np.fft.rfftfreq(len(part), 1 / SR)
+    assert freqs[np.argmax(np.abs(np.fft.rfft(part)))] == pytest.approx(440.0, abs=3.0)
+
+
+def test_freeze_and_grains_in_the_layer_chain():
+    x = _held(2.0, 0.0, 0.3)
+    fx = mixer.LayerFx(grain_mix=1.0, grain_beats=1.0, grain_spray=0.0, grain_feedback=0.0)
+    y = effects.apply_chain(x, SR, fx, 120)
+    assert _rms_at(y, 0.6, 0.75) > 0.05 and _rms_at(y, 0.0, 0.25) < 0.02

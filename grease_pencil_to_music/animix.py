@@ -304,7 +304,11 @@ COLOR_PROPS = {"distortion": "use_distortion", "distortion_tone": "use_distortio
                "mod_mix": "use_modulation", "mod_rate": "use_modulation",
                "mod_depth": "use_modulation", "mod_feedback": "use_modulation",
                "vocal_mix": "use_vocal", "vocal_rate": "use_vocal", "vocal_shift": "use_vocal",
-               "pitch_shift": "use_pitch", "pitch_mix": "use_pitch"}
+               "pitch_shift": "use_pitch", "pitch_mix": "use_pitch",
+               "freeze_mix": "use_freeze",
+               "grain_mix": "use_grain", "grain_beats": "use_grain", "grain_size": "use_grain",
+               "grain_pitch": "use_grain", "grain_spray": "use_grain",
+               "grain_feedback": "use_grain"}
 
 
 def color_values(item, timing, curves=None):

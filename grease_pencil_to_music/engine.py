@@ -186,6 +186,15 @@ def _layer_fx(settings, timing=None, curves=None):
         vocal_shift=s.vocal_shift,
         pitch_shift=s.pitch_shift if s.use_pitch else 0.0,
         pitch_mix=s.pitch_mix,
+        freeze_mix=s.freeze_mix if s.use_freeze else 0.0,
+        freeze_beats=s.freeze_beats,
+        freeze_smear=s.freeze_smear,
+        grain_mix=s.grain_mix if s.use_grain else 0.0,
+        grain_beats=s.grain_beats,
+        grain_size=s.grain_size,
+        grain_pitch=s.grain_pitch,
+        grain_spray=s.grain_spray,
+        grain_feedback=s.grain_feedback,
     )
     values.update(animix.performance_values(s, timing, curves))
     values.update(animix.color_values(s, timing, curves))

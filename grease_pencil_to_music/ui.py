@@ -721,6 +721,23 @@ def draw_fx_pitch(layout, s):
     col.prop(s, "pitch_mix", slider=True)
 
 
+def draw_fx_grain(layout, s):
+    col = _split(layout).column(align=True)
+    col.prop(s, "grain_mix", slider=True)
+    col.prop(s, "grain_beats")
+    col.prop(s, "grain_size")
+    col.prop(s, "grain_pitch")
+    col.prop(s, "grain_spray", slider=True)
+    col.prop(s, "grain_feedback", slider=True)
+
+
+def draw_fx_freeze(layout, s):
+    col = _split(layout).column(align=True)
+    col.prop(s, "freeze_mix", slider=True)
+    col.prop(s, "freeze_beats")
+    col.prop(s, "freeze_smear", slider=True)
+
+
 def draw_fx_filter(layout, s):
     col = _split(layout)
     col.row().prop(s, "filter_type", expand=True)
@@ -785,6 +802,8 @@ LAYER_PANELS = (
     ("fx_distortion", "Distorsione", "fx", draw_fx_distortion, "use_distortion", None),
     ("fx_vocal", "Voce", "fx", draw_fx_vocal, "use_vocal", None),
     ("fx_modulation", "Modulazione", "fx", draw_fx_modulation, "use_modulation", None),
+    ("fx_grain", "Grani", "fx", draw_fx_grain, "use_grain", None),
+    ("fx_freeze", "Freeze", "fx", draw_fx_freeze, "use_freeze", None),
     ("fx_filter", "Filtro", "fx", draw_fx_filter, "use_filter", None),
     ("fx_canon", "Canone", "fx", draw_fx_canon, "use_canon", None),
     ("fx_repeat", "Ripetitore", "fx", draw_fx_repeat, "use_repeat", None),

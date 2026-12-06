@@ -725,7 +725,8 @@ def apply_chain(buffer, sample_rate, settings, bpm, room="HALL", offset=0.0):
     """``settings``: object with delay_mix, delay_beats, delay_feedback,
     reverb_mix, reverb_size and lofi attributes (and optionally the performance
     effects of :func:`apply_performance` and the colour effects of ``color_fx.apply``,
-    in this order, before them, and filter_type, filter_cutoff, filter_resonance,
+    in this order, before them, Freeze and Grani of ``grain_fx.apply`` after the lo-fi,
+    and filter_type, filter_cutoff, filter_resonance,
     filter_mix, after them); ``room``: the composition's room.
 
     Any of them may be an :class:`Automation`; ``offset``: seconds of the curves at the
@@ -734,6 +735,8 @@ def apply_chain(buffer, sample_rate, settings, bpm, room="HALL", offset=0.0):
     out = apply_performance(buffer, sample_rate, settings, bpm, offset)
     out = color_fx.apply(out, sample_rate, settings, offset)
     out = lofi(out, sample_rate, settings.lofi, offset=offset)
+    from . import grain_fx
+    out = grain_fx.apply(out, sample_rate, settings, bpm, offset)  # Freeze, Grani
     beat = 60.0 / bpm if bpm > 0 else 0.5
     beats = settings.delay_beats
     seconds = beats.mapped(lambda v: v * beat) if isinstance(beats, Automation) else beats * beat

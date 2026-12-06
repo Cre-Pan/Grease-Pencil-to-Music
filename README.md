@@ -141,7 +141,7 @@ Tutto si controlla dalla barra laterale **N → Musica**:
 | ↳ Strumenti | gli strumenti del livello attivo (colore, nome, ▾ cambia, **volume**, occhio, ×) e *Aggiungi strumento* |
 | ↳ Lettura e armonia | glissando e unione dei tratti (letture legate), forme piene, **armonia** |
 | ↳ Modificatori | **Array**, **Simmetria**, **Trasponi**, **Fade**, **Noise**: ognuno con la spunta nell'intestazione, come i modificatori di Blender |
-| ↳ Effetti | **Eco**, **Riverbero**, **Lo-fi**, **Intonazione**, **Distorsione**, **Voce**, **Modulazione**, **Canone**, **Ripetitore**, **Gate / Tremolo**, **Stop disco**, **Varispeed**, con la spunta; **Dal vivo** per suonarli e registrarli in keyframe |
+| ↳ Effetti | **Eco**, **Riverbero**, **Lo-fi**, **Intonazione**, **Distorsione**, **Voce**, **Modulazione**, **Grani**, **Freeze**, **Canone**, **Ripetitore**, **Gate / Tremolo**, **Stop disco**, **Varispeed**, con la spunta; **Dal vivo** per suonarli e registrarli in keyframe |
 | Esporta | **WAV**, **MP3**, **MIDI** |
 
 ### Come viene letto un tratto

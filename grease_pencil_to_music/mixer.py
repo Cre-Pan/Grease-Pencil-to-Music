@@ -56,6 +56,16 @@ class LayerFx:
     filter_cutoff: float = 1.0  # 0..1 (effects.filter_hz)
     filter_resonance: float = 0.0  # 0..1 (effects.filter_q)
     filter_mix: float = 0.0  # 0 = no filter
+    # Clouds and frozen sounds (grain_fx.py); a mix at zero is off.
+    freeze_mix: float = 0.0
+    freeze_beats: float = 4.0
+    freeze_smear: float = 0.3
+    grain_mix: float = 0.0
+    grain_beats: float = 0.5
+    grain_size: float = 0.08
+    grain_pitch: float = 0.0
+    grain_spray: float = 0.3
+    grain_feedback: float = 0.3
 
 
 @dataclass

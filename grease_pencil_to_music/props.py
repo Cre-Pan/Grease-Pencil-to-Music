@@ -716,6 +716,42 @@ class GP2M_LayerSettings(bpy.types.PropertyGroup):
                              subtype="FACTOR", update=_sound_changed,
                              description="100% = solo il suono spostato; meno, si sente "
                              "anche l'originale (armonizzatore)")
+    # Clouds and frozen sounds (0.0.63, grain_fx.py): on with their checkbox (use_*).
+    grain_mix: FloatProperty(name="Quantità", default=0.5, min=0.0, max=1.0, subtype="FACTOR",
+                             update=_sound_changed,
+                             description="Quanta nuvola di grani si sente al posto del suono")
+    grain_beats: FloatProperty(name="Ritardo (battiti)", default=0.5, min=0.0625, max=8.0,
+                               step=25, update=_sound_changed,
+                               description="Quanto dopo il suono arrivano i grani, in battiti")
+    grain_size: FloatProperty(name="Grano (s)", default=0.08, min=0.01, max=0.5,
+                              step=1, precision=3, update=_sound_changed,
+                              description="Durata di un grano: corti fanno un ronzio "
+                              "granuloso, lunghi una nuvola morbida")
+    grain_pitch: FloatProperty(name="Intonazione (semitoni)", default=0.0, min=-24.0,
+                               max=24.0, step=100, update=_sound_changed,
+                               description="I grani più acuti o più gravi; con il Feedback "
+                               "salgono o scendono a ogni giro, come una scala infinita")
+    grain_spray: FloatProperty(name="Spray", default=0.3, min=0.0, max=1.0, subtype="FACTOR",
+                               update=_sound_changed,
+                               description="Quanto i grani sono sparpagliati nel tempo "
+                               "(fino a un quarto di secondo): destra e sinistra diverse")
+    grain_feedback: FloatProperty(name="Feedback", default=0.3, min=0.0, max=0.9,
+                                  subtype="FACTOR", update=_sound_changed,
+                                  description="Quanta nuvola rientra nei grani: più è alto, "
+                                  "più la nuvola dura dopo le note")
+    freeze_mix: FloatProperty(name="Quantità", default=1.0, min=0.0, max=1.0,
+                              subtype="FACTOR", update=_sound_changed,
+                              description="Quanto suono congelato si sente. Animala per "
+                              "congelare solo alcuni momenti")
+    freeze_beats: FloatProperty(name="Ogni (battiti)", default=4.0, min=0.25, max=32.0,
+                                step=25, update=_sound_changed,
+                                description="Ogni quanti battiti si fa una nuova foto del "
+                                "suono: in ogni periodo il suono è fotografato appena "
+                                "comincia e tenuto fino al periodo dopo")
+    freeze_smear: FloatProperty(name="Morbidezza", default=0.3, min=0.0, max=1.0,
+                                subtype="FACTOR", update=_sound_changed,
+                                description="Fonde nella foto anche l'istante prima: un "
+                                "suono tenuto più morbido e meno ronzante")
     harmony: EnumProperty(name="Armonia", items=[(i, l, d) for i, l, d, _ in music.HARMONIES],
                           default="OFF", update=_sound_changed,
                           description="Aggiunge voci che accompagnano le note disegnate, "
@@ -787,6 +823,12 @@ class GP2M_LayerSettings(bpy.types.PropertyGroup):
                             description="Il suono dice una vocale, parla o va sott'acqua")
     use_pitch: BoolProperty(name="Intonazione", default=False, update=_sound_changed,
                             description="Più acuto o più grave senza cambiare la durata")
+    use_grain: BoolProperty(name="Grani", default=False, update=_sound_changed,
+                            description="Grain delay: il suono si sbriciola in grani che "
+                            "arrivano dopo, sparpagliati, e diventano una nuvola")
+    use_freeze: BoolProperty(name="Freeze", default=False, update=_sound_changed,
+                             description="Congela lo spettro del suono e lo tiene sospeso, "
+                             "con una nuova foto ogni tot battiti")
     use_canon: BoolProperty(name="Canone", default=False,
                             update=_switch_on("use_canon", "canon_voices", 2),
                             description="Il livello si ripete in altre voci che entrano una "

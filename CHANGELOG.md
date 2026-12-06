@@ -364,6 +364,24 @@
   tenendo premuto uno strumento lo senti suonare di più: un accordo arpeggiato che resta, o un
   piccolo ritmo per le percussioni.
 
+## 0.0.63
+
+Nuvole di grani e suoni congelati.
+
+- **Grani** tra gli effetti del livello (*Effetti → Grani*, con la sua spunta), come il Grain
+  Delay di Ableton: il suono si sbriciola in grani che arrivano dopo (*Ritardo* in battiti),
+  sparpagliati nel tempo (*Spray*, destra e sinistra in modo diverso), più acuti o più gravi
+  (*Intonazione*) e lunghi quanto vuoi (*Grano*, da 10 a 500 ms). Il *Feedback* rimanda la
+  nuvola dentro i grani: dura dopo le note e, con l'Intonazione, sale o scende a ogni giro.
+- **Freeze** (*Effetti → Freeze*), come lo Spectral Time di Ableton: ogni tot battiti (*Ogni*)
+  fa una foto dello spettro appena il suono comincia e la tiene sospesa fino al periodo dopo;
+  prima della foto il suono passa com'è. *Morbidezza* fonde anche l'istante prima (suono
+  tenuto più morbido). Anima la *Quantità* per congelare solo alcuni momenti.
+- Tutti i numeri di Grani e la Quantità del Freeze si animano con keyframe e Graph Editor, come
+  gli altri effetti. Stanno dopo il lo-fi e prima di eco, riverbero e filtro, quindi la nuvola
+  ha anche l'eco e la stanza. Calcolati con NumPy, nessuna libreria nuova: su 30 secondi di
+  suono servono circa 1 s (Grani con feedback) e 0,5 s (Freeze).
+
 ## 0.0.62
 
 Cambi di tonalità e giri di accordi.

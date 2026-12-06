@@ -440,7 +440,7 @@ def test_panels_menus_and_preferences_draw(comp):
     settings = sub("props").find_layer_settings(comp.data, comp.data.layers.active.name)
     for toggle in ("use_array", "use_mirror", "use_transpose", "use_fade", "use_noise",
                    "use_echo", "use_reverb", "use_lofi", "use_canon", "use_repeat",
-                   "use_gate", "use_vinyl", "use_varispeed"):
+                   "use_gate", "use_vinyl", "use_varispeed", "use_grain", "use_freeze"):
         setattr(settings, toggle, True)  # the "N attivi" summaries
     for panel in ui.classes:
         is_material = getattr(panel, "bl_context", "") == "material"
@@ -4723,6 +4723,37 @@ def test_colour_effects_ambients_and_voice(comp):
     spoken = comp.material_slots[slot].material
     assert spoken.gp2m_instrument == "SAMPLE" and spoken.gp2m_sample is not None
     assert spoken.gp2m_sample.packed_file is not None
+
+
+def test_grains_and_freeze_on_a_layer(comp):
+    """0.0.63: Grani (grain delay) and Freeze (spectral freeze) per layer, animatable."""
+    props, engine, ui, effects = sub("props"), sub("engine"), sub("ui"), sub("effects")
+    add_stroke(comp, 0, line(comp, 1.0, 1.5, 60))
+    first = sub("board").user_layers(comp.data)[0].name
+    settings = props.find_layer_settings(comp.data, first)
+    fx = engine._layer_fx(settings)
+    assert fx.grain_mix == fx.freeze_mix == 0
+    plain = engine.regenerate(comp, force=True)
+    settings.use_grain = True
+    settings.grain_feedback = 0.6
+    fx = engine._layer_fx(settings)
+    assert fx.grain_mix == pytest.approx(0.5) and fx.grain_feedback == pytest.approx(0.6)
+    grains = engine.regenerate(comp, force=True)
+    assert grains.key != plain.key
+    settings.use_freeze = True
+    assert engine._layer_fx(settings).freeze_mix == 1.0
+    assert engine.regenerate(comp, force=True).key != grains.key
+    panels = {key for key, *_rest in ui.LAYER_PANELS}
+    assert {"fx_grain", "fx_freeze"} <= panels
+    scene = bpy.context.scene
+    settings.freeze_mix = 0.0
+    settings.keyframe_insert("freeze_mix", frame=scene.frame_start)
+    settings.freeze_mix = 1.0
+    settings.keyframe_insert("freeze_mix", frame=scene.frame_start + 48)
+    fx = engine._layer_fx(settings, engine.fx_timing(comp, scene))
+    assert isinstance(fx.freeze_mix, effects.Automation)
+    assert not isinstance(fx.grain_mix, effects.Automation)
+    assert engine.regenerate(comp, force=True).key
 
 
 def test_dj_filter_layer_settings_presets_and_pad(comp):
