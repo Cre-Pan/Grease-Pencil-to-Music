@@ -858,6 +858,16 @@ def soft_clip(buffer, knee=SOFT_CLIP_KNEE):
     return out
 
 
+def _soft_clip_inplace(buffer, over, knee=SOFT_CLIP_KNEE):
+    """:func:`soft_clip` written into ``buffer`` itself (a float array); ``over``: where
+    ``|buffer| >= knee``."""
+    if over.any():
+        loud = buffer[over]
+        a = np.abs(loud)
+        buffer[over] = np.sign(loud) * (knee + (1.0 - knee) * np.tanh((a - knee) / (1.0 - knee)))
+    return buffer
+
+
 LIMIT_CEILING_DB = -1.0
 
 
@@ -1035,24 +1045,30 @@ def master_dynamics(stems, rate, loop=True, wrap=2.0, want_stems=False):
     pre = min(int(wrap * rate), n) if loop else 0
     x = np.concatenate((total[-pre:], total)) if pre else total
     glue = compress_gain(x, rate)[:, None] * MASTER_MAKEUP
-    driven = x * glue
-    saturated = soft_clip(driven)
+    # In place (x and total are ours): the same numbers, fewer passes over the song.
+    # What the stems need of the steps before (the samples above the knee) is kept.
+    driven = np.multiply(x, glue, out=x)
+    over = np.abs(driven) >= SOFT_CLIP_KNEE
+    if want_stems:
+        rows, cols = np.nonzero(over[pre:])
+        before = driven[pre:][rows, cols]
+    saturated = _soft_clip_inplace(driven, over)
     final = limit_gain(saturated, rate)[:, None]
     ceiling = 10.0 ** (LIMIT_CEILING_DB / 20.0)
     # Only the loop itself from here (the wrap was there for the dynamics).
-    driven, saturated, glue, final = driven[pre:], saturated[pre:], glue[pre:], final[pre:]
-    mix = saturated * final
+    saturated, glue, final = saturated[pre:], glue[pre:], final[pre:]
+    if want_stems:
+        after = saturated[rows, cols]
+    mix = np.multiply(saturated, final, out=saturated)
     np.clip(mix, -ceiling, ceiling, out=mix)
     # gain = glue * (saturated / driven) * final; the ratio is exactly 1 below the knee,
     # where soft_clip is the identity, so it is computed only above it.
     outs = None
     if want_stems:
         gain = glue * final  # one gain per sample, both channels...
-        rows, cols = np.nonzero(np.abs(driven) >= SOFT_CLIP_KNEE)
         if len(rows):  # ...but each channel above the knee has its own
             gain = np.repeat(gain, 2, axis=1)
-            gain[rows, cols] = (glue[rows, 0] * (saturated[rows, cols] / driven[rows, cols])
-                                * final[rows, 0])
+            gain[rows, cols] = glue[rows, 0] * (after / before) * final[rows, 0]
         outs = []
         for stem in stems:
             if len(stem) < n:
