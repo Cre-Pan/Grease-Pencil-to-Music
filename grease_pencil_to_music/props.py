@@ -5,7 +5,7 @@ import bpy
 from bpy.props import (BoolProperty, CollectionProperty, EnumProperty, FloatProperty,
                        FloatVectorProperty, IntProperty, PointerProperty, StringProperty)
 
-from . import music, synth
+from . import color_fx, music, synth, voice
 from .beat import KIND_ITEMS
 from .board import KEY_LABEL_ITEMS
 
@@ -477,6 +477,47 @@ def _switch_on(prop, amount, value):
     return update
 
 
+def autokey(owner, prop, context=None):
+    """Auto-keying for the effects: with the record button of the Timeline on, a
+    change of ``owner.prop`` becomes a keyframe at the current frame (Blender itself
+    keys only what is already animated). During playback the sound waits for the
+    end of the take (handlers.recording)."""
+    context = context or bpy.context
+    scene = getattr(context, "scene", None)
+    tool = getattr(scene, "tool_settings", None)
+    if tool is None or not tool.use_keyframe_insert_auto:
+        return False
+    try:
+        owner.keyframe_insert(prop, frame=scene.frame_current)
+    except (TypeError, RuntimeError) as error:
+        print(f"[Doodle Music] keyframe of {prop} failed: {error!r}")
+        return False
+    from . import handlers
+    if handlers.is_playing():
+        handlers.start_recording()
+    return True
+
+
+def _performance_changed(prop):
+    """Update of an amount of the performance effects: auto-keyed, then the sound."""
+    def update(self, context):
+        autokey(self, prop, context)
+        _sound_changed(self, context)
+    return update
+
+
+VINYL_MODES = (
+    ("CYCLE", "A ogni ciclo", "Frena alla fine di ogni ciclo di battiti e riparte"),
+    ("CURVE", "Segue la Frenata", "La velocità è quella della Frenata in ogni momento: "
+     "animala, o suonala dal vivo; tornata a 0 il disco riparte a tempo"),
+)
+GATE_SHAPES = (
+    ("SQUARE", "Gate", "Aperto e chiuso a tempo, con fronti brevi"),
+    ("SINE", "Tremolo", "Il volume ondeggia morbido"),
+    ("PUMP", "Pompa", "Si abbassa a ogni impulso e risale, come un sidechain"),
+)
+
+
 PITCH_UNITS = (
     ("SCALE", "Gradi della scala", "Si muove sulle note della scala della composizione"),
     ("SEMITONES", "Semitoni", "Si muove a semitoni, anche fuori scala"),
@@ -502,6 +543,23 @@ def migrate_layer_settings(item):
     item["use_lofi"] = item.lofi > 0
     item["use_canon"] = item.canon_voices > 1
     item.settings_version = SETTINGS_VERSION
+
+
+FILTER_TYPE_ITEMS = (
+    ("LOWPASS", "Passa basso", "Toglie gli acuti: suono cupo, ovattato (sott'acqua)"),
+    ("HIGHPASS", "Passa alto", "Toglie i bassi: suono sottile, lontano"),
+    ("BANDPASS", "Passa banda", "Tiene solo una banda attorno al Cutoff (telefono, radio)"),
+)
+
+
+def _get_filter_hz(self):
+    from . import effects
+    return float(effects.filter_hz(self.filter_cutoff))
+
+
+def _set_filter_hz(self, value):
+    from . import effects
+    self.filter_cutoff = float(effects.filter_cutoff(value))
 
 
 def _get_pan_percent(self):
@@ -572,6 +630,128 @@ class GP2M_LayerSettings(bpy.types.PropertyGroup):
                                subtype="FACTOR", update=_sound_changed)
     lofi: FloatProperty(name="Lo-fi", default=0.0, min=0.0, max=1.0, subtype="FACTOR",
                         update=_sound_changed)
+    # Performance effects (effects.apply_performance): their amounts can be keyed.
+    varispeed: FloatProperty(
+        name="Velocità (semitoni)", default=0.0, min=-36.0, max=24.0, soft_min=-24.0,
+        soft_max=12.0, update=_performance_changed("varispeed"),
+        description="Come un giradischi o un nastro: altezza e tempo cambiano insieme "
+        "(+12 = il doppio più veloce e un'ottava sopra). Con i keyframe fa glissandi")
+    vinyl_amount: FloatProperty(
+        name="Frenata", default=0.0, min=0.0, max=1.0, subtype="FACTOR",
+        update=_performance_changed("vinyl_amount"),
+        description="Quanto rallenta il disco (100% = si ferma). Animalo da 0 a 100% "
+                    "dove vuoi lo stop")
+    vinyl_mode: EnumProperty(name="Quando", items=VINYL_MODES, default="CYCLE",
+                             update=_sound_changed)
+    vinyl_beats: FloatProperty(name="Durata (battiti)", default=1.0, min=0.125, max=8.0,
+                               step=25, update=_sound_changed,
+                               description="Quanto dura la frenata, alla fine del ciclo")
+    vinyl_every: FloatProperty(name="Ogni (battiti)", default=4.0, min=0.25, max=64.0,
+                               step=25, update=_sound_changed,
+                               description="Il disco frena alla fine di ogni ciclo di "
+                               "tanti battiti (4 = ogni battuta) e riparte col successivo")
+    repeat_mix: FloatProperty(
+        name="Ripetitore", default=0.0, min=0.0, max=1.0, subtype="FACTOR",
+        update=_performance_changed("repeat_mix"),
+        description="Quanto si sente il frammento ripetuto. Con i keyframe: dove sale da "
+                    "0 il frammento sotto la testina viene catturato e ripetuto")
+    repeat_beats: FloatProperty(
+        name="Frammento (battiti)", default=0.25, min=1.0 / 32.0, max=4.0, step=5,
+        update=_performance_changed("repeat_beats"),
+        description="Lunghezza del frammento ripetuto, a scatti di potenze di due: "
+                    "1 = un quarto, 0.5 = un ottavo, 0.25 = un sedicesimo...")
+    repeat_every: FloatProperty(name="Cattura ogni (battiti)", default=4.0, min=0.25,
+                                max=64.0, step=25, update=_sound_changed,
+                                description="Ogni quanti battiti si cattura un frammento "
+                                "nuovo mentre il Ripetitore resta acceso")
+    gate_depth: FloatProperty(
+        name="Profondità", default=0.0, min=0.0, max=1.0, subtype="FACTOR",
+        update=_performance_changed("gate_depth"),
+        description="Quanto scende il volume (100% = fino al silenzio)")
+    gate_beats: FloatProperty(
+        name="Ciclo (battiti)", default=0.25, min=1.0 / 16.0, max=4.0, step=5,
+        update=_performance_changed("gate_beats"),
+        description="Durata di un ciclo: 0.25 = sedicesimi, 0.5 = ottavi, 1 = quarti")
+    gate_shape: EnumProperty(name="Forma", items=GATE_SHAPES, default="SQUARE",
+                             update=_sound_changed)
+    # Colour effects (0.0.53, color_fx.py): on with their checkbox (use_*).
+    distortion: FloatProperty(name="Spinta", default=0.5, min=0.0, max=1.0, subtype="FACTOR",
+                              update=_sound_changed,
+                              description="Quanto il suono è spinto dentro la distorsione")
+    distortion_kind: EnumProperty(name="Tipo", items=color_fx.DISTORTIONS, default="TAPE",
+                                  update=_sound_changed)
+    distortion_tone: FloatProperty(name="Tono", default=0.6, min=0.0, max=1.0,
+                                   subtype="FACTOR", update=_sound_changed,
+                                   description="Scuro (0) o brillante (1)")
+    mod_kind: EnumProperty(name="Tipo", items=color_fx.MODULATIONS, default="CHORUS",
+                           update=_sound_changed)
+    mod_mix: FloatProperty(name="Quantità", default=0.5, min=0.0, max=1.0, subtype="FACTOR",
+                           update=_sound_changed)
+    mod_rate: FloatProperty(name="Velocità (Hz)", default=0.6, min=0.02, max=10.0,
+                            soft_max=4.0, update=_sound_changed,
+                            description="Quante volte al secondo l'effetto va e torna")
+    mod_depth: FloatProperty(name="Profondità", default=0.6, min=0.0, max=1.0,
+                             subtype="FACTOR", update=_sound_changed)
+    mod_feedback: FloatProperty(name="Risonanza", default=0.4, min=-0.9, max=0.9,
+                                update=_sound_changed,
+                                description="Flanger e phaser: quanto il suono rientra "
+                                "nell'effetto (più metallico)")
+    vocal_kind: EnumProperty(name="Vocale", items=color_fx.VOCALS, default="A",
+                             update=_sound_changed)
+    vocal_mix: FloatProperty(name="Quantità", default=1.0, min=0.0, max=1.0,
+                             subtype="FACTOR", update=_sound_changed)
+    vocal_rate: FloatProperty(name="Velocità (Hz)", default=1.0, min=0.05, max=8.0,
+                              update=_sound_changed,
+                              description="Parla: vocali al secondo. Sott'acqua: velocità "
+                              "delle onde")
+    vocal_shift: FloatProperty(name="Gola (semitoni)", default=0.0, min=-12.0, max=12.0,
+                               update=_sound_changed,
+                               description="Sposta le formanti: in su una gola piccola "
+                               "(cartone animato), in giù una gola grande (orco)")
+    pitch_shift: FloatProperty(name="Semitoni", default=12.0, min=-24.0, max=24.0,
+                               step=100, update=_sound_changed,
+                               description="Alza o abbassa il livello senza cambiarne "
+                               "la durata (12 = un'ottava)")
+    pitch_mix: FloatProperty(name="Quantità", default=1.0, min=0.0, max=1.0,
+                             subtype="FACTOR", update=_sound_changed,
+                             description="100% = solo il suono spostato; meno, si sente "
+                             "anche l'originale (armonizzatore)")
+    # Clouds and frozen sounds (0.0.63, grain_fx.py): on with their checkbox (use_*).
+    grain_mix: FloatProperty(name="Quantità", default=0.5, min=0.0, max=1.0, subtype="FACTOR",
+                             update=_sound_changed,
+                             description="Quanta nuvola di grani si sente al posto del suono")
+    grain_beats: FloatProperty(name="Ritardo (battiti)", default=0.5, min=0.0625, max=8.0,
+                               step=25, update=_sound_changed,
+                               description="Quanto dopo il suono arrivano i grani, in battiti")
+    grain_size: FloatProperty(name="Grano (s)", default=0.08, min=0.01, max=0.5,
+                              step=1, precision=3, update=_sound_changed,
+                              description="Durata di un grano: corti fanno un ronzio "
+                              "granuloso, lunghi una nuvola morbida")
+    grain_pitch: FloatProperty(name="Intonazione (semitoni)", default=0.0, min=-24.0,
+                               max=24.0, step=100, update=_sound_changed,
+                               description="I grani più acuti o più gravi; con il Feedback "
+                               "salgono o scendono a ogni giro, come una scala infinita")
+    grain_spray: FloatProperty(name="Spray", default=0.3, min=0.0, max=1.0, subtype="FACTOR",
+                               update=_sound_changed,
+                               description="Quanto i grani sono sparpagliati nel tempo "
+                               "(fino a un quarto di secondo): destra e sinistra diverse")
+    grain_feedback: FloatProperty(name="Feedback", default=0.3, min=0.0, max=0.9,
+                                  subtype="FACTOR", update=_sound_changed,
+                                  description="Quanta nuvola rientra nei grani: più è alto, "
+                                  "più la nuvola dura dopo le note")
+    freeze_mix: FloatProperty(name="Quantità", default=1.0, min=0.0, max=1.0,
+                              subtype="FACTOR", update=_sound_changed,
+                              description="Quanto suono congelato si sente. Animala per "
+                              "congelare solo alcuni momenti")
+    freeze_beats: FloatProperty(name="Ogni (battiti)", default=4.0, min=0.25, max=32.0,
+                                step=25, update=_sound_changed,
+                                description="Ogni quanti battiti si fa una nuova foto del "
+                                "suono: in ogni periodo il suono è fotografato appena "
+                                "comincia e tenuto fino al periodo dopo")
+    freeze_smear: FloatProperty(name="Morbidezza", default=0.3, min=0.0, max=1.0,
+                                subtype="FACTOR", update=_sound_changed,
+                                description="Fonde nella foto anche l'istante prima: un "
+                                "suono tenuto più morbido e meno ronzante")
     harmony: EnumProperty(name="Armonia", items=[(i, l, d) for i, l, d, _ in music.HARMONIES],
                           default="OFF", update=_sound_changed,
                           description="Aggiunge voci che accompagnano le note disegnate, "
@@ -621,10 +801,62 @@ class GP2M_LayerSettings(bpy.types.PropertyGroup):
     use_lofi: BoolProperty(name="Lo-fi", default=False,
                            update=_switch_on("use_lofi", "lofi", 0.4),
                            description="Suono sporco, come un vecchio campionatore")
+    use_varispeed: BoolProperty(name="Varispeed", default=False, update=_sound_changed,
+                                description="Cambia la velocità del livello come un "
+                                "giradischi: altezza e tempo insieme")
+    use_vinyl: BoolProperty(name="Stop disco", default=False,
+                            update=_switch_on("use_vinyl", "vinyl_amount", 1.0),
+                            description="Il disco rallenta fino a fermarsi alla fine di "
+                            "ogni battuta, o dove lo animi")
+    use_repeat: BoolProperty(name="Ripetitore", default=False,
+                             update=_switch_on("use_repeat", "repeat_mix", 1.0),
+                             description="Ripete a tempo un frammento (stutter), come "
+                             "Beat Repeat o il pad DJ di GarageBand")
+    use_gate: BoolProperty(name="Gate / Tremolo", default=False,
+                           update=_switch_on("use_gate", "gate_depth", 1.0),
+                           description="Il volume si apre e si chiude a tempo")
+    use_distortion: BoolProperty(name="Distorsione", default=False, update=_sound_changed,
+                                 description="Saturazione, overdrive, fuzz o wavefolder")
+    use_modulation: BoolProperty(name="Modulazione", default=False, update=_sound_changed,
+                                 description="Chorus, flanger o phaser")
+    use_vocal: BoolProperty(name="Voce", default=False, update=_sound_changed,
+                            description="Il suono dice una vocale, parla o va sott'acqua")
+    use_pitch: BoolProperty(name="Intonazione", default=False, update=_sound_changed,
+                            description="Più acuto o più grave senza cambiare la durata")
+    use_grain: BoolProperty(name="Grani", default=False, update=_sound_changed,
+                            description="Grain delay: il suono si sbriciola in grani che "
+                            "arrivano dopo, sparpagliati, e diventano una nuvola")
+    use_freeze: BoolProperty(name="Freeze", default=False, update=_sound_changed,
+                             description="Congela lo spettro del suono e lo tiene sospeso, "
+                             "con una nuova foto ogni tot battiti")
     use_canon: BoolProperty(name="Canone", default=False,
                             update=_switch_on("use_canon", "canon_voices", 2),
                             description="Il livello si ripete in altre voci che entrano una "
                             "dopo l'altra")
+
+    # DJ filter (effects.dj_filter): its cutoff and resonance are the X and Y of the pad.
+    use_filter: BoolProperty(name="Filtro", default=False,
+                             update=_switch_on("use_filter", "filter_mix", 1.0),
+                             description="Filtro da DJ: taglia gli acuti (passa basso), i "
+                             "bassi (passa alto) o tutto tranne una banda; Cutoff e Risonanza "
+                             "si animano con i keyframe o si suonano sul pad XY")
+    filter_type: EnumProperty(name="Tipo", items=FILTER_TYPE_ITEMS, default="LOWPASS",
+                              update=_sound_changed)
+    filter_cutoff: FloatProperty(
+        name="Cutoff", default=0.5, min=0.0, max=1.0, subtype="FACTOR", update=_sound_changed,
+        description="Frequenza di taglio, da 20 Hz (0) a 20 kHz (1) in scala logaritmica: "
+        "è la X del pad")
+    filter_hz: FloatProperty(
+        name="Cutoff (Hz)", min=20.0, max=20000.0, precision=0, get=_get_filter_hz,
+        set=_set_filter_hz, description="La frequenza di taglio in Hz (è lo stesso Cutoff)")
+    filter_resonance: FloatProperty(
+        name="Risonanza", default=0.2, min=0.0, max=1.0, subtype="FACTOR",
+        update=_sound_changed,
+        description="Quanto suona la frequenza di taglio: alta, il filtro fischia (la Y "
+        "del pad)")
+    filter_mix: FloatProperty(name="Mix", default=0.0, min=0.0, max=1.0, subtype="FACTOR",
+                              update=_sound_changed,
+                              description="Quanto suono filtrato (il resto passa com'è)")
 
     # Non-destructive modifiers, as in the web app (layer_mods.py).
     use_array: BoolProperty(name="Array", default=False, update=_mods_changed,
@@ -703,6 +935,29 @@ class GP2M_LayerSettings(bpy.types.PropertyGroup):
     noise_seed: IntProperty(name="Seme", default=1, min=0, max=9999, update=_mods_changed,
                             description="Un altro seme dà altre imperfezioni")
 
+    # The Voce instrument (voice.py): what the layer's voice sings or says, and how.
+    voice_text: StringProperty(
+        name="Testo", default="", update=_sound_changed,
+        description="Le parole della voce: una sillaba per nota, da sinistra a destra (le note "
+        "in più cantano \"la\"). Un trattino da solo (-) tiene la vocale su un'altra nota. "
+        "Nel Parlato ogni tratto dice la frase successiva")
+    voice_mode: EnumProperty(name="Voce", items=voice.MODES, default="SING",
+                             update=_sound_changed)
+    voice_language: EnumProperty(
+        name="Lingua", items=voice.LANGUAGES, default="IT", update=_sound_changed,
+        description="Come leggere il testo. Coreano, giapponese (kana) e russo si riconoscono "
+        "dalla scrittura, in qualunque lingua")
+    voice_female: FloatProperty(name="Donna", default=0.0, min=0.0, max=1.0, subtype="FACTOR",
+                                update=_sound_changed,
+                                description="Da voce maschile (0) a femminile (1)")
+    voice_child: FloatProperty(name="Bambino", default=0.0, min=0.0, max=1.0,
+                               subtype="FACTOR", update=_sound_changed,
+                               description="Da voce adulta (0) a voce di bambino (1)")
+    voice_vibrato: FloatProperty(name="Vibrato (cent)", default=35.0, min=0.0, max=150.0,
+                                 update=_sound_changed,
+                                 description="Vibrato sulle note tenute, in centesimi di "
+                                 "semitono")
+
 
 LAYER_MOD_PROPS = ("use_array", "use_mirror", "use_transpose", "use_fade", "use_noise")
 
@@ -722,6 +977,41 @@ class GP2M_Effects(bpy.types.PropertyGroup):
                                subtype="FACTOR", update=_sound_changed)
     lofi: FloatProperty(name="Lo-fi", default=0.0, min=0.0, max=1.0, subtype="FACTOR",
                         update=_sound_changed)
+    # The checkboxes in the headers, as for the layer effects (animix.FX_GATES): an
+    # effect is heard only when it is on. Files saved before 0.0.60 had none: an amount
+    # above zero meant on (see migrate_instrument_fx).
+    use_echo: BoolProperty(name="Eco", default=False, update=_sound_changed,
+                           description="Ripete il suono dello strumento a tempo")
+    use_reverb: BoolProperty(name="Riverbero", default=False, update=_sound_changed,
+                             description="Lo strumento suona in una stanza (l'ambiente si "
+                             "sceglie in Mix)")
+    use_lofi: BoolProperty(name="Lo-fi", default=False, update=_sound_changed,
+                           description="Suono sporco, come un vecchio campionatore")
+
+
+INSTRUMENT_FX_GATES = (("delay_mix", "use_echo"), ("reverb_mix", "use_reverb"),
+                       ("lofi", "use_lofi"))
+
+
+def migrate_instrument_fx(material):
+    """Instrument effects saved before their checkboxes: an amount above zero whose
+    checkbox was never set turns it on, so the file sounds as it did."""
+    fx = getattr(material, "gp2m_fx", None)
+    if fx is None:
+        return
+    for amount, gate in INSTRUMENT_FX_GATES:
+        if getattr(fx, amount) > 0 and not fx.is_property_set(gate):
+            setattr(fx, gate, True)
+
+
+SCOPE_ITEMS = (
+    ("INSTRUMENT", "Strumento", "Lo strumento attivo del livello: suono, volume ed effetti",
+     "SPEAKER", 0),
+    ("LAYER", "Livello", "Il livello attivo: lettura, voce, modificatori ed effetti",
+     "OUTLINER_DATA_GP_LAYER", 1),
+    ("MIXER", "Mixer", "Volume e pan del livello attivo e del suo gruppo, Solo e muto",
+     "OPTIONS", 2),
+)
 
 
 SAMPLE_RATES = (("44100", "44.1 kHz", ""), ("48000", "48 kHz", ""))
@@ -737,9 +1027,14 @@ ROOM_ITEMS = (
 
 def _drum_items():
     from . import beat
-    number = {inst.ident: index for index, inst in enumerate(synth.INSTRUMENTS)}
-    return [(ident, label, description, "NONE", number[ident])
+    number = synth.ENUM_NUMBERS
+    return [(ident, label, description) if not ident else
+            (ident, label, description, "NONE",
+             EMPTY_LANE_NUMBER if ident == beat.EMPTY else number[ident])
             for ident, label, description in beat.drum_items()]
+
+
+EMPTY_LANE_NUMBER = 99999  # "Vuota": a number no instrument will take
 
 
 DRUM_ITEMS = _drum_items()  # kept here: Blender keeps no copy of the items
@@ -761,7 +1056,7 @@ def _lanes_changed(self, _context):
 
 
 def ensure_lanes(settings):
-    """One item of ``lane_drums`` per lane (new lanes get the next default drum)."""
+    """One item of ``lane_drums`` per lane (new lanes start empty, "Vuota")."""
     from . import beat
     items = settings.lane_drums
     count = beat.lane_count(settings)
@@ -770,13 +1065,42 @@ def ensure_lanes(settings):
         items.add().drum = beat.default_drum(len(items), used)
 
 
+def _lane_drum_changed(self, context):
+    """A percussion chosen for a lane is heard at once (as in the instrument menus)."""
+    _board_changed(self, context)
+    from . import beat
+    if bpy.app.background or beat.is_empty(self.drum):
+        return
+    try:
+        from . import keyboard
+        keyboard.preview(self.drum, again=True)
+    except Exception as error:  # noqa: BLE001 - choosing must never fail
+        print(f"[Doodle Music] anteprima non suonata: {error!r}")
+
+
 class GP2M_Lane(bpy.types.PropertyGroup):
     """One lane of a Bit composition: the percussion it plays."""
 
     drum: EnumProperty(name="Percussione", items=DRUM_ITEMS, default="KICK",
-                       update=_board_changed,
+                       update=_lane_drum_changed,
                        description="La percussione di questa corsia: ogni tratto nella corsia "
                        "la suona, a qualunque altezza")
+
+
+class GP2M_KeyChange(bpy.types.PropertyGroup):
+    """A key change of a composition: from its bar on, the drawing snaps to another
+    scale and tonic (a chord of a progression, or a modulation)."""
+
+    bar: FloatProperty(name="Battuta", default=1.0, min=1.0, max=999.0, step=25, precision=2,
+                       update=_board_changed,
+                       description="Da quale battuta vale (1 = l'inizio del loop; battute "
+                       "di 4 battiti al BPM della composizione). 2,5 = a metà della "
+                       "seconda battuta")
+    scale: EnumProperty(name="Scala", items=[(i, l, "") for i, l, _ in music.SCALES],
+                        default="MAJOR", update=_board_changed,
+                        description="La scala, o l'accordo, su cui cadono le note da qui")
+    root: EnumProperty(name="Tonica", items=[(n, n, "") for n in music.NOTE_NAMES],
+                       default="C", update=_board_changed)
 
 
 class GP2M_CompositionSettings(bpy.types.PropertyGroup):
@@ -858,6 +1182,13 @@ class GP2M_CompositionSettings(bpy.types.PropertyGroup):
                         default="CHROMATIC", update=_sound_changed)
     root: EnumProperty(name="Tonica", items=[(n, n, "") for n in music.NOTE_NAMES],
                        default="C", update=_sound_changed)
+    use_key_changes: BoolProperty(
+        name="Cambi di tonalità", default=False, update=_board_changed,
+        description="Da certe battute il disegno cade su un'altra scala o su un accordo: "
+        "una melodia segue un giro di accordi o cambia tonalità. I cambi sono scritti "
+        "sopra la tavola")
+    key_changes: CollectionProperty(type=GP2M_KeyChange)
+    key_change_index: IntProperty(name="Cambio attivo", default=0, min=0)
     time_grid: EnumProperty(name="Quantizzazione ritmica",
                             items=[(i, l, "") for i, l, _ in music.TIME_GRIDS],
                             default="1_16", update=_sound_changed)
@@ -874,7 +1205,7 @@ class GP2M_CompositionSettings(bpy.types.PropertyGroup):
                                   description="I modificatori dei livelli (Array, Simmetria, "
                                   "Trasponi, Fade, Noise) cambiano anche il disegno, non solo "
                                   "il suono. I tratti restano come disegnati")
-    use_modifiers: BoolProperty(name="Usa modificatori", default=False,
+    use_modifiers: BoolProperty(name="Modificatori di Blender", default=False,
                                 description="Legge i tratti dopo modificatori come Noise o "
                                 "Array (dati valutati) invece dei tratti originali",
                                 update=_sound_changed)
@@ -927,7 +1258,7 @@ def _instrument_items():
     (where the list was shorter or in another order) keep their instruments. Built when the
     add-on is registered, after the icons are loaded."""
     from . import families
-    number = {inst.ident: index for index, inst in enumerate(synth.INSTRUMENTS)}
+    number = synth.ENUM_NUMBERS
     items, listed = [], set()
 
     def item(ident):
@@ -1030,6 +1361,10 @@ class GP2M_TimelineSettings(bpy.types.PropertyGroup):
                              description="Blocchetti delle note, come un piano roll")
     show_optical: BoolProperty(name="Flusso ottico", default=True, update=_timeline_changed,
                                description="Curve di altezza dei tratti in lettura ottica")
+    show_lyrics: BoolProperty(name="Testi della Voce", default=True,
+                              update=_timeline_changed,
+                              description="Le parole cantate (o dette) dalla Voce, come "
+                              "sottotitoli in una riga in alto, ognuna sopra la sua nota")
     color_by_layer: BoolProperty(name="Colore del livello", default=True,
                                  update=_timeline_changed,
                                  description="Note e curve prendono il colore del livello "
@@ -1049,7 +1384,8 @@ class GP2M_TimelineSettings(bpy.types.PropertyGroup):
                                     update=_timeline_changed)
 
 
-classes = (GP2M_LayerSettings, GP2M_Effects, GP2M_Lane, GP2M_CompositionSettings,
+classes = (GP2M_LayerSettings, GP2M_Effects, GP2M_Lane, GP2M_KeyChange,
+           GP2M_CompositionSettings,
            GP2M_PlaySettings, GP2M_TimelineSettings)
 
 
@@ -1088,6 +1424,10 @@ def register_properties():
         description="Volume di questo strumento", update=_instrument_changed)
     bpy.types.GreasePencil.gp2m_active_layer = IntProperty(
         name="Livello attivo", get=_get_active_layer, set=_set_active_layer)
+    # Which settings the panels under the layer list show (the same in every editor).
+    bpy.types.WindowManager.gp2m_scope = EnumProperty(
+        name="Mostra", items=SCOPE_ITEMS, default="INSTRUMENT",
+        description="Le impostazioni mostrate sotto la lista dei livelli")
     # Kept in the file for Ctrl+Z (see handlers.tick_undo, engine.save_sync_state and
     # engine._follow_scene); registered only so that they stay out of the Custom
     # Properties panels. Written and read as custom properties (no update).
@@ -1108,6 +1448,7 @@ def unregister_properties():
     del bpy.types.Object.gp2m_sync
     for id_type in _TICK_TYPES:
         del id_type.gp2m_undo_tick
+    del bpy.types.WindowManager.gp2m_scope
     del bpy.types.GreasePencil.gp2m_active_layer
     del bpy.types.Material.gp2m_volume
     del bpy.types.Material.gp2m_library_preset
@@ -1169,7 +1510,8 @@ def find_layer_settings(gp_data, layer_name):
     return None
 
 
-_COPY_SKIP = {"rna_type", "name", "is_group", "solo", "hidden", "color", "color_assigned"}
+_COPY_SKIP = {"rna_type", "name", "is_group", "solo", "hidden", "color", "color_assigned",
+              "filter_hz"}
 
 
 # What "Copia impostazioni" carries from a layer to another: reading, modifiers,

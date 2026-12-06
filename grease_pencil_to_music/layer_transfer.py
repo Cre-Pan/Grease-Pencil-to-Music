@@ -125,11 +125,13 @@ def move_layer(src_comp, dst_comp, layer_name):
     props.ensure_layer_settings(dst_gp)
     _copy_settings(src_gp, layer_name, dst_gp, name)
     # Remove it from the source, with the instruments that only it used.
-    src_gp.layers.remove(layer)
-    for index in sorted(own, reverse=True):
-        if index < len(src_gp.materials):
-            src_gp.materials.pop(index=index)
-    _shift_material_indices(src_gp, sorted(own))
+    from .operators import object_mode
+    with object_mode(src_comp):  # see object_mode: no slot goes away in Edit Mode
+        src_gp.layers.remove(src_gp.layers.get(layer_name))
+        for index in sorted(own, reverse=True):
+            if index < len(src_gp.materials):
+                src_gp.materials.pop(index=index)
+        _shift_material_indices(src_gp, sorted(own))
     props.ensure_layer_settings(src_gp)
     from . import handlers
     handlers.mark_dirty(src_comp)

@@ -22,7 +22,7 @@ import bpy
 import numpy as np
 
 from . import (animix, beat, board, effects, interpret, midi, mixer, music, prefs, props, reader,
-               synth)
+               synth, voice)
 
 STRIP_PREFIX = "GP2M · "
 
@@ -115,6 +115,18 @@ def clip_order(obj):
     return order
 
 
+def key_changes(settings):
+    """``((seconds, scale, root), ...)`` of the key changes heard inside the loop."""
+    if not getattr(settings, "use_key_changes", False) or beat.is_beat(settings):
+        return ()
+    out = []
+    for change in settings.key_changes:
+        start = music.bar_seconds(change.bar, settings.bpm)
+        if start < settings.length - 1e-9:
+            out.append((round(start, 6), change.scale, music.NOTE_NAMES.index(change.root)))
+    return tuple(sorted(out, key=lambda c: c[0]))
+
+
 def board_spec(settings):
     if beat.is_beat(settings):
         # Bit: the strokes reach the reader on the row of their lane's pitch
@@ -137,21 +149,75 @@ def board_spec(settings):
         min_note=settings.min_note,
         swing=settings.swing,
         quantize=settings.quantize_strength,
+        changes=key_changes(settings),
     )
 
 
-def _layer_fx(settings):
-    """The layer effects whose checkbox is on."""
+def _layer_fx(settings, timing=None, curves=None):
+    """The layer effects whose checkbox is on. With ``timing`` (:func:`fx_timing`) the
+    parameters with keyframes or F-Curve modifiers are :class:`effects.Automation`."""
     if settings is None:
         return mixer.LayerFx()
-    return mixer.LayerFx(
-        delay_mix=settings.delay_mix if settings.use_echo else 0.0,
-        delay_beats=settings.delay_beats,
-        delay_feedback=settings.delay_feedback,
-        reverb_mix=settings.reverb_mix if settings.use_reverb else 0.0,
-        reverb_size=settings.reverb_size,
-        lofi=settings.lofi if settings.use_lofi else 0.0,
+    s = settings
+    values = animix.fx_values(s, timing, curves, gates=True)
+    values.update(
+        varispeed=s.varispeed if s.use_varispeed else 0.0,
+        vinyl_amount=s.vinyl_amount if s.use_vinyl else 0.0,
+        vinyl_beats=s.vinyl_beats,
+        vinyl_every=s.vinyl_every,
+        vinyl_mode=s.vinyl_mode,
+        repeat_mix=s.repeat_mix if s.use_repeat else 0.0,
+        repeat_beats=effects.snap_beats(s.repeat_beats),
+        repeat_every=s.repeat_every,
+        gate_depth=s.gate_depth if s.use_gate else 0.0,
+        gate_beats=s.gate_beats,
+        gate_shape=s.gate_shape,
+        distortion=s.distortion if s.use_distortion else 0.0,
+        distortion_kind=s.distortion_kind,
+        distortion_tone=s.distortion_tone,
+        mod_kind=s.mod_kind,
+        mod_mix=s.mod_mix if s.use_modulation else 0.0,
+        mod_rate=s.mod_rate,
+        mod_depth=s.mod_depth,
+        mod_feedback=s.mod_feedback,
+        vocal_kind=s.vocal_kind,
+        vocal_mix=s.vocal_mix if s.use_vocal else 0.0,
+        vocal_rate=s.vocal_rate,
+        vocal_shift=s.vocal_shift,
+        pitch_shift=s.pitch_shift if s.use_pitch else 0.0,
+        pitch_mix=s.pitch_mix,
+        freeze_mix=s.freeze_mix if s.use_freeze else 0.0,
+        freeze_beats=s.freeze_beats,
+        freeze_smear=s.freeze_smear,
+        grain_mix=s.grain_mix if s.use_grain else 0.0,
+        grain_beats=s.grain_beats,
+        grain_size=s.grain_size,
+        grain_pitch=s.grain_pitch,
+        grain_spray=s.grain_spray,
+        grain_feedback=s.grain_feedback,
     )
+    values.update(animix.performance_values(s, timing, curves))
+    values.update(animix.color_values(s, timing, curves))
+    return mixer.LayerFx(**values)
+
+
+def fx_timing(obj, scene):
+    """``(first frame, seconds, fps)`` the animated effect parameters are read for:
+    the span of the animated volume and pan (the whole piece). None without a scene."""
+    if scene is None:
+        return None
+    start, seconds = _envelope_span(obj, scene)
+    return start, seconds, _fps(scene)
+
+
+def voice_settings(settings):
+    """The :class:`voice.VoiceSettings` of a layer (its Voce strokes)."""
+    if settings is None:
+        return voice.VoiceSettings()
+    return voice.VoiceSettings(
+        text=settings.voice_text, mode=settings.voice_mode,
+        language=settings.voice_language, female=round(settings.voice_female, 4),
+        child=round(settings.voice_child, 4), vibrato=round(settings.voice_vibrato, 3))
 
 
 def layer_mods(settings):
@@ -242,17 +308,22 @@ def layer_envelopes(obj, scene, names):
     return out
 
 
-def _layer_inputs(obj, reads, scene=None, envelopes=None):
-    """``envelopes``: ``{layer: Envelope}``, or None to read them now (with ``scene``)."""
+def _layer_inputs(obj, reads, scene=None, envelopes=None, use_modifiers=None):
+    """``envelopes``: ``{layer: Envelope}``, or None to read them now (with ``scene``).
+    ``use_modifiers``: the strokes were read evaluated (None: as the composition says)."""
+    if use_modifiers is None:
+        use_modifiers = obj.gp2m.use_modifiers
     if envelopes is None:
         envelopes = layer_envelopes(obj, scene, [read.name for read in reads])
-    curves = animix.fcurves(obj.data) if envelopes else {}
+    all_curves = animix.fcurves(obj.data)
+    curves = all_curves if envelopes else {}
+    timing = fx_timing(obj, scene) if all_curves else None
     seconds_per_beat = 60.0 / max(obj.gp2m.bpm, 1e-6)
     bit = beat.is_beat(obj.gp2m)
     rows = 128 if bit else board.dimensions(obj.gp2m)[0]
     # Reading the evaluated strokes ("Usa modificatori"), the layer modifiers shown on
     # the strokes are already in them: they must not be applied a second time.
-    evaluated = _shown_on_strokes(obj) if obj.gp2m.use_modifiers else set()
+    evaluated = _shown_on_strokes(obj) if use_modifiers else set()
     layers = []
     for read in reads:
         settings = props.find_layer_settings(obj.data, read.name)
@@ -267,7 +338,7 @@ def _layer_inputs(obj, reads, scene=None, envelopes=None):
             # An animated opacity is in the envelope: the render is at full volume.
             gain=(1.0 if read.name in envelopes
                   and animix.opacity_animated(obj.data, read.name, curves) else read.opacity),
-            fx=_layer_fx(settings),
+            fx=_layer_fx(settings, timing, all_curves),
             canon_voices=settings.canon_voices if settings and settings.use_canon else 1,
             canon_delay=settings.canon_delay * seconds_per_beat if settings else 0.0,
             canon_transpose=settings.canon_transpose if settings else 0,
@@ -275,6 +346,7 @@ def _layer_inputs(obj, reads, scene=None, envelopes=None):
             mods=layer_mods(None if read.name in evaluated else settings),
             rows=rows,
             envelope=envelopes.get(read.name),
+            voice=voice_settings(settings),
         ))
     return layers
 
@@ -293,7 +365,8 @@ def plan_composition(obj, scene, stems=False):
     # Following the scene, the last section repeats its loop until the scene End.
     until = scene_seconds(scene) if s.use_sections and follows_scene(obj, scene) else None
     if len(frames) == 1 and until is None:
-        reads = reader.read_composition(obj, frames[0], use_modifiers=s.use_modifiers)
+        reads = reader.read_composition(obj, frames[0], use_modifiers=s.use_modifiers,
+                                        fx_timing=fx_timing(obj, scene))
         inputs = _layer_inputs(obj, reads, scene)
 
         def compute_one():
@@ -309,7 +382,8 @@ def plan_composition(obj, scene, stems=False):
     envelopes = layer_envelopes(obj, scene, [layer.name for layer in obj.data.layers])
     part_stems = stems or bool(envelopes)
     for i, frame in enumerate(frames):
-        reads = reader.read_composition(obj, frame, use_modifiers=s.use_modifiers)
+        reads = reader.read_composition(obj, frame, use_modifiers=s.use_modifiers,
+                                        fx_timing=fx_timing(obj, scene))
         first_reads = reads if first_reads is None else first_reads
         if i + 1 < len(times):
             end = times[i + 1]
@@ -321,12 +395,23 @@ def plan_composition(obj, scene, stems=False):
         for item in inputs:
             if item.name in envelopes and animix.opacity_animated(obj.data, item.name):
                 item.gain = 1.0
-        plans.append((times[i], end, inputs))
+        if any(mixer.fx_animated(item) for item in inputs):
+            # Effects that change in time sound different at every repetition of the
+            # loop: each one is rendered from its own moment (the strokes come from
+            # the cache, only the effects are computed again).
+            begin = times[i]
+            while True:
+                plans.append((begin, min(begin + length, end), inputs))
+                begin += length
+                if begin >= end - 1e-9:
+                    break
+        else:
+            plans.append((times[i], end, inputs))
 
     def compute_sections():
         parts = [(start, end, mixer.render(inputs, spec, mapping, rate, loop=False,
                                            master_volume=master_volume, stems=part_stems,
-                                           room=fx.room))
+                                           room=fx.room, time_offset=start))
                  for start, end, inputs in plans]
         return mixer.sequence(parts, length, rate, loop=loop, master_fx=fx, stems=stems,
                               envelopes=envelopes)
@@ -527,7 +612,7 @@ def plan_active_layer(obj, scene):
            for name in names if name != active.name):
         return None, None
     reads = reader.read_composition(obj, scene.frame_start, use_modifiers=s.use_modifiers,
-                                    only={active.name})
+                                    only={active.name}, fx_timing=fx_timing(obj, scene))
     spec, mapping, rate = board_spec(s), prefs.get_mapping(), int(s.sample_rate)
     fx = master_fx(s)
     effects.room_ir(fx.room, rate)
@@ -1788,8 +1873,26 @@ def timeline_data(result, settings):
     top = max(float(peaks.max()) if len(peaks) else 0.0, 1e-6)
     data = timeline_notes(result.notes, result.curves, settings)
     data.update({"peaks": (peaks / top).astype(np.float32), "rate": PEAKS_PER_SECOND,
-                 "length": result.duration or settings.length})
+                 "length": result.duration or settings.length,
+                 "lyrics": timeline_lyrics(result.lyrics)})
     return data
+
+
+def timeline_lyrics(lyrics):
+    """The words of the Voce for the Timeline overlay (see timeline.lyric_geometry):
+    ``(start, end, text, color, layer)``, in the instrument's color."""
+    rgb = synth.get_instrument(voice.IDENT).color
+    return [(start, end, text, rgb, layer) for start, end, text, layer in lyrics]
+
+
+def drum_lane(ident, pitch):
+    """Lane key of a percussion hit in the Timeline's percussion row: ``(General MIDI
+    drum note, instrument)``, so that the lanes go from the kick up to the cymbals; None
+    for an instrument with pitch (it stays among the notes)."""
+    inst = synth.get_instrument(ident)
+    if inst.gm_program >= 0:
+        return None
+    return (int(synth.midi_drum_note(ident, pitch)), inst.ident)
 
 
 def timeline_notes(notes, curves, settings):
@@ -1803,8 +1906,8 @@ def timeline_notes(notes, curves, settings):
             found = colors[ident] = synth.get_instrument(ident).color
         return found
     bit = beat.is_beat(settings)
-    return {"notes": [(n.start, n.end, n.pitch, color(n.instrument), n.layer, n.velocity)
-                      for n in notes],
+    return {"notes": [(n.start, n.end, n.pitch, color(n.instrument), n.layer, n.velocity,
+                       drum_lane(n.instrument, n.pitch)) for n in notes],
             "curves": [(curve[0], curve[1], color(curve[2]),
                         curve[3] if len(curve) > 3 else "") for curve in curves],
             "curve_rate": interpret.CONTROL_RATE / 4,
@@ -1813,11 +1916,25 @@ def timeline_notes(notes, curves, settings):
             "fit": bit}
 
 
-def preview_timeline(obj, scene=None):
+def evaluated_preview_ok(obj):
+    """True when the evaluated strokes give the same notes as the drawn ones: no
+    modifier of the user (the add-on's own are undone by the reader) and one keyframe
+    per layer (the evaluated drawing is the one of the current frame)."""
+    from . import feedback
+    return (not feedback.user_modifiers(obj)
+            and all(len(layer.frames) <= 1 for layer in board.user_layers(obj.data)))
+
+
+def preview_timeline(obj, scene=None, evaluated=False):
     """Show at once in the Timeline the notes of the strokes as they are now, before
     their sound is computed (which takes longer): the waveform stays the last one
     until the new sound arrives. False when it cannot (keyframe sections: their notes
-    come with the sound)."""
+    come with the sound).
+
+    ``evaluated``: read the evaluated strokes, never the drawn ones. While G, R, S or
+    Alt+S run in Edit Mode the transform writes into the arrays of the drawing: reading
+    them from Python then gives the drawing its own copy (copy-on-write), the transform
+    goes on writing in the old one and Blender crashes when that is freed."""
     s = obj.gp2m
     if not s.is_composition or s.use_sections:
         return False
@@ -1825,8 +1942,9 @@ def preview_timeline(obj, scene=None):
     if scene is None:
         return False
     st = state(obj)
-    reads = reader.read_composition(obj, scene.frame_start, use_modifiers=s.use_modifiers)
-    inputs = _layer_inputs(obj, reads, envelopes={})
+    use_modifiers = s.use_modifiers or evaluated
+    reads = reader.read_composition(obj, scene.frame_start, use_modifiers=use_modifiers)
+    inputs = _layer_inputs(obj, reads, envelopes={}, use_modifiers=use_modifiers)
     notes, curves = mixer.preview(inputs, board_spec(s), prefs.get_mapping(), loop=s.loop)
     data = dict(st.get("timeline") or {})
     data.update(timeline_notes(notes, curves, s))

@@ -138,8 +138,107 @@ def room_ir(room, sample_rate):
     return found, key
 
 
-def delay(buffer, sample_rate, time_seconds, feedback, mix, ping_pong=True, max_tail=4.0):
-    """Echo repeats; with ``ping_pong`` they bounce between left and right."""
+# --- Parameters that change in time ------------------------------------------------
+#
+# Any effect parameter may be a plain number or an :class:`Automation`: its value
+# for every moment of the sound (keyframes and F-Curve modifiers of the Graph
+# Editor, read by animix). The effects read a parameter with :func:`param`, which
+# gives one value per sample; a plain number keeps the exact code it had before.
+
+
+class Automation:
+    """A parameter that changes in time: ``values`` sampled ``rate`` times per second
+    from second 0 of the render (the start of the composition's sound). Past its ends
+    the value is the first or last one.
+
+    Hashable and compared by a digest of its values (render keys and caches change
+    with the curve), and its ``repr`` is that digest."""
+
+    __slots__ = ("rate", "values", "digest")
+
+    def __init__(self, rate, values, digest=None):
+        import hashlib
+        self.rate = float(rate)
+        values = np.array(values, dtype=np.float64)
+        values.flags.writeable = False
+        self.values = values
+        if digest is None:
+            h = hashlib.blake2b(digest_size=12)
+            h.update(repr(round(self.rate, 6)).encode())
+            h.update(np.ascontiguousarray(values, dtype=np.float32).tobytes())
+            digest = h.hexdigest()
+        self.digest = digest
+
+    def __repr__(self):
+        return f"Automation({self.digest})"
+
+    def __hash__(self):
+        return hash(self.digest)
+
+    def __eq__(self, other):
+        return isinstance(other, Automation) and other.digest == self.digest
+
+    def __float__(self):
+        """The mean value: for code that needs one number (labels, old callers)."""
+        return float(np.mean(self.values)) if len(self.values) else 0.0
+
+    def __round__(self, digits=None):
+        return self  # round(x, 4) of a number in a key keeps the curve
+
+    def __copy__(self):
+        return self  # never changed: dataclasses.astuple need not copy the values
+
+    def __deepcopy__(self, _memo):
+        return self
+
+    @property
+    def low(self):
+        return float(np.min(self.values)) if len(self.values) else 0.0
+
+    @property
+    def high(self):
+        return float(np.max(self.values)) if len(self.values) else 0.0
+
+    def mapped(self, fn):
+        """A new curve with ``fn`` applied to every value (NumPy in, NumPy out)."""
+        return Automation(self.rate, fn(np.asarray(self.values, dtype=np.float64)))
+
+    def sample(self, n, sample_rate, offset=0.0):
+        """``n`` values, one per sample from ``offset`` seconds (linear in between)."""
+        if not len(self.values):
+            return np.zeros(int(n))
+        position = (offset + np.arange(int(n), dtype=np.float64) / sample_rate) * self.rate
+        return np.interp(position, np.arange(len(self.values), dtype=np.float64), self.values)
+
+
+def is_automated(value):
+    return isinstance(value, Automation)
+
+
+def param(value, n, sample_rate, offset=0.0):
+    """A parameter as ``n`` values per sample from ``offset`` seconds (an Automation),
+    or the number itself (a plain parameter)."""
+    if isinstance(value, Automation):
+        return value.sample(n, sample_rate, offset)
+    return float(value)
+
+
+def peak(value):
+    """The highest value a parameter reaches (is an effect ever heard?)."""
+    return value.high if isinstance(value, Automation) else float(value)
+
+
+def delay(buffer, sample_rate, time_seconds, feedback, mix, ping_pong=True, max_tail=4.0,
+          offset=0.0):
+    """Echo repeats; with ``ping_pong`` they bounce between left and right.
+
+    Each parameter may be an :class:`Automation` (``offset``: seconds of the curves at
+    the first sample). The mix and the repeats are a send: they are taken when the
+    sound enters the echo, so its repeats die away after the mix goes to 0. A time
+    that changes reads the echo like a tape whose head moves (the pitch bends)."""
+    if any(isinstance(v, Automation) for v in (time_seconds, feedback, mix)):
+        return _delay_automated(buffer, sample_rate, time_seconds, feedback, mix, ping_pong,
+                                max_tail, offset)
     step = int(round(time_seconds * sample_rate))
     if mix <= 0.0 or step <= 0 or len(buffer) == 0:
         return buffer
@@ -156,24 +255,104 @@ def delay(buffer, sample_rate, time_seconds, feedback, mix, ping_pong=True, max_
     return out
 
 
-def reverb(buffer, sample_rate, mix, size=0.5, seed=7, room="HALL"):
-    """Convolution with a synthetic, exponentially decaying noise tail, or (``room``) with
-    the recorded response of a room: then ``size`` is the room's own."""
-    if mix <= 0.0 or len(buffer) == 0:
+def _delay_automated(buffer, sample_rate, time_seconds, feedback, mix, ping_pong, max_tail,
+                     offset):
+    n = len(buffer)
+    if peak(mix) <= 0.0 or n == 0:
         return buffer
-    recorded = room_ir(room, sample_rate)
-    ir, key = recorded if recorded is not None else reverb_ir(sample_rate, size, seed)
-    length = len(ir)
-    predelay = 0 if recorded is not None else int(0.015 * sample_rate)
-    out = np.zeros((len(buffer) + length + predelay - 1, 2), dtype=np.float32)
-    out[:len(buffer)] += buffer
-    wet = _fft_convolve(np.asarray(buffer[:, :2], dtype=np.float64), ir, key=key)
-    out[predelay:predelay + len(wet)] += (wet * mix).astype(np.float32)
+    longest = max(peak(time_seconds), 0.0)
+    shortest = time_seconds.low if isinstance(time_seconds, Automation) else longest
+    step_max = int(round(longest * sample_rate))
+    if step_max <= 0:
+        return buffer
+    fb_max = float(np.clip(peak(feedback), 0.0, 0.95))
+    repeats = 1
+    while (repeats < 16 and fb_max ** repeats >= 0.01
+           and (repeats + 1) * max(shortest, 1e-3) <= max_tail):
+        repeats += 1
+    total = n + repeats * step_max
+    out = np.zeros((total, 2), dtype=np.float32)
+    out[:n] += buffer
+    t = np.arange(total, dtype=np.float64)
+    delay_n = np.maximum(np.broadcast_to(param(time_seconds, total, sample_rate, offset),
+                                         (total,)) * sample_rate, 1.0)
+    source = np.arange(n, dtype=np.float64)
+    gain_curve = np.broadcast_to(param(mix, n, sample_rate, offset), (n,))
+    fb_curve = np.clip(np.broadcast_to(param(feedback, n, sample_rate, offset), (n,)),
+                       0.0, 0.95)
+    for k in range(1, repeats + 1):
+        position = t - k * delay_n  # where in the input this repeat reads
+        inside = (position >= 0.0) & (position <= n - 1)
+        if not inside.any():
+            continue
+        lo, hi = np.argmax(inside), total - np.argmax(inside[::-1])
+        pos = position[lo:hi]
+        # Send: the gain of the moment the sound entered the echo.
+        gain = np.interp(pos, source, gain_curve * fb_curve ** (k - 1), left=0.0, right=0.0)
+        for ch in range(2):
+            src = 1 - ch if (ping_pong and k % 2 == 1) else ch
+            values = np.interp(pos, source, buffer[:, src], left=0.0, right=0.0)
+            out[lo:hi, ch] += (values * gain).astype(np.float32)
     return out
 
 
-def lofi(buffer, sample_rate, amount, seed=11):
-    """Sample-rate and bit-depth reduction, tape wobble and a little hiss."""
+REVERB_SIZE_STEPS = 8  # an animated room size blends the responses of 9 sizes
+
+
+def reverb(buffer, sample_rate, mix, size=0.5, seed=7, room="HALL", offset=0.0):
+    """Convolution with a synthetic, exponentially decaying noise tail, or (``room``) with
+    the recorded response of a room: then ``size`` is the room's own.
+
+    ``mix`` and ``size`` may be an :class:`Automation`: the mix is a send (the tail of
+    what already went in keeps ringing), a size that changes blends the responses of
+    the nearest sizes."""
+    if peak(mix) <= 0.0 or len(buffer) == 0:
+        return buffer
+    recorded = room_ir(room, sample_rate)
+    if not isinstance(mix, Automation) and (recorded is not None
+                                            or not isinstance(size, Automation)):
+        ir, key = recorded if recorded is not None else reverb_ir(sample_rate, size, seed)
+        length = len(ir)
+        predelay = 0 if recorded is not None else int(0.015 * sample_rate)
+        out = np.zeros((len(buffer) + length + predelay - 1, 2), dtype=np.float32)
+        out[:len(buffer)] += buffer
+        wet = _fft_convolve(np.asarray(buffer[:, :2], dtype=np.float64), ir, key=key)
+        out[predelay:predelay + len(wet)] += (wet * mix).astype(np.float32)
+        return out
+    n = len(buffer)
+    dry = np.asarray(buffer[:, :2], dtype=np.float64)
+    send = dry * np.broadcast_to(param(mix, n, sample_rate, offset), (n,))[:, None]
+    parts = []  # (response, its key, the sound that goes into it)
+    if recorded is not None or not isinstance(size, Automation):
+        ir, key = recorded if recorded is not None else reverb_ir(sample_rate, size, seed)
+        parts.append((ir, key, send))
+    else:
+        where = np.clip(size.sample(n, sample_rate, offset), 0.0, 1.0) * REVERB_SIZE_STEPS
+        below = np.floor(where).astype(np.int64)
+        part = where - below
+        for step in range(REVERB_SIZE_STEPS + 1):
+            weight = np.where(below == step, 1.0 - part, 0.0) + np.where(below + 1 == step,
+                                                                         part, 0.0)
+            if not weight.any():
+                continue
+            ir, key = reverb_ir(sample_rate, step / REVERB_SIZE_STEPS, seed)
+            parts.append((ir, key, send * weight[:, None]))
+    predelay = 0 if recorded is not None else int(0.015 * sample_rate)
+    length = max(len(ir) for ir, _key, _send in parts)
+    out = np.zeros((n + length + predelay - 1, 2), dtype=np.float32)
+    out[:n] += buffer
+    for ir, key, signal in parts:
+        wet = _fft_convolve(signal, ir, key=key)
+        out[predelay:predelay + len(wet)] += wet.astype(np.float32)
+    return out
+
+
+def lofi(buffer, sample_rate, amount, seed=11, offset=0.0):
+    """Sample-rate and bit-depth reduction, tape wobble and a little hiss.
+
+    ``amount`` may be an :class:`Automation`: where it is 0 the sound is untouched."""
+    if isinstance(amount, Automation):
+        return _lofi_automated(buffer, sample_rate, amount, seed, offset)
     amount = float(np.clip(amount, 0.0, 1.0))
     if amount <= 0.0 or len(buffer) == 0:
         return buffer
@@ -191,15 +370,393 @@ def lofi(buffer, sample_rate, amount, seed=11):
     return (crushed + hiss).astype(np.float32)
 
 
-def apply_chain(buffer, sample_rate, settings, bpm, room="HALL"):
-    """``settings``: object with delay_mix, delay_beats, delay_feedback,
-    reverb_mix, reverb_size and lofi attributes; ``room``: the composition's room."""
-    out = lofi(buffer, sample_rate, settings.lofi)
-    beat = 60.0 / bpm if bpm > 0 else 0.5
-    out = delay(out, sample_rate, settings.delay_beats * beat, settings.delay_feedback,
-                settings.delay_mix)
-    out = reverb(out, sample_rate, settings.reverb_mix, settings.reverb_size, room=room)
+def _lofi_automated(buffer, sample_rate, amount, seed, offset):
+    n = len(buffer)
+    if amount.high <= 0.0 or n == 0:
+        return buffer
+    a = np.clip(amount.sample(n, sample_rate, offset), 0.0, 1.0)
+    idx = np.arange(n, dtype=np.float64)
+    wobble = a * 0.003 * sample_rate * np.sin(2 * np.pi * 0.5 * idx / sample_rate)
+    warped = np.stack([np.interp(idx + wobble, idx, buffer[:, ch]) for ch in range(2)], axis=1)
+    hold = 1 + (a * 7).astype(np.int64)
+    held = warped[(np.arange(n) // hold) * hold]
+    levels = (2.0 ** (15.0 - a * 11.0))[:, None]
+    crushed = np.round(held * levels) / levels
+    rng = np.random.default_rng(seed)
+    hiss = rng.normal(0.0, 1.0, (n, 2)) * (0.004 * a)[:, None]
+    out = crushed + hiss
+    off = a <= 0.0
+    out[off] = buffer[off]  # where the amount is 0 the sound is exactly the same
+    return out.astype(np.float32)
+
+
+# --- Performance effects (the DJ pad of GarageBand, Beat Repeat of Ableton) ---------
+#
+# Every amount may be a number or an :class:`Automation` (keyframes and the Graph
+# Editor); ``offset`` is where the buffer starts in the composition's sound (where its
+# curves are read from). The rhythmic ones follow the BPM, with their bars counted from
+# the start of the buffer: every render starts a loop (a section, or a repetition).
+
+def _silent(value):
+    """True when an amount is zero everywhere (the effect does nothing)."""
+    if np.ndim(value) == 0:
+        return float(value) <= 0.0
+    return not np.any(np.asarray(value) > 0.0)
+
+
+def _flat(value):
+    """A per-sample array that never changes becomes its number (the fast path)."""
+    if np.ndim(value) and len(value) and np.all(value == value[0]):
+        return float(value[0])
+    return value
+
+
+def _read(buffer, position, wrap=False):
+    """``buffer`` read at fractional sample ``position`` (linear interpolation);
+    outside the buffer: silence, or the buffer again with ``wrap``."""
+    n = len(buffer)
+    if wrap:
+        position = np.mod(position, n)
+    base = np.floor(position).astype(np.int64)
+    frac = (position - base).astype(np.float32)[:, None]
+    inside = (base >= 0) & (base < n)
+    lo = np.clip(base, 0, n - 1)
+    hi = np.mod(lo + 1, n) if wrap else np.clip(lo + 1, 0, n - 1)
+    out = buffer[lo] * (1.0 - frac) + buffer[hi] * frac
+    if not wrap:
+        out[~inside] = 0.0
+    return out.astype(np.float32, copy=False)
+
+
+def varispeed(buffer, sample_rate, semitones, offset=0.0):
+    """Tape / turntable speed: +12 = twice as fast and an octave higher.
+
+    The pitch and the tempo change together (no time stretching). The buffer is
+    a loop, so a faster speed reads it again from the start."""
+    n = len(buffer)
+    st = _flat(param(semitones, n, sample_rate, offset)) if n else 0.0
+    if n == 0 or (np.ndim(st) == 0 and st == 0.0):
+        return buffer
+    speed = np.power(2.0, np.asarray(st, dtype=np.float64) / 12.0)
+    if np.ndim(speed) == 0:
+        position = np.arange(n, dtype=np.float64) * float(speed)
+    else:
+        position = np.concatenate(([0.0], np.cumsum(speed[:-1])))
+    return _read(np.asarray(buffer, dtype=np.float32), position, wrap=True)
+
+
+VINYL_MODES = ("CYCLE", "CURVE")
+
+
+def vinyl_stop(buffer, sample_rate, amount, bpm, beats=1.0, every=4.0, mode="CYCLE",
+               offset=0.0):
+    """Disc stop.
+
+    ``CYCLE``: in the last ``beats`` of every ``every`` beats the record slows down
+    (``amount`` 1 = to a stop), then the next cycle starts again at full speed.
+    ``CURVE``: the speed is ``1 - amount`` at every moment (keyframes, or the live
+    pad); where ``amount`` goes back to 0 the record is let go, back on the beat."""
+    n = len(buffer)
+    if n == 0 or peak(amount) <= 0.0:
+        return buffer
+    amt = param(amount, n, sample_rate, offset)
+    index = np.arange(n, dtype=np.int64)
+    if mode == "CURVE":
+        slow = np.clip(np.broadcast_to(amt, (n,)), 0.0, 1.0)
+        braking = slow > 0.0
+        starts = braking & ~np.concatenate(([False], braking[:-1]))
+        start = np.maximum.accumulate(np.where(starts, index, 0))
+        start = np.where(braking, start, index)
+    else:
+        beat = 60.0 / bpm if bpm > 0 else 0.5
+        period = max(1, int(round(every * beat * sample_rate)))
+        brake = max(1, min(period, int(round(beats * beat * sample_rate))))
+        phase = index % period
+        into = (phase - (period - brake)).astype(np.float64) / brake  # 0..1 in the brake
+        slow = np.clip(amt, 0.0, 1.0) * np.clip(into, 0.0, 1.0)
+        start = index - phase
+    speed = 1.0 - slow
+    played = np.concatenate(([0.0], np.cumsum(speed[:-1])))  # samples read before i
+    position = start + played - played[start]
+    out = _read(np.asarray(buffer, dtype=np.float32), position)
+    # A real deck also loses level as it stops (the slowest bit is a low rumble).
+    out *= np.clip(speed * 1.5, 0.0, 1.0).astype(np.float32)[:, None]
     return out
+
+
+GATE_SHAPES = ("SQUARE", "SINE", "PUMP")  # gate, tremolo, sidechain "pump"
+GATE_EDGE = 0.003  # seconds of the gate's edges (no clicks)
+
+
+def gate(buffer, sample_rate, depth, bpm, beats=0.25, shape="SQUARE", offset=0.0):
+    """Rhythmic volume: open and closed every ``beats`` (Gate), a smooth wave
+    (Tremolo) or a duck at every pulse that swells back (Pompa, like a sidechain).
+    ``depth`` 1 = down to silence; ``beats`` may also change in time."""
+    n = len(buffer)
+    if n == 0 or peak(depth) <= 0.0:
+        return buffer
+    dep = _flat(param(depth, n, sample_rate, offset))
+    beat = 60.0 / bpm if bpm > 0 else 0.5
+    period = np.maximum(np.asarray(_flat(param(beats, n, sample_rate, offset)),
+                                   dtype=np.float64), 1.0 / 64.0) * beat * sample_rate
+    if np.ndim(period) == 0:
+        phase = np.mod(np.arange(n, dtype=np.float64) / float(period), 1.0)
+    else:
+        phase = np.mod(np.concatenate(([0.0], np.cumsum(1.0 / period[:-1]))), 1.0)
+    if shape == "SINE":
+        lfo = 0.5 + 0.5 * np.cos(2.0 * np.pi * phase)
+    elif shape == "PUMP":
+        lfo = np.sin(0.5 * np.pi * np.minimum(phase / 0.6, 1.0)) ** 2
+    else:  # open in the first half of each cycle, with short ramps
+        edge = np.maximum(GATE_EDGE * sample_rate / period, 1e-6)
+        signed = np.where(phase < 0.5, np.minimum(phase, 0.5 - phase),
+                          -np.minimum(phase - 0.5, 1.0 - phase))
+        lfo = np.clip(0.5 + signed / edge, 0.0, 1.0)
+    gain = 1.0 - np.clip(dep, 0.0, 1.0) * (1.0 - lfo)
+    return (np.asarray(buffer, dtype=np.float32) * gain.astype(np.float32)[:, None])
+
+
+REPEAT_FADE = 0.002  # seconds faded at both ends of each repeated slice
+
+
+def snap_beats(beats):
+    """The grid of the Repeater: the nearest power of two of a beat (2, 1, 1/2...)."""
+    beats = min(max(float(beats), 1.0 / 32.0), 4.0)
+    return float(2.0 ** round(np.log2(beats)))
+
+
+def repeater(buffer, sample_rate, mix, bpm, beats=0.25, every=4.0, offset=0.0):
+    """Beat repeat: where ``mix`` is above zero, the slice of ``beats`` under the
+    playhead is held and repeated (a stutter), and caught again every ``every`` beats.
+
+    Keyed on and off, the slice is the one at the moment it was switched on
+    (snapped to the grid, as the pad of GarageBand does)."""
+    n = len(buffer)
+    if n == 0 or peak(mix) <= 0.0:
+        return buffer
+    m = _flat(param(mix, n, sample_rate, offset))
+    beat = 60.0 / bpm if bpm > 0 else 0.5
+    length = max(8, int(round(snap_beats(beats) * beat * sample_rate)))
+    interval = max(length, int(round(max(every, 0.0) * beat * sample_rate)) or n)
+    index = np.arange(n, dtype=np.int64)
+    bar = (index // interval) * interval
+    if np.ndim(m) == 0:
+        catch = bar
+    else:
+        active = m > 0.0
+        starts = active & ~np.concatenate(([False], active[:-1]))
+        run_start = np.maximum.accumulate(np.where(starts, index, 0))
+        # Snapped to the nearest line of the grid (a sampled step starts a hair early).
+        snapped = ((run_start + length // 2) // length) * length
+        catch = np.maximum(snapped, bar)
+    into = (index - catch) % length
+    source = np.minimum(catch + into, n - 1)
+    fade = max(1.0, REPEAT_FADE * sample_rate)
+    window = np.minimum(1.0, np.minimum(into + 1.0, length - into) / fade)
+    x = np.asarray(buffer, dtype=np.float32)
+    held = x[source] * window.astype(np.float32)[:, None]
+    m = np.clip(m, 0.0, 1.0)
+    if np.ndim(m) == 0:
+        return x * np.float32(1.0 - m) + held * np.float32(m)
+    m = m.astype(np.float32)[:, None]
+    return x * (1.0 - m) + held * m
+
+
+def apply_performance(buffer, sample_rate, settings, bpm, offset=0.0):
+    """Varispeed, Stop disco, Ripetitore and Gate of ``settings`` (each left out when
+    its amount is zero; settings without them, as the instrument's, change nothing)."""
+    out = varispeed(buffer, sample_rate, getattr(settings, "varispeed", 0.0), offset)
+    out = vinyl_stop(out, sample_rate, getattr(settings, "vinyl_amount", 0.0), bpm,
+                     getattr(settings, "vinyl_beats", 1.0), getattr(settings, "vinyl_every", 4.0),
+                     getattr(settings, "vinyl_mode", "CYCLE"), offset)
+    out = repeater(out, sample_rate, getattr(settings, "repeat_mix", 0.0), bpm,
+                   getattr(settings, "repeat_beats", 0.25),
+                   getattr(settings, "repeat_every", 4.0), offset)
+    out = gate(out, sample_rate, getattr(settings, "gate_depth", 0.0), bpm,
+               getattr(settings, "gate_beats", 0.25), getattr(settings, "gate_shape", "SQUARE"),
+               offset)
+    return out
+
+
+# --- Filter (DJ filter, as GarageBand's Live Loops FX) ------------------------------------
+#
+# A low pass, high pass or band pass with cutoff and resonance, like Web Audio's
+# BiquadFilterNode (the web app uses one): the response is that of the same biquad
+# (Audio EQ Cookbook), applied in the frequency domain, so only NumPy is needed.
+# Constant settings: one FFT over the whole buffer. Settings that change in time
+# (arrays, one value per sample: automation) go in short overlapping blocks (STFT),
+# each with the response of the settings at its centre.
+
+FILTER_TYPES = ("LOWPASS", "HIGHPASS", "BANDPASS")
+FILTER_MIN_HZ = 20.0
+FILTER_MAX_HZ = 20000.0
+FILTER_Q_MIN = 0.5  # resonance 0: no peak at all
+FILTER_Q_MAX = 18.0  # resonance 1: a sharp, whistling peak
+FILTER_TAIL_MAX = 2.0  # seconds of ringing kept after the buffer (resonant low cutoffs)
+STFT_FRAME = 2048  # samples of one block of the time-varying filter
+STFT_HOP = STFT_FRAME // 4  # Hann blocks overlapping by 3/4 add up to a constant (2)
+STFT_FFT = 4 * STFT_FRAME  # zero padding: the ringing of a block does not wrap around
+STFT_CHUNK = 128  # blocks transformed together (memory stays bounded)
+
+# Presets: (name, type, cutoff 0..1, resonance 0..1, mix)
+FILTER_PRESETS = (
+    ("UNDERWATER", "Sott'acqua", "LOWPASS", 0.32, 0.35, 1.0),
+    ("PHONE", "Telefono", "BANDPASS", 0.6, 0.3, 1.0),
+    ("RADIO", "Radio lontana", "HIGHPASS", 0.45, 0.2, 1.0),
+    ("SWEEP", "Fischio", "LOWPASS", 0.55, 0.85, 1.0),
+)
+
+
+def filter_hz(cutoff):
+    """Cutoff 0..1 (the X of the pad) to Hz: logarithmic, 20 Hz .. 20 kHz."""
+    x = np.clip(cutoff, 0.0, 1.0)
+    return FILTER_MIN_HZ * (FILTER_MAX_HZ / FILTER_MIN_HZ) ** x
+
+
+def filter_cutoff(hz):
+    """Inverse of :func:`filter_hz`."""
+    hz = np.clip(hz, FILTER_MIN_HZ, FILTER_MAX_HZ)
+    return np.log(hz / FILTER_MIN_HZ) / np.log(FILTER_MAX_HZ / FILTER_MIN_HZ)
+
+
+def filter_q(resonance):
+    """Resonance 0..1 (the Y of the pad) to the Q of the biquad: logarithmic."""
+    r = np.clip(resonance, 0.0, 1.0)
+    return FILTER_Q_MIN * (FILTER_Q_MAX / FILTER_Q_MIN) ** r
+
+
+def biquad_response(kind, freqs, rate, hz, q):
+    """Complex response at ``freqs`` (Hz) of the biquad of BiquadFilterNode.
+
+    ``hz`` and ``q`` may be arrays of shape (frames, 1): one response per row.
+    ``q`` is the linear Q (Web Audio takes it in dB for the low and high pass:
+    20 * log10(q))."""
+    w0 = 2.0 * np.pi * np.clip(hz, 1.0, 0.49 * rate) / rate
+    cos, sin = np.cos(w0), np.sin(w0)
+    alpha = sin / (2.0 * np.maximum(q, 1e-3))
+    if kind == "HIGHPASS":
+        b0, b1, b2 = (1 + cos) / 2, -(1 + cos), (1 + cos) / 2
+    elif kind == "BANDPASS":  # constant 0 dB peak gain (Web Audio's band pass)
+        b0, b1, b2 = alpha, 0.0 * cos, -alpha
+    else:
+        b0, b1, b2 = (1 - cos) / 2, 1 - cos, (1 - cos) / 2
+    a0, a1, a2 = 1 + alpha, -2 * cos, 1 - alpha
+    z1 = np.exp(-2j * np.pi * np.asarray(freqs) / rate)
+    z2 = z1 * z1
+    return (b0 + b1 * z1 + b2 * z2) / (a0 + a1 * z1 + a2 * z2)
+
+
+def _filter_tail(hz, q, rate):
+    """Samples of ringing kept after the buffer: the poles decay as exp(-pi f t / Q)."""
+    seconds = 7.0 * float(np.max(q)) / (np.pi * max(float(np.min(hz)), 1.0)) + 0.005
+    return int(min(seconds, FILTER_TAIL_MAX) * rate)
+
+
+def _filter_static(x, rate, kind, hz, q):
+    n = len(x)
+    out_n = n + _filter_tail(hz, q, rate)
+    size = _fast_size(out_n)
+    spectrum = np.fft.rfft(np.ascontiguousarray(x.T), size, axis=-1)
+    spectrum *= biquad_response(kind, np.fft.rfftfreq(size, 1.0 / rate), rate, hz, q)
+    return np.fft.irfft(spectrum, size, axis=-1)[:, :out_n].T
+
+
+def _filter_blocks(x, rate, kind, hz, q):
+    """Time-varying filter: Hann blocks, each filtered with the settings at its centre."""
+    n = len(x)
+    tail = STFT_FFT - STFT_FRAME
+    frames = (n + STFT_FRAME) // STFT_HOP + 1
+    padded = np.zeros((STFT_FRAME + frames * STFT_HOP + STFT_FFT, x.shape[1]))
+    padded[STFT_FRAME:STFT_FRAME + n] = x  # starts one frame early: the first samples
+    out = np.zeros_like(padded)            # get the full overlap too
+    window = 0.5 - 0.5 * np.cos(2 * np.pi * np.arange(STFT_FRAME) / STFT_FRAME)
+    freqs = np.fft.rfftfreq(STFT_FFT, 1.0 / rate)
+    centres = np.arange(frames) * STFT_HOP + STFT_FRAME // 2 - STFT_FRAME
+    at = np.clip(centres, 0, n - 1)
+    hz_f = np.broadcast_to(hz, (n,))[at][:, None]
+    q_f = np.broadcast_to(q, (n,))[at][:, None]
+    starts = np.arange(frames) * STFT_HOP
+    for first in range(0, frames, STFT_CHUNK):
+        rows = starts[first:first + STFT_CHUNK]
+        idx = rows[:, None] + np.arange(STFT_FRAME)[None, :]
+        blocks = padded[idx] * window[None, :, None]  # (blocks, frame, channels)
+        spectrum = np.fft.rfft(blocks, STFT_FFT, axis=1)
+        spectrum *= biquad_response(kind, freqs, rate, hz_f[first:first + STFT_CHUNK],
+                                    q_f[first:first + STFT_CHUNK])[:, :, None]
+        wet = np.fft.irfft(spectrum, STFT_FFT, axis=1)
+        for k, start in enumerate(rows):
+            out[start:start + STFT_FFT] += wet[k]
+    out *= STFT_HOP / window.sum()  # the overlapping windows add up to 2
+    end = min(STFT_FRAME + n + min(tail, _filter_tail(hz, q, rate)), len(out))
+    return out[STFT_FRAME:end]
+
+
+def dj_filter(buffer, sample_rate, kind="LOWPASS", cutoff=1.0, resonance=0.0, mix=1.0,
+              offset=0.0):
+    """DJ filter. ``cutoff`` and ``resonance`` are 0..1 (the X and Y of the pad,
+    :func:`filter_hz` and :func:`filter_q`), ``mix`` the share of filtered sound.
+    Each may be a number, an array with one value per sample or an :class:`Automation`
+    (``offset``: seconds of the curves at the first sample of ``buffer``).
+
+    The result is longer than ``buffer`` by the ringing of the filter."""
+    if len(buffer) == 0:
+        return buffer
+    n = len(buffer)
+    cutoff, resonance, mix = (param(v, n, sample_rate, offset) if isinstance(v, Automation)
+                              else v for v in (cutoff, resonance, mix))
+    mix = np.clip(np.asarray(mix, dtype=np.float64), 0.0, 1.0)
+    if not np.any(mix > 0.0):
+        return buffer
+    x = np.asarray(buffer, dtype=np.float64)
+    hz = filter_hz(np.asarray(cutoff, dtype=np.float64))
+    q = filter_q(np.asarray(resonance, dtype=np.float64))
+    if hz.ndim == 0 and q.ndim == 0:
+        wet = _filter_static(x, sample_rate, kind, float(hz), float(q))
+    else:
+        wet = _filter_blocks(x, sample_rate, kind, hz, q)
+    if mix.ndim:  # the dry part follows the mix sample by sample; after the end, the last
+        mix = np.concatenate((mix, np.full(len(wet) - n, mix[-1])))[:, None]
+    out = wet * mix
+    out[:n] += x * (1.0 - mix[:n] if np.ndim(mix) else 1.0 - mix)
+    return out.astype(np.float32)
+
+
+def apply_chain(buffer, sample_rate, settings, bpm, room="HALL", offset=0.0):
+    """``settings``: object with delay_mix, delay_beats, delay_feedback,
+    reverb_mix, reverb_size and lofi attributes (and optionally the performance
+    effects of :func:`apply_performance` and the colour effects of ``color_fx.apply``,
+    in this order, before them, Freeze and Grani of ``grain_fx.apply`` after the lo-fi,
+    and filter_type, filter_cutoff, filter_resonance,
+    filter_mix, after them); ``room``: the composition's room.
+
+    Any of them may be an :class:`Automation`; ``offset``: seconds of the curves at the
+    first sample of ``buffer`` (where it starts in the composition's sound)."""
+    from . import color_fx
+    out = apply_performance(buffer, sample_rate, settings, bpm, offset)
+    out = color_fx.apply(out, sample_rate, settings, offset)
+    out = lofi(out, sample_rate, settings.lofi, offset=offset)
+    from . import grain_fx
+    out = grain_fx.apply(out, sample_rate, settings, bpm, offset)  # Freeze, Grani
+    beat = 60.0 / bpm if bpm > 0 else 0.5
+    beats = settings.delay_beats
+    seconds = beats.mapped(lambda v: v * beat) if isinstance(beats, Automation) else beats * beat
+    out = delay(out, sample_rate, seconds, settings.delay_feedback, settings.delay_mix,
+                offset=offset)
+    out = reverb(out, sample_rate, settings.reverb_mix, settings.reverb_size, room=room,
+                 offset=offset)
+    filter_mix = getattr(settings, "filter_mix", 0.0)
+    if peak(filter_mix) > 0.0:  # last: the filter acts on the echoes and the room too
+        out = dj_filter(out, sample_rate, settings.filter_type, settings.filter_cutoff,
+                        settings.filter_resonance, filter_mix, offset=offset)
+    return out
+
+
+def is_animated(settings):
+    """True when any parameter of an effect chain changes in time."""
+    if settings is None:
+        return False
+    values = settings if isinstance(settings, tuple) else vars(settings).values()
+    return any(isinstance(v, Automation) for v in values)
 
 
 # --- Master bus: the "finished sound" -----------------------------------------------
@@ -302,6 +859,16 @@ def soft_clip(buffer, knee=SOFT_CLIP_KNEE):
         a = np.abs(loud)
         out[over] = np.sign(loud) * (knee + (1.0 - knee) * np.tanh((a - knee) / (1.0 - knee)))
     return out
+
+
+def _soft_clip_inplace(buffer, over, knee=SOFT_CLIP_KNEE):
+    """:func:`soft_clip` written into ``buffer`` itself (a float array); ``over``: where
+    ``|buffer| >= knee``."""
+    if over.any():
+        loud = buffer[over]
+        a = np.abs(loud)
+        buffer[over] = np.sign(loud) * (knee + (1.0 - knee) * np.tanh((a - knee) / (1.0 - knee)))
+    return buffer
 
 
 LIMIT_CEILING_DB = -1.0
@@ -481,24 +1048,30 @@ def master_dynamics(stems, rate, loop=True, wrap=2.0, want_stems=False):
     pre = min(int(wrap * rate), n) if loop else 0
     x = np.concatenate((total[-pre:], total)) if pre else total
     glue = compress_gain(x, rate)[:, None] * MASTER_MAKEUP
-    driven = x * glue
-    saturated = soft_clip(driven)
+    # In place (x and total are ours): the same numbers, fewer passes over the song.
+    # What the stems need of the steps before (the samples above the knee) is kept.
+    driven = np.multiply(x, glue, out=x)
+    over = np.abs(driven) >= SOFT_CLIP_KNEE
+    if want_stems:
+        rows, cols = np.nonzero(over[pre:])
+        before = driven[pre:][rows, cols]
+    saturated = _soft_clip_inplace(driven, over)
     final = limit_gain(saturated, rate)[:, None]
     ceiling = 10.0 ** (LIMIT_CEILING_DB / 20.0)
     # Only the loop itself from here (the wrap was there for the dynamics).
-    driven, saturated, glue, final = driven[pre:], saturated[pre:], glue[pre:], final[pre:]
-    mix = saturated * final
+    saturated, glue, final = saturated[pre:], glue[pre:], final[pre:]
+    if want_stems:
+        after = saturated[rows, cols]
+    mix = np.multiply(saturated, final, out=saturated)
     np.clip(mix, -ceiling, ceiling, out=mix)
     # gain = glue * (saturated / driven) * final; the ratio is exactly 1 below the knee,
     # where soft_clip is the identity, so it is computed only above it.
     outs = None
     if want_stems:
         gain = glue * final  # one gain per sample, both channels...
-        rows, cols = np.nonzero(np.abs(driven) >= SOFT_CLIP_KNEE)
         if len(rows):  # ...but each channel above the knee has its own
             gain = np.repeat(gain, 2, axis=1)
-            gain[rows, cols] = (glue[rows, 0] * (saturated[rows, cols] / driven[rows, cols])
-                                * final[rows, 0])
+            gain[rows, cols] = glue[rows, 0] * (after / before) * final[rows, 0]
         outs = []
         for stem in stems:
             if len(stem) < n:

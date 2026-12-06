@@ -129,6 +129,9 @@ def board_palette(context=None):
         "GP2M Corsia alterna": (None, rgba(d["lane_alt"])),
         "GP2M Bordo corsia": (rgba(d["lane_rim"]), None),
         "GP2M Etichetta corsia": (None, rgba(d["lane_text"])),
+        # Key changes (Cambi di tonalità): a line where the key changes and its name
+        "GP2M Linea cambio": (rgba((1.0, 1.0, 1.0), 0.3), None),
+        "GP2M Etichetta cambio": (None, rgba((1.0, 1.0, 1.0), 0.6)),
         # Texts and playhead box of the board (filled strokes of the grid object)
         "GP2M Nome composizione": (None, rgba((1.0, 1.0, 1.0), 0.5)),
         "GP2M Cursore": (rgba(d["playhead"]), rgba(d["playhead"])),

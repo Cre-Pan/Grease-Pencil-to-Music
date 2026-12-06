@@ -40,6 +40,24 @@ def is_playing():
                for window in wm.windows)
 
 
+_recording = [False]  # effects keyed during playback: the sound waits for the stop
+RECORDING_POLL = 0.25
+
+
+def start_recording():
+    """Keyframes are being recorded while playing (auto-keying of the effects): the
+    sound is computed once, when the playback stops, not at every movement."""
+    _recording[0] = True
+    _ensure_timer()
+
+
+def recording():
+    """True while a take of keyframes is going on (cleared once playback stops)."""
+    if _recording[0] and not is_playing():
+        _recording[0] = False
+    return _recording[0]
+
+
 def _ensure_timer():
     if not bpy.app.timers.is_registered(_tick):
         bpy.app.timers.register(_tick, first_interval=prefs.get_prefs().debounce)
@@ -95,6 +113,8 @@ def _preview_tick():
     _previews.clear()
     _preview_last[0] = time.monotonic()
     busy = drawing_held()
+    moving = board_transform_running()
+    later = False
     for name in names:
         obj = bpy.data.objects.get(name)
         if obj is None or obj.type != "GREASEPENCIL" or not obj.gp2m.is_composition:
@@ -102,14 +122,21 @@ def _preview_tick():
         # Evaluated strokes ("Usa modificatori") are not read under a transform.
         if (busy and obj.gp2m.use_modifiers) or not _preview_wanted(obj):
             continue
+        # G, R, S, Alt+S in Edit (or Sculpt) Mode hold the arrays of the drawing: only
+        # the evaluated strokes may be read meanwhile (see engine.preview_timeline).
+        held = moving and board.structure_busy(obj)
+        if held and not engine.evaluated_preview_ok(obj):
+            _previews.add(name)  # the notes come when the transform ends
+            later = True
+            continue
         try:
-            if engine.preview_timeline(obj):
+            if engine.preview_timeline(obj, evaluated=held):
                 engine.state(obj)["previewed"] = True
         except Exception as error:  # the sound still comes: only the preview is lost
             if not _preview_failed[0]:
                 _preview_failed[0] = True
                 print(f"[Doodle Music] timeline preview failed: {error!r}")
-    return None
+    return TRANSFORM_POLL if later else None
 
 
 def _mark_full(name):
@@ -148,9 +175,15 @@ def flush(background=False):
         if obj is None or not obj.gp2m.is_composition:
             continue
         try:  # one broken composition must not stop the others (nor the timer)
-            if not board.has_board(obj):  # file from 0.0.1, or board removed
-                board.rebuild(obj, engine.scene_of(obj))
-            board.ensure_order(obj.data)  # layers added with Blender's own "+"
+            if board.structure_busy(obj):  # Edit Mode: the layers wait (see board)
+                if not board.has_board(obj):
+                    board.request_rebuild(obj)
+                if board.needs_order(obj.data):
+                    request_layer_sync(obj.data)
+            else:
+                if not board.has_board(obj):  # file from 0.0.1, or board removed
+                    board.rebuild(obj, engine.scene_of(obj))
+                board.ensure_order(obj.data)  # layers added with Blender's own "+"
             feedback.sync(obj)  # also keeps every modifier off the board
         except Exception as error:
             print(f"[Doodle Music] board update failed: {error!r}")
@@ -166,8 +199,9 @@ def flush(background=False):
 
 
 def _signature():
-    """Changes when objects are added, deleted, renamed or duplicated."""
-    return hash(tuple(sorted(bpy.data.objects.keys())))
+    """Changes when objects are added, deleted, renamed or duplicated. (Blender keeps
+    ``bpy.data.objects`` sorted by name: no sorting here, it ran at every update.)"""
+    return hash(tuple(bpy.data.objects.keys()))
 
 
 def _modal_running(test):
@@ -301,6 +335,8 @@ def _tick():
         # (board, layers, modifiers, strips) under it crashes Blender.
         # The edits stay pending and run as soon as the transform ends.
         return TRANSFORM_POLL
+    if recording():
+        return RECORDING_POLL  # the take goes on: the sound follows at the stop
     if brush_running():
         # The pen is still down (it may just be resting): rendering now would stall
         # the stroke. The sound follows when it is lifted.
@@ -370,10 +406,14 @@ def _layer_sync_tick():
             continue
         try:
             props.ensure_layer_settings(obj.data)
-            board.ensure_order(obj.data)
+            if board.structure_busy(obj):
+                if board.needs_order(obj.data):
+                    _layer_syncs.add(obj.data.name)  # ordered when it leaves Edit Mode
+            else:
+                board.ensure_order(obj.data)
         except Exception as error:
             print(f"[Doodle Music] layer settings update failed: {error!r}")
-    return None
+    return board.STRUCTURE_POLL if _layer_syncs else None
 
 
 def _stack_count(obj):
@@ -394,8 +434,9 @@ def _check_stack(obj):
 
 def _draw_stack_popup(menu, _context):
     layout = menu.layout
-    layout.label(text="Modificatori ed effetti non cambiano il suono:")
-    layout.label(text="attiva 'Usa modificatori' (Proprietà → Dati oggetto → Musica → Lettura).")
+    layout.label(text="I modificatori di Blender non cambiano il suono", icon="INFO")
+    layout.label(text="Per sentirli: Proprietà → Dati oggetto → Musica → Scala e ritmo → "
+                 "Modificatori di Blender")
 
 
 def _show_popups():
@@ -472,6 +513,16 @@ def _undo_tick_timer():
     return UNDO_TICK_INTERVAL
 
 
+def _uses_action(obj, action):
+    """True when ``action`` animates the drawing of ``obj`` or one of its instruments."""
+    owners = [obj.data] + [slot.material for slot in obj.material_slots]
+    for owner in owners:
+        data = getattr(owner, "animation_data", None) if owner is not None else None
+        if data is not None and data.action == action:
+            return True
+    return False
+
+
 @persistent
 def on_depsgraph_update(_scene, depsgraph):
     try:  # Edit Mode: a box / lasso / click on a copy of Array selects its stroke
@@ -507,12 +558,12 @@ def on_depsgraph_update(_scene, depsgraph):
         elif isinstance(original, bpy.types.Material):
             mark_material_dirty(original)
         elif isinstance(original, bpy.types.Action):
-            # Keyframes or F-Curve modifiers of a layer's volume or pan edited (Graph
-            # Editor, Dope Sheet): the sound follows the new curve.
+            # Keyframes or F-Curve modifiers edited (Graph Editor, Dope Sheet) of a
+            # layer's volume, pan or effects, or of an instrument's effects (its
+            # material): the sound follows the new curve.
             comps = comps if comps is not None else compositions()
             for obj in comps:
-                data = getattr(obj.data, "animation_data", None)
-                if data is not None and data.action == original:
+                if _uses_action(obj, original):
                     mark_dirty(obj)
         elif isinstance(original, (bpy.types.Scene, bpy.types.Collection)):
             if isinstance(original, bpy.types.Scene):
@@ -646,11 +697,15 @@ def on_load_post(*_args):
     _layer_syncs.clear()  # names of the previous file
     _layer_names.clear()
     _shade_scenes.clear()
+    _previews.clear()  # names of the previous file
+    _popup_queue.clear()
     board._pending.clear()
     for scene in bpy.data.scenes:
         _scene_timing[scene.name] = _timing(scene)
         _scene_preview[scene.name] = _preview(scene)
     _object_signature[0] = _signature()
+    for material in bpy.data.materials:  # instrument effects saved before 0.0.60
+        props.migrate_instrument_fx(material)
     for obj in compositions():
         for item in obj.data.gp2m_layers:  # files saved before 0.0.15
             if item.settings_version < props.SETTINGS_VERSION:
@@ -824,4 +879,7 @@ def unregister():
     engine.stop_background()
     _layer_syncs.clear()
     _shade_scenes.clear()
+    _previews.clear()
+    _dirty.clear()
+    _full.clear()
     board._pending.clear()

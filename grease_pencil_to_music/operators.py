@@ -3,12 +3,13 @@
 
 import math
 import os
+import tempfile
 
 import bpy
-from bpy.props import BoolProperty, EnumProperty, IntProperty, StringProperty
+from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty, StringProperty
 from mathutils import Euler, Vector
 
-from . import beat, board, engine, props, synth
+from . import beat, board, engine, music, props, synth
 
 
 def active_composition(context):
@@ -64,12 +65,19 @@ class GP2M_OT_add_composition(bpy.types.Operator):
     bl_options = {"REGISTER", "UNDO"}
 
     kind: EnumProperty(name="Tipo", items=beat.KIND_ITEMS, default=beat.NOTES)
+    voice: BoolProperty(name="Voce", default=False,
+                        description="La tavola delle note con lo strumento Voce: canta il "
+                        "testo del livello")
 
     @classmethod
     def description(cls, _context, properties):
+        if properties.voice:
+            return ("Crea una tavola per la voce: ogni tratto è una nota cantata, il testo "
+                    "del livello dà una sillaba per nota (voce a modello fisico, Chimera)")
         if properties.kind == beat.BEAT:
-            return ("Crea una tavola del ritmo: otto corsie, una percussione ciascuna. "
-                    "Un tratto in una corsia suona la sua percussione, a qualunque altezza")
+            return ("Crea una tavola del ritmo: otto corsie vuote. Ogni percussione che "
+                    "aggiungi prende una corsia; un tratto in una corsia suona la sua "
+                    "percussione, a qualunque altezza")
         return cls.__doc__
 
     def execute(self, context):
@@ -79,8 +87,9 @@ class GP2M_OT_add_composition(bpy.types.Operator):
             except RuntimeError:
                 pass
         scene = context.scene
-        bit = self.kind == beat.BEAT
-        name = _next_name("Composizione Ritmica" if bit else "Composizione Musicale")
+        bit = self.kind == beat.BEAT and not self.voice
+        name = _next_name("Composizione Ritmica" if bit else
+                          "Composizione Voce" if self.voice else "Composizione Musicale")
         gp = bpy.data.grease_pencils.new(name)
         obj = bpy.data.objects.new(name, gp)
         collection = getattr(context, "collection", None) or scene.collection
@@ -109,7 +118,7 @@ class GP2M_OT_add_composition(bpy.types.Operator):
         gp.layers.active = gp.layers[0]
         # The starting instruments live in the first layer.
         # Bit: one pen; the lane, not the pen, chooses the percussion.
-        idents = ("DRUM",) if bit else prefs.new_instrument_idents()
+        idents = ("DRUM",) if bit else ("VOICE",) if self.voice else prefs.new_instrument_idents()
         for material in board.instrument_materials(idents):
             material.gp2m_layer = gp.layers[0].name
             gp.materials.append(material)
@@ -139,6 +148,111 @@ class GP2M_OT_add_composition(bpy.types.Operator):
                 bpy.ops.object.mode_set(mode="PAINT_GREASE_PENCIL")
             except RuntimeError:
                 pass  # e.g. no 3D viewport (background mode)
+        return {"FINISHED"}
+
+
+def _key_changes_edited(obj):
+    from . import handlers
+    board.request_rebuild(obj)
+    handlers.mark_dirty(obj)
+
+
+def _composition_arg(context, name):
+    obj = bpy.data.objects.get(name) if name else active_composition(context)
+    return obj if obj is not None and obj.gp2m.is_composition else None
+
+
+class GP2M_OT_key_change_add(bpy.types.Operator):
+    """Aggiungi un cambio di tonalità una battuta dopo l'ultimo: da lì il disegno cade
+    su un'altra scala o su un accordo"""
+
+    bl_idname = "gp2m.key_change_add"
+    bl_label = "Aggiungi cambio di tonalità"
+    bl_options = {"REGISTER", "UNDO"}
+
+    name: StringProperty(options={"SKIP_SAVE"})
+
+    def execute(self, context):
+        obj = _composition_arg(context, self.name)
+        if obj is None:
+            return {"CANCELLED"}
+        s = obj.gp2m
+        changes = s.key_changes
+        last = max(changes, key=lambda c: c.bar, default=None)
+        item = changes.add()
+        if last is None:
+            item.bar, item.scale, item.root = 1.0, s.scale, s.root
+            if item.scale == "CHROMATIC":
+                item.scale = "MAJOR"
+        else:
+            item.bar, item.scale, item.root = last.bar + 1.0, last.scale, last.root
+        s.key_change_index = len(changes) - 1
+        s.use_key_changes = True
+        _key_changes_edited(obj)
+        return {"FINISHED"}
+
+
+class GP2M_OT_key_change_remove(bpy.types.Operator):
+    """Togli il cambio di tonalità selezionato"""
+
+    bl_idname = "gp2m.key_change_remove"
+    bl_label = "Togli cambio di tonalità"
+    bl_options = {"REGISTER", "UNDO"}
+
+    name: StringProperty(options={"SKIP_SAVE"})
+
+    def execute(self, context):
+        obj = _composition_arg(context, self.name)
+        if obj is None or not obj.gp2m.key_changes:
+            return {"CANCELLED"}
+        s = obj.gp2m
+        index = min(max(s.key_change_index, 0), len(s.key_changes) - 1)
+        s.key_changes.remove(index)
+        s.key_change_index = max(0, min(index, len(s.key_changes) - 1))
+        _key_changes_edited(obj)
+        return {"FINISHED"}
+
+
+PROGRESSION_ITEMS = [(ident, label, desc) for ident, label, desc, _c in music.PROGRESSIONS]
+CHORD_LENGTH_ITEMS = (("2", "Mezza battuta", "Un accordo ogni 2 battiti"),
+                      ("4", "Una battuta", "Un accordo ogni battuta (4 battiti)"),
+                      ("8", "Due battute", "Un accordo ogni 2 battute"))
+
+
+class GP2M_OT_key_progression(bpy.types.Operator):
+    """Sostituisci i cambi di tonalità con un giro di accordi sulla tonica della
+    composizione: le note disegnate cadono sugli accordi del giro"""
+
+    bl_idname = "gp2m.key_progression"
+    bl_label = "Giro di accordi"
+    bl_options = {"REGISTER", "UNDO"}
+    bl_property = "progression"
+
+    progression: EnumProperty(name="Giro", items=PROGRESSION_ITEMS, default="POP")
+    every: EnumProperty(name="Un accordo ogni", items=CHORD_LENGTH_ITEMS, default="4")
+    name: StringProperty(options={"SKIP_SAVE"})
+
+    def execute(self, context):
+        obj = _composition_arg(context, self.name)
+        if obj is None or beat.is_beat(obj.gp2m):
+            return {"CANCELLED"}
+        s = obj.gp2m
+        beats = float(self.every)
+        changes = music.progression_changes(
+            self.progression, music.NOTE_NAMES.index(s.root), s.scale, beats, 60.0 / s.bpm,
+            s.length)
+        s.key_changes.clear()
+        for k, (_start, scale, root) in enumerate(changes):
+            item = s.key_changes.add()
+            item.bar = 1.0 + k * beats / music.BEATS_PER_BAR
+            item.scale, item.root = scale, music.NOTE_NAMES[root]
+        s.key_change_index = 0
+        s.use_key_changes = True
+        _key_changes_edited(obj)
+        total = len(music.PROGRESSION_CHORDS.get(self.progression, ()))
+        if len(changes) < total:
+            self.report({"INFO"}, f"Nel loop ci stanno {len(changes)} accordi su {total}: "
+                        "allunga la Durata per sentirli tutti")
         return {"FINISHED"}
 
 
@@ -376,8 +490,42 @@ def append_instrument(comp, material):
     return index
 
 
+class object_mode:
+    """``with object_mode(comp):`` the composition is in Object Mode inside the block, and
+    back in its mode after it. Taking an instrument (a material) or a layer away from the
+    drawing while it is in Edit, Draw, Sculpt... Mode leaves that mode's caches pointing at
+    what is gone: Blender 5.3 crashed a moment later, while drawing."""
+
+    def __init__(self, comp):
+        self.comp = comp
+        self.mode = getattr(comp, "mode", "OBJECT")
+
+    def _set(self, mode):
+        with bpy.context.temp_override(object=self.comp, active_object=self.comp,
+                                       selected_objects=[self.comp],
+                                       selected_editable_objects=[self.comp]):
+            bpy.ops.object.mode_set(mode=mode)
+
+    def __enter__(self):
+        if self.mode != "OBJECT":
+            try:
+                self._set("OBJECT")
+            except (RuntimeError, TypeError):
+                self.mode = "OBJECT"  # nothing to restore
+        return self
+
+    def __exit__(self, *_exc):
+        if self.mode != "OBJECT" and self.comp.mode == "OBJECT":
+            try:
+                self._set(self.mode)
+            except (RuntimeError, TypeError) as error:
+                print(f"[Doodle Music] mode not restored: {error!r}")
+        return False
+
+
 def remove_material_slot(comp, index):
-    """Remove a slot; its strokes go to the first instrument of the composition."""
+    """Remove a slot; its strokes go to the first instrument of the composition.
+    Call it in Object Mode (see :class:`object_mode`)."""
     gp = comp.data
     for layer in gp.layers:
         for frame in layer.frames:
@@ -435,6 +583,8 @@ class GP2M_OT_add_instrument(bpy.types.Operator):
 
     def execute(self, context):
         comp = active_composition(context)
+        if beat.is_beat(comp.gp2m):
+            return self._to_lane(comp)
         gp = comp.data
         layer_name = self.layer
         if not layer_name or gp.layers.get(layer_name) is None:
@@ -446,6 +596,74 @@ class GP2M_OT_add_instrument(bpy.types.Operator):
         material.gp2m_layer = layer_name
         index = append_instrument(comp, material)
         use_instrument(comp, layer_name, index)
+        return {"FINISHED"}
+
+
+    def _to_lane(self, comp):
+        """Rhythm board: the percussion goes in the first empty lane from the top (a new
+        lane on top when every lane has one); the board writes its name on the lane."""
+        s = comp.gp2m
+        inst = synth.INSTRUMENT_BY_ID.get(self.instrument)
+        if inst is None or not beat.can_play(inst.ident):
+            self.report({"WARNING"}, "Nella tavola del ritmo vanno solo le percussioni")
+            return {"CANCELLED"}
+        props.ensure_lanes(s)
+        lane = beat.first_empty_lane(s)
+        if lane is None:
+            if beat.lane_count(s) >= beat.MAX_LANES or \
+                    not board.shift_keys(comp, "TOP", 1):
+                self.report({"WARNING"}, f"Le {beat.MAX_LANES} corsie sono tutte occupate")
+                return {"CANCELLED"}
+            lane = beat.lane_count(s) - 1
+        s.lane_drums[lane].drum = inst.ident
+        return {"FINISHED"}
+
+
+class GP2M_OT_lane_drum(bpy.types.Operator):
+    """Svuota la corsia: i suoi tratti restano, ma non suonano finché non le dai una
+    percussione"""
+
+    bl_idname = "gp2m.lane_drum"
+    bl_label = "Svuota corsia"
+    bl_options = {"REGISTER", "UNDO", "INTERNAL"}
+
+    lane: IntProperty(default=0, min=0)
+
+    @classmethod
+    def poll(cls, context):
+        comp = active_composition(context)
+        return comp is not None and beat.is_beat(comp.gp2m)
+
+    def execute(self, context):
+        s = active_composition(context).gp2m
+        props.ensure_lanes(s)
+        if not 0 <= self.lane < len(s.lane_drums):
+            return {"CANCELLED"}
+        s.lane_drums[self.lane].drum = beat.EMPTY
+        return {"FINISHED"}
+
+
+class GP2M_OT_preview_lane(bpy.types.Operator):
+    """Ascolta la percussione della corsia (senza disegnare)"""
+
+    bl_idname = "gp2m.preview_lane"
+    bl_label = "Ascolta corsia"
+    bl_options = {"INTERNAL"}
+
+    lane: IntProperty(default=0, min=0)
+
+    @classmethod
+    def poll(cls, context):
+        comp = active_composition(context)
+        return comp is not None and beat.is_beat(comp.gp2m)
+
+    def execute(self, context):
+        s = active_composition(context).gp2m
+        ident = beat.lane_drum(s, self.lane)
+        if beat.is_empty(ident):
+            return {"CANCELLED"}
+        from . import keyboard
+        keyboard.preview(ident, int(s.sample_rate), again=True)
         return {"FINISHED"}
 
 
@@ -534,6 +752,58 @@ class GP2M_OT_load_sample(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class GP2M_OT_speak(bpy.types.Operator):
+    """Scrivi una frase: la voce del computer la dice e diventa il suono dello strumento
+    attivo (un Campione, intonato sulle righe)"""
+
+    bl_idname = "gp2m.speak"
+    bl_label = "Voce dal testo…"
+    bl_options = {"REGISTER", "UNDO"}
+
+    text: StringProperty(name="Testo", default="Ciao, sono una voce disegnata",
+                         description="Cosa dice la voce")
+    language: EnumProperty(name="Lingua", default="it", items=(
+        ("it", "Italiano", ""), ("en", "Inglese", ""), ("fr", "Francese", ""),
+        ("de", "Tedesco", ""), ("es", "Spagnolo", "")),
+        description="Si usa una voce di questa lingua, se il computer ne ha una")
+    speed: FloatProperty(name="Velocità", default=1.0, min=0.5, max=2.0, subtype="FACTOR")
+
+    @classmethod
+    def poll(cls, context):
+        from . import tts
+        if tts.engine() is None:
+            cls.poll_message_set("Nessuna sintesi vocale sul computer "
+                                 "(su Linux installa espeak-ng)")
+            return False
+        material = getattr(context, "material", None) or _active_material(context)
+        return material is not None and not board.is_board_material(material)
+
+    def invoke(self, context, _event):
+        return context.window_manager.invoke_props_dialog(self, width=420)
+
+    def execute(self, context):
+        from . import tts
+        material = getattr(context, "material", None) or _active_material(context)
+        folder = (os.path.join(os.path.dirname(bpy.data.filepath), "voci") if bpy.data.filepath
+                  else os.path.join(bpy.app.tempdir or tempfile.gettempdir(), "gp2m_voci"))
+        try:
+            path = tts.speak(self.text, folder, stem=self.text[:24], language=self.language,
+                             speed=self.speed)
+            sound = bpy.data.sounds.load(path, check_existing=False)
+        except (tts.SpeechError, RuntimeError) as error:
+            self.report({"ERROR"}, str(error))
+            return {"CANCELLED"}
+        sound.name = "Voce: " + self.text[:40]
+        try:
+            sound.pack()  # the .blend carries the voice (also when it was not saved yet)
+        except RuntimeError:
+            pass
+        material.gp2m_instrument = "SAMPLE"
+        material.gp2m_sample = sound
+        material.gp2m_sample_loop = False
+        return {"FINISHED"}
+
+
 def _active_material(context):
     comp = active_composition(context)
     if comp is None or not comp.material_slots:
@@ -568,7 +838,8 @@ class GP2M_OT_remove_instrument(bpy.types.Operator):
         if not 0 <= index < len(comp.material_slots) or board.is_board_material(
                 comp.material_slots[index].material) or _instrument_count(comp) < 2:
             return {"CANCELLED"}  # the last one stays: its strokes would go to the board
-        remove_material_slot(comp, index)
+        with object_mode(comp):
+            remove_material_slot(comp, index)
         comp.active_material_index = max(0, min(index, len(comp.material_slots) - 1) - 1)
         return {"FINISHED"}
 
@@ -621,20 +892,22 @@ class GP2M_OT_remove_layer(bpy.types.Operator):
         name = layer.name
         layers = board.user_layers(gp)
         position = [l.name for l in layers].index(name)
-        gp.layers.remove(layer)
-        for index, item in enumerate(gp.gp2m_layers):
-            if item.name == name:
-                gp.gp2m_layers.remove(index)
-                break
-        # Its instruments go too, unless strokes of other layers still use them.
-        used = {stroke.material_index for other in board.user_layers(gp)
-                for frame in other.frames if frame.drawing is not None
-                for stroke in frame.drawing.strokes}
-        for index, material in sorted(board.layer_instruments(comp, name), reverse=True):
-            if index in used:
-                material.gp2m_layer = ""
-            else:
-                remove_material_slot(comp, index)
+        with object_mode(comp):
+            gp.layers.remove(gp.layers.get(name))
+            for index, item in enumerate(gp.gp2m_layers):
+                if item.name == name:
+                    gp.gp2m_layers.remove(index)
+                    break
+            # Its instruments go too, unless strokes of other layers still use them.
+            used = {stroke.material_index for other in board.user_layers(gp)
+                    for frame in other.frames if frame.drawing is not None
+                    for stroke in frame.drawing.strokes}
+            for index, material in sorted(board.layer_instruments(comp, name),
+                                          reverse=True):
+                if index in used:
+                    material.gp2m_layer = ""
+                else:
+                    remove_material_slot(comp, index)
         props.apply_solo(gp)  # the layer in Solo is gone: the others light up again
         layers = board.user_layers(gp)
         use_instrument(comp, layers[max(0, position - 1)].name)
@@ -1218,13 +1491,19 @@ classes = (
     GP2M_OT_add_composition,
     GP2M_OT_fit_to_strip,
     GP2M_OT_board_octaves,
+    GP2M_OT_key_change_add,
+    GP2M_OT_key_change_remove,
+    GP2M_OT_key_progression,
     GP2M_OT_regenerate,
     GP2M_OT_rebuild_board,
     GP2M_OT_export,
     GP2M_OT_add_instrument,
+    GP2M_OT_lane_drum,
+    GP2M_OT_preview_lane,
     GP2M_OT_set_instrument,
     GP2M_OT_use_instrument,
     GP2M_OT_load_sample,
+    GP2M_OT_speak,
     GP2M_OT_remove_instrument,
     GP2M_OT_add_layer,
     GP2M_OT_remove_layer,

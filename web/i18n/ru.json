@@ -949,5 +949,22 @@
  "tracce oltre il limite di 16 livelli": "дорожек сверх лимита в 16 слоёв",
  "Tastiera MIDI": "MIDI-клавиатура",
  "Apri un file .mid (anche da GarageBand, o trascinalo qui): scegli quali tracce, con quale strumento, e se fare una nuova composizione o aggiungere livelli. Il pedale di risonanza del file allunga le note.": "Открой файл .mid (и из GarageBand, или перетащи его сюда): выбери дорожки, инструмент для каждой и создать новую композицию или добавить слои. Педаль сустейна из файла удлиняет ноты.",
- "Con Chrome o Edge: velocity e pedale di risonanza; i pad della batteria (canale 10) suonano il Beat e, in Pad, registrano nel pattern.": "В Chrome или Edge: velocity и педаль сустейна; барабанные пэды (канал 10) играют Бит, а в режиме Пэд записываются в паттерн."
+ "Con Chrome o Edge: velocity e pedale di risonanza; i pad della batteria (canale 10) suonano il Beat e, in Pad, registrano nel pattern.": "В Chrome или Edge: velocity и педаль сустейна; барабанные пэды (канал 10) играют Бит, а в режиме Пэд записываются в паттерн.",
+ "Filtro": "Фильтр",
+ "Spento": "Выкл.",
+ "Preset": "Пресеты",
+ "P. basso": "ФНЧ",
+ "P. alto": "ФВЧ",
+ "P. banda": "Полосовой",
+ "Passa basso": "Фильтр низких частот",
+ "Passa alto": "Фильтр высоких частот",
+ "Passa banda": "Полосовой фильтр",
+ "Sott'acqua": "Под водой",
+ "Telefono": "Телефон",
+ "Radio lontana": "Далёкое радио",
+ "Fischio": "Свист",
+ "Pad del filtro: X = Cutoff, Y = Risonanza": "Пэд фильтра: X = Срез, Y = Резонанс",
+ "Mix": "Микс",
+ "Cutoff": "Срез",
+ "Risonanza": "Резонанс"
 }

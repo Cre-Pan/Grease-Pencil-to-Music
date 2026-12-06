@@ -243,6 +243,142 @@ def test_effects_shapes():
     assert effects.delay(buf, SR, 0.25, 0.5, 0.0) is buf
 
 
+# --- performance effects (Ripetitore, Gate, Stop disco, Varispeed) --------------
+
+def _ramp(seconds=2.0):
+    """A stereo ramp: every sample tells where it was read from."""
+    n = int(seconds * SR)
+    x = (np.arange(n, dtype=np.float32) / n)
+    return np.stack((x, -x), axis=1)
+
+
+def test_performance_effects_off_return_the_buffer():
+    buf = _ramp()
+    settings = mixer.LayerFx()
+    assert effects.apply_performance(buf, SR, settings, 120) is buf
+    assert effects.varispeed(buf, SR, effects.Automation(10, [0.0, 0.0])) is buf
+    assert effects.gate(buf, SR, effects.Automation(10, [0.0] * 5), 120) is buf
+
+
+def test_performance_curves_are_read_from_the_offset():
+    """An Automation is read from where the buffer starts in the piece; the bars of the
+    rhythm are counted from the start of the buffer (a loop, a section)."""
+    bpm = 120
+    buf = np.ones((2 * SR, 2), dtype=np.float32)
+    depth = effects.Automation(100, [0.0] * 200 + [1.0] * 400)  # on from 2 s
+    early = effects.gate(buf, SR, depth, bpm, beats=0.5)
+    late = effects.gate(buf, SR, depth, bpm, beats=0.5, offset=2.0)
+    steady = effects.gate(buf, SR, 1.0, bpm, beats=0.5)
+    assert np.allclose(early[:SR], 1.0)
+    assert np.allclose(late, steady, atol=1e-5)
+
+
+def test_varispeed_octave_reads_twice_as_fast():
+    buf = _ramp()
+    up = effects.varispeed(buf, SR, 12.0)
+    assert up.shape == buf.shape
+    assert up[1000, 0] == pytest.approx(buf[2000, 0], abs=1e-5)
+    # The loop is read again from its start (a turntable spinning faster).
+    half = len(buf) // 2
+    assert up[half + 10, 0] == pytest.approx(buf[20, 0], abs=1e-4)
+    down = effects.varispeed(buf, SR, -12.0)
+    assert down[2000, 0] == pytest.approx(buf[1000, 0], abs=1e-5)
+
+
+def test_varispeed_curve_glides():
+    buf = _ramp()
+    glide = effects.varispeed(buf, SR, effects.Automation(1, [0.0, 0.0, 12.0]))
+    assert np.allclose(glide[:SR // 2], buf[:SR // 2], atol=1e-4)  # untouched at first
+    late = int(1.8 * SR)
+    step = np.diff(glide[late:late + 100, 0]).mean()
+    assert step > np.diff(buf[late:late + 100, 0]).mean() * 1.5  # then faster
+
+
+def test_vinyl_stop_brakes_at_the_end_of_each_cycle():
+    bpm = 120  # half a second per beat: one bar = 2 s
+    buf = _ramp(4.0)
+    out = effects.vinyl_stop(buf, SR, 1.0, bpm, beats=1.0, every=4.0)
+    assert out.shape == buf.shape
+    bar = 2 * SR
+    assert np.allclose(out[:int(1.5 * SR)], buf[:int(1.5 * SR)], atol=1e-5)
+    # In the brake the record falls behind, slows down and its level fades out...
+    behind = int(1.9 * SR)
+    assert abs(out[behind, 0]) < buf[behind, 0]
+    assert abs(out[bar - 10, 0]) < 0.05
+    assert np.diff(out[bar - 2000:bar - 1000, 0]).max() < np.diff(buf[:1000, 0]).mean()
+    # ...and the next bar starts again on the beat.
+    assert out[bar + 100, 0] == pytest.approx(buf[bar + 100, 0], abs=1e-5)
+
+
+def _steps(*spans):
+    """A keyed on/off Automation at the control rate: ``(seconds, value)`` spans."""
+    rate = interpret.CONTROL_RATE
+    return effects.Automation(rate, [v for seconds, v in spans for _ in range(int(seconds * rate))])
+
+
+def test_vinyl_stop_follows_its_curve_and_restarts_on_the_beat():
+    buf = _ramp(3.0)
+    # Off for 1 s, then the brake engages for 1 s, then it is let go.
+    curve = _steps((1.0, 0.0), (1.0, 1.0), (1.0, 0.0))
+    out = effects.vinyl_stop(buf, SR, curve, 120, mode="CURVE")
+    assert np.allclose(out[:int(0.99 * SR)], buf[:int(0.99 * SR)], atol=1e-5)
+    assert abs(out[int(1.8 * SR), 0]) < 0.05  # stopped
+    late = int(2.6 * SR)
+    assert out[late, 0] == pytest.approx(buf[late, 0], abs=1e-5)  # back in time
+
+
+def test_gate_shapes_follow_the_beat():
+    bpm = 120
+    buf = np.ones((2 * SR, 2), dtype=np.float32)
+    sixteenth = int(0.125 * SR)  # 0.25 beats at 120 BPM
+    square = effects.gate(buf, SR, 1.0, bpm, beats=0.25)
+    assert square[sixteenth // 4, 0] == pytest.approx(1.0)
+    assert square[3 * sixteenth // 4, 0] == pytest.approx(0.0)
+    assert np.abs(np.diff(square[:, 0])).max() < 0.02  # short ramps, no clicks
+    sine = effects.gate(buf, SR, 0.5, bpm, beats=0.25, shape="SINE")
+    assert sine[0, 0] == pytest.approx(1.0) and sine[sixteenth // 2, 0] == pytest.approx(0.5)
+    pump = effects.gate(buf, SR, 1.0, bpm, beats=1.0, shape="PUMP")
+    assert pump[0, 0] == pytest.approx(0.0) and pump[int(0.4 * SR), 0] == pytest.approx(1.0)
+    half = effects.gate(buf, SR, effects.Automation(1, [0.0, 0.0, 1.0]), bpm)
+    assert half[3 * sixteenth // 4, 0] == pytest.approx(1.0)  # depth 0 at the start
+
+
+def test_repeater_holds_the_slice_under_the_playhead():
+    bpm = 120
+    buf = _ramp(4.0)
+    sixteenth = int(round(0.125 * SR))
+    out = effects.repeater(buf, SR, 1.0, bpm, beats=0.25, every=4.0)
+    # The first sixteenth of every bar plays again and again.
+    middle = 5 * sixteenth + sixteenth // 2
+    assert out[middle, 0] == pytest.approx(buf[sixteenth // 2, 0], abs=1e-6)
+    bar = 2 * SR
+    assert out[bar + middle, 0] == pytest.approx(buf[bar + sixteenth // 2, 0], abs=1e-6)
+    assert effects.snap_beats(0.3) == 0.25 and effects.snap_beats(0.7) == 0.5
+    assert effects.snap_beats(100) == 4.0
+
+
+def test_repeater_keyed_on_catches_the_slice_where_it_starts():
+    bpm = 120
+    buf = _ramp(4.0)
+    sixteenth = int(round(0.125 * SR))
+    # Off until 1 s, on until 2 s.
+    curve = _steps((1.0, 0.0), (1.0, 1.0), (2.0, 0.0))
+    out = effects.repeater(buf, SR, curve, bpm, beats=0.25)
+    assert np.allclose(out[:int(0.99 * SR)], buf[:int(0.99 * SR)])
+    catch = SR  # 1 s is on the sixteenth grid at 120 BPM
+    probe = catch + 3 * sixteenth + sixteenth // 2
+    assert out[probe, 0] == pytest.approx(buf[catch + sixteenth // 2, 0], abs=1e-6)
+    assert np.allclose(out[int(2.01 * SR):], buf[int(2.01 * SR):])
+
+
+def test_layer_fx_with_performance_renders():
+    bpm = 120
+    buf = _ramp(2.0)
+    settings = mixer.LayerFx(repeat_mix=1.0, gate_depth=0.5, vinyl_amount=1.0, varispeed=-5.0)
+    out = effects.apply_chain(buf, SR, settings, bpm)
+    assert out.shape == buf.shape and np.isfinite(out).all()
+
+
 # --- mixer ---------------------------------------------------------------------
 
 def test_mix_has_exact_loop_length_and_is_cached():
@@ -422,6 +558,69 @@ def test_timeline_fits_the_drum_rows():
     assert timeline.pitch_range(data) == (36, 60)  # a note below the board stays visible
 
 
+def test_timeline_percussion_get_their_own_row_at_the_bottom():
+    """Percussion hits go to a row of their own under the notes, one lane per sound
+    (kick at the bottom), and do not stretch the rows of the melody."""
+    kick, hat = (36, "KICK"), (42, "HIHAT")
+    data = {"notes": [(0.0, 1.0, 60, (1, 0, 0), "Piano", 100, None),
+                      (1.0, 2.0, 64, (1, 0, 0), "Piano", 100, None),
+                      (0.0, 0.05, 20, (0, 1, 0), "Batteria", 100, kick),
+                      (0.5, 0.55, 90, (0, 0, 1), "Batteria", 100, hat)],
+            "low": 60, "high": 72}
+    assert timeline.pitch_range(data) == (20, 90)  # without the row: everything mixed
+    assert timeline.pitch_range(data, skip_drums=True) == (60, 72)
+    lanes = timeline.drum_lanes([data, {"notes": [(0.0, 1.0, 60, (1, 0, 0))]}])
+    assert lanes == {kick: 0, hat: 1}
+    (ny0, ny1), strip = timeline.split_band(0.0, 100.0, len(lanes))
+    assert strip[0] == 0.0 and strip[1] < ny0 and ny1 == 100.0
+    assert timeline.split_band(0.0, 100.0, 0) == ((0.0, 100.0), None)
+    parts = timeline.note_geometry(data, 0.0, 24.0, lambda f: np.asarray(f) * 10.0, 2000,
+                                   ny0, ny1, drums=(strip[0], strip[1], lanes))
+
+    def ys(rgb):
+        found = [v for p, v, c, _w, _lw in parts if p == "TRIS" and c == rgb]
+        return np.concatenate(found)[:, 1]
+    melody, kicks, hats = ys((1, 0, 0)), ys((0, 1, 0)), ys((0, 0, 1))
+    assert melody.min() >= ny0 - 1e-4 and melody.max() <= ny1 + 1e-4
+    assert kicks.min() >= strip[0] - 1e-4 and kicks.max() <= strip[1] + 1e-4
+    assert hats.min() >= kicks.max() - 1e-4 and hats.max() <= strip[1] + 1e-4  # kick lowest
+    widths = [np.ptp(v[:, 0]) for p, v, c, _w, _lw in parts if c == (0, 1, 0)]
+    assert min(widths) >= timeline.DRUM_HIT_PIXELS - 1e-4  # a short hit stays visible
+    background = timeline.drum_row_geometry(strip, 2000, (1.0, 1.0, 1.0), 1.0)
+    assert [p for p, _v, _c in background] == ["TRIS", "LINES"]
+
+
+def test_timeline_lyrics_get_a_row_at_the_top():
+    """0.0.60: the words of the Voce are subtitles in a row at the top of the overlay,
+    one block per syllable over its note; a text too long for its block is cut."""
+    (ny0, ny1), row = timeline.split_lyrics(0.0, 100.0, True)
+    assert row[1] == 100.0 and row[0] > ny1 and ny0 == 0.0
+    assert timeline.split_lyrics(0.0, 100.0, False) == ((0.0, 100.0), None)
+    assert timeline.split_lyrics(0.0, 30.0, True) == ((0.0, 30.0), None)  # no room
+    # with the percussion row too: words on top, drums at the bottom, notes between
+    (my0, my1), strip = timeline.split_band(ny0, ny1, 3)
+    assert strip[0] == 0.0 and strip[1] < my0 and my1 == ny1 < row[0]
+
+    def measure(text):
+        return 6.0 * len(text)
+    assert timeline.fit_text("can-", 100, measure) == "can-"
+    assert timeline.fit_text("buongiorno", 40, measure) == "buong" + timeline.ELLIPSIS
+    assert timeline.fit_text("buongiorno", 5, measure) == ""
+    lyrics = [(0.0, 0.5, "can-", (1, 0, 0), "Voce"), (0.5, 1.0, "ta-", (1, 0, 0), "Voce"),
+              (1.0, 3.0, "re", (1, 0, 0), "Voce"), (50.0, 51.0, "fuori", (1, 0, 0), "Voce")]
+    blocks, labels = timeline.lyric_geometry(lyrics, 0.0, 24.0, lambda f: np.asarray(f) * 4.0,
+                                             500, row[0], row[1], measure)
+    assert [text for _x, _y, text in labels] == ["can-", "ta-", "re"]  # 51 s is off screen
+    vertices = np.concatenate([v for v, _rgb in blocks])
+    assert vertices[:, 1].min() >= row[0] - 1e-4 and vertices[:, 1].max() <= row[1] + 1e-4
+    assert all(row[0] < y < row[1] for _x, y, _t in labels)
+    xs = [x for x, _y, _t in labels]
+    assert xs == sorted(xs) and xs[1] >= 0.5 * 24 * 4  # each word over its own note
+    green = timeline.lyric_geometry(lyrics[:1], 0.0, 24.0, lambda f: np.asarray(f) * 4.0,
+                                    500, row[0], row[1], measure, lambda layer: (0, 1, 0))[0]
+    assert green[0][1] == (0.0, 1.0, 0.0)  # the layer's colour
+
+
 def test_timeline_notes_many_are_fast():
     import time
     notes = [(i * 0.01, i * 0.01 + 0.2, 40 + i % 40, (1, 0, 0), f"L{i % 5}", i % 127)
@@ -469,6 +668,139 @@ def test_render_with_an_envelope_follows_it():
     first = np.abs(faded.audio[: n // 2 - 2205]).max()
     second = np.abs(faded.audio[n // 2 + 2205: n - 4410]).max()
     assert first > 0.01 and second < first * 0.05
+
+
+def _auto(fn, seconds=4.0, rate=50.0):
+    t = np.arange(int(seconds * rate) + 2) / rate
+    return effects.Automation(rate, fn(t))
+
+
+def _rms(audio, start, stop, rate=SR):
+    part = np.asarray(audio[int(start * rate):int(stop * rate)], dtype=np.float64)
+    return float(np.sqrt(np.mean(part ** 2))) if len(part) else 0.0
+
+
+def test_automation_is_a_hashable_curve():
+    a = _auto(lambda t: t / 4.0)
+    b = _auto(lambda t: t / 4.0)
+    assert a == b and hash(a) == hash(b) and repr(a) == repr(b)
+    assert a != _auto(lambda t: t / 8.0)
+    assert round(a, 4) is a  # the keys that round numbers keep the curve
+    assert a.low == 0.0 and a.high > 1.0
+    # One value per sample, linear between the curve's samples, last value past the end.
+    values = a.sample(4, 50.0, offset=1.0)
+    assert values == pytest.approx([0.25, 0.255, 0.26, 0.265])
+    assert a.sample(1, 50.0, offset=100.0)[0] == pytest.approx(a.values[-1])
+    fx = mixer.LayerFx(lofi=a)
+    assert effects.is_animated(fx) and not effects.is_animated(mixer.LayerFx())
+    assert effects.is_animated((0.0, 0.75, 0.35, 0.0, 0.5, a))
+    assert repr(a) in repr(fx)
+    from dataclasses import astuple
+    assert astuple(fx)[5] is a  # not copied (lofi: the sixth field)
+
+
+def test_flat_automation_sounds_like_the_number():
+    rng = np.random.default_rng(3)
+    dry = (rng.normal(0.0, 0.2, (SR, 2))).astype(np.float32)
+    flat = lambda v: _auto(lambda t: np.full(len(t), v), seconds=3.0)  # noqa: E731
+    plain = effects.delay(dry, SR, 0.25, 0.4, 0.5)
+    curve = effects.delay(dry, SR, flat(0.25), flat(0.4), flat(0.5))
+    assert len(curve) >= len(plain)
+    assert np.abs(curve[:len(plain)] - plain).max() < 1e-3
+    plain = effects.reverb(dry, SR, 0.5, 0.5)
+    curve = effects.reverb(dry, SR, flat(0.5), flat(0.5))
+    assert len(curve) == len(plain)
+    assert np.abs(curve - plain).max() < 1e-4
+    plain = effects.lofi(dry, SR, 0.6)
+    curve = effects.lofi(dry, SR, flat(0.6))
+    assert np.abs(curve - plain).max() < 1e-4
+
+
+def test_automated_mix_is_heard_only_where_it_is_up():
+    """Echo and reverb are sends: what enters while the mix is 0 has no echo."""
+    tone = np.zeros((3 * SR, 2), dtype=np.float32)
+    for start in (0.2, 1.7):  # two clicks, one with the mix down, one with it up
+        tone[int(start * SR):int(start * SR) + 200] = 0.8
+    up_late = _auto(lambda t: np.where(t < 1.5, 0.0, 1.0))
+    out = effects.delay(tone, SR, 0.3, 0.0, up_late)
+    assert _rms(out, 0.45, 0.6) < 1e-6  # the first click: no echo
+    assert _rms(out, 1.95, 2.1) > 0.01  # the second: its echo 0.3 s later
+    out = effects.reverb(tone, SR, up_late, 0.3)
+    assert _rms(out, 0.25, 1.4) < 1e-6
+    assert _rms(out, 1.75, 2.5) > 1e-3
+
+
+def test_automated_lofi_leaves_the_sound_alone_where_it_is_zero():
+    t = np.arange(2 * SR) / SR
+    dry = np.stack([0.3 * np.sin(2 * np.pi * 440 * t)] * 2, axis=1).astype(np.float32)
+    amount = _auto(lambda t: np.where(t < 1.0, 0.0, 1.0), seconds=2.0)
+    out = effects.lofi(dry, SR, amount)
+    assert np.array_equal(out[:int(0.98 * SR)], dry[:int(0.98 * SR)])
+    assert np.abs(out[int(1.1 * SR):] - dry[int(1.1 * SR):]).max() > 0.01
+    # The offset moves the curve: from second 1 it is crushed from the first sample.
+    shifted = effects.lofi(dry, SR, amount, offset=1.0)
+    assert np.abs(shifted[:SR // 2] - dry[:SR // 2]).max() > 0.01
+
+
+def test_automated_delay_time_bends_the_echo():
+    t = np.arange(2 * SR) / SR
+    dry = np.stack([0.3 * np.sin(2 * np.pi * 440 * t)] * 2, axis=1).astype(np.float32)
+    dry[SR:] = 0.0
+    sweep = _auto(lambda t: 0.2 + 0.2 * t, seconds=4.0)  # the echo gets later and later
+    out = effects.delay(dry, SR, sweep, 0.0, 1.0, ping_pong=False)
+    # The echo of a tone read by a moving head is lower: count its zero crossings.
+    echo = out[int(1.25 * SR):int(1.35 * SR), 0]
+    crossings = np.count_nonzero(np.diff(np.signbit(echo)))
+    assert 0 < crossings < 0.1 * 2 * 440 * 0.9
+
+
+def test_automated_reverb_size_blends_the_rooms():
+    tone = np.zeros((2 * SR, 2), dtype=np.float32)
+    tone[:200] = 0.8
+    tone[SR:SR + 200] = 0.8
+    second = tone.copy()
+    second[:SR] = 0.0
+    small, big = effects.reverb(tone, SR, 1.0, 0.0), effects.reverb(second, SR, 1.0, 1.0)
+    grows = _auto(lambda t: np.where(t < 0.9, 0.0, 1.0), seconds=2.0)
+    out = effects.reverb(tone, SR, 1.0, grows)
+    # The first click rings like the small room, the second like the big one.
+    assert np.abs(out[:int(0.9 * SR)] - small[:int(0.9 * SR)]).max() < 1e-4
+    assert _rms(out, 1.6, 2.5) == pytest.approx(_rms(big, 1.6, 2.5), rel=0.1)
+
+
+def test_render_with_an_animated_effect_follows_it():
+    spec = interpret.BoardSpec()
+    mapping = interpret.Mapping()
+    layer = mixer.LayerInput(name="L", strokes=[_stroke_line(0.0, spec.length * spec.seconds_width
+                                                             * 0.99, 1.0)])
+    plain = mixer.render([layer], spec, mapping, 22050, master_fx=None)
+    crushed = _auto(lambda t: np.where(t < spec.length / 2, 0.0, 1.0), seconds=spec.length)
+    fx = mixer.LayerFx(lofi=crushed)
+    animated = mixer.render([replace(layer, fx=fx)], spec, mapping, 22050, master_fx=None)
+    assert animated.key != plain.key
+    n = len(plain.audio)
+    first = slice(2205, n // 2 - 2205)
+    second = slice(n // 2 + 2205, n - 4410)
+    assert np.abs(animated.audio[first] - plain.audio[first]).max() < 1e-4
+    assert np.abs(animated.audio[second] - plain.audio[second]).max() > 0.01
+    # Another moment of the curve is another sound (a repetition of a section).
+    later = mixer.render([replace(layer, fx=fx)], spec, mapping, 22050, master_fx=None,
+                         time_offset=spec.length / 2)
+    assert later.key != animated.key
+    # A plain layer ignores the moment: same key, the cache is shared.
+    assert mixer.render([layer], spec, mapping, 22050, master_fx=None,
+                        time_offset=3.0).key == plain.key
+    # Instrument effects (on the strokes) follow their curve too.
+    stroke = replace(layer.strokes[0], fx=astuple_fx(fx))
+    inst = mixer.render([replace(layer, strokes=[stroke])], spec, mapping, 22050,
+                        master_fx=None)
+    assert np.abs(inst.audio[first] - plain.audio[first]).max() < 1e-4
+    assert np.abs(inst.audio[second] - plain.audio[second]).max() > 0.01
+
+
+def astuple_fx(fx):
+    from dataclasses import astuple
+    return astuple(fx)
 
 
 def test_preview_gives_the_notes_of_the_render():
@@ -1084,7 +1416,7 @@ def test_reverb_impulse_is_computed_once():
 def test_every_web_instrument_has_its_own_addon_instrument():
     from grease_pencil_to_music import web_instruments
     available = set(synth.INSTRUMENT_BY_ID)
-    assert len(web_instruments.INSTRUMENTS) == 89
+    assert len(web_instruments.INSTRUMENTS) == 107  # 89 + the drum kit of 0.0.58
     for row in web_instruments.INSTRUMENTS:
         ident = web_project.addon_instrument(row["id"], available)
         if row["zones"]:  # recorded: the same recordings, not a synth stand-in
@@ -1523,8 +1855,15 @@ def test_bit_reads_each_stroke_on_its_lane_drum():
     assert slanted.instrument == "SNARE" and np.ptp(slanted.z) == 0
     assert tom.instrument == "TOM" and above.instrument == "TOM"  # clamped to the board
     assert round(tom.z[0] / 0.1 - 0.5) == beat.LANE_PITCH["TOM"]
-    assert all(beat.default_drum(0, used=beat.DEFAULT_DRUMS[:i]) == beat.DEFAULT_DRUMS[i]
+    assert all(beat.classic_drum(0, used=beat.DEFAULT_DRUMS[:i]) == beat.DEFAULT_DRUMS[i]
                for i in range(len(beat.DEFAULT_DRUMS)))
+    # New lanes start empty ("Vuota"): their strokes are not heard.
+    assert beat.default_drum(3) == beat.EMPTY
+    lanes.append(SimpleNamespace(drum=beat.EMPTY))
+    s.lanes = 4
+    assert beat.first_empty_lane(s) == 3
+    assert beat.read_strokes(s, [stroke(3.5 * h, 3.5 * h)]) == []
+    assert beat.lane_label(beat.EMPTY) == "Vuota" and beat.lane_label("KICK") != "Vuota"
 
 
 # --- Layer modifiers on the strokes (stroke_mods: the formulas of the nodes) ---------------
@@ -1800,3 +2139,332 @@ def test_a_stroke_fading_in_over_another_does_not_silence_it(mode):
     for t0 in (1.1, 1.6, 2.1):
         assert _energy_at(both.audio, 60, t0, t0 + 0.3) == pytest.approx(
             _energy_at(alone.audio, 60, t0, t0 + 0.3), rel=0.05)
+
+
+# --- DJ filter ------------------------------------------------------------------------------
+
+def _tone(freq, seconds=1.0):
+    t = np.arange(int(seconds * SR)) / SR
+    s = np.sin(2 * np.pi * freq * t)
+    return np.stack([s, s], axis=1).astype(np.float32)
+
+
+def _gain_db(out, ref):
+    n = len(ref)
+    mid = slice(n // 4, 3 * n // 4)
+    return 20 * np.log10(np.sqrt(np.mean(out[mid] ** 2)) / np.sqrt(np.mean(ref[mid] ** 2)))
+
+
+def test_filter_scales_are_logarithmic_and_invert():
+    assert effects.filter_hz(0.0) == pytest.approx(20.0)
+    assert effects.filter_hz(1.0) == pytest.approx(20000.0)
+    assert effects.filter_cutoff(effects.filter_hz(0.37)) == pytest.approx(0.37)
+    assert effects.filter_q(0.0) == pytest.approx(0.5) and effects.filter_q(1.0) == pytest.approx(18)
+
+
+def test_filter_types_cut_what_they_should():
+    """At the cutoff (Q 0.5) low and high pass are 6 dB down; far from it they cut a lot."""
+    cutoff = float(effects.filter_cutoff(1000.0))
+    low = [_gain_db(effects.dj_filter(_tone(f), SR, "LOWPASS", cutoff, 0.0), _tone(f))
+           for f in (100, 1000, 8000)]
+    high = [_gain_db(effects.dj_filter(_tone(f), SR, "HIGHPASS", cutoff, 0.0), _tone(f))
+            for f in (100, 1000, 8000)]
+    band = [_gain_db(effects.dj_filter(_tone(f), SR, "BANDPASS", cutoff, 0.0), _tone(f))
+            for f in (100, 1000, 8000)]
+    assert low[0] > -0.5 and low[1] == pytest.approx(-6.0, abs=0.2) and low[2] < -30
+    assert high[0] < -30 and high[1] == pytest.approx(-6.0, abs=0.2) and high[2] > -0.5
+    assert band[1] == pytest.approx(0.0, abs=0.2) and band[0] < -10 and band[2] < -10
+
+
+def test_filter_is_the_biquad_of_the_web_app():
+    """The same output as the recursive biquad (Audio EQ Cookbook) of BiquadFilterNode."""
+    rng = np.random.default_rng(3)
+    x = rng.normal(size=(4000, 2)).astype(np.float32)
+    hz, q = float(effects.filter_hz(0.6)), float(effects.filter_q(0.5))
+    w0 = 2 * np.pi * hz / SR
+    cos, alpha = np.cos(w0), np.sin(w0) / (2 * q)
+    b = np.array([(1 - cos) / 2, 1 - cos, (1 - cos) / 2])
+    a = np.array([1 + alpha, -2 * cos, 1 - alpha])
+    ref = np.zeros(len(x))
+    x1 = x2 = y1 = y2 = 0.0
+    for i, v in enumerate(x[:, 0].astype(np.float64)):
+        y = (b[0] * v + b[1] * x1 + b[2] * x2 - a[1] * y1 - a[2] * y2) / a[0]
+        x2, x1, y2, y1 = x1, v, y1, y
+        ref[i] = y
+    out = effects.dj_filter(x, SR, "LOWPASS", 0.6, 0.5, 1.0)
+    assert np.max(np.abs(out[:len(x), 0] - ref)) < 1e-5
+
+
+def test_filter_mix_and_off():
+    x = _tone(5000, 0.5)
+    assert effects.dj_filter(x, SR, "LOWPASS", 0.2, 0.0, 0.0) is x  # mix 0: untouched
+    half = effects.dj_filter(x, SR, "LOWPASS", 0.2, 0.0, 0.5)
+    assert _gain_db(half, x) == pytest.approx(-6.0, abs=0.3)  # dry half + almost nothing
+
+
+def test_filter_automation_follows_the_values_in_time():
+    """Arrays (one value per sample) go in blocks: constant arrays sound as the numbers,
+    a sweep opens the filter while it plays."""
+    rng = np.random.default_rng(5)
+    x = (rng.normal(size=(2 * SR, 2)) * 0.1).astype(np.float32)
+    n = len(x)
+    static = effects.dj_filter(x, SR, "LOWPASS", 0.5, 0.4, 1.0)
+    blocks = effects.dj_filter(x, SR, "LOWPASS", np.full(n, 0.5), np.full(n, 0.4), 1.0)
+    m = min(len(static), len(blocks))
+    assert np.max(np.abs(static[:m] - blocks[:m])) < 1e-4
+    sweep = effects.dj_filter(x, SR, "LOWPASS", np.linspace(0.1, 1.0, n), 0.2, 1.0)
+    early, late = sweep[:n // 4], sweep[3 * n // 4:n]
+    assert np.sqrt(np.mean(late ** 2)) > 3 * np.sqrt(np.mean(early ** 2))
+    fading = effects.dj_filter(x, SR, "LOWPASS", 0.1, 0.2, np.linspace(1.0, 0.0, n))
+    assert np.allclose(fading[n - 10:n], x[n - 10:n], atol=1e-3)  # mix 0 at the end: dry
+
+
+def test_filter_in_the_layer_chain():
+    x = _tone(6000, 0.5)
+    fx = mixer.LayerFx(filter_type="LOWPASS", filter_cutoff=0.3, filter_mix=1.0)
+    out = effects.apply_chain(x, SR, fx, 120)
+    assert _gain_db(out, x) < -30
+    assert effects.apply_chain(x, SR, mixer.LayerFx(), 120) is x
+
+
+def test_web_filter_round_trip():
+    available = set(synth.INSTRUMENT_BY_ID)
+    text = _web(layers=[{"id": "a", "name": "A", "filter": {
+        "on": True, "type": "HIGHPASS", "cutoff": 0.4, "res": 0.7, "mix": 0.8}},
+        {"id": "b", "name": "B", "filter": {"on": False, "type": "LOWPASS", "mix": 1}},
+        {"id": "c", "name": "C", "filter": {"type": "NOPE", "cutoff": 9, "mix": 1}}])
+    project = web_project.parse(text, available)
+    a, b, c = project.layers
+    assert a.filter == {"type": "HIGHPASS", "cutoff": 0.4, "res": 0.7, "mix": 0.8}
+    assert b.filter is None
+    assert c.filter == {"type": "LOWPASS", "cutoff": 1.0, "res": 0.0, "mix": 1.0}
+    again = web_project.parse(web_project.dump(project), available)
+    assert [layer.filter for layer in again.layers] == [a.filter, None, c.filter]
+
+
+# --- Key changes and chord progressions -----------------------------------------------
+
+def test_key_segments_and_key_at():
+    changes = ((4.0, "CHORD_MINOR", 9), (0.0, "MAJOR", 7), (2.0, "BLUES", 2))
+    assert music.key_segments("CHROMATIC", 0, changes) == [
+        (0.0, "MAJOR", 7), (2.0, "BLUES", 2), (4.0, "CHORD_MINOR", 9)]
+    assert music.key_at("MAJOR", 0, (), 3.0) == ("MAJOR", 0)
+    assert music.key_at("MAJOR", 0, ((2.0, "MINOR", 9),), 1.99) == ("MAJOR", 0)
+    assert music.key_at("MAJOR", 0, ((2.0, "MINOR", 9),), 2.0) == ("MINOR", 9)
+
+
+def test_snap_in_time_uses_the_key_heard_at_each_moment():
+    changes = ((2.0, "CHORD_MINOR", 9),)  # A minor chord from 2 s
+    snapped = music.snap_in_time([61, 61, 66], [0.5, 2.5, 3.0], "MAJOR", 0, changes)
+    assert list(snapped) == [60, 60, 64]  # C#: C in C major, C in Am; F#: E (A C E)
+    assert list(music.snap_in_time([61], [0.0], "MAJOR", 0, ())) == [60]
+    assert list(music.in_key(64, [1.0, 3.0], "PENTA_MINOR", 0, changes)) == [False, True]
+
+
+def test_quantized_stroke_follows_key_changes():
+    # A long stroke on the C#4 row: C in C major, then E in E major (C# is in it).
+    spec = free_spec(scale="MAJOR", changes=((2.0, "MAJOR", 4),))
+    res = interpret.interpret_stroke(stroke((0.5, 3.5), (C4_ROW + 1, C4_ROW + 1)), spec,
+                                     interpret.Mapping())
+    assert [(n.pitch, round(n.start, 2)) for n in res.notes] == [(60, 0.5), (61, 2.0)]
+    legato = interpret.interpret_stroke(stroke((0.5, 3.5), (C4_ROW + 1, C4_ROW + 1)), spec,
+                                        interpret.Mapping(), mode="LEGATO")
+    assert [n.pitch for n in legato.notes] == [60, 61]
+    # Optical reading is continuous: key changes leave it alone.
+    optical = interpret.interpret_stroke(stroke((0.5, 3.5), (C4_ROW + 1, C4_ROW + 1)), spec,
+                                         interpret.Mapping(), mode="OPTICAL")
+    assert np.allclose(optical.voices[0].pitch, 61, atol=0.05)
+
+
+def test_tonal_cluster_follows_key_changes():
+    spec = free_spec(scale="MAJOR", changes=((2.0, "CHORD_MINOR", 9),))
+    res = interpret.interpret_stroke(filled((1, 3), C4_ROW, C4_ROW + 4), spec,
+                                     interpret.Mapping())
+    # C D E, then the A minor chord: C and E go on, D stops where the key changes.
+    spans = sorted((n.pitch, round(n.start, 2), round(n.end, 2)) for n in res.notes)
+    assert spans == [(60, 1.0, 3.0), (62, 1.0, 2.0), (64, 1.0, 3.0)]
+
+
+def test_harmony_follows_key_changes():
+    spec = free_spec(scale="MAJOR", changes=((2.0, "MINOR", 0),))
+    layer = mixer.LayerInput("L1", [stroke((2.5, 3.0), (C4_ROW, C4_ROW))], harmony="THIRD")
+    result = mixer.render([layer], spec, interpret.Mapping(), SR)
+    assert sorted(n.pitch for n in result.notes) == [60, 63]  # minor third in C minor
+
+
+def test_draw_sound_tip_pitch_follows_key_changes():
+    from grease_pencil_to_music import draw_sound
+    spec = interpret.BoardSpec(low_note=48, row_height=H, scale="MAJOR", root=0,
+                               changes=((2.0, "MAJOR", 4),))
+    assert draw_sound.tip_pitch((13 + 0.5) * H, spec, "QUANTIZED", 36, 1.0) == 60
+    assert draw_sound.tip_pitch((13 + 0.5) * H, spec, "QUANTIZED", 36, 2.5) == 61
+
+
+def test_progressions_and_key_labels():
+    pop = music.progression_changes("POP", 2, "MAJOR", 4, 0.5, 8.0)  # D, 120 BPM, 4 bars
+    assert pop == [(0.0, "CHORD_MAJOR", 2), (2.0, "CHORD_MAJOR", 9), (4.0, "CHORD_MINOR", 11),
+                   (6.0, "CHORD_MAJOR", 7)]
+    blues = music.progression_changes("BLUES", 0, "MAJOR", 4, 0.5, 8.0)
+    assert len(blues) == 4  # only 4 bars fit in the loop
+    fifths = music.progression_changes("FIFTHS", 0, "DORIAN", 2, 0.5, 8.0)
+    assert [c[1:] for c in fifths] == [("DORIAN", 0), ("DORIAN", 7), ("DORIAN", 2),
+                                       ("DORIAN", 9)]
+    assert music.key_label("CHORD_MINOR", 9) == "Am"
+    assert music.key_label("CHORD_7", 7, "IT") == "Sol7"
+    assert music.key_label("DORIAN", 2) == "D dorica"
+    assert music.bar_seconds(3, 120) == pytest.approx(4.0)
+
+
+# --- Grani and Freeze (grain_fx) ------------------------------------------------------
+
+from grease_pencil_to_music import grain_fx  # noqa: E402
+
+
+def _held(seconds, start, end, hz=440.0):
+    t = np.arange(int(seconds * SR)) / SR
+    x = np.zeros((len(t), 2), dtype=np.float32)
+    x[:, 0] = x[:, 1] = 0.3 * np.sin(2 * np.pi * hz * t) * ((t >= start) & (t < end))
+    return x
+
+
+def _rms_at(x, a, b):
+    return float(np.sqrt(np.mean(np.square(x[int(a * SR):int(b * SR)]))))
+
+
+def test_effects_off_leave_the_buffer_alone():
+    x = _held(1.0, 0.1, 0.5)
+    assert grain_fx.grain_delay(x, SR, 0.0, 120) is x
+    assert grain_fx.spectral_freeze(x, SR, 0.0, 120) is x
+    assert grain_fx.apply(x, SR, mixer.LayerFx(), 120) is x
+
+
+def test_grain_delay_comes_later_and_keeps_going():
+    x = _held(2.0, 0.0, 0.3)
+    y = grain_fx.grain_delay(x, SR, 1.0, 120, beats=1.0, size=0.08, spray=0.0, feedback=0.5)
+    assert len(y) > len(x)  # the cloud's tail
+    assert _rms_at(y, 0.0, 0.25) < 0.02  # fully wet: nothing before the delay (half a second)
+    assert _rms_at(y, 0.6, 0.75) > 0.05  # the grains, one beat later
+    assert _rms_at(y, 1.1, 1.25) > 0.01  # the feedback goes round again
+
+
+def test_grain_pitch_moves_the_grains():
+    y = grain_fx.grain_delay(_held(2.0, 0.0, 2.0), SR, 1.0, 120, beats=0.25, size=0.1,
+                             pitch=12.0, spray=0.0, feedback=0.0)
+    part = y[int(0.5 * SR):int(1.5 * SR), 0]
+    freqs = np.fft.rfftfreq(len(part), 1 / SR)
+    assert freqs[np.argmax(np.abs(np.fft.rfft(part)))] == pytest.approx(880.0, abs=5.0)
+
+
+def test_grain_delay_follows_automation_and_spray_is_wide():
+    curve = effects.Automation(100, np.linspace(0.0, 1.0, 300))
+    x = _held(3.0, 0.0, 3.0)
+    y = grain_fx.grain_delay(x, SR, curve, 120, size=curve.mapped(lambda v: 0.02 + 0.2 * v),
+                             spray=1.0, feedback=0.2)
+    assert _rms_at(y, 2.5, 2.9) > 0.05
+    assert not np.allclose(y[int(SR):int(2 * SR), 0], y[int(SR):int(2 * SR), 1])
+
+
+def test_spectral_freeze_holds_the_sound_until_the_next_period():
+    x = _held(4.0, 0.5, 1.0)  # a note from 0.5 to 1 s; a period lasts 4 beats = 2 s
+    z = grain_fx.spectral_freeze(x, SR, 1.0, 120, every=4.0, smear=0.3)
+    assert len(z) == len(x)
+    assert _rms_at(z, 0.1, 0.4) < 1e-6  # before the note: nothing to hold
+    assert _rms_at(z, 1.2, 1.9) > 0.1  # the note goes on after it ended
+    assert _rms_at(z, 2.2, 3.5) < 1e-3  # next period: a new (silent) photograph
+    part = z[int(1.2 * SR):int(1.9 * SR), 0]
+    freqs = np.fft.rfftfreq(len(part), 1 / SR)
+    assert freqs[np.argmax(np.abs(np.fft.rfft(part)))] == pytest.approx(440.0, abs=3.0)
+
+
+def test_freeze_and_grains_in_the_layer_chain():
+    x = _held(2.0, 0.0, 0.3)
+    fx = mixer.LayerFx(grain_mix=1.0, grain_beats=1.0, grain_spray=0.0, grain_feedback=0.0)
+    y = effects.apply_chain(x, SR, fx, 120)
+    assert _rms_at(y, 0.6, 0.75) > 0.05 and _rms_at(y, 0.0, 0.25) < 0.02
+
+# --- 0.0.59: damaged files ------------------------------------------------------------
+
+def _midi_file(count=20):
+    notes = [interpret.MidiNote(0.1 * i, 0.1 * i + 0.3, 60 + i % 12, 90) for i in range(count)]
+    return midi.build_midi([{"name": "Melodia", "program": 0, "notes": notes}], 120)
+
+
+def test_midi_parser_reports_damaged_files_as_midi_errors():
+    """A cut or damaged .mid is either read (what can be read of it) or refused with
+    MidiError: never IndexError / struct.error, which the import did not catch."""
+    import random
+    good = _midi_file()
+    rng = random.Random(3)
+    for i in range(1500):
+        data = bytearray(good)
+        if i % 3 == 0:
+            data = data[:rng.randrange(len(data))]
+        else:
+            for _ in range(rng.randrange(1, 6)):
+                data[rng.randrange(len(data))] = rng.randrange(256)
+        try:
+            midi.parse_midi(bytes(data))
+        except midi.MidiError:
+            pass
+    # A file cut in the middle of its notes keeps the notes before the cut.
+    tracks, _bpm = midi.parse_midi(good[:len(good) * 2 // 3])
+    assert 0 < len(tracks[0]["notes"]) < 20
+    with pytest.raises(midi.MidiError):
+        midi.parse_midi(b"MThd")  # only the start of a header
+
+
+def test_midi_tempo_changes_and_a_zero_tempo():
+    """Tempo changes are found by bisection (files with thousands of them), and a tempo
+    of 0 (damaged) is skipped instead of dividing by zero."""
+    def vlq(value):
+        return midi._vlq(value)
+    track = bytearray()
+    for i in range(400):  # a tempo change every beat, from 120 to 60 BPM
+        tempo = int(500000 + i * 1250)
+        track += vlq(0 if i == 0 else midi.PPQ) + b"\xff\x51\x03" + tempo.to_bytes(3, "big")
+    track += vlq(0) + b"\xff\x51\x03\x00\x00\x00"  # tempo 0
+    track += vlq(0) + bytes((0x90, 60, 100)) + vlq(midi.PPQ) + bytes((0x80, 60, 0))
+    track += vlq(0) + b"\xff\x2f\x00"
+    data = (b"MThd" + struct.pack(">IHHH", 6, 0, 1, midi.PPQ)
+            + b"MTrk" + struct.pack(">I", len(track)) + bytes(track))
+    tracks, bpm = midi.parse_midi(data)
+    assert bpm == pytest.approx(120.0)
+    start, end, pitch, _velocity = tracks[0]["notes"][0]
+    expected = sum((500000 + i * 1250) / 1e6 for i in range(399))  # 399 beats before it
+    assert start == pytest.approx(expected) and pitch == 60
+    assert end - start == pytest.approx((500000 + 399 * 1250) / 1e6)
+
+
+def test_web_project_with_wrong_types_is_refused_or_read():
+    """A project from another program (or damaged) with a list where a dict should be, a
+    number where a list should be...: ProjectError or a project, nothing else."""
+    import copy
+    base = {"version": 2, "state": {
+        "bpm": 100, "bars": 4, "layers": [{"id": "L1", "name": "x"}],
+        "strokes": [{"layer": "L1", "inst": "EPIANO", "pts": [[0, 60, 1, 0], [1, 61, 1, 100]]}],
+        "beat": {"on": True, "steps": 16, "tracks": {"KICK": {"p": [1, 0, 0, 0]}}}}}
+    weird = [None, 1, "x", [], {}, [1], [[1]], {"a": 1}, -1, True]
+
+    def paths(node, path=()):
+        yield path
+        if isinstance(node, dict):
+            for key, value in node.items():
+                yield from paths(value, path + (key,))
+        elif isinstance(node, list):
+            for index, value in enumerate(node):
+                yield from paths(value, path + (index,))
+
+    available = {"EPIANO", "SINE", "KICK"}
+    for path in list(paths(base))[1:]:
+        for value in weird:
+            data = copy.deepcopy(base)
+            node = data
+            for key in path[:-1]:
+                node = node[key]
+            node[path[-1]] = value
+            try:
+                web_project.parse(json.dumps(data), available)
+            except web_project.ProjectError:
+                pass
+    project = web_project.parse(json.dumps(base), available)
+    assert len(project.layers[0].strokes) == 1

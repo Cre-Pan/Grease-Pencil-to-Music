@@ -53,6 +53,33 @@ video aggiunto dopo la fa salire).
 Un clic seleziona una maniglia, **G** la sposta con il mouse (clic conferma, Esc annulla).
   Il disegno non si sposta e suona le stesse note.
 """,
+    "VOICE": """\
+## La Voce
+
+Lo strumento **Voce** canta con una voce umana simulata da
+[Chimera](https://github.com/jamesondh/chimera-vocal-synth): polmoni, corde vocali,
+gola, bocca e naso, senza campioni.
+
+- **Canto**: ogni tratto è una nota, il **Testo** dà una sillaba per nota, da
+  sinistra a destra. Un tratto che sale o scende tiene la stessa sillaba sulle note
+  che attraversa. Le note in più cantano "la".
+- Un **trattino da solo** (`ca - sa`) tiene la vocale su un'altra nota.
+- Le note vicine sono **una frase**: le consonanti arrivano prima del battito, come un
+  cantante. Una pausa di almeno un terzo di secondo apre una frase nuova.
+- **Una voce è una gola sola**: due note dello stesso livello non suonano insieme
+  (quella che parte taglia l'altra). Per un coro usa più livelli.
+- **Parlato**: ogni tratto dice la frase successiva del testo, partendo dalla sua
+  altezza e stando nella sua lunghezza.
+- **Donna** e **Bambino** cambiano il corpo della voce, con continuità.
+- **Lingua**: italiano, inglese, turco, finlandese o IPA. Coreano, giapponese (kana) e
+  russo si riconoscono dalla scrittura. La lingua cambia come si legge il testo:
+  scrivi il testo nella lingua che scegli.
+- **Nella Timeline** le parole cantate sono sottotitoli in una riga in alto, ognuna
+  sopra la sua nota (*Mostra → Testi della Voce* nel menu della Timeline).
+
+Lo spessore del tratto è il volume. Il disegno dal vivo e la tastiera usano il Coro;
+il canto vero arriva quando il suono viene rigenerato.
+""",
     "READING": """\
 ## Le cinque letture
 
@@ -70,6 +97,10 @@ con l'opzione **Ciclico** degli strumenti di disegno di Blender 5.3 torna al pri
 punto e suona anche il ritorno.
 
 Il **canone** ripete il livello in 2–4 voci che entrano una dopo l'altra.
+
+I **cambi di tonalità** (*Scala e ritmo → Cambi di tonalità*) fanno cadere il
+disegno su un'altra scala, o sugli accordi di un **giro** (Pop, Blues...), da una
+certa battuta in poi. I nomi dei cambi sono scritti in cima alla tavola.
 """,
     "INSTRUMENT": """\
 ## Strumenti
@@ -105,6 +136,66 @@ Lavorano sempre in quest'ordine, dall'alto in basso:
 **Copia / Incolla** (nell'intestazione *Livelli* o nel menu ▾ della lista)
 portano lettura, armonia, modificatori ed effetti da un livello agli altri.
 """,
+    "BOARD": """\
+## Tavola e tempo
+
+- **Tempo**: BPM e durata del loop. *Segui In/Out* fa durare la composizione da
+  Start a End della scena. **Loop** fa rientrare le code (eco, riverbero, note
+  lunghe) dall'inizio; **Sezioni da keyframe** fa di ogni keyframe una sezione
+  che ripete il suo disegno fino al keyframe dopo.
+- **Estensione**: la nota più bassa e le ottave. *Mostra / Nascondi* aggiunge o
+  toglie un'ottava in cima o in fondo senza spostare il disegno: suona uguale.
+  Nella composizione ritmica qui ci sono le **corsie**, una percussione ciascuna.
+- **Aspetto**: etichette, opacità e misure della tavola. Cambiano solo il
+  disegno, mai il suono.
+
+Il pulsante ↻ nell'intestazione ricrea tavola, tastiera, etichette e testina.
+""",
+    "EFFECTS": """\
+## Effetti del livello
+
+Si applicano al suono del livello, dall'alto in basso; la spunta
+nell'intestazione li accende e li spegne. Ogni effetto comincia con
+**Quantità** (quanto si sente), poi le sue regolazioni. Quasi tutti si possono
+animare con i keyframe (anche dal *Graph Editor*).
+
+- **Eco**, **Riverbero**, **Lo-fi**: lo spazio e la grana del suono.
+- **Intonazione**, **Distorsione**, **Voce**, **Modulazione**, **Filtro**: il
+  colore del suono. Il filtro si suona anche col *Pad XY*.
+- **Canone**: il livello si ripete in altre voci che entrano una dopo l'altra.
+- **Ripetitore**, **Gate / Tremolo**, **Stop disco**, **Varispeed**: effetti a
+  tempo, da suonare anche **dal vivo** (tasti 1-4 mentre la scena suona).
+
+Anche ogni strumento ha Eco, Riverbero e Lo-fi (*Materiale → Effetti dello
+strumento*): lì non c'è la spunta, una quantità a zero è spenta.
+""",
+    "MIX": """\
+## Mix
+
+- **Volume**: il volume di tutta la composizione.
+- **Ambiente del riverbero**: la sala di tutti i riverberi della composizione
+  (Sala, Stanza, Auditorium, Chiesa), come nella web app.
+- **Suono finito**: ambiente comune, compressore e limiter sul mix, perché il
+  suono resti pieno e non distorca mai. *Ambiente* dice quanto si sente la sala
+  che lega tutti i livelli.
+""",
+    "LISTEN": """\
+## Sequencer e ascolto
+
+**Ascolto** (per tutta la scena):
+
+- **Tutte insieme**: le composizioni suonano contemporaneamente.
+- **Solo l'attiva**: suona solo quella su cui stai disegnando.
+- **Una dopo l'altra**: in fila, nell'ordine scelto con *Ordine*.
+
+**Clip nel Sequencer**: ogni composizione è una meta-clip (con *Un canale per
+livello*, una clip per livello dentro). *Canale* 0 sceglie il primo libero;
+*In* e *Out* spostano e allungano la composizione come una clip, senza rifare
+il suono.
+
+Se il suono arriva in ritardo sull'immagine, *Riduci il ritardo dell'audio*
+abbassa il buffer audio di Blender.
+""",
     "EXPORT": """\
 ## Esporta
 
@@ -139,6 +230,11 @@ GP2M_PT_help_instrument = _help_panel("INSTRUMENT")
 GP2M_PT_help_export = _help_panel("EXPORT")
 GP2M_PT_help_modifiers = _help_panel("MODIFIERS")
 GP2M_PT_help_table = _help_panel("TABLE")
+GP2M_PT_help_voice = _help_panel("VOICE")
+GP2M_PT_help_board = _help_panel("BOARD")
+GP2M_PT_help_effects = _help_panel("EFFECTS")
+GP2M_PT_help_mix = _help_panel("MIX")
+GP2M_PT_help_listen = _help_panel("LISTEN")
 
 
 def button(layout, key):
@@ -147,4 +243,6 @@ def button(layout, key):
 
 
 classes = (GP2M_PT_help_main, GP2M_PT_help_reading, GP2M_PT_help_instrument,
-           GP2M_PT_help_export, GP2M_PT_help_modifiers, GP2M_PT_help_table)
+           GP2M_PT_help_export, GP2M_PT_help_modifiers, GP2M_PT_help_table,
+           GP2M_PT_help_voice, GP2M_PT_help_board, GP2M_PT_help_effects,
+           GP2M_PT_help_mix, GP2M_PT_help_listen)

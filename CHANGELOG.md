@@ -2,6 +2,12 @@
 
 ## Web app (iPad)
 
+- **Filtro da DJ** in ogni livello (*Livelli → dettagli del livello*), come la modalità DJ (FX) di
+  GarageBand: Spento, Passa basso, Passa alto o Passa banda, e un **pad XY** disegnato dove X è il
+  Cutoff (da 20 Hz a 20 kHz) e Y la Risonanza. Trascinando sul pad il suono cambia mentre ti
+  muovi. Sotto c'è il Mix (quanto suono filtrato) e i preset *Sott'acqua*, *Telefono*, *Radio
+  lontana* e *Fischio*. Si salva nel progetto e passa all'add-on (e ritorno).
+
 - Ottica legata e Quantizzata legata: due tratti dello stesso strumento sovrapposti nel tempo
   (per esempio una nota molto alta sopra una molto bassa) suonano tutti e due. Prima si univano in
   una sola voce e quello iniziato dopo interrompeva l'altro.
@@ -357,6 +363,291 @@
 - **Lista strumenti per famiglie** richiudibili (con i colori della famiglia in anteprima);
   tenendo premuto uno strumento lo senti suonare di più: un accordo arpeggiato che resta, o un
   piccolo ritmo per le percussioni.
+
+## 0.0.63
+
+Nuvole di grani e suoni congelati.
+
+- **Grani** tra gli effetti del livello (*Effetti → Grani*, con la sua spunta), come il Grain
+  Delay di Ableton: il suono si sbriciola in grani che arrivano dopo (*Ritardo* in battiti),
+  sparpagliati nel tempo (*Spray*, destra e sinistra in modo diverso), più acuti o più gravi
+  (*Intonazione*) e lunghi quanto vuoi (*Grano*, da 10 a 500 ms). Il *Feedback* rimanda la
+  nuvola dentro i grani: dura dopo le note e, con l'Intonazione, sale o scende a ogni giro.
+- **Freeze** (*Effetti → Freeze*), come lo Spectral Time di Ableton: ogni tot battiti (*Ogni*)
+  fa una foto dello spettro appena il suono comincia e la tiene sospesa fino al periodo dopo;
+  prima della foto il suono passa com'è. *Morbidezza* fonde anche l'istante prima (suono
+  tenuto più morbido). Anima la *Quantità* per congelare solo alcuni momenti.
+- Tutti i numeri di Grani e la Quantità del Freeze si animano con keyframe e Graph Editor, come
+  gli altri effetti. Stanno dopo il lo-fi e prima di eco, riverbero e filtro, quindi la nuvola
+  ha anche l'eco e la stanza. Calcolati con NumPy, nessuna libreria nuova: su 30 secondi di
+  suono servono circa 1 s (Grani con feedback) e 0,5 s (Freeze).
+
+## 0.0.62
+
+Cambi di tonalità e giri di accordi.
+
+- **Cambi di tonalità** (*Scala e ritmo → Cambi di tonalità*, con la sua spunta): una lista di
+  cambi, ognuno con **Battuta** (anche 2,5 = metà della seconda), **Tonica** e **Scala**. Da
+  quella battuta il disegno cade sulla nuova scala: la stessa riga suona Do sotto Do maggiore e
+  Do# sotto Mi maggiore. Valgono per le letture Quantizzata, Quantizzata legata e Gesto, per i
+  cluster tonali, per l'**Armonia** (la terza sopra è minore sotto un accordo minore) e per il
+  suono che senti mentre disegni. L'Ottica resta continua, come prima.
+- **Accordi come scale**: tra le scale arrivano *Accordo maggiore*, *Accordo minore* e *Accordo
+  di settima*: le note cadono solo sulle note dell'accordo, quindi una linea diventa un
+  arpeggio. Si possono usare anche come scala di tutta la composizione.
+- **Giro di accordi**: un menu che riempie i cambi sulla tonica della composizione, un accordo
+  ogni mezza battuta, battuta o due battute: *Pop (I–V–vi–IV)*, *Canone*, *Jazz (ii–V–I)*,
+  *Blues in 12 battute*, *Cadenza andalusa* e *Modulazioni per quinte* (la scala della
+  composizione che sale di una quinta a ogni cambio). Se il loop è più corto del giro te lo
+  dice: allunga la Durata per sentirlo tutto.
+- **Sulla tavola**: in cima alla griglia c'è il nome di ogni cambio (*Am*, *G7*, *D dorica*,
+  con Do Re Mi se nelle preferenze hai scelto i nomi italiani) e una linea dove cambia.
+- Limiti: le battute sono di 4 battiti; i modificatori Array e Trasponi in gradi della scala e
+  la web app usano ancora la scala della composizione.
+
+## 0.0.61
+
+Bug corretti e suono ricalcolato più in fretta.
+
+- **Testina ferma con le sezioni a keyframe**: con tre o più keyframe (sezioni) la testina
+  blu e il riquadro col numero restavano fermi all'inizio e la console si riempiva di
+  `Error in PyDriver ... '(' was never closed`. Blender tiene solo 255 caratteri
+  dell'espressione di un driver e quella della testina cresceva di circa 110 caratteri per
+  sezione. Ora l'inizio della sezione corrente sta in una proprietà della composizione
+  (`gp2m_section_start`, con i keyframe delle sezioni sul suo driver) e l'espressione della
+  testina resta corta qualunque sia il numero di sezioni. Funziona sempre senza *Auto Run*
+  degli script Python.
+- **Effetti dal vivo** (tasti 1-4): se la composizione veniva eliminata mentre l'operatore era
+  attivo, ogni evento dava un errore Python; se Blender lo fermava (un file aperto) restavano il
+  timer e il testo nell'intestazione. Ora si chiude pulito.
+- **Master più veloce**: compressore, saturazione e limiter del master lavorano sul posto
+  invece di copiare la canzone a ogni passaggio: circa il 40% in meno di tempo (su 8 secondi
+  da ~48 a ~30 ms con le clip per livello), con esattamente gli stessi campioni di prima. Si
+  sente quando cambi volume, pan, opacità o disegni un tratto.
+
+## 0.0.60
+
+- **Testi della Voce nella Timeline**: le parole cantate dalla Composizione Voce compaiono come
+  sottotitoli in una riga in alto, sopra le note (le percussioni restano nella loro riga in
+  basso). Un blocchetto per sillaba, sopra la nota che la canta: `can-` `ta-` `re`; una sillaba
+  tenuta su più note (melisma) allunga il suo blocchetto, le note oltre il testo mostrano "la".
+  Nel Parlato ogni tratto mostra la frase che dice. Il testo troppo lungo per il suo blocchetto
+  si accorcia con i puntini. Si spegne da *Mostra → Testi della Voce* nel menu della Timeline.
+- **Italiano più chiaro nella Voce**: la r è vibrata (la r battuta di Chimera si sentiva come t o
+  d: "campanaro" diventava "campanato"), la t è dentale come in italiano e la n prende il posto
+  della consonante dopo (anche [ŋk], campo [mp], inverno [ɱv]). Misurato con un riconoscitore
+  vocale su 12 frasi cantate e 8 dette, voce maschile e femminile: errori sulle lettere dal 26% al
+  22% nel canto e dal 10% al 7% nel parlato.
+- **Voce dal testo, la lingua scelta conta**: su Windows si cercano anche le voci moderne
+  (Impostazioni → Ora e lingua → Voce), non solo quelle classiche; se il computer non ha una voce
+  della lingua scelta compare un messaggio che dice quali voci ci sono (prima parlava con la voce
+  italiana, e il cambio di lingua sembrava non funzionare). Su macOS si usa una voce installata
+  della lingua scelta, qualunque sia il suo nome.
+
+- **Strumento / Livello / Mixer**: sotto la lista dei livelli tre pulsanti scelgono cosa
+  mostrano i pannelli sotto, nelle Proprietà e nella barra laterale.
+  - **Strumento**: gli strumenti del livello, poi lo *Strumento attivo* (Categoria,
+    Strumento, Volume, campione) e i suoi *Effetti*.
+  - **Livello**: *Lettura e armonia* (con la Lettura, che prima stava sotto la lista), Voce,
+    Modificatori ed Effetti del livello.
+  - **Mixer**: volume, pan, volume della clip, Solo e Muto del livello; se il livello è in un
+    gruppo, gli stessi controlli per il gruppo.
+- **Effetti dello strumento con la spunta**, come quelli del livello: spenti e chiusi
+  all'inizio. I file salvati prima suonano uguale: un effetto con la quantità sopra zero si
+  accende da solo all'apertura.
+- **Categoria** e **Strumento** su due righe, ognuna con la sua etichetta (pannello Strumento
+  attivo e scheda Materiale).
+- Più spazio tra i controlli: i cursori e i campi dei pannelli e delle Preferenze non sono più
+  incollati l'uno all'altro.
+
+## 0.0.59
+
+- **Riga delle percussioni nella Timeline**: le note disegnate nella Timeline (pulsante con la
+  nota musicale accanto a Overlays) mettono i colpi di percussione in una riga a parte in basso,
+  con uno sfondo leggero e una linea sopra. Dentro la riga c'è una corsia sottile per ogni suono,
+  dalla cassa in basso ai piatti in alto (ordine General MIDI), condivisa da tutte le
+  composizioni mostrate. Le note dello strumento melodico restano sopra e non vengono più
+  schiacciate dai colpi fuori tavola; un colpo breve resta comunque un blocchetto visibile. Le
+  percussioni intonate (marimba, xilofono, vibrafono...) restano tra le note.
+
+- **Interfaccia coerente in tutto l'add-on**:
+  - **Effetti**: ognuno comincia con **Quantità** (anche Intonazione e Filtro, che prima la
+    avevano in fondo o la chiamavano *Mix*), poi le sue regolazioni. *Forma* di Gate / Tremolo e
+    *Quando* di Stop disco hanno la loro etichetta e stanno in colonna con il resto.
+  - Gli **effetti dello strumento** (Materiale) usano gli stessi controlli e le stesse parole
+    degli effetti del livello (*Tempo (battiti)* invece di *Tempo eco (battiti)*).
+  - Le **unità** restano nelle etichette: *Trasposizione (semitoni)*, *Altezza (semitoni)* e
+    *Tempo (battiti)* di Noise, *Centro nel tempo* / *Centro in altezza* di Simmetria, *Unisci
+    tratti entro (battiti)*.
+  - **?** in più pannelli: *Tavola e tempo*, *Effetti*, *Mix*, *Sequencer e ascolto* e il
+    pannello della Scena hanno la loro spiegazione, come gli altri.
+  - I pannelli principali si chiamano **Musica** con la nota in ogni scheda delle Proprietà
+    (Dati oggetto, Output, Scena); anche *Doodle Music* nella barra laterale e *Gruppo* nel
+    Sequencer hanno la nota.
+  - **Suggerimenti in italiano** anche sui menu degli strumenti, sul menu ▾ dei livelli, sul
+    pannello Gruppo del Sequencer e sulla selezione delle copie (prima erano in inglese).
+  - **Preferenze** disposte come i pannelli (etichette a sinistra, valori a destra); il preset di
+    mappatura in uso resta evidenziato; lo spessore di registrazione sta con la Tastiera MIDI.
+  - *Gruppo* nel Sequencer: volume e pan in colonna, muto con l'altoparlante come nelle liste.
+  - Testi uniformi: niente punti finali nelle etichette, *Importa MIDI…* e *Apri progetto
+    web…* con i puntini (aprono una finestra), *File → Importa → Composizione musicale (.mid)*
+    come in Esporta, *Modificatori di Blender* con lo stesso nome nel pannello, negli avvisi e
+    nel messaggio che compare aggiungendo un modificatore (che indicava un pannello che non
+    c'è più).
+
+Bug corretti e add-on più leggero.
+
+- **Importa MIDI con file rovinati o tagliati**: un .mid troncato (download interrotto, file
+  danneggiato) faceva comparire un errore Python invece del messaggio «MIDI non leggibile».
+  Ora le note che si possono leggere vengono importate, altrimenti compare il messaggio. Un tempo
+  a 0 nel file non manda più in errore l'import, e i file con migliaia di cambi di tempo si
+  leggono molto più in fretta.
+- **Apri progetto della web app** con un .json danneggiato o di un altro programma (una lista
+  dove ci vuole un oggetto, un numero dove ci vuole una lista...): prima poteva dare un errore
+  Python, ora dice che non è un progetto della web app o apre quello che riesce a leggere.
+- **Selezione delle copie di Array e Simmetria** in Modifica circa 20 volte più veloce: i punti
+  delle copie sono portati sullo schermo tutti insieme invece che uno alla volta (con 50.000
+  punti da circa 70 ms a meno di 4 ms per ogni clic, box o lazo).
+- **Pad XY del filtro aperto due volte**: il primo pad restava attivo sotto il nuovo e
+  riceveva anche lui i movimenti del mouse. Ora aprendo un pad il precedente si chiude.
+- **Avvisi del Sequencer**: un secondo avviso arrivato poco dopo il primo spariva prima del
+  tempo dalla barra di stato. Ora ogni avviso resta 4 secondi.
+- Aprendo un altro file l'add-on non tiene più in coda le anteprime e gli avvisi del file
+  precedente; disattivandolo non restano composizioni in attesa di ricalcolo.
+- Gli aggiornamenti della scena controllano gli oggetti aggiunti o rinominati senza riordinarne
+  i nomi ogni volta (più leggero nelle scene con molti oggetti).
+
+## 0.0.58
+
+- **Batteria acustica vera**: 18 colpi registrati da *Big Rusty Drums* di Karoryfer Samples
+  (CC0, pubblico dominio), presi con i microfoni vicini e d'ambiente. **Batteria acustica**
+  (con le bacchette, per il rock): cassa, rullante, rimshot, bacchetta sul cerchio, hi-hat
+  chiuso, aperto e a pedale, tom alto, timpano, ride, campana del ride, crash. **Batteria jazz
+  (spazzole)**, morbida: rullante, spazzola strisciata (dura quanto il tratto), hi-hat chiuso
+  e aperto, ride e tom, tutti con le spazzole. Ci sono anche nella web app.
+- **Percussioni in gruppi, in un'unica finestra**: nella Composizione Ritmica *Aggiungi
+  strumento* e la tendina di ogni corsia mostrano tutte le percussioni divise in colonne:
+  Batteria acustica, Batteria jazz (spazzole), Batteria elettronica (i suoni sintetici di
+  prima), Percussioni intonate (marimba, xilofono, vibrafono... ora anche nelle corsie),
+  Tamburi, Piatti e metalli, Legni fruscii e sfregamenti, Strumenti concreti. Gli stessi
+  gruppi sono nella sezione Percussioni dei menu degli strumenti.
+- **Ascoltare prima di disegnare**: ogni corsia ha il pulsante ▶ che fa sentire la sua
+  percussione; scegliendone una dalla tendina la senti subito; passando il mouse su una
+  percussione nella finestra la senti. *Suona* (accanto ad *Aggiungi strumento*) apre la
+  tastiera: nella Ritmica A S D F G H J K L ò suonano le corsie dalla prima in alto (W E T Y U
+  O le corsie dalla 11 alla 16), e con R registri i colpi nella loro corsia. Una tastiera MIDI
+  suona le corsie dal Do2 in su.
+
+## 0.0.57
+
+- **Crash con Alt+S in Modifica evitato**: mentre Alt+S (spessore), G, R o S erano in corso in
+  Modalità Modifica, l'add-on leggeva i tratti per mostrare subito le note nella Timeline, e
+  questo dava al disegno una copia nuova dei suoi dati mentre Blender continuava a scrivere in
+  quella vecchia, poi liberata: Blender si chiudeva. Ora durante la trasformazione le note
+  vengono dai tratti valutati (se la composizione ha modificatori tuoi o più keyframe, arrivano
+  appena lasci il mouse).
+- **Composizione Ritmica, corsie vuote**: appena creata ha le otto corsie vuote, con scritto
+  «Vuota» sulla tavola; i tratti in una corsia vuota non suonano. Anche le corsie aggiunte
+  partono vuote.
+- **Strumenti per corsia**: nella Ritmica il pannello degli strumenti del livello mostra una riga
+  per corsia (Corsia 1 in cima) con la sua percussione, che si cambia dalla tendina o si toglie
+  con la X. *Aggiungi strumento* propone solo le percussioni e mette quella scelta nella prima
+  corsia vuota dall'alto (se sono tutte piene ne aggiunge una in cima).
+
+## 0.0.56
+
+- **Due crash di Blender 5.3 evitati** (provando la Composizione Voce): togliendo uno strumento
+  (o un livello) mentre la composizione era in Modifica, Blender poteva chiudersi poco dopo,
+  disegnando la vista o il pannello Proprietà. Ora lo strumento si toglie passando un attimo in
+  Modalità Oggetto e poi si torna nella modalità di prima. In Modifica (e Scultura, Peso,
+  Colore vertici) la testina e l'ordine dei livelli della tavola aspettano che tu esca, invece di
+  essere rifatti sotto la selezione. Il pannello Voce non avvia più il motore mentre si disegna,
+  e il motore non viene mai creato due volte insieme dal suono in sottofondo e dall'interfaccia.
+  Anche la lista dei preset di un SoundFont resta la stessa finché non cambia.
+
+## 0.0.54
+
+- **La Voce**: un nuovo strumento che canta e parla con una voce umana simulata da
+  [Chimera](https://github.com/jamesondh/chimera-vocal-synth) (MIT): polmoni, corde vocali,
+  gola, bocca e naso, senza campioni. *Shift+A → Doodle Music → Composizione Voce* crea una
+  tavola con la Voce; si può anche aggiungere a qualsiasi livello (*Voci e pad*).
+- Pannello **Voce** del livello: **Testo** (una sillaba per nota, da sinistra a destra; un
+  trattino da solo tiene la vocale su un'altra nota), **Canto** o **Parlato** (ogni tratto dice
+  la frase successiva, alla sua altezza e nella sua durata), **Lingua**, **Donna**, **Bambino**
+  e **Vibrato**. Le note vicine sono una frase: le consonanti arrivano prima del battito.
+- **Italiano**: Chimera non lo sa ancora, l'add-on lo legge con le sue regole (c e g dolci,
+  gn, gli, sc, doppie, accenti, accento sulla penultima) e gli passa le sillabe. Anche inglese,
+  turco, finlandese, IPA; coreano, giapponese e russo dalla scrittura.
+- Il motore è `chimera/chimera.wasm` (1,3 MB), eseguito con la wheel `wasmtime` inclusa nello
+  zip; senza, la Voce suona come il Coro. Il disegno dal vivo e la tastiera usano il Coro.
+
+## 0.0.53
+
+Colore e generatori.
+
+- **Quattro effetti nuovi per livello** (*Effetti*, ognuno con la sua spunta, come Eco e
+  Riverbero):
+  - **Intonazione**: più acuto o più grave di tanti semitoni **senza cambiare la durata**
+    (phase vocoder con aggancio di fase, niente effetto "metallico" sui suoni tenuti). Con
+    *Quantità* sotto il 100% si sente anche l'originale: un armonizzatore.
+  - **Distorsione**: Saturazione (nastro), Overdrive, Fuzz e Wavefolder, con *Spinta* e
+    *Tono*. Il volume resta quello di prima: cambia il colore, non quanto è forte.
+  - **Voce**: il suono dice una vocale (a, e, i, o, u, con le formanti di una voce vera),
+    **Parla** (le vocali si susseguono, come un talkbox) o va **Sott'acqua** (ovattato e
+    ondeggiante). *Gola* sposta le formanti: cartone animato in su, orco in giù.
+  - **Modulazione**: Chorus, Flanger e Phaser, con velocità, profondità e risonanza. Destra e
+    sinistra si muovono in modo diverso: il suono si allarga.
+- **Ambienti**: una nuova categoria di strumenti che sono texture generate, non note: Rumore
+  bianco, rosa e marrone, Pioggia, Vento, Onde del mare, Fuoco, Vinile e Riser (rumore che sale
+  per tutta la durata del tratto, come prima di un drop). Il tratto dura quanto la texture, la
+  riga decide quanto è brillante, lo spessore quanto è forte. Sono calcolati dall'add-on: nessuna
+  registrazione, nessuna licenza. Nei file salvati hanno numeri propri, quindi strumenti
+  registrati aggiunti in futuro non li spostano.
+- **Voce dal testo** (*Campione → Voce dal testo…*): scrivi una frase, la voce del computer la
+  dice e diventa il suono dello strumento, intonato sulle righe. Usa le voci che il sistema ha già
+  (Windows, `say` su macOS, `espeak-ng` su Linux): nulla da installare su Windows e Mac. Il suono
+  è impacchettato nel .blend.
+
+## 0.0.52
+
+- **Filtro da DJ** tra gli effetti del livello (*Effetti → Filtro*): Passa basso, Passa alto o
+  Passa banda, con **Cutoff** (da 20 Hz a 20 kHz, in scala logaritmica; accanto lo stesso valore
+  in Hz), **Risonanza** e **Mix**. Agisce dopo eco e riverbero, quindi ovatta anche le code. È lo
+  stesso filtro della web app (la risposta del BiquadFilterNode, calcolata con NumPy).
+- **Pad XY** (*Filtro → Pad XY*): un pad come quello di GarageBand compare sulla Vista 3D; X è il
+  Cutoff, Y la Risonanza. Trascina per suonare il filtro, Tab cambia tipo, R lo riapre, Esc o
+  Invio chiude; intanto Spazio fa partire il loop. Con la registrazione automatica dei keyframe
+  accesa (il pallino rosso della Timeline) ogni movimento diventa un keyframe di Cutoff e
+  Risonanza: il suono segue la curva nel tempo (il filtro si ricalcola a blocchi di 2048 campioni)
+  e la puoi ritoccare nel Graph Editor. Anche Mix e la casella Filtro si animano.
+- **Preset** del filtro: *Sott'acqua*, *Telefono*, *Radio lontana*, *Fischio*.
+
+## 0.0.51
+
+- **Effetti performance**, come il pad DJ di GarageBand: nella tendina *Effetti* del livello
+  arrivano *Ripetitore* (stutter a tempo, il frammento sotto la testina ripetuto da 1/2 a 1/32
+  di battito), *Gate / Tremolo* (Gate, Tremolo o Pompa da sidechain, a tempo), *Stop disco*
+  (il disco frena fino a fermarsi alla fine di ogni battuta, o seguendo la sua curva) e
+  *Varispeed* (altezza e tempo insieme, come un giradischi). Le loro quantità si animano con
+  keyframe e Graph Editor, come gli altri effetti.
+- **Keyframe registrati**: con l'auto-keying acceso, cambiare la quantità di questi effetti
+  inserisce un keyframe al fotogramma corrente; durante la riproduzione il suono aspetta lo
+  stop invece di ricalcolarsi a ogni movimento.
+- **Dal vivo**: un pulsante che fa suonare la composizione e trasforma i tasti 1-4 tenuti
+  premuti (Ripetitore, Gate, Stop disco, Varispeed col mouse) in keyframe del livello attivo,
+  da ritoccare poi nel Graph Editor. Esc finisce la ripresa.
+
+## 0.0.50
+
+- **Effetti animabili con keyframe e Graph Editor**: i parametri degli effetti (Eco, Tempo eco,
+  Ripetizioni, Riverbero, Ampiezza stanza, Lo-fi) del livello e dello strumento (materiale) possono
+  avere keyframe e modificatori di F-Curve (Noise, onde, Cycles...). Il suono li segue nel tempo:
+  prima si sentiva solo il valore del fotogramma in cui veniva calcolato. Anche le caselle Eco,
+  Riverbero e Lo-fi si possono animare per accenderli e spegnerli. Eco e riverbero sono "mandate":
+  abbassando il mix le code già partite si spengono da sole; cambiando il tempo dell'eco le
+  ripetizioni si piegano come un nastro, cambiando l'ampiezza della stanza le code si fondono.
+  Con le sezioni dei keyframe ogni ripetizione del loop legge la curva al suo momento. Modificando
+  le curve (anche quelle del materiale) il suono si aggiorna da solo.
 
 ## 0.0.49
 

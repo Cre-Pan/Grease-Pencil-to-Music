@@ -114,6 +114,16 @@ WEB_TO_ADDON.update({
     "GLASS": WEB_TO_ADDON["CRASH"],
     "DARBUKA": WEB_TO_ADDON["CONGA"],
     "CAJON": WEB_TO_ADDON["SNARE"],
+    # The acoustic drum kit (0.0.58): its synth stand-ins.
+    "AC_KICK": WEB_TO_ADDON["KICK"], "AC_SNARE": WEB_TO_ADDON["SNARE"],
+    "AC_RIM": WEB_TO_ADDON["RIM"], "AC_STICK": WEB_TO_ADDON["RIM"],
+    "AC_HAT": WEB_TO_ADDON["HAT"], "AC_OHAT": WEB_TO_ADDON["OHAT"],
+    "AC_PEDAL": WEB_TO_ADDON["HAT"], "AC_TOM_HI": WEB_TO_ADDON["TOM"],
+    "AC_TOM_LO": WEB_TO_ADDON["TOM"], "AC_RIDE": WEB_TO_ADDON["CRASH"],
+    "AC_BELL": WEB_TO_ADDON["COWBELL"], "AC_CRASH": WEB_TO_ADDON["CRASH"],
+    "BR_SNARE": WEB_TO_ADDON["SNARE"], "BR_STIR": WEB_TO_ADDON["SHAKER"],
+    "BR_HAT": WEB_TO_ADDON["HAT"], "BR_OHAT": WEB_TO_ADDON["OHAT"],
+    "BR_RIDE": WEB_TO_ADDON["CRASH"], "BR_TOM": WEB_TO_ADDON["TOM"],
 })
 # The web app's own synths that the add-on now has too (0.0.11).
 WEB_TO_ADDON.update({"ORGAN": ("ORGAN", "SINE"), "CHOIR": ("CHOIR", "PAD", "STRINGS"),
@@ -128,7 +138,10 @@ RECORDED = ('PIANO', 'GRAND', 'HARPSI', 'PIPEORGAN', 'MARIMBA', 'VIBES', 'XYLO',
             'BONGO', 'TUMBA', 'DARBUKA', 'CAJON', 'GONG', 'SUSCYMB', 'CLASH', 'TRIANGLE', 'NEPAL',
             'SLEIGH', 'AGOGO', 'BRAKE', 'BELLTREE', 'CLAVES', 'TEMPLE', 'LOGDRUM', 'MARACAS',
             'CABASA', 'TAMB', 'TAMBROLL', 'GUIRO', 'RATCHET', 'RUB', 'BOW', 'GONGSCRAPE', 'ANVIL',
-            'METAL', 'SPOONS', 'CHAIN', 'BRICK', 'BUBBLES', 'GLASS')
+            'METAL', 'SPOONS', 'CHAIN', 'BRICK', 'BUBBLES', 'GLASS',
+            'AC_KICK', 'AC_SNARE', 'AC_RIM', 'AC_STICK', 'AC_HAT', 'AC_OHAT', 'AC_PEDAL',
+            'AC_TOM_HI', 'AC_TOM_LO', 'AC_RIDE', 'AC_BELL', 'AC_CRASH',
+            'BR_SNARE', 'BR_STIR', 'BR_HAT', 'BR_OHAT', 'BR_RIDE', 'BR_TOM')
 for _web in RECORDED:
     WEB_TO_ADDON[_web] = ("S_" + _web,) + WEB_TO_ADDON.get(_web, ())
 ADDON_TO_WEB = {
@@ -138,6 +151,7 @@ ADDON_TO_WEB = {
     "DRUM": "SNARE", "KICK": "KICK", "SNARE": "SNARE", "HIHAT": "HAT", "OPENHAT": "OHAT",
     "CRASH": "CRASH", "CLAP": "CLAP", "TOM": "TOM", "COWBELL": "COWBELL", "RIM": "RIM",
     "SHAKER": "SHAKER", "ORGAN": "ORGAN", "CHOIR": "CHOIR", "BRASS": "BRASS",
+    "VOICE": "CHOIR",  # the web app has no Chimera voice yet: its choir sings the notes
 }
 ADDON_TO_WEB.update({"S_" + web: web for web in RECORDED})
 ROOMS = {"hall": "HALL", "room": "ROOM", "concert": "CONCERT", "church": "CHURCH"}
@@ -202,6 +216,7 @@ class Layer:
     harmony: str = "OFF"
     strokes: list = field(default_factory=list)
     mods: dict = field(default_factory=dict)  # layer settings of the modifiers (mods_to_settings)
+    filter: dict = None  # DJ filter: {"type", "cutoff", "res", "mix"} (read_filter), None = off
 
 
 @dataclass
@@ -240,6 +255,17 @@ def _num(value, default):
     return value if math.isfinite(value) else default
 
 
+def _list(value):
+    """``value`` when it is a list, else an empty one (a damaged or foreign file)."""
+    return value if isinstance(value, list) else []
+
+
+def _ident(value):
+    """An id of the file (a layer's, a stroke's layer) usable as a key, else None."""
+    return value if isinstance(value, (str, int, float)) and not isinstance(value, bool) \
+        else None
+
+
 def addon_instrument(web_id, available):
     """Add-on instrument for a web instrument id (``available``: add-on ids)."""
     for ident in WEB_TO_ADDON.get(web_id, ()):
@@ -260,7 +286,7 @@ def grid_beats(ident):
 # --- Web → add-on -----------------------------------------------------------------------
 
 def _stroke_from_web(st, board, instrument):
-    pts = [q for q in st.get("pts", ()) if isinstance(q, (list, tuple)) and len(q) >= 3]
+    pts = [q for q in _list(st.get("pts")) if isinstance(q, (list, tuple)) and len(q) >= 3]
     pts = [q for q in pts if all(math.isfinite(_num(v, math.nan)) for v in q[:3])]
     if not pts:
         return None
@@ -288,11 +314,11 @@ def beat_hits(beat, bars):
     """``[(beat position, web drum id, velocity 0..1)]`` of the web Beat section."""
     if not isinstance(beat, dict) or not beat.get("on", True):
         return []
-    tracks = beat.get("tracks") or {}
+    tracks = beat.get("tracks") if isinstance(beat.get("tracks"), dict) else {}
     steps = int(_clamp(_num(beat.get("steps"), 16), 1, 32))
     swing = _clamp(_num(beat.get("swing"), 0.0), 0.0, 1.0)
     ab = bool(beat.get("ab"))
-    chain = beat.get("chain") or []
+    chain = _list(beat.get("chain"))
     hits = []
     for s in range(int(bars) * 16):
         i = s % steps
@@ -303,7 +329,7 @@ def beat_hits(beat, bars):
             tr = tracks.get(ident)
             if not isinstance(tr, dict) or tr.get("mute"):
                 continue
-            pattern = tr.get("pB" if which == "B" else "p") or []
+            pattern = _list(tr.get("pB" if which == "B" else "p"))
             v = int(_num(pattern[i], 0)) if i < len(pattern) else 0
             if not v:
                 continue
@@ -374,7 +400,7 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
         room=ROOMS.get(state.get("room"), "HALL"),
     )
     sounds = data.get("sounds") if isinstance(data.get("sounds"), dict) else {}
-    for meta in state.get("samples") or []:
+    for meta in _list(state.get("samples")):
         if isinstance(meta, dict) and str(meta.get("id", "")).startswith("SMP:"):
             project.sounds.append(Sound(
                 ident=meta["id"], name=str(meta.get("name") or "Suono")[:60],
@@ -395,14 +421,15 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
             volume=_clamp(_num(raw.get("volume"), 0.85), 0.0, 1.0),
             reverb=_clamp(_num(raw.get("reverb"), 0.0), 0.0, 1.0),
             harmony=harmony if harmony in HARMONIES else "OFF",
+            filter=read_filter(raw.get("filter")),
             mods=mods_to_settings((raw.get("mods") if isinstance(raw.get("mods"), list) else [])
                                   + (state.get("mods") if isinstance(state.get("mods"), list)
                                      else []), board.low_note, board.octaves),
         )
         project.layers.append(layer)
-        by_id[raw.get("id")] = layer
-    for st in state.get("strokes") or []:
-        if not isinstance(st, dict) or st.get("layer") not in by_id:
+        by_id[_ident(raw.get("id"))] = layer
+    for st in _list(state.get("strokes")):
+        if not isinstance(st, dict) or _ident(st.get("layer")) not in by_id:
             continue
         web_inst = str(st.get("inst") or "EPIANO")
         if web_inst in sound_ids:
@@ -415,7 +442,7 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
                 inst = addon_instrument("EPIANO", available) or "SINE"
         stroke = _stroke_from_web(st, board, inst)
         if stroke is not None:
-            by_id[st["layer"]].strokes.append(stroke)
+            by_id[_ident(st["layer"])].strokes.append(stroke)
     beat = _beat_layer(state, board, available, beat_layer_name)
     if beat is not None:
         project.layers.append(beat)
@@ -433,6 +460,23 @@ _FADE_SCOPES = {"stroke": "STROKE", "song": "SONG"}
 
 def _key(table, value, default):
     return table.get(value, default)
+
+
+FILTER_TYPES = ("LOWPASS", "HIGHPASS", "BANDPASS")  # effects.FILTER_TYPES
+
+
+def read_filter(raw):
+    """The DJ filter of a layer of the web app, checked: ``{"type": LOWPASS | HIGHPASS |
+    BANDPASS, "cutoff": 0..1, "res": 0..1, "mix": 0..1}``, or None when it is off."""
+    if not isinstance(raw, dict):
+        return None
+    mix = _clamp(_num(raw.get("mix"), 0.0), 0.0, 1.0)
+    if mix <= 0 or raw.get("on") is False:
+        return None
+    kind = raw.get("type") if raw.get("type") in FILTER_TYPES else "LOWPASS"
+    return {"type": kind, "cutoff": round(_clamp(_num(raw.get("cutoff"), 1.0), 0.0, 1.0), 4),
+            "res": round(_clamp(_num(raw.get("res"), 0.0), 0.0, 1.0), 4),
+            "mix": round(mix, 4)}
 
 
 def mods_to_settings(mods, low_note=48, octaves=3):
@@ -563,6 +607,8 @@ def dump(project):
         mods = settings_to_mods(layer.mods, board.low_note, board.octaves)
         if mods:
             entry["mods"] = mods
+        if read_filter(layer.filter):
+            entry["filter"] = read_filter(layer.filter)
         layers.append(entry)
         for stroke in layer.strokes:
             if len(stroke.x) == 0:

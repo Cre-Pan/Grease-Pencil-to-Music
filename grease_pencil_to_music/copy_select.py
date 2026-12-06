@@ -11,8 +11,7 @@ follow the original, so moving it moves them all, as in Blender.
 """
 
 import bpy
-from bpy_extras import view3d_utils
-from mathutils import Vector
+import numpy as np
 
 from . import board
 from .stroke_mods import SOURCE_ATTRIBUTE
@@ -42,33 +41,86 @@ def in_polygon(point, polygon):
     return inside
 
 
+def _as_array(points):
+    """(n, 2) screen points, NaN where a point is None (behind the view)."""
+    if isinstance(points, np.ndarray):
+        return np.asarray(points, dtype=np.float64).reshape(-1, 2)
+    out = np.full((len(points), 2), np.nan)
+    for i, p in enumerate(points):
+        if p is not None:
+            out[i] = p[0], p[1]
+    return out
+
+
+def _in_polygon_mask(x, y, polygon):
+    """:func:`in_polygon` for many points at once (NumPy arrays ``x``, ``y``)."""
+    poly = np.asarray(polygon, dtype=np.float64).reshape(-1, 2)
+    inside = np.zeros(len(x), dtype=bool)
+    for (x1, y1), (x2, y2) in zip(poly, np.roll(poly, -1, axis=0)):
+        crosses = (y1 > y) != (y2 > y)
+        if y1 == y2 or not crosses.any():
+            continue
+        edge_x = (x2 - x1) * (y - y1) / (y2 - y1) + x1
+        inside ^= crosses & (x < edge_x)
+    return inside
+
+
 def hits(points, kind, props):
-    """Indices of ``points`` (screen (x, y) or None) the selection covers. ``kind``:
-    BOX (xmin, xmax, ymin, ymax), LASSO (path), CIRCLE (x, y, radius) or CLICK (location):
-    the nearest point within CLICK_RADIUS."""
-    if kind == "BOX":
-        box = (props["xmin"], props["xmax"], props["ymin"], props["ymax"])
-        return [i for i, p in enumerate(points) if p is not None and in_box(p, *box)]
-    if kind == "LASSO":
-        polygon = props["path"]
-        if len(polygon) < 3:
+    """Indices of ``points`` (screen (x, y) or None, or an (n, 2) array with NaN for the
+    points behind the view) the selection covers. ``kind``: BOX (xmin, xmax, ymin,
+    ymax), LASSO (path), CIRCLE (x, y, radius) or CLICK (location): the nearest point
+    within CLICK_RADIUS."""
+    xy = _as_array(points)
+    if not len(xy):
+        return []
+    x, y = xy[:, 0], xy[:, 1]
+    with np.errstate(invalid="ignore"):  # NaN (behind the view) never matches
+        if kind == "BOX":
+            mask = ((props["xmin"] <= x) & (x <= props["xmax"])
+                    & (props["ymin"] <= y) & (y <= props["ymax"]))
+        elif kind == "LASSO":
+            polygon = props["path"]
+            if len(polygon) < 3:
+                return []
+            valid = np.isfinite(x) & np.isfinite(y)
+            mask = valid & _in_polygon_mask(np.where(valid, x, 0.0), np.where(valid, y, 0.0),
+                                            polygon)
+        elif kind == "CIRCLE":
+            cx, cy, r = props["x"], props["y"], props["radius"]
+            mask = (x - cx) ** 2 + (y - cy) ** 2 <= r * r
+        elif kind == "CLICK":
+            cx, cy = props["location"]
+            d = (x - cx) ** 2 + (y - cy) ** 2
+            d = np.where(np.isfinite(d), d, np.inf)
+            best = float(d.min())
+            if best > CLICK_RADIUS ** 2:
+                return []
+            return [int(np.flatnonzero(d == best)[-1])]  # the last of equals, as before
+        else:
             return []
-        return [i for i, p in enumerate(points) if p is not None and in_polygon(p, polygon)]
-    if kind == "CIRCLE":
-        cx, cy, r = props["x"], props["y"], props["radius"]
-        return [i for i, p in enumerate(points)
-                if p is not None and (p[0] - cx) ** 2 + (p[1] - cy) ** 2 <= r * r]
-    if kind == "CLICK":
-        cx, cy = props["location"]
-        best, best_d = None, CLICK_RADIUS ** 2
-        for i, p in enumerate(points):
-            if p is None:
-                continue
-            d = (p[0] - cx) ** 2 + (p[1] - cy) ** 2
-            if d <= best_d:
-                best, best_d = i, d
-        return [] if best is None else [best]
-    return []
+    return np.flatnonzero(mask).tolist()
+
+
+def project_points(region, rv3d, matrix, co):
+    """Screen positions of the (n, 3) points ``co`` (``matrix``: their object to world),
+    NaN for points behind the view: :func:`bpy_extras.view3d_utils.location_3d_to_region_2d`
+    for all of them in one go."""
+    persp = np.array(rv3d.perspective_matrix @ matrix, dtype=np.float64)
+    co = np.asarray(co, dtype=np.float64).reshape(-1, 3)
+    clip = co @ persp[:, :3].T + persp[:, 3]
+    w = clip[:, 3]
+    out = np.full((len(co), 2), np.nan)
+    front = w > 0.0
+    half_w, half_h = region.width / 2.0, region.height / 2.0
+    out[front, 0] = half_w + half_w * (clip[front, 0] / w[front])
+    out[front, 1] = half_h + half_h * (clip[front, 1] / w[front])
+    return out
+
+
+def _read(collection, attr, count, dtype):
+    values = np.empty(count, dtype=dtype)
+    collection.foreach_get(attr, values)
+    return values
 
 
 def stroke_points(offsets, point_indices):
@@ -134,7 +186,8 @@ def _any_selected(obj):
     for layer in obj.data.layers:
         frame = layer.current_frame()
         attribute = frame.drawing.attributes.get(".selection") if frame else None
-        if attribute is not None and any(item.value for item in attribute.data):
+        if attribute is not None and len(attribute.data) and _read(
+                attribute.data, "value", len(attribute.data), bool).any():
             return True
     return False
 
@@ -182,26 +235,33 @@ def apply(context, request, region=None, rv3d=None):
                 continue
             world = obj.matrix_world @ layer.matrix_local
             positions = ev_frame.drawing.attributes["position"].data
-            screen = []
-            for item in positions:
-                p = view3d_utils.location_3d_to_region_2d(region, rv3d,
-                                                          world @ Vector(item.vector))
-                screen.append(None if p is None else (p.x, p.y))
-            found = hits(screen, kind, props)
+            n = len(positions)
+            if not n:
+                continue
+            co = _read(positions, "vector", n * 3, np.float32)
+            found = hits(project_points(region, rv3d, world, co), kind, props)
             if not found:
                 continue
-            sources = {source.data[i].value for i in found}
+            source_index = _read(source.data, "value", len(source.data), np.int32)
+            found = [i for i in found if i < len(source_index)]
+            sources = {int(i) for i in source_index[found]}
             drawing = frame.drawing
             count = len(drawing.attributes["position"].data)
             sources = {i for i in sources if 0 <= i < count}
             if stroke_mode:
-                offsets = [item.value for item in drawing.curve_offsets]
+                offsets = _read(drawing.curve_offsets, "value", len(drawing.curve_offsets),
+                                np.int32).tolist()
                 sources = stroke_points(offsets, sources)
+            if not sources:
+                continue
             selection = _selection(drawing).data
-            for i in sources:
-                if selection[i].value != action:
-                    selection[i].value = action
-                    changed += 1
+            selected = _read(selection, "value", len(selection), bool)
+            wanted = np.fromiter(sources, dtype=np.int64, count=len(sources))
+            wanted = wanted[selected[wanted] != action]
+            if len(wanted):
+                selected[wanted] = action
+                selection.foreach_set("value", selected)
+                changed += len(wanted)
             if kind == "CLICK":
                 break
         if changed:
@@ -251,7 +311,7 @@ def _wanted(context):
 
 
 class GP2M_OT_select_copies(bpy.types.Operator):
-    """Box / lasso select that also takes the copies of Array and Simmetria"""
+    """Selezione a riquadro o a lazo che prende anche le copie di Array e Simmetria"""
 
     bl_idname = "gp2m.select_copies"
     bl_label = "Seleziona anche le copie"

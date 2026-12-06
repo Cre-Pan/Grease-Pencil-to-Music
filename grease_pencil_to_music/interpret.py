@@ -81,6 +81,7 @@ class BoardSpec:
     min_note: float = 0.06
     swing: float = 0.0
     quantize: float = 1.0  # strength: 1 = on the grid, 0.5 = half way, 0 = as drawn
+    changes: tuple = ()  # key changes: ((seconds, scale, root), ...) from the loop start
 
 
 @dataclass
@@ -363,15 +364,21 @@ def _interpret_fill(stroke, spec, mapping, fill_mode, radius_ref):
             band_high=spec.low_note + fill_high - 0.5))
         return result
 
-    lookup = music.scale_lookup(spec.scale, spec.root)
     step = music.grid_step_seconds(spec.bpm, spec.time_grid)
     first = int(np.floor(np.min(low[active])))
     last = int(np.ceil(np.max(high[active])))
-    pitches = [spec.low_note + r for r in range(first, last + 1)
-               if 0 <= spec.low_note + r <= 127
-               and lookup[spec.low_note + r] == spec.low_note + r][:48]
-    masks = {p: active & (low <= p - spec.low_note + 0.5) & (p - spec.low_note + 0.5 <= high)
-             for p in pitches}
+    masks = {}
+    for r in range(first, last + 1):
+        p = spec.low_note + r
+        if not 0 <= p <= 127:
+            continue
+        # The rows of the scale heard at each moment (key changes move them).
+        mask = (active & (low <= r + 0.5) & (r + 0.5 <= high)
+                & music.in_key(p, tc, spec.scale, spec.root, spec.changes))
+        if np.any(mask):
+            masks[p] = mask
+        if len(masks) >= 48:
+            break
     voices_at_once = max(1, int(np.max(np.sum([m for m in masks.values()], axis=0)))
                          if masks else 1)
     note_level = level / np.sqrt(voices_at_once)
@@ -543,11 +550,11 @@ def _interpret_run(stroke, x, arrays, spec, mapping, mode, radius_ref, glide=0.1
     row = z / max(spec.row_height, 1e-9)
     midi_cont = spec.low_note + row - 0.5
     midi_row = spec.low_note + np.floor(row)
-    lookup = music.scale_lookup(spec.scale, spec.root)
     step = music.grid_step_seconds(spec.bpm, spec.time_grid)
 
-    def snapped(values):
-        return lookup[np.clip(values.astype(np.int64), 0, 127)]
+    def snapped(values, times):
+        """Rows to scale notes, in the key heard at ``times`` (key changes)."""
+        return music.snap_in_time(values, times, spec.scale, spec.root, spec.changes)
 
     t0, t1 = float(t[0]), float(t[-1])
     if t1 < 0.0 or t0 >= spec.length:
@@ -562,7 +569,7 @@ def _interpret_run(stroke, x, arrays, spec, mapping, mode, radius_ref, glide=0.1
         if mode == "OPTICAL":
             pitch = float(np.median(midi_cont))
         else:
-            pitch = int(snapped(np.array([np.median(midi_row)]))[0])
+            pitch = int(snapped(np.array([np.median(midi_row)]), np.array([start]))[0])
         channels = {k: np.array([float(np.mean(v))]) for k, v in channels_pts.items()}
         voice = _make_voice(start, duration, pitch, channels, 0, 1, attack, stroke.instrument)
         result.voices.append(voice)
@@ -592,7 +599,7 @@ def _interpret_run(stroke, x, arrays, spec, mapping, mode, radius_ref, glide=0.1
                                          stroke.instrument, stroke.layer))
         return result
 
-    pitches = snapped(rows)
+    pitches = snapped(rows, tc)
     if mode == "LEGATO":
         return _legato(stroke, result, pitches, tc, count, t1c, channels, spec, step, attack,
                        min_len, glide)

@@ -10,17 +10,62 @@ from dataclasses import astuple, dataclass, field, replace
 
 import numpy as np
 
-from . import effects, interpret, layer_mods, music, synth
+from . import effects, interpret, layer_mods, music, synth, voice
 
 
 @dataclass
 class LayerFx:
+    """Effects of a layer or of an instrument. Every field is a number or an
+    :class:`effects.Automation` (the parameter changes in time: keyframes and F-Curve
+    modifiers in the Graph Editor); ``repr`` and ``astuple`` keep the curve's digest."""
+
     delay_mix: float = 0.0
     delay_beats: float = 0.75
     delay_feedback: float = 0.35
     reverb_mix: float = 0.0
     reverb_size: float = 0.5
     lofi: float = 0.0
+    # Performance effects (effects.apply_performance): amounts may be effects.Curve.
+    varispeed: float = 0.0  # semitones
+    vinyl_amount: float = 0.0
+    vinyl_beats: float = 1.0
+    vinyl_every: float = 4.0
+    vinyl_mode: str = "CYCLE"  # effects.VINYL_MODES
+    repeat_mix: float = 0.0
+    repeat_beats: float = 0.25
+    repeat_every: float = 4.0
+    gate_depth: float = 0.0
+    gate_beats: float = 0.25
+    gate_shape: str = "SQUARE"
+    # Colour effects (color_fx.py); an amount at zero is off.
+    distortion: float = 0.0
+    distortion_kind: str = "TAPE"
+    distortion_tone: float = 0.6
+    mod_kind: str = "CHORUS"
+    mod_mix: float = 0.0
+    mod_rate: float = 0.6
+    mod_depth: float = 0.6
+    mod_feedback: float = 0.4
+    vocal_kind: str = "A"
+    vocal_mix: float = 0.0
+    vocal_rate: float = 1.0
+    vocal_shift: float = 0.0
+    pitch_shift: float = 0.0
+    pitch_mix: float = 1.0
+    filter_type: str = "LOWPASS"  # effects.FILTER_TYPES
+    filter_cutoff: float = 1.0  # 0..1 (effects.filter_hz)
+    filter_resonance: float = 0.0  # 0..1 (effects.filter_q)
+    filter_mix: float = 0.0  # 0 = no filter
+    # Clouds and frozen sounds (grain_fx.py); a mix at zero is off.
+    freeze_mix: float = 0.0
+    freeze_beats: float = 4.0
+    freeze_smear: float = 0.3
+    grain_mix: float = 0.0
+    grain_beats: float = 0.5
+    grain_size: float = 0.08
+    grain_pitch: float = 0.0
+    grain_spray: float = 0.3
+    grain_feedback: float = 0.3
 
 
 @dataclass
@@ -168,6 +213,7 @@ class LayerInput:
     mods: layer_mods.Stack = field(default_factory=layer_mods.Stack)  # modifiers that are on
     rows: int = 36  # semitones on the board (the centre of Simmetria in pitch)
     envelope: Envelope = None  # volume / pan animated in time (applied to the layer's sound)
+    voice: "voice.VoiceSettings" = None  # how its Voce strokes sing (None: the defaults)
 
 
 def mods_board(spec, rows):
@@ -198,6 +244,7 @@ class RenderResult:
     errors: int = 0  # strokes / voices skipped because they could not be rendered
     stems: list = field(default_factory=list)  # [(layer name, audio)] when asked: they add up to audio
     layers: list = field(default_factory=list)  # [LayerSound] before the master bus (render only)
+    lyrics: list = field(default_factory=list)  # (start, end, text, layer): the words sung
 
 
 @dataclass
@@ -213,6 +260,7 @@ class LayerSound:
     errors: int = 0
     base_key: str = ""  # like key, without the volume: the same sound at any volume
     scale: float = 1.0  # the volume of this sound (layer and master volume)
+    lyrics: list = field(default_factory=list)  # (start, end, text, layer) of its Voce
 
 
 def _nbytes(value):
@@ -260,6 +308,7 @@ _stroke_cache = _LRU(2048, 512 * MB)
 _layer_cache = _LRU(64, 256 * MB)
 _linear_cache = _LRU(64, 256 * MB)  # layers through the room of the master bus
 _mix_cache = _LRU(4, 128 * MB)  # finished mixes (and stems) of the last renders
+_voice_cache = _LRU(256, 256 * MB)  # sung phrases of the Voce strokes (Chimera)
 
 
 def clear_cache():
@@ -268,6 +317,7 @@ def clear_cache():
     _layer_cache.clear()
     _linear_cache.clear()
     _mix_cache.clear()
+    _voice_cache.clear()
 
 
 class _Errors:
@@ -325,7 +375,9 @@ def harmonize(interp, harmony, spec):
         if voice.instrument == interpret.NOISE_BAND or synth.get_instrument(
                 voice.instrument).percussive:
             continue
-        shifted = music.harmony_pitches(voice.pitch, harmony, spec.scale, spec.root)
+        times = voice.start + np.arange(len(voice.pitch)) / interpret.CONTROL_RATE
+        shifted = music.harmony_pitches(voice.pitch, harmony, spec.scale, spec.root,
+                                        spec.changes, times)
         for k, pitch in enumerate(shifted):
             side = HARMONY_PAN if k % 2 == 0 else -HARMONY_PAN
             voices.append(replace(voice, pitch=pitch, amp=voice.amp * HARMONY_GAIN,
@@ -333,7 +385,8 @@ def harmonize(interp, harmony, spec):
     for note in interp.notes:
         if synth.get_instrument(note.instrument).percussive:
             continue
-        for pitch in music.harmony_pitches([note.pitch], harmony, spec.scale, spec.root):
+        for pitch in music.harmony_pitches([note.pitch], harmony, spec.scale, spec.root,
+                                           spec.changes, [note.start]):
             notes.append(replace(note, pitch=int(min(max(round(float(pitch[0])), 0), 127)),
                                  velocity=max(1, int(note.velocity * 0.75))))
     return interpret.Interpretation(voices, notes)
@@ -584,12 +637,88 @@ def context_key(spec, mapping, sample_rate):
     return (astuple(spec), astuple(mapping), sample_rate)
 
 
+def fx_animated(layer):
+    """True when an effect of the layer, or of one of its instruments, changes in time."""
+    return effects.is_animated(layer.fx) or any(
+        effects.is_animated(stroke.fx) for stroke in layer.strokes)
+
+
+def is_voice_stroke(stroke):
+    """A stroke of the Voce instrument (filled shapes stay chords of the choir synth)."""
+    return stroke.instrument == voice.IDENT and not stroke.filled
+
+
+def _voice_mode(mode):
+    """How a Voce stroke is read into notes: the layer's reading, without the joins."""
+    return "OPTICAL" if mode in ("OPTICAL", "OPTICAL_LEGATO") else "QUANTIZED"
+
+
+def _sing(notes, windows, settings, spec, sample_rate, gain):
+    """The Voce strokes of one instrument sung by Chimera: ``[(offset, stereo buffer)]``,
+    the offset negative where breath and consonants come before the first note."""
+    if settings.mode == "SPEAK":
+        plans, end = voice.plan_speech(windows, settings)
+    else:
+        plans, end = voice.plan_song(notes, settings, spec.bpm)
+    if not plans:
+        return []
+    pre, audio = voice.render(plans, end, settings, sample_rate)
+    if settings.mode != "SPEAK":
+        curve = voice.velocity_gain(notes, sample_rate, len(audio))
+        audio = audio * curve
+        pre = pre * (curve[0] if len(curve) else 1.0)
+    level = np.float32(gain * synth.get_instrument(voice.IDENT).gain)
+    mono = np.concatenate([pre, audio]).astype(np.float32) * level
+    return [(-len(pre), np.repeat(mono[:, None], 2, axis=1))]
+
+
+def _render_voice(strokes, settings, spec, mapping, radius_ref, sample_rate, context_key,
+                  mode, transpose, errors):
+    """The Voce strokes of a layer. Each instrument (chain of effects) is one singer.
+
+    Returns ``(stroke keys, [(fx, rendered)], notes, lyrics)``: ``lyrics`` the
+    ``(start, end, text)`` each singer sings (see :func:`voice.lyric_blocks`)."""
+    keys, notes, groups = [], [], {}
+    for index, stroke in enumerate(strokes):
+        key, interp = _interpret_stroke(stroke, spec, mapping, _voice_mode(mode), "TONAL",
+                                        radius_ref, context_key, 0.12, transpose, errors)
+        keys.append(key)
+        notes.extend(interp.notes)
+        groups.setdefault(stroke.fx, []).append((index, key, stroke, interp))
+    parts, lyrics = [], []
+    for fx, members in groups.items():
+        sung = [voice.SungNote(n.start, n.end, n.pitch, n.velocity, index)
+                for index, _key, _stroke, interp in members for n in interp.notes]
+        windows = [(min(n.start for n in interp.notes), max(n.end for n in interp.notes),
+                    interp.notes[0].pitch)
+                   for _index, _key, _stroke, interp in members if interp.notes]
+        gain = float(members[0][2].gain)
+        vkey = hashlib.blake2b(repr(([key for _i, key, _s, _n in members], settings,
+                                     round(spec.bpm, 6), sample_rate,
+                                     round(gain, 4))).encode(), digest_size=16).hexdigest()
+        value = _voice_cache.get(vkey)
+        if value is None:
+            try:
+                value = (_sing(sung, windows, settings, spec, sample_rate, gain),
+                         voice.lyric_blocks(sung, windows, settings))
+                _voice_cache.put(vkey, value)
+            except Exception as error:  # noqa: BLE001 - the other strokes still play
+                errors.add(error, "voice")
+                value = ([], voice.lyric_blocks(sung, windows, settings))
+        parts.append((fx, value[0]))
+        lyrics.extend(value[1])
+    return keys, parts, notes, lyrics
+
+
 def render_layers(layers, spec, mapping, sample_rate=44100, loop=True, master_volume=0.8,
-                  room="HALL"):
+                  room="HALL", time_offset=0.0):
     """Render each :class:`LayerInput` on its own: a list of :class:`LayerSound`.
 
     A layer never depends on the others (thickness is an absolute volume), so
-    one layer can be rendered again while the others keep their sound."""
+    one layer can be rendered again while the others keep their sound.
+    ``time_offset``: seconds of the composition's sound where this render starts (a
+    keyframe section, or one repetition of it): the effects that change in time
+    read their curves from there."""
     loop_n = max(1, int(round(spec.length * sample_rate)))
     radius_ref = interpret.full_radius(spec.row_height)
     ctx_key = context_key(spec, mapping, sample_rate)
@@ -597,9 +726,16 @@ def render_layers(layers, spec, mapping, sample_rate=44100, loop=True, master_vo
     sounds = []
     for layer in layers:
         layer = with_modifiers(layer, spec)
+        # The Voce strokes are sung by Chimera, together (a phrase), not one by one.
+        voice_strokes = ([s for s in layer.strokes if is_voice_stroke(s)]
+                         if voice.available() else [])
+        if voice_strokes:
+            layer = replace(layer, strokes=[s for s in layer.strokes
+                                            if not is_voice_stroke(s)])
+        voice_settings = layer.voice or voice.VoiceSettings()
         stroke_keys = []
         stroke_results = []  # (instrument fx, rendered voices)
-        notes, curves, voice_count = [], [], 0
+        notes, curves, voice_count, lyrics = [], [], 0, []
         copies = [(k * layer.canon_transpose, int(round(k * layer.canon_delay * sample_rate)))
                   for k in range(max(1, layer.canon_voices))]
         legato = layer.mode in interpret.LEGATO_MODES
@@ -618,6 +754,15 @@ def render_layers(layers, spec, mapping, sample_rate=44100, loop=True, master_vo
             voice_count += len(rendered)
 
         for transpose, shift in copies:
+            if voice_strokes:
+                keys, parts, part_notes, sung = _render_voice(
+                    voice_strokes, voice_settings, spec, mapping, radius_ref, sample_rate,
+                    ctx_key, layer.mode, transpose, errors)
+                if not shift:  # the words of the voice (a canon repeats them: not shown)
+                    lyrics.extend((start, end, text, layer.name) for start, end, text in sung)
+                stroke_keys.extend((key, shift) for key in keys)
+                for index, (fx, rendered) in enumerate(parts):
+                    add(fx, rendered, part_notes if index == 0 else [], [], shift)
             if legato:
                 keys, parts, part_notes, part_curves, _count = _render_legato(
                     layer, spec, mapping, radius_ref, sample_rate, ctx_key, transpose,
@@ -636,10 +781,12 @@ def render_layers(layers, spec, mapping, sample_rate=44100, loop=True, master_vo
                 stroke_keys.append((key, shift))
                 add(stroke.fx, rendered, stroke_notes, stroke_curves, shift)
 
+        fx_offset = round(float(time_offset), 6) if fx_animated(layer) else None
         layer_key = hashlib.blake2b(
-            repr((stroke_keys, astuple(layer.fx), spec.bpm, sample_rate, room,
+            repr((stroke_keys, astuple(layer.fx), spec.bpm, sample_rate, room, fx_offset,
                   (round(layer.legato_gap, 4), round(layer.legato_strength, 4)) if legato
-                  else None, layer.harmony)).encode(),
+                  else None, layer.harmony,
+                  voice_settings if voice_strokes else None)).encode(),
             digest_size=16).hexdigest()
         buffer = _layer_cache.get(layer_key)
         if buffer is None:
@@ -651,10 +798,12 @@ def render_layers(layers, spec, mapping, sample_rate=44100, loop=True, master_vo
             for fx, rendered in groups.items():
                 part = _sum(rendered, loop_n, loop)
                 if fx is not None:
-                    part = effects.apply_chain(part, sample_rate, LayerFx(*fx), spec.bpm, room)
+                    part = effects.apply_chain(part, sample_rate, LayerFx(*fx), spec.bpm, room,
+                                               offset=time_offset)
                 buffer = _add(buffer, part)
             # ...then the layer effects.
-            buffer = effects.apply_chain(buffer, sample_rate, layer.fx, spec.bpm, room)
+            buffer = effects.apply_chain(buffer, sample_rate, layer.fx, spec.bpm, room,
+                                         offset=time_offset)
             if errors.count == errors_before:  # incomplete layers are rendered again
                 _layer_cache.put(layer_key, buffer)
 
@@ -678,7 +827,8 @@ def render_layers(layers, spec, mapping, sample_rate=44100, loop=True, master_vo
                                    digest_size=16).hexdigest()
         curves = [(start, pitch, ident, layer.name) for start, pitch, ident, *_rest in curves]
         sounds.append(LayerSound(layer.name, audio, sound_key, notes, curves, voice_count,
-                                 errors.count - errors_before, base_key, float(scale)))
+                                 errors.count - errors_before, base_key, float(scale),
+                                 sorted(lyrics)))
     return sounds
 
 
@@ -714,19 +864,22 @@ def mix_layers(sounds, spec, mapping, sample_rate=44100, loop=True, master_fx=No
         sum(sound.voices for sound in sounds), curves,
         errors=sum(sound.errors for sound in sounds),
         stems=[(sound.name, out) for sound, out in zip(sounds, outs)] if stems else [],
-        layers=list(sounds))
+        layers=list(sounds),
+        lyrics=sorted(item for sound in sounds for item in sound.lyrics))
 
 
 def render(layers, spec, mapping, sample_rate=44100, loop=True, master_volume=0.8,
-           master_fx=None, stems=False, room=None):
+           master_fx=None, stems=False, room=None, time_offset=0.0):
     """Render a list of :class:`LayerInput` into a :class:`RenderResult`.
 
     ``master_fx``: :class:`MasterFx` of the finished mix, or None (peak guard only).
     ``stems``: also return each layer after the master bus (``result.stems``).
-    ``room``: the room of the layer reverbs (default: the master bus's, or the hall)."""
+    ``room``: the room of the layer reverbs (default: the master bus's, or the hall).
+    ``time_offset``: see :func:`render_layers`."""
     if room is None:
         room = master_fx.room if master_fx is not None else "HALL"
-    sounds = render_layers(layers, spec, mapping, sample_rate, loop, master_volume, room)
+    sounds = render_layers(layers, spec, mapping, sample_rate, loop, master_volume, room,
+                           time_offset)
     return mix_layers(sounds, spec, mapping, sample_rate, loop, master_fx, stems)
 
 
@@ -753,7 +906,7 @@ def sequence(parts, length, sample_rate, loop=True, master_fx=None, stems=False,
     total = max((end for _start, end, _r in parts), default=length)
     total_n = max(1, int(round(total * sample_rate)))
     tracks = {}  # layer name (None = the mix) -> audio
-    notes, curves, keys, voices, errors = [], [], [], 0, 0
+    notes, curves, keys, voices, errors, lyrics = [], [], [], 0, 0, []
     fade_n = max(1, int(SECTION_FADE * sample_rate))
 
     def place(name, offset, chunk):
@@ -777,7 +930,9 @@ def sequence(parts, length, sample_rate, loop=True, master_fx=None, stems=False,
             offset = begin + k * loop_n
             for name, audio in sources:
                 chunk = audio
-                if offset + loop_n > stop:  # cut short by the next section
+                # Cut short by the next section (a repetition that ends on it, give or
+                # take the rounding of one sample, keeps its tail).
+                if offset + loop_n > stop + 1:
                     chunk = chunk[:max(stop - offset, 0)].copy()
                     ramp = min(fade_n, len(chunk))
                     if ramp:
@@ -791,6 +946,9 @@ def sequence(parts, length, sample_rate, loop=True, master_fx=None, stems=False,
             for curve in result.curves:
                 if shift + curve[0] < limit:
                     curves.append((shift + curve[0],) + tuple(curve[1:]))
+            for begin_at, end_at, text, layer in result.lyrics:
+                if shift + begin_at < limit:
+                    lyrics.append((shift + begin_at, min(shift + end_at, limit), text, layer))
     if not tracks:
         tracks[None] = np.zeros((total_n, 2), dtype=np.float32)
     for name, envelope in envelopes.items():
@@ -815,4 +973,5 @@ def sequence(parts, length, sample_rate, loop=True, master_fx=None, stems=False,
     return RenderResult(master, sample_rate, notes, key, voices, curves, duration=total,
                         sections=tuple(start for start, _end, _r in parts), errors=errors,
                         stems=[(name, out) for name, out in zip(names, outs)
-                               if name is not None] if stems else [])
+                               if name is not None] if stems else [],
+                        lyrics=sorted(lyrics))

@@ -949,5 +949,22 @@
  "tracce oltre il limite di 16 livelli": "pistes au-delà de la limite de 16 calques",
  "Tastiera MIDI": "Clavier MIDI",
  "Apri un file .mid (anche da GarageBand, o trascinalo qui): scegli quali tracce, con quale strumento, e se fare una nuova composizione o aggiungere livelli. Il pedale di risonanza del file allunga le note.": "Ouvre un fichier .mid (aussi depuis GarageBand, ou glisse-le ici) : choisis les pistes, leur instrument, et s'il faut créer une nouvelle composition ou ajouter des calques. La pédale de sustain du fichier allonge les notes.",
- "Con Chrome o Edge: velocity e pedale di risonanza; i pad della batteria (canale 10) suonano il Beat e, in Pad, registrano nel pattern.": "Avec Chrome ou Edge : vélocité et pédale de sustain ; les pads de batterie (canal 10) jouent le Beat et, en Pad, enregistrent dans le pattern."
+ "Con Chrome o Edge: velocity e pedale di risonanza; i pad della batteria (canale 10) suonano il Beat e, in Pad, registrano nel pattern.": "Avec Chrome ou Edge : vélocité et pédale de sustain ; les pads de batterie (canal 10) jouent le Beat et, en Pad, enregistrent dans le pattern.",
+ "Filtro": "Filtre",
+ "Spento": "Désactivé",
+ "Preset": "Préréglages",
+ "P. basso": "Passe-bas",
+ "P. alto": "Passe-haut",
+ "P. banda": "Passe-bande",
+ "Passa basso": "Passe-bas",
+ "Passa alto": "Passe-haut",
+ "Passa banda": "Passe-bande",
+ "Sott'acqua": "Sous l'eau",
+ "Telefono": "Téléphone",
+ "Radio lontana": "Radio lointaine",
+ "Fischio": "Sifflement",
+ "Pad del filtro: X = Cutoff, Y = Risonanza": "Pad du filtre : X = Coupure, Y = Résonance",
+ "Mix": "Mix",
+ "Cutoff": "Coupure",
+ "Risonanza": "Résonance"
 }

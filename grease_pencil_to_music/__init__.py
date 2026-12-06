@@ -8,13 +8,14 @@ sound. Inspired by the drawn sound of Norman McLaren and Daphne Oram.
 
 import bpy
 
-from . import (copy_select, draw_sound, fonttext, handlers, help, icons, keyboard,  # noqa: F401
-               midi_import, midi_input, operators, prefs, props, rig, samples, seqsync, table,
-               theme, timeline, ui, web_io)
+from . import (copy_select, dj_pad, draw_sound, fonttext, handlers, help, icons,  # noqa: F401
+               keyboard, midi_import, midi_input, operators, perform, prefs, props, rig, samples,
+               seqsync, table,
+               theme, timeline, ui, voice, web_io)
 
 _classes = (props.classes + prefs.classes + help.classes + operators.classes + midi_import.classes
             + keyboard.classes + timeline.classes + rig.classes + table.classes + ui.classes
-            + web_io.classes)
+            + web_io.classes + perform.classes + dj_pad.classes)
 
 
 def register():
@@ -38,8 +39,10 @@ def register():
 
 
 def unregister():
+    voice.shutdown()
     fonttext.unregister()
     copy_select.unregister()
+    dj_pad.unregister()
     rig.unregister_keymap()
     theme.unregister()
     draw_sound.unregister()

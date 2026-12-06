@@ -953,5 +953,22 @@
  "tracce oltre il limite di 16 livelli",
  "Tastiera MIDI",
  "Apri un file .mid (anche da GarageBand, o trascinalo qui): scegli quali tracce, con quale strumento, e se fare una nuova composizione o aggiungere livelli. Il pedale di risonanza del file allunga le note.",
- "Con Chrome o Edge: velocity e pedale di risonanza; i pad della batteria (canale 10) suonano il Beat e, in Pad, registrano nel pattern."
+ "Con Chrome o Edge: velocity e pedale di risonanza; i pad della batteria (canale 10) suonano il Beat e, in Pad, registrano nel pattern.",
+ "Filtro",
+ "Spento",
+ "Preset",
+ "P. basso",
+ "P. alto",
+ "P. banda",
+ "Passa basso",
+ "Passa alto",
+ "Passa banda",
+ "Sott'acqua",
+ "Telefono",
+ "Radio lontana",
+ "Fischio",
+ "Pad del filtro: X = Cutoff, Y = Risonanza",
+ "Mix",
+ "Cutoff",
+ "Risonanza"
 ]

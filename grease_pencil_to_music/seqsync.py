@@ -29,6 +29,7 @@ def _settings(gp, name):
 
 
 MESSAGES = []  # the last notices (also for the tests)
+_notice = [0]  # number of the notice shown last (an older one's timer leaves it alone)
 
 
 def notify(text):
@@ -45,12 +46,18 @@ def notify(text):
         except Exception:
             pass
 
+    _notice[0] += 1
+    shown = _notice[0]
+
     def clear():
+        if _notice[0] != shown:
+            return None  # a newer notice is showing: it gets its own 4 seconds
         for window in (wm.windows if wm else ()):
             try:
                 window.workspace.status_text_set(None)
             except Exception:
                 pass
+        return None
     bpy.app.timers.register(clear, first_interval=4.0)
 
 

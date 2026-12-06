@@ -1,0 +1,196 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The Voce instrument: the Italian front end, the notes it sings and Chimera's engine
+(through the wasmtime wheel; those tests are skipped without it)."""
+
+import numpy as np
+import pytest
+
+from grease_pencil_to_music import interpret, italian, mixer, synth, voice
+
+SR = 44100
+H = 0.12
+
+needs_engine = pytest.mark.skipif(not voice.available(), reason=voice.unavailable_reason())
+
+
+def stroke(xs, row, instrument=voice.IDENT, n=60):
+    x = np.linspace(xs[0], xs[1], n)
+    z = np.full(n, (row + 0.5) * H)
+    return interpret.StrokeData(x, z, np.full(n, 0.02), np.ones(n), instrument=instrument,
+                                layer="L1")
+
+
+def spoken(text):
+    """Syllables as compact strings: onset + ˈ + nucleus + coda (ː: a long onset)."""
+    out = []
+    for s in italian.syllables(text):
+        long = "ː" if any("dur" in o for o in s["onset"]) else ""
+        out.append("".join(o["ipa"] for o in s["onset"]) + long
+                   + ("ˈ" if s["nucleus"]["stress"] else "") + s["nucleus"]["ipa"]
+                   + "".join(c["ipa"] for c in s["coda"]))
+    return " ".join(out)
+
+
+# --- Italian ----------------------------------------------------------------------
+
+def test_italian_spelling_rules():
+    assert spoken("ciao") == "tʃˈa o"
+    assert spoken("gatto") == "gˈa t̪ːo"
+    assert spoken("famiglia") == "fa mˈi ʎːa"
+    assert spoken("gnocchi") == "ɲˈo kːi"
+    assert spoken("scienza") == "ʃˈen tsa"
+    assert spoken("chiesa") == "kjˈe za"
+    assert spoken("piano") == "pjˈa no"
+    assert spoken("mai") == "mˈaj"
+    # 0.0.60: n takes the place of the next consonant, the r is rolled, the t dental
+    assert spoken("anche") == "ˈaŋ ke"
+    assert spoken("campo") == "kˈam po"
+    assert spoken("inverno") == "iɱ vˈer no"
+    assert spoken("panna") == "pˈa nːa"  # a double n stays n
+    assert spoken("caro") == "kˈa ro"
+
+
+def test_italian_stress_and_accents():
+    assert spoken("perché") == "per kˈe"
+    assert spoken("città") == "tʃi t̪ːˈa"
+    assert spoken("caffè") == "ka fːˈɛ"
+    assert spoken("il gatto") == "il gˈa t̪ːo"  # the article has no stress of its own
+
+
+def test_italian_melisma_and_phrases():
+    syls = italian.syllables("ca - sa, sì!")
+    assert [s["text"] for s in syls] == ["ca", "~", "sa", "sì"]
+    assert syls[1]["melisma"] and syls[1]["nucleus"]["ipa"] == "a"
+    assert syls[2]["phraseEnd"] and syls[3]["phraseEnd"]
+    assert spoken("can-ta-re") == spoken("cantare") == "kan t̪ˈa re"
+    said = italian.phrases("Ciao, come stai?")
+    assert len(said) == 2 and said[1]["intonation"] == "question"
+    assert said[0]["segments"][-1]["wordEnd"]
+
+
+def test_italian_unaspirated_stops():
+    syls = italian.syllables("pa")
+    assert syls[0]["onset"][0]["vot"] == italian.STOP_VOT
+
+
+# --- notes ------------------------------------------------------------------------
+
+def test_one_throat_cuts_overlapping_notes():
+    notes = [voice.SungNote(0.0, 1.0, 60), voice.SungNote(0.5, 1.5, 64),
+             voice.SungNote(0.5, 0.52, 67)]
+    out = voice.monophonic(notes)
+    assert [(n.start, n.end, n.pitch) for n in out] == [(0.0, 0.5, 60), (0.5, 1.5, 64)]
+
+
+def test_phrases_and_melismas():
+    notes = [voice.SungNote(0.0, 0.4, 60, stroke=0), voice.SungNote(0.5, 1.0, 62, stroke=1),
+             voice.SungNote(1.0, 1.4, 64, stroke=1), voice.SungNote(3.0, 3.5, 65, stroke=2)]
+    groups = voice.group_phrases(voice.monophonic(notes))
+    assert [len(g) for g in groups] == [3, 1]
+    assert groups[0][0].end == 0.5  # back to back inside a phrase
+    a, b, la = italian.syllables("a bi la")
+    syls, used = voice.assign_syllables(voice.monophonic(notes), [a, b], [la])
+    assert [s["text"] for s in syls] == ["a", "bi", "~", "la"]
+    assert syls[2]["melisma"] and used == 2
+
+
+def test_voice_is_the_last_instrument():
+    """New instruments go last: the enum numbers of saved files do not move."""
+    assert synth.INSTRUMENTS[-1].ident == voice.IDENT
+    # Its own enum number: the numbers of saved files do not move.
+    assert synth.ENUM_NUMBERS[voice.IDENT] == synth.VOICE_ENUM_BASE
+
+
+# --- engine -----------------------------------------------------------------------
+
+def _pitch(audio, sample_rate, start, length=4096):
+    part = audio[int(start * sample_rate):int(start * sample_rate) + length].astype(float)
+    part = part - part.mean()
+    corr = np.correlate(part, part, "full")[length - 1:]
+    lo, hi = int(sample_rate / 1000), int(sample_rate / 70)
+    return sample_rate / (lo + int(np.argmax(corr[lo:hi])))
+
+
+@needs_engine
+def test_engine_sings_the_notes():
+    settings = voice.VoiceSettings(text="la la", language="IT", female=1.0)
+    notes = [voice.SungNote(0.0, 1.0, 69, stroke=0), voice.SungNote(1.0, 2.0, 76, stroke=1)]
+    plans, end = voice.plan_song(notes, settings, 120.0)
+    pre, audio = voice.render(plans, end, settings, SR)
+    assert len(pre) == int(round(voice.LEAD * SR))
+    assert np.abs(audio).max() > 0.05
+    assert abs(_pitch(audio, SR, 0.5) / 440.0 - 1.0) < 0.04
+    assert abs(_pitch(audio, SR, 1.5) / 659.26 - 1.0) < 0.04
+
+
+@needs_engine
+def test_engine_texts():
+    english = voice.syllables("hello world", "EN")
+    assert [s["text"].lower() for s in english][:2] == ["hel", "lo"]
+    assert voice.syllables("ʃa", "IPA")[0]["onset"][0]["ipa"] == "ʃ"
+    assert voice.phrases("Hello there.", "EN")
+
+
+@needs_engine
+def test_mixer_sings_voice_strokes():
+    spec = interpret.BoardSpec(time_grid="OFF", length=4.0, bpm=120.0)
+    layer = mixer.LayerInput("L1", [stroke((0.0, 0.9), 21), stroke((1.0, 1.9), 24)],
+                             voice=voice.VoiceSettings(text="ciao a te"))
+    result = mixer.render([layer], spec, interpret.Mapping(), SR, loop=False)
+    assert result.errors == 0
+    assert len(result.notes) == 2  # the MIDI notes are the drawn ones
+    assert np.abs(result.audio).max() > 0.02
+    again = mixer.render([layer], spec, interpret.Mapping(), SR, loop=False)
+    assert again.key == result.key  # cached
+    other = mixer.LayerInput("L1", layer.strokes, voice=voice.VoiceSettings(text="no"))
+    assert mixer.render([other], spec, interpret.Mapping(), SR, loop=False).key != result.key
+
+
+@needs_engine
+def test_mixer_speaks():
+    spec = interpret.BoardSpec(time_grid="OFF", length=4.0)
+    layer = mixer.LayerInput("L1", [stroke((0.0, 2.0), 12)],
+                             voice=voice.VoiceSettings(text="Buongiorno a tutti.", mode="SPEAK"))
+    result = mixer.render([layer], spec, interpret.Mapping(), SR, loop=False)
+    assert result.errors == 0 and np.abs(result.audio).max() > 0.02
+
+
+def test_without_engine_the_choir_sings(monkeypatch):
+    monkeypatch.setattr(voice, "available", lambda: False)
+    mixer.clear_cache()
+    spec = interpret.BoardSpec(time_grid="OFF", length=2.0)
+    layer = mixer.LayerInput("L1", [stroke((0.0, 0.9), 21)])
+    result = mixer.render([layer], spec, interpret.Mapping(), SR, loop=False)
+    assert result.errors == 0 and np.abs(result.audio).max() > 0.02
+    mixer.clear_cache()
+
+
+# --- The words on the timeline (0.0.60) ---------------------------------------------
+
+def test_lyric_blocks_one_syllable_per_note():
+    notes = [voice.SungNote(0.0, 0.5, 60, 100, 0), voice.SungNote(0.5, 1.0, 62, 100, 1),
+             voice.SungNote(1.0, 1.5, 64, 100, 1),  # the same stroke: holds "ta" (melisma)
+             voice.SungNote(1.5, 2.0, 65, 100, 2), voice.SungNote(2.0, 2.5, 67, 100, 3)]
+    blocks = voice.lyric_blocks(notes, [], voice.VoiceSettings(text="can-ta-re"))
+    assert blocks == [(0.0, 0.5, "can-"), (0.5, 1.5, "ta-"), (1.5, 2.0, "re"),
+                      (2.0, 2.5, "la")]  # a note beyond the text sings "la"
+    sung = voice.lyric_blocks(notes[:2], [], voice.VoiceSettings(text="ciao amore"))
+    assert [text for _a, _b, text in sung] == ["cia-", "o"]
+
+
+def test_lyric_blocks_of_speech_are_phrases():
+    settings = voice.VoiceSettings(text="Ciao, come stai? Bene.", mode="SPEAK")
+    blocks = voice.lyric_blocks([], [(0.0, 2.0, 60), (1.5, 3.0, 60), (4.0, 5.0, 60),
+                                     (6.0, 7.0, 60)], settings)
+    assert blocks == [(0.0, 1.5, "Ciao"), (1.5, 3.0, "come stai"), (4.0, 5.0, "Bene"),
+                      (6.0, 7.0, "Ciao")]  # cut where the next begins; the text starts again
+
+
+def test_lyric_blocks_never_fail_without_the_engine(monkeypatch):
+    def broken(*_args, **_kwargs):
+        raise voice.ChimeraError("no engine")
+    monkeypatch.setattr(voice, "engine", broken)
+    notes = [voice.SungNote(0.0, 0.5, 60, 100, 0), voice.SungNote(0.5, 1.0, 62, 100, 1)]
+    blocks = voice.lyric_blocks(notes, [], voice.VoiceSettings(text="hello world",
+                                                                language="EN"))
+    assert [text for _a, _b, text in blocks] == ["hello", "world"]

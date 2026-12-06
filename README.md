@@ -69,10 +69,10 @@ disegna su una tavola, e la tavola suona.
 |---|---|
 | Proprietà → **Dati oggetto** → Musica | stato, tavola e tempo, lettura, **livelli con i loro strumenti**, canone, canale del Sequencer, **un canale per livello** |
 | Proprietà → **Materiale** → Strumento musicale | tipo di strumento, volume, campione, effetti dello strumento |
-| Proprietà → **Output** | export WAV / MP3 / MIDI, mix di tutta la scena |
-| Proprietà → **Scena** | ascolto delle composizioni (canali, ordine, muto) |
-| *File → Import / Export* | MIDI → Grease Pencil; composizione in WAV / MP3 / MIDI; **progetto della web app (.json)** |
-| **?** nell'intestazione dei pannelli | spiega quella parte (come il **?** della web app) |
+| Proprietà → **Output** → Musica | export WAV / MP3 / MIDI, mix di tutta la scena |
+| Proprietà → **Scena** → Musica | ascolto delle composizioni (canali, ordine, muto) |
+| *File → Import / Export* | composizione da MIDI; composizione in WAV / MP3 / MIDI; **progetto della web app (.json)** |
+| **?** nell'intestazione dei pannelli | spiega quella parte (come il **?** della web app): c'è in ogni pannello principale e in Tavola e tempo, Scala e ritmo, Modificatori, Effetti, Mix, Sequencer e ascolto |
 | Barra laterale **N → Musica** | versione compatta per quando disegni |
 | Preferences dell'add-on | mappatura degli attributi (con preset), valori delle nuove composizioni, tastiera MIDI |
 
@@ -137,11 +137,13 @@ Tutto si controlla dalla barra laterale **N → Musica**:
 | Pannello | Cosa contiene |
 |---|---|
 | Doodle Music | *Auto* (aggiornamento automatico) con **solo livello attivo**, *Genera suono*, muto, tastiera, suona mentre disegni; stato e avvisi in una riga; **Ascolto** (insieme / solo l'attiva / una dopo l'altra) |
-| Livelli | lista dei livelli e dei **gruppi** come in Grease Pencil (+, nuovo gruppo, −, ▾, ↑ / ↓): lucchetto, occhio, nome, **audio** on/off, **Solo** (cuffie: gli altri al 10%); sotto, *Lettura* e *Volume* del livello attivo; **copia / incolla** le impostazioni del livello nell'intestazione |
+| Livelli | lista dei livelli e dei **gruppi** come in Grease Pencil (+, nuovo gruppo, −, ▾, ↑ / ↓): lucchetto, occhio, nome, **audio** on/off, **Solo** (cuffie: gli altri al 10%); sotto, i pulsanti **Strumento / Livello / Mixer** scelgono cosa mostrano i pannelli; **copia / incolla** le impostazioni del livello nell'intestazione |
 | ↳ Strumenti | gli strumenti del livello attivo (colore, nome, ▾ cambia, **volume**, occhio, ×) e *Aggiungi strumento* |
-| ↳ Lettura e armonia | glissando e unione dei tratti (letture legate), forme piene, **armonia** |
+| ↳ Strumento attivo, Effetti dello strumento | (Strumento) Categoria e Strumento, volume, campione; Eco, Riverbero, Lo-fi con la spunta |
+| ↳ Mixer: Livello, Gruppo | (Mixer) volume, pan, volume clip, Solo e Muto del livello e del suo gruppo |
+| ↳ Lettura e armonia | (Livello) lettura, glissando e unione dei tratti (letture legate), forme piene, **armonia** |
 | ↳ Modificatori | **Array**, **Simmetria**, **Trasponi**, **Fade**, **Noise**: ognuno con la spunta nell'intestazione, come i modificatori di Blender |
-| ↳ Effetti | **Eco**, **Riverbero**, **Lo-fi**, **Canone**, con la spunta |
+| ↳ Effetti | **Eco**, **Riverbero**, **Lo-fi**, **Intonazione**, **Distorsione**, **Voce**, **Modulazione**, **Grani**, **Freeze**, **Canone**, **Ripetitore**, **Gate / Tremolo**, **Stop disco**, **Varispeed**, con la spunta; **Dal vivo** per suonarli e registrarli in keyframe |
 | Esporta | **WAV**, **MP3**, **MIDI** |
 
 ### Come viene letto un tratto
@@ -167,6 +169,12 @@ fusione di Procreate):
 - **Armonia** (per livello): aggiunge voci che accompagnano le note disegnate, sempre nella
   scala della composizione: *Terza sopra*, *Sesta sotto*, *Accordo* (terza e quinta),
   *Quinta*, *Ottava sotto*. Le voci aggiunte suonano più piano e finiscono anche nel MIDI.
+- **Cambi di tonalità** (*Scala e ritmo → Cambi di tonalità*): da una certa battuta il
+  disegno cade su un'altra scala o su un accordo (*Accordo maggiore*, *minore*, *di
+  settima*). *Giro di accordi* li crea in un colpo sulla tonica della composizione (Pop
+  I–V–vi–IV, Canone, Jazz ii–V–I, Blues in 12 battute, Cadenza andalusa, Modulazioni per
+  quinte). Valgono per le letture quantizzate, i cluster, l'armonia e il disegno dal vivo;
+  i nomi dei cambi sono scritti in cima alla tavola.
 - **Canone** (per livello): il livello si ripete in 2–4 voci che entrano dopo N battiti,
   ognuna trasposta di N semitoni rispetto alla precedente; in loop le voci rientrano
   dall'inizio, come in un canone a ruota.
@@ -194,6 +202,17 @@ su ogni tratto o su tutto il loop) e *Noise* (piccole imperfezioni di altezza, v
 I tratti disegnati non cambiano: cambia solo quello che si sente, export e MIDI compresi.
 Lavorano dall'alto in basso, nell'ordine delle tendine. La tendina **Effetti** ha *Eco*,
 *Riverbero*, *Lo-fi* e *Canone* del livello. Ogni tendina ha la spunta nell'intestazione.
+
+Gli **effetti performance**, come il pad DJ di GarageBand o Beat Repeat di Ableton, seguono
+il BPM: *Ripetitore* (ripete il frammento sotto la testina, da 1/2 a 1/32 di battito),
+*Gate / Tremolo* (volume a scatti, ondeggiante, o la "pompa" di un sidechain), *Stop disco*
+(il disco frena fino a fermarsi, a ogni ciclo o dove lo animi) e *Varispeed* (altezza e tempo
+insieme, come un giradischi). Le loro quantità si possono animare: con il pulsante di
+registrazione (auto-keying) della Timeline acceso, ogni modifica diventa un keyframe, da
+ritoccare poi nel Graph Editor. **Dal vivo** fa partire la riproduzione: tieni premuti
+1 Ripetitore, 2 Gate, 3 Stop disco, 4 Varispeed (muovendo il mouse a destra o a sinistra);
+quello che suoni diventa keyframe ed Esc finisce. Il suono è ricalcolato alla fine della
+ripresa, non in tempo reale.
 **Copia / Incolla** (icone nell'intestazione *Livelli*, o nel menu ▾) portano lettura,
 armonia, modificatori ed effetti su un altro livello o su tutti.
 
@@ -246,6 +265,30 @@ intonato sulla nota base. **Libreria**: un SoundFont (`.sf2`) o uno strumento SF
 con scelta del preset; librerie libere: GeneralUser GS, FluidR3 (SF2), Versilian VCSL (SFZ,
 CC0) — vedi [RESEARCH.md](RESEARCH.md). Ogni strumento ha anche i suoi effetti (scheda Materiale). Nel MIDI le percussioni usano
 le note General MIDI della batteria.
+
+### La Voce (Chimera)
+
+**Shift+A → Doodle Music → Composizione Voce** crea una tavola con lo strumento **Voce**:
+una voce umana simulata da [Chimera](https://github.com/jamesondh/chimera-vocal-synth)
+(polmoni, corde vocali, gola, bocca e naso, senza campioni). La Voce si può anche aggiungere
+a qualsiasi composizione con *+ Strumento → Voci e pad*.
+
+- Nel pannello **Voce** del livello si scrive il **Testo**: ogni tratto è una nota e canta una
+  sillaba, da sinistra a destra (`can-ta-re` o `cantare`, è lo stesso). Un trattino da solo
+  (`ca - sa`) tiene la vocale su un'altra nota; le note in più cantano "la".
+- **Canto** o **Parlato**: nel Parlato ogni tratto dice la frase successiva, alla sua altezza
+  e nella sua durata.
+- **Lingua**: italiano (lettore dell'add-on), inglese, turco, finlandese o IPA; coreano,
+  giapponese (kana) e russo si riconoscono dalla scrittura.
+- **Donna** e **Bambino** cambiano il corpo della voce con continuità; **Vibrato** sulle note
+  tenute. Lo spessore del tratto è il volume.
+- Una voce è una gola sola: nello stesso livello la nota che parte taglia quella prima. Per un
+  coro, più livelli.
+
+Il motore è il file WebAssembly di Chimera (`chimera/chimera.wasm`, MIT), eseguito con la wheel
+`wasmtime`: circa 2,5 volte più veloce del tempo reale per livello. Il disegno dal vivo e la
+tastiera usano il Coro; senza `wasmtime` la Voce suona come il Coro. Nella web app per ora la
+Voce è il Coro. `python tools/build_chimera.py` ricompila il motore.
 
 ### Preferences dell'add-on
 
@@ -455,7 +498,7 @@ pagina il messaggio `{ doodlePencil: "squeeze" }`.
 - Senza *Sezioni da keyframe* viene letto solo il keyframe attivo all'inizio della scena.
 - Le librerie SF2/SFZ usano un campione per tasto (niente strati di velocity né inviluppi
   del SoundFont).
-- Con *Usa modificatori* vengono letti i tratti del frame corrente.
+- Con *Modificatori di Blender* vengono letti i tratti del frame corrente.
 - Gli effetti visivi (shader effects) non cambiano il suono.
 - La Chitarra non fa glissandi in modalità ottica.
 
@@ -465,7 +508,7 @@ I test usano Blender come modulo Python (`bpy` da PyPI):
 
 ```bash
 python -m venv .venv
-.venv/bin/pip install bpy==5.3.0 pytest
+.venv/bin/pip install bpy==5.3.0 pytest wasmtime
 .venv/bin/python -m pytest
 python tools/build_zip.py          # -> dist/grease_pencil_to_music-<versione>-windows_x64.zip
 ```
@@ -474,11 +517,17 @@ Vedi [DESIGN.md](DESIGN.md) per decisioni e roadmap, [RESEARCH.md](RESEARCH.md) 
 
 ## Licenza
 
-GPL-3.0-or-later. La visualizzazione nella Timeline si ispira a
+GPL-3.0-or-later. La voce dello strumento Voce è
+[Chimera](https://github.com/jamesondh/chimera-vocal-synth) di Jameson Hodge (MIT), con il
+dizionario di pronuncia CMU (licenza BSD); vedi `grease_pencil_to_music/chimera/`. La wheel
+[wasmtime](https://github.com/bytecodealliance/wasmtime-py) è Apache-2.0.
+La visualizzazione nella Timeline si ispira a
 [Timeline Audio Visualizer](https://github.com/OwOpq/timeline-audio-visualizer) (GPL-3.0).
 
 Gli strumenti campionati e le percussioni registrate della web app
 vengono da [VS Chamber Orchestra: Community Edition](https://github.com/sgossner/VSCO-2-CE)
 di Versilian Studios (Sam Gossner, Simon Dalzell; pianoforte verticale di Simon Dalzell, Ivy
 Audio), in pubblico dominio (CC0 1.0); `tools/build_samples.py` li converte in
-`docs/app/samples/`.
+`docs/app/samples/`. La batteria acustica (con le bacchette e con le spazzole jazz) viene da
+[Big Rusty Drums](https://github.com/sfzinstruments/karoryfer.big-rusty-drums) di Karoryfer
+Samples, anch'essa in pubblico dominio (CC0 1.0); la converte `tools/build_drums.py`.

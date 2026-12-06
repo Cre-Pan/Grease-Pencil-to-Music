@@ -949,5 +949,22 @@
  "tracce oltre il limite di 16 livelli": "tracks past the 16-layer limit",
  "Tastiera MIDI": "MIDI keyboard",
  "Apri un file .mid (anche da GarageBand, o trascinalo qui): scegli quali tracce, con quale strumento, e se fare una nuova composizione o aggiungere livelli. Il pedale di risonanza del file allunga le note.": "Open a .mid file (also from GarageBand, or drag it here): choose which tracks, with which instrument, and whether to make a new composition or add layers. The file's sustain pedal lengthens the notes.",
- "Con Chrome o Edge: velocity e pedale di risonanza; i pad della batteria (canale 10) suonano il Beat e, in Pad, registrano nel pattern.": "With Chrome or Edge: velocity and sustain pedal; drum pads (channel 10) play the Beat and, in Pad, record into the pattern."
+ "Con Chrome o Edge: velocity e pedale di risonanza; i pad della batteria (canale 10) suonano il Beat e, in Pad, registrano nel pattern.": "With Chrome or Edge: velocity and sustain pedal; drum pads (channel 10) play the Beat and, in Pad, record into the pattern.",
+ "Filtro": "Filter",
+ "Spento": "Off",
+ "Preset": "Presets",
+ "P. basso": "Low pass",
+ "P. alto": "High pass",
+ "P. banda": "Band pass",
+ "Passa basso": "Low pass",
+ "Passa alto": "High pass",
+ "Passa banda": "Band pass",
+ "Sott'acqua": "Underwater",
+ "Telefono": "Telephone",
+ "Radio lontana": "Distant radio",
+ "Fischio": "Whistle",
+ "Pad del filtro: X = Cutoff, Y = Risonanza": "Filter pad: X = Cutoff, Y = Resonance",
+ "Mix": "Mix",
+ "Cutoff": "Cutoff",
+ "Risonanza": "Resonance"
 }
