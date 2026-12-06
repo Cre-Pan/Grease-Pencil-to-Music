@@ -179,9 +179,9 @@ def word_phones(word):
             i += 1
             continue
         if ch == "r":
-            add("r" if nxt == "r" or (phones and phones[-1]["ipa"] == "r") else "ɾ", "r")
-            if phones[-1]["long"]:
-                phones[-1]["ipa"] = "r"
+            # Rolled: a single r is a tap in speech, but Chimera's tap is heard as t or d
+            # (campanaro → "campanato"); its trill is heard as r, sung and said (0.0.60).
+            add("r", "r")
             i += 1
             continue
         simple = {"b": "b", "d": "d", "f": "f", "k": "k", "l": "l", "m": "m", "n": "n",
@@ -190,7 +190,19 @@ def word_phones(word):
             add(simple[ch], ch, vowel=ch == "y")
         i += 1
     _semivowels(phones)
+    _assimilate_nasals(phones)
     return phones, stressed
+
+
+NASAL_PLACE = {"k": "ŋ", "g": "ŋ", "p": "m", "b": "m", "m": "m", "f": "ɱ", "v": "ɱ"}
+
+
+def _assimilate_nasals(phones):
+    """n takes the place of the consonant after it: anche [ŋk], campo/un po' [mp],
+    inverno [ɱv] (0.0.60)."""
+    for k in range(len(phones) - 1):
+        if phones[k]["ipa"] == "n" and not phones[k]["long"]:
+            phones[k]["ipa"] = NASAL_PLACE.get(phones[k + 1]["ipa"], "n")
 
 
 def _semivowels(phones):
@@ -265,8 +277,11 @@ def _stress(syllables, stressed, word):
     return len(syllables) - 2
 
 
+DENTAL = {"t": "t̪"}  # Italian t is dental: heard better than the alveolar [t] (0.0.60)
+
+
 def _consonant(phone, sung, first_onset):
-    seg = {"ipa": phone["ipa"]}
+    seg = {"ipa": DENTAL.get(phone["ipa"], phone["ipa"])}
     if phone["ipa"] in STOPS:
         seg.update(aspirated=True, vot=STOP_VOT, shortRamp=True)
     if phone["long"] and first_onset:
@@ -380,5 +395,6 @@ def phrases(text):
                 if segments:
                     segments[-1]["wordEnd"] = True
         if segments:
-            result.append({"segments": segments, "intonation": "statement", "pause": 0.3})
+            result.append({"segments": segments, "intonation": "statement", "pause": 0.3,
+                           "text": chunk.strip()})
     return result

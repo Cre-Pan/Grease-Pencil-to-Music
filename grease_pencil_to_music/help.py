@@ -72,7 +72,10 @@ gola, bocca e naso, senza campioni.
   altezza e stando nella sua lunghezza.
 - **Donna** e **Bambino** cambiano il corpo della voce, con continuità.
 - **Lingua**: italiano, inglese, turco, finlandese o IPA. Coreano, giapponese (kana) e
-  russo si riconoscono dalla scrittura.
+  russo si riconoscono dalla scrittura. La lingua cambia come si legge il testo:
+  scrivi il testo nella lingua che scegli.
+- **Nella Timeline** le parole cantate sono sottotitoli in una riga in alto, ognuna
+  sopra la sua nota (*Mostra → Testi della Voce* nel menu della Timeline).
 
 Lo spessore del tratto è il volume. Il disegno dal vivo e la tastiera usano il Coro;
 il canto vero arriva quando il suono viene rigenerato.

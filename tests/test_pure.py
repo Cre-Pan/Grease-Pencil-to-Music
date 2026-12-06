@@ -558,6 +558,69 @@ def test_timeline_fits_the_drum_rows():
     assert timeline.pitch_range(data) == (36, 60)  # a note below the board stays visible
 
 
+def test_timeline_percussion_get_their_own_row_at_the_bottom():
+    """Percussion hits go to a row of their own under the notes, one lane per sound
+    (kick at the bottom), and do not stretch the rows of the melody."""
+    kick, hat = (36, "KICK"), (42, "HIHAT")
+    data = {"notes": [(0.0, 1.0, 60, (1, 0, 0), "Piano", 100, None),
+                      (1.0, 2.0, 64, (1, 0, 0), "Piano", 100, None),
+                      (0.0, 0.05, 20, (0, 1, 0), "Batteria", 100, kick),
+                      (0.5, 0.55, 90, (0, 0, 1), "Batteria", 100, hat)],
+            "low": 60, "high": 72}
+    assert timeline.pitch_range(data) == (20, 90)  # without the row: everything mixed
+    assert timeline.pitch_range(data, skip_drums=True) == (60, 72)
+    lanes = timeline.drum_lanes([data, {"notes": [(0.0, 1.0, 60, (1, 0, 0))]}])
+    assert lanes == {kick: 0, hat: 1}
+    (ny0, ny1), strip = timeline.split_band(0.0, 100.0, len(lanes))
+    assert strip[0] == 0.0 and strip[1] < ny0 and ny1 == 100.0
+    assert timeline.split_band(0.0, 100.0, 0) == ((0.0, 100.0), None)
+    parts = timeline.note_geometry(data, 0.0, 24.0, lambda f: np.asarray(f) * 10.0, 2000,
+                                   ny0, ny1, drums=(strip[0], strip[1], lanes))
+
+    def ys(rgb):
+        found = [v for p, v, c, _w, _lw in parts if p == "TRIS" and c == rgb]
+        return np.concatenate(found)[:, 1]
+    melody, kicks, hats = ys((1, 0, 0)), ys((0, 1, 0)), ys((0, 0, 1))
+    assert melody.min() >= ny0 - 1e-4 and melody.max() <= ny1 + 1e-4
+    assert kicks.min() >= strip[0] - 1e-4 and kicks.max() <= strip[1] + 1e-4
+    assert hats.min() >= kicks.max() - 1e-4 and hats.max() <= strip[1] + 1e-4  # kick lowest
+    widths = [np.ptp(v[:, 0]) for p, v, c, _w, _lw in parts if c == (0, 1, 0)]
+    assert min(widths) >= timeline.DRUM_HIT_PIXELS - 1e-4  # a short hit stays visible
+    background = timeline.drum_row_geometry(strip, 2000, (1.0, 1.0, 1.0), 1.0)
+    assert [p for p, _v, _c in background] == ["TRIS", "LINES"]
+
+
+def test_timeline_lyrics_get_a_row_at_the_top():
+    """0.0.60: the words of the Voce are subtitles in a row at the top of the overlay,
+    one block per syllable over its note; a text too long for its block is cut."""
+    (ny0, ny1), row = timeline.split_lyrics(0.0, 100.0, True)
+    assert row[1] == 100.0 and row[0] > ny1 and ny0 == 0.0
+    assert timeline.split_lyrics(0.0, 100.0, False) == ((0.0, 100.0), None)
+    assert timeline.split_lyrics(0.0, 30.0, True) == ((0.0, 30.0), None)  # no room
+    # with the percussion row too: words on top, drums at the bottom, notes between
+    (my0, my1), strip = timeline.split_band(ny0, ny1, 3)
+    assert strip[0] == 0.0 and strip[1] < my0 and my1 == ny1 < row[0]
+
+    def measure(text):
+        return 6.0 * len(text)
+    assert timeline.fit_text("can-", 100, measure) == "can-"
+    assert timeline.fit_text("buongiorno", 40, measure) == "buong" + timeline.ELLIPSIS
+    assert timeline.fit_text("buongiorno", 5, measure) == ""
+    lyrics = [(0.0, 0.5, "can-", (1, 0, 0), "Voce"), (0.5, 1.0, "ta-", (1, 0, 0), "Voce"),
+              (1.0, 3.0, "re", (1, 0, 0), "Voce"), (50.0, 51.0, "fuori", (1, 0, 0), "Voce")]
+    blocks, labels = timeline.lyric_geometry(lyrics, 0.0, 24.0, lambda f: np.asarray(f) * 4.0,
+                                             500, row[0], row[1], measure)
+    assert [text for _x, _y, text in labels] == ["can-", "ta-", "re"]  # 51 s is off screen
+    vertices = np.concatenate([v for v, _rgb in blocks])
+    assert vertices[:, 1].min() >= row[0] - 1e-4 and vertices[:, 1].max() <= row[1] + 1e-4
+    assert all(row[0] < y < row[1] for _x, y, _t in labels)
+    xs = [x for x, _y, _t in labels]
+    assert xs == sorted(xs) and xs[1] >= 0.5 * 24 * 4  # each word over its own note
+    green = timeline.lyric_geometry(lyrics[:1], 0.0, 24.0, lambda f: np.asarray(f) * 4.0,
+                                    500, row[0], row[1], measure, lambda layer: (0, 1, 0))[0]
+    assert green[0][1] == (0.0, 1.0, 0.0)  # the layer's colour
+
+
 def test_timeline_notes_many_are_fast():
     import time
     notes = [(i * 0.01, i * 0.01 + 0.2, 40 + i % 40, (1, 0, 0), f"L{i % 5}", i % 127)

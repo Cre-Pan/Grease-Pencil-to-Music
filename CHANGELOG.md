@@ -425,6 +425,35 @@ Bug corretti e suono ricalcolato più in fretta.
   da ~48 a ~30 ms con le clip per livello), con esattamente gli stessi campioni di prima. Si
   sente quando cambi volume, pan, opacità o disegni un tratto.
 
+## 0.0.60
+
+- **Testi della Voce nella Timeline**: le parole cantate dalla Composizione Voce compaiono come
+  sottotitoli in una riga in alto, sopra le note (le percussioni restano nella loro riga in
+  basso). Un blocchetto per sillaba, sopra la nota che la canta: `can-` `ta-` `re`; una sillaba
+  tenuta su più note (melisma) allunga il suo blocchetto, le note oltre il testo mostrano "la".
+  Nel Parlato ogni tratto mostra la frase che dice. Il testo troppo lungo per il suo blocchetto
+  si accorcia con i puntini. Si spegne da *Mostra → Testi della Voce* nel menu della Timeline.
+- **Italiano più chiaro nella Voce**: la r è vibrata (la r battuta di Chimera si sentiva come t o
+  d: "campanaro" diventava "campanato"), la t è dentale come in italiano e la n prende il posto
+  della consonante dopo (anche [ŋk], campo [mp], inverno [ɱv]). Misurato con un riconoscitore
+  vocale su 12 frasi cantate e 8 dette, voce maschile e femminile: errori sulle lettere dal 26% al
+  22% nel canto e dal 10% al 7% nel parlato.
+- **Voce dal testo, la lingua scelta conta**: su Windows si cercano anche le voci moderne
+  (Impostazioni → Ora e lingua → Voce), non solo quelle classiche; se il computer non ha una voce
+  della lingua scelta compare un messaggio che dice quali voci ci sono (prima parlava con la voce
+  italiana, e il cambio di lingua sembrava non funzionare). Su macOS si usa una voce installata
+  della lingua scelta, qualunque sia il suo nome.
+
+## 0.0.59
+
+- **Riga delle percussioni nella Timeline**: le note disegnate nella Timeline (pulsante con la
+  nota musicale accanto a Overlays) mettono i colpi di percussione in una riga a parte in basso,
+  con uno sfondo leggero e una linea sopra. Dentro la riga c'è una corsia sottile per ogni suono,
+  dalla cassa in basso ai piatti in alto (ordine General MIDI), condivisa da tutte le
+  composizioni mostrate. Le note dello strumento melodico restano sopra e non vengono più
+  schiacciate dai colpi fuori tavola; un colpo breve resta comunque un blocchetto visibile. Le
+  percussioni intonate (marimba, xilofono, vibrafono...) restano tra le note.
+
 ## 0.0.58
 
 - **Batteria acustica vera**: 18 colpi registrati da *Big Rusty Drums* di Karoryfer Samples

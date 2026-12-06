@@ -1873,8 +1873,26 @@ def timeline_data(result, settings):
     top = max(float(peaks.max()) if len(peaks) else 0.0, 1e-6)
     data = timeline_notes(result.notes, result.curves, settings)
     data.update({"peaks": (peaks / top).astype(np.float32), "rate": PEAKS_PER_SECOND,
-                 "length": result.duration or settings.length})
+                 "length": result.duration or settings.length,
+                 "lyrics": timeline_lyrics(result.lyrics)})
     return data
+
+
+def timeline_lyrics(lyrics):
+    """The words of the Voce for the Timeline overlay (see timeline.lyric_geometry):
+    ``(start, end, text, color, layer)``, in the instrument's color."""
+    rgb = synth.get_instrument(voice.IDENT).color
+    return [(start, end, text, rgb, layer) for start, end, text, layer in lyrics]
+
+
+def drum_lane(ident, pitch):
+    """Lane key of a percussion hit in the Timeline's percussion row: ``(General MIDI
+    drum note, instrument)``, so that the lanes go from the kick up to the cymbals; None
+    for an instrument with pitch (it stays among the notes)."""
+    inst = synth.get_instrument(ident)
+    if inst.gm_program >= 0:
+        return None
+    return (int(synth.midi_drum_note(ident, pitch)), inst.ident)
 
 
 def timeline_notes(notes, curves, settings):
@@ -1888,8 +1906,8 @@ def timeline_notes(notes, curves, settings):
             found = colors[ident] = synth.get_instrument(ident).color
         return found
     bit = beat.is_beat(settings)
-    return {"notes": [(n.start, n.end, n.pitch, color(n.instrument), n.layer, n.velocity)
-                      for n in notes],
+    return {"notes": [(n.start, n.end, n.pitch, color(n.instrument), n.layer, n.velocity,
+                       drum_lane(n.instrument, n.pitch)) for n in notes],
             "curves": [(curve[0], curve[1], color(curve[2]),
                         curve[3] if len(curve) > 3 else "") for curve in curves],
             "curve_rate": interpret.CONTROL_RATE / 4,

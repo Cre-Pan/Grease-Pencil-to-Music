@@ -4595,6 +4595,20 @@ def test_timeline_notes_preview_and_layer_colors(comp):
     assert data["peaks"] is not None and len(data["notes"]) == len(result.notes) == 2
 
 
+def test_timeline_percussion_lanes(comp):
+    """The Timeline puts percussion hits in their own row: each carries its lane key."""
+    engine = sub("engine")
+    assert engine.drum_lane("SINE", 60) is None
+    assert engine.drum_lane("KICK", 50) == (36, "KICK")
+    assert engine.drum_lane("DRUM", 42) == (42, "DRUM")  # generic drums: by row
+    material = comp.material_slots[0].material
+    material.gp2m_instrument = "KICK"
+    add_stroke(comp, 0, line(comp, 1.0, 1.2, 60))
+    engine.regenerate(comp)
+    notes = engine.state(comp)["timeline"]["notes"]
+    assert notes and all(note[6] == (36, "KICK") for note in notes)
+
+
 def test_performance_effects_render_and_autokey(comp):
     """Ripetitore, Gate, Stop disco and Varispeed reach the layer's sound; with the
     record button on, changing their amount keys it at the current frame."""
@@ -4874,6 +4888,14 @@ def test_voice_composition_sings_the_layer_text(addon):
         assert result.errors == 0
         rate, samples = read_wav(sub("engine").find_strip(bpy.context.scene, obj).sound.filepath)
         assert np.abs(samples[int(1.0 * rate):int(1.2 * rate)]).max() > 500
+        # 0.0.60: the words sung are in the Timeline overlay, one block per note.
+        assert [item[2] for item in result.lyrics] == ["can-", "ta-"]
+        lyrics = sub("engine").state(obj)["timeline"]["lyrics"]
+        assert [(text, layer_name) for _a, _b, text, _rgb, layer_name in lyrics] == [
+            ("can-", layer.name), ("ta-", layer.name)]
+        settings.voice_language = "EN"  # the language is read again: a new sound
+        english = sub("engine").regenerate(obj)
+        assert english.key != result.key
         # The panel draws (the Voce sub-panel only for a layer with the Voce).
         for panel in ("GP2M_PT_data_layer_voice", "GP2M_PT_view_layer_voice"):
             assert hasattr(bpy.types, panel)

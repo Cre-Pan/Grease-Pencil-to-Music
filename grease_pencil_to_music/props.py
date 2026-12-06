@@ -1326,6 +1326,10 @@ class GP2M_TimelineSettings(bpy.types.PropertyGroup):
                              description="Blocchetti delle note, come un piano roll")
     show_optical: BoolProperty(name="Flusso ottico", default=True, update=_timeline_changed,
                                description="Curve di altezza dei tratti in lettura ottica")
+    show_lyrics: BoolProperty(name="Testi della Voce", default=True,
+                              update=_timeline_changed,
+                              description="Le parole cantate (o dette) dalla Voce, come "
+                              "sottotitoli in una riga in alto, ognuna sopra la sua nota")
     color_by_layer: BoolProperty(name="Colore del livello", default=True,
                                  update=_timeline_changed,
                                  description="Note e curve prendono il colore del livello "

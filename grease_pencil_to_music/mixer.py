@@ -244,6 +244,7 @@ class RenderResult:
     errors: int = 0  # strokes / voices skipped because they could not be rendered
     stems: list = field(default_factory=list)  # [(layer name, audio)] when asked: they add up to audio
     layers: list = field(default_factory=list)  # [LayerSound] before the master bus (render only)
+    lyrics: list = field(default_factory=list)  # (start, end, text, layer): the words sung
 
 
 @dataclass
@@ -259,6 +260,7 @@ class LayerSound:
     errors: int = 0
     base_key: str = ""  # like key, without the volume: the same sound at any volume
     scale: float = 1.0  # the volume of this sound (layer and master volume)
+    lyrics: list = field(default_factory=list)  # (start, end, text, layer) of its Voce
 
 
 def _nbytes(value):
@@ -674,7 +676,8 @@ def _render_voice(strokes, settings, spec, mapping, radius_ref, sample_rate, con
                   mode, transpose, errors):
     """The Voce strokes of a layer. Each instrument (chain of effects) is one singer.
 
-    Returns ``(stroke keys, [(fx, rendered)], notes)``."""
+    Returns ``(stroke keys, [(fx, rendered)], notes, lyrics)``: ``lyrics`` the
+    ``(start, end, text)`` each singer sings (see :func:`voice.lyric_blocks`)."""
     keys, notes, groups = [], [], {}
     for index, stroke in enumerate(strokes):
         key, interp = _interpret_stroke(stroke, spec, mapping, _voice_mode(mode), "TONAL",
@@ -682,7 +685,7 @@ def _render_voice(strokes, settings, spec, mapping, radius_ref, sample_rate, con
         keys.append(key)
         notes.extend(interp.notes)
         groups.setdefault(stroke.fx, []).append((index, key, stroke, interp))
-    parts = []
+    parts, lyrics = [], []
     for fx, members in groups.items():
         sung = [voice.SungNote(n.start, n.end, n.pitch, n.velocity, index)
                 for index, _key, _stroke, interp in members for n in interp.notes]
@@ -696,13 +699,15 @@ def _render_voice(strokes, settings, spec, mapping, radius_ref, sample_rate, con
         value = _voice_cache.get(vkey)
         if value is None:
             try:
-                value = _sing(sung, windows, settings, spec, sample_rate, gain)
+                value = (_sing(sung, windows, settings, spec, sample_rate, gain),
+                         voice.lyric_blocks(sung, windows, settings))
                 _voice_cache.put(vkey, value)
             except Exception as error:  # noqa: BLE001 - the other strokes still play
                 errors.add(error, "voice")
-                value = []
-        parts.append((fx, value))
-    return keys, parts, notes
+                value = ([], voice.lyric_blocks(sung, windows, settings))
+        parts.append((fx, value[0]))
+        lyrics.extend(value[1])
+    return keys, parts, notes, lyrics
 
 
 def render_layers(layers, spec, mapping, sample_rate=44100, loop=True, master_volume=0.8,
@@ -730,7 +735,7 @@ def render_layers(layers, spec, mapping, sample_rate=44100, loop=True, master_vo
         voice_settings = layer.voice or voice.VoiceSettings()
         stroke_keys = []
         stroke_results = []  # (instrument fx, rendered voices)
-        notes, curves, voice_count = [], [], 0
+        notes, curves, voice_count, lyrics = [], [], 0, []
         copies = [(k * layer.canon_transpose, int(round(k * layer.canon_delay * sample_rate)))
                   for k in range(max(1, layer.canon_voices))]
         legato = layer.mode in interpret.LEGATO_MODES
@@ -750,9 +755,11 @@ def render_layers(layers, spec, mapping, sample_rate=44100, loop=True, master_vo
 
         for transpose, shift in copies:
             if voice_strokes:
-                keys, parts, part_notes = _render_voice(
+                keys, parts, part_notes, sung = _render_voice(
                     voice_strokes, voice_settings, spec, mapping, radius_ref, sample_rate,
                     ctx_key, layer.mode, transpose, errors)
+                if not shift:  # the words of the voice (a canon repeats them: not shown)
+                    lyrics.extend((start, end, text, layer.name) for start, end, text in sung)
                 stroke_keys.extend((key, shift) for key in keys)
                 for index, (fx, rendered) in enumerate(parts):
                     add(fx, rendered, part_notes if index == 0 else [], [], shift)
@@ -820,7 +827,8 @@ def render_layers(layers, spec, mapping, sample_rate=44100, loop=True, master_vo
                                    digest_size=16).hexdigest()
         curves = [(start, pitch, ident, layer.name) for start, pitch, ident, *_rest in curves]
         sounds.append(LayerSound(layer.name, audio, sound_key, notes, curves, voice_count,
-                                 errors.count - errors_before, base_key, float(scale)))
+                                 errors.count - errors_before, base_key, float(scale),
+                                 sorted(lyrics)))
     return sounds
 
 
@@ -856,7 +864,8 @@ def mix_layers(sounds, spec, mapping, sample_rate=44100, loop=True, master_fx=No
         sum(sound.voices for sound in sounds), curves,
         errors=sum(sound.errors for sound in sounds),
         stems=[(sound.name, out) for sound, out in zip(sounds, outs)] if stems else [],
-        layers=list(sounds))
+        layers=list(sounds),
+        lyrics=sorted(item for sound in sounds for item in sound.lyrics))
 
 
 def render(layers, spec, mapping, sample_rate=44100, loop=True, master_volume=0.8,
@@ -897,7 +906,7 @@ def sequence(parts, length, sample_rate, loop=True, master_fx=None, stems=False,
     total = max((end for _start, end, _r in parts), default=length)
     total_n = max(1, int(round(total * sample_rate)))
     tracks = {}  # layer name (None = the mix) -> audio
-    notes, curves, keys, voices, errors = [], [], [], 0, 0
+    notes, curves, keys, voices, errors, lyrics = [], [], [], 0, 0, []
     fade_n = max(1, int(SECTION_FADE * sample_rate))
 
     def place(name, offset, chunk):
@@ -937,6 +946,9 @@ def sequence(parts, length, sample_rate, loop=True, master_fx=None, stems=False,
             for curve in result.curves:
                 if shift + curve[0] < limit:
                     curves.append((shift + curve[0],) + tuple(curve[1:]))
+            for begin_at, end_at, text, layer in result.lyrics:
+                if shift + begin_at < limit:
+                    lyrics.append((shift + begin_at, min(shift + end_at, limit), text, layer))
     if not tracks:
         tracks[None] = np.zeros((total_n, 2), dtype=np.float32)
     for name, envelope in envelopes.items():
@@ -961,4 +973,5 @@ def sequence(parts, length, sample_rate, loop=True, master_fx=None, stems=False,
     return RenderResult(master, sample_rate, notes, key, voices, curves, duration=total,
                         sections=tuple(start for start, _end, _r in parts), errors=errors,
                         stems=[(name, out) for name, out in zip(names, outs)
-                               if name is not None] if stems else [])
+                               if name is not None] if stems else [],
+                        lyrics=sorted(lyrics))
