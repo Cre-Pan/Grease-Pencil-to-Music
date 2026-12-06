@@ -34,7 +34,7 @@ colore = voce).
 | Ascolto | per scena: tutte insieme, solo l'attiva, una dopo l'altra (strip spostate, testina con offset) |
 | Scala oggetto | X = durata del loop, Z = ottave; la scala torna a 1 a fine trasformazione |
 | Edit / Sculpt Mode | qualsiasi modifica ai tratti rigenera il suono |
-| Modificatori GP | ignorati per default (avviso), letti con "Usa modificatori"; gli effetti visivi non suonano |
+| Modificatori GP | ignorati per default (avviso), letti con "Modificatori di Blender" (Scala e ritmo); gli effetti visivi non suonano |
 | Dipendenze | NumPy e `aud` di Blender; unica wheel inclusa: `rtmidi2` (MIT) per le tastiere MIDI |
 | Nuova composizione | vuota, un livello e uno strumento (Preferences per cambiare) |
 | Web app | stesso progetto: import/export del .json della web app (`web_project.py` puro, `web_io.py` in Blender) |

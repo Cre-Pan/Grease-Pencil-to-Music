@@ -251,7 +251,7 @@ def _wanted(context):
 
 
 class GP2M_OT_select_copies(bpy.types.Operator):
-    """Box / lasso select that also takes the copies of Array and Simmetria"""
+    """Selezione a riquadro o a lazo che prende anche le copie di Array e Simmetria"""
 
     bl_idname = "gp2m.select_copies"
     bl_label = "Seleziona anche le copie"

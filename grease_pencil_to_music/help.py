@@ -136,6 +136,66 @@ Lavorano sempre in quest'ordine, dall'alto in basso:
 **Copia / Incolla** (nell'intestazione *Livelli* o nel menu ▾ della lista)
 portano lettura, armonia, modificatori ed effetti da un livello agli altri.
 """,
+    "BOARD": """\
+## Tavola e tempo
+
+- **Tempo**: BPM e durata del loop. *Segui In/Out* fa durare la composizione da
+  Start a End della scena. **Loop** fa rientrare le code (eco, riverbero, note
+  lunghe) dall'inizio; **Sezioni da keyframe** fa di ogni keyframe una sezione
+  che ripete il suo disegno fino al keyframe dopo.
+- **Estensione**: la nota più bassa e le ottave. *Mostra / Nascondi* aggiunge o
+  toglie un'ottava in cima o in fondo senza spostare il disegno: suona uguale.
+  Nella composizione ritmica qui ci sono le **corsie**, una percussione ciascuna.
+- **Aspetto**: etichette, opacità e misure della tavola. Cambiano solo il
+  disegno, mai il suono.
+
+Il pulsante ↻ nell'intestazione ricrea tavola, tastiera, etichette e testina.
+""",
+    "EFFECTS": """\
+## Effetti del livello
+
+Si applicano al suono del livello, dall'alto in basso; la spunta
+nell'intestazione li accende e li spegne. Ogni effetto comincia con
+**Quantità** (quanto si sente), poi le sue regolazioni. Quasi tutti si possono
+animare con i keyframe (anche dal *Graph Editor*).
+
+- **Eco**, **Riverbero**, **Lo-fi**: lo spazio e la grana del suono.
+- **Intonazione**, **Distorsione**, **Voce**, **Modulazione**, **Filtro**: il
+  colore del suono. Il filtro si suona anche col *Pad XY*.
+- **Canone**: il livello si ripete in altre voci che entrano una dopo l'altra.
+- **Ripetitore**, **Gate / Tremolo**, **Stop disco**, **Varispeed**: effetti a
+  tempo, da suonare anche **dal vivo** (tasti 1-4 mentre la scena suona).
+
+Anche ogni strumento ha Eco, Riverbero e Lo-fi (*Materiale → Effetti dello
+strumento*): lì non c'è la spunta, una quantità a zero è spenta.
+""",
+    "MIX": """\
+## Mix
+
+- **Volume**: il volume di tutta la composizione.
+- **Ambiente del riverbero**: la sala di tutti i riverberi della composizione
+  (Sala, Stanza, Auditorium, Chiesa), come nella web app.
+- **Suono finito**: ambiente comune, compressore e limiter sul mix, perché il
+  suono resti pieno e non distorca mai. *Ambiente* dice quanto si sente la sala
+  che lega tutti i livelli.
+""",
+    "LISTEN": """\
+## Sequencer e ascolto
+
+**Ascolto** (per tutta la scena):
+
+- **Tutte insieme**: le composizioni suonano contemporaneamente.
+- **Solo l'attiva**: suona solo quella su cui stai disegnando.
+- **Una dopo l'altra**: in fila, nell'ordine scelto con *Ordine*.
+
+**Clip nel Sequencer**: ogni composizione è una meta-clip (con *Un canale per
+livello*, una clip per livello dentro). *Canale* 0 sceglie il primo libero;
+*In* e *Out* spostano e allungano la composizione come una clip, senza rifare
+il suono.
+
+Se il suono arriva in ritardo sull'immagine, *Riduci il ritardo dell'audio*
+abbassa il buffer audio di Blender.
+""",
     "EXPORT": """\
 ## Esporta
 
@@ -171,6 +231,10 @@ GP2M_PT_help_export = _help_panel("EXPORT")
 GP2M_PT_help_modifiers = _help_panel("MODIFIERS")
 GP2M_PT_help_table = _help_panel("TABLE")
 GP2M_PT_help_voice = _help_panel("VOICE")
+GP2M_PT_help_board = _help_panel("BOARD")
+GP2M_PT_help_effects = _help_panel("EFFECTS")
+GP2M_PT_help_mix = _help_panel("MIX")
+GP2M_PT_help_listen = _help_panel("LISTEN")
 
 
 def button(layout, key):
@@ -180,4 +244,5 @@ def button(layout, key):
 
 classes = (GP2M_PT_help_main, GP2M_PT_help_reading, GP2M_PT_help_instrument,
            GP2M_PT_help_export, GP2M_PT_help_modifiers, GP2M_PT_help_table,
-           GP2M_PT_help_voice)
+           GP2M_PT_help_voice, GP2M_PT_help_board, GP2M_PT_help_effects,
+           GP2M_PT_help_mix, GP2M_PT_help_listen)

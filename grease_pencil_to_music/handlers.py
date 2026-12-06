@@ -433,8 +433,9 @@ def _check_stack(obj):
 
 def _draw_stack_popup(menu, _context):
     layout = menu.layout
-    layout.label(text="Modificatori ed effetti non cambiano il suono:")
-    layout.label(text="attiva 'Usa modificatori' (Proprietà → Dati oggetto → Musica → Lettura).")
+    layout.label(text="I modificatori di Blender non cambiano il suono", icon="INFO")
+    layout.label(text="Per sentirli: Proprietà → Dati oggetto → Musica → Scala e ritmo → "
+                 "Modificatori di Blender")
 
 
 def _show_popups():
@@ -700,6 +701,8 @@ def on_load_post(*_args):
         _scene_timing[scene.name] = _timing(scene)
         _scene_preview[scene.name] = _preview(scene)
     _object_signature[0] = _signature()
+    for material in bpy.data.materials:  # instrument effects saved before 0.0.60
+        props.migrate_instrument_fx(material)
     for obj in compositions():
         for item in obj.data.gp2m_layers:  # files saved before 0.0.15
             if item.settings_version < props.SETTINGS_VERSION:

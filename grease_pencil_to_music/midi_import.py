@@ -136,7 +136,7 @@ class GP2M_OT_import_midi(bpy.types.Operator, ImportHelper):
 
 
 def menu_import(self, _context):
-    self.layout.operator(GP2M_OT_import_midi.bl_idname, text="MIDI → Grease Pencil (.mid)",
+    self.layout.operator(GP2M_OT_import_midi.bl_idname, text="Composizione musicale (.mid)",
                          icon="FILE_SOUND")
 
 

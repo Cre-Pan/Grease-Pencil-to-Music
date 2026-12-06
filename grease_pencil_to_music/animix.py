@@ -269,7 +269,7 @@ def fx_animated(owner, curves=None):
     curves = fcurves(owner.id_data) if curves is None else curves
     if not curves:
         return False
-    names = FX_PROPS + tuple(FX_GATES.values())
+    names = FX_PROPS + tuple(FX_GATES.values())  # checkboxes of layers and instruments
     return any(is_animated(owner, prop, curves) for prop in names if hasattr(owner, prop))
 
 
