@@ -364,6 +364,26 @@
   tenendo premuto uno strumento lo senti suonare di più: un accordo arpeggiato che resta, o un
   piccolo ritmo per le percussioni.
 
+## 0.0.61
+
+Bug corretti e suono ricalcolato più in fretta.
+
+- **Testina ferma con le sezioni a keyframe**: con tre o più keyframe (sezioni) la testina
+  blu e il riquadro col numero restavano fermi all'inizio e la console si riempiva di
+  `Error in PyDriver ... '(' was never closed`. Blender tiene solo 255 caratteri
+  dell'espressione di un driver e quella della testina cresceva di circa 110 caratteri per
+  sezione. Ora l'inizio della sezione corrente sta in una proprietà della composizione
+  (`gp2m_section_start`, con i keyframe delle sezioni sul suo driver) e l'espressione della
+  testina resta corta qualunque sia il numero di sezioni. Funziona sempre senza *Auto Run*
+  degli script Python.
+- **Effetti dal vivo** (tasti 1-4): se la composizione veniva eliminata mentre l'operatore era
+  attivo, ogni evento dava un errore Python; se Blender lo fermava (un file aperto) restavano il
+  timer e il testo nell'intestazione. Ora si chiude pulito.
+- **Master più veloce**: compressore, saturazione e limiter del master lavorano sul posto
+  invece di copiare la canzone a ogni passaggio: circa il 40% in meno di tempo (su 8 secondi
+  da ~48 a ~30 ms con le clip per livello), con esattamente gli stessi campioni di prima. Si
+  sente quando cambi volume, pan, opacità o disegni un tratto.
+
 ## 0.0.58
 
 - **Batteria acustica vera**: 18 colpi registrati da *Big Rusty Drums* di Karoryfer Samples

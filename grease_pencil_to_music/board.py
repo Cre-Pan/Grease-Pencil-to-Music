@@ -1156,12 +1156,13 @@ def _cursor_specs(s, index, text):
     return specs
 
 
-def _cursor_expression(comp):
+def _cursor_expression(comp, offset_frames=None, sections=None):
     from . import engine
     s = comp.gp2m
     st = engine.state(comp)
-    expression = _playhead_expression(s.seconds_width, st.get("offset_frames", 0),
-                                      st.get("sections"), s.length)
+    if offset_frames is None:
+        offset_frames, sections = st.get("offset_frames", 0), st.get("sections")
+    expression = _playhead_expression(s.seconds_width, offset_frames, sections, s.length)
     return f"{local_offset(s)[0]:.6f} + {expression}"
 
 
@@ -1181,14 +1182,14 @@ def _set_cursor_driver(comp, grid_gp, scene):
     _remove_cursor_driver(grid_gp)
     driver = grid_gp.driver_add(_cursor_path(), 0).driver
     driver.type = "SCRIPTED"
-    for name, prop in (("start", "frame_start"), ("fps", "render.fps"),
-                       ("base", "render.fps_base")):
-        var = driver.variables.new()
-        var.name = name
-        var.targets[0].id_type = "SCENE"
-        var.targets[0].id = scene
-        var.targets[0].data_path = prop
-    driver.expression = _cursor_expression(comp)
+    _add_scene_vars(driver, scene)
+    from . import engine
+    st = engine.state(comp)
+    has = _has_sections(st.get("sections"), comp.gp2m.length)
+    if has:
+        _sync_section_driver(comp.data, scene, st.get("offset_frames", 0), st.get("sections"),
+                             comp.gp2m.length)
+    _set_head_expression(driver, _cursor_expression(comp), comp.data, has)
 
 
 def _rewrite_layer(grid_gp, name, specs):
@@ -1385,42 +1386,151 @@ def _remove_legacy_children(comp):
                 bpy.data.curves.remove(data)
 
 
+SECTION_PROP = "gp2m_section_start"  # on the composition's data: start of the section
+SECTION_VAR = "sec"  # the variable of the playhead drivers that reads it
+
+
+def _time_expression(offset_frames):
+    """Seconds since the composition start (driver variables start, fps, base)."""
+    return f"(frame - start - {int(offset_frames)}) * base / fps"
+
+
+def _has_sections(sections, length):
+    return bool(sections) and len(sections) >= 2 and length > 0
+
+
 def _playhead_expression(seconds_width, offset_frames, sections=None, length=0.0):
     """x of the playhead: seconds since the composition start * seconds_width.
 
-    With keyframe sections the playhead restarts at every section and loops
-    inside it (only simple-expression functions: fmod and conditionals, so the
-    driver works even with Python auto-run disabled).
+    With keyframe sections the playhead restarts at every section and loops inside
+    it: the start of the current section is the variable ``sec`` (read from
+    :data:`SECTION_PROP`, see :func:`_sync_section_driver`). Blender keeps at most
+    255 characters of a driver's expression, so the sections cannot be spelled out in
+    it. Only simple-expression functions (fmod), so the driver works even with Python
+    auto-run disabled.
     """
-    t = f"(frame - start - {int(offset_frames)}) * base / fps"
-    if not sections or len(sections) < 2 or length <= 0:
+    t = _time_expression(offset_frames)
+    if not _has_sections(sections, length):
         return f"{t} * {seconds_width:.6f}"
-    expression = f"fmod({t}, {length:.6f})"
-    for begin in sections[1:]:
-        expression = (f"(fmod({t} - {begin:.6f}, {length:.6f}) if {t} >= {begin:.6f} "
-                      f"else {expression})")
-    return f"{expression} * {seconds_width:.6f}"
+    return f"fmod({t} - {SECTION_VAR}, {length:.6f}) * {seconds_width:.6f}"
+
+
+def _section_points(sections):
+    """Keyframes (seconds -> start of the section) of the step of the sections: 0 up to
+    the second section, then the start of each one."""
+    begins = [float(b) for b in sections[1:]]
+    return [(begins[0] - 1.0, 0.0)] + [(b, b) for b in begins]
+
+
+def _driver_scene(driver, fallback):
+    for var in driver.variables:
+        if var.name == "start" and var.targets[0].id is not None:
+            return var.targets[0].id
+    return fallback
+
+
+def _add_scene_vars(driver, scene):
+    for name, prop in (("start", "frame_start"), ("fps", "render.fps"),
+                       ("base", "render.fps_base")):
+        var = driver.variables.new()
+        var.name = name
+        var.targets[0].id_type = "SCENE"
+        var.targets[0].id = scene
+        var.targets[0].data_path = prop
+
+
+def _sync_section_driver(gp, scene, offset_frames, sections, length):
+    """The start of the current keyframe section, in seconds, as the custom property
+    :data:`SECTION_PROP` of ``gp``: a driver gives the seconds since the composition
+    start and its F-Curve (constant keyframes) turns them into the start of the
+    section they fall in. Removed without sections. Writes only what changed (it runs
+    at every update of the sound)."""
+    path = f'["{SECTION_PROP}"]'
+    data = gp.animation_data
+    curve = data.drivers.find(path) if data is not None else None
+    if not _has_sections(sections, length):
+        if curve is not None:
+            data.drivers.remove(curve)
+        if SECTION_PROP in gp:
+            del gp[SECTION_PROP]
+        return
+    if SECTION_PROP not in gp:
+        gp[SECTION_PROP] = 0.0
+    if curve is None:
+        curve = gp.driver_add(path)
+        for modifier in list(curve.modifiers):  # the default Generator
+            curve.modifiers.remove(modifier)
+        driver = curve.driver
+        driver.type = "SCRIPTED"
+        _add_scene_vars(driver, scene)
+    driver = curve.driver
+    expression = _time_expression(offset_frames)
+    if driver.expression != expression:
+        driver.expression = expression
+    points = _section_points(sections)
+    current = [(round(p.co[0], 6), round(p.co[1], 6), p.interpolation)
+               for p in curve.keyframe_points]
+    wanted = [(round(x, 6), round(y, 6), "CONSTANT") for x, y in points]
+    if current != wanted:
+        keys = curve.keyframe_points
+        while len(keys):
+            keys.remove(keys[0], fast=True)
+        keys.add(len(points))
+        for key, (x, y) in zip(keys, points):
+            key.co = (x, y)
+        curve.update()
+        for key in keys:  # after update(): it can reset the first one
+            key.interpolation = "CONSTANT"
+        curve.extrapolation = "CONSTANT"
+
+
+def _set_head_expression(driver, expression, comp_gp, wants):
+    """``driver.expression``, with the variable ``sec`` (the start of the section, on the
+    composition's data) when it ``wants`` it. Only what changed is written; a variable
+    that points to another data (a copied composition) points back."""
+    var = driver.variables.get(SECTION_VAR)
+    if wants:
+        if var is None:
+            var = driver.variables.new()
+            var.name = SECTION_VAR
+        target = var.targets[0]
+        if target.id_type != "GREASEPENCIL_V3":
+            target.id_type = "GREASEPENCIL_V3"
+        if target.id != comp_gp:
+            target.id = comp_gp
+        path = f'["{SECTION_PROP}"]'
+        if target.data_path != path:
+            target.data_path = path
+    if driver.expression != expression:
+        driver.expression = expression
+    if not wants and var is not None:
+        driver.variables.remove(var)
 
 
 def set_playhead_offset(comp, offset_frames, sections=None):
-    """Shift the playhead when the composition starts later (sequence mode)."""
+    """Shift the playhead when the composition starts later (sequence mode), and
+    follow the keyframe sections."""
     data = comp.data.animation_data
     if data is None:
         return
     curve = data.drivers.find(f'layers["{HEAD_LAYER}"].translation', index=0)
     if curve is None:
         return
+    scene = _driver_scene(curve.driver, bpy.context.scene)
+    has = _has_sections(sections, comp.gp2m.length)
+    if has:  # the property first: then the variables that read it
+        _sync_section_driver(comp.data, scene, offset_frames, sections, comp.gp2m.length)
     expression = _playhead_expression(comp.gp2m.seconds_width, offset_frames, sections,
                                       comp.gp2m.length)
-    if curve.driver.expression != expression:
-        curve.driver.expression = expression
+    _set_head_expression(curve.driver, expression, comp.data, has)
     grid = grid_object(comp)
     data = grid.data.animation_data if grid is not None and grid.data is not None else None
     curve = data.drivers.find(_cursor_path(), index=0) if data is not None else None
     if curve is not None:
-        expression = f"{local_offset(comp.gp2m)[0]:.6f} + {expression}"
-        if curve.driver.expression != expression:
-            curve.driver.expression = expression
+        _set_head_expression(curve.driver, _cursor_expression(comp, offset_frames, sections),
+                             comp.data, has)
+    if not has:  # the variables are gone: the property can go
+        _sync_section_driver(comp.data, scene, offset_frames, sections, comp.gp2m.length)
 
 
 def _set_playhead_driver(gp, scene, seconds_width, offset_frames=0):
@@ -1431,13 +1541,7 @@ def _set_playhead_driver(gp, scene, seconds_width, offset_frames=0):
         pass
     driver = gp.driver_add(path, 0).driver
     driver.type = "SCRIPTED"
-    for name, prop in (("start", "frame_start"), ("fps", "render.fps"),
-                       ("base", "render.fps_base")):
-        var = driver.variables.new()
-        var.name = name
-        var.targets[0].id_type = "SCENE"
-        var.targets[0].id = scene
-        var.targets[0].data_path = prop
+    _add_scene_vars(driver, scene)
     # x = seconds since the composition start * seconds_width, every frame.
     driver.expression = _playhead_expression(seconds_width, offset_frames)
 
@@ -1690,6 +1794,7 @@ def _build_playhead(comp, scene):
     from . import engine
     offset = engine.state(comp).get("offset_frames", 0)
     _set_playhead_driver(gp, scene, s.seconds_width, offset)
+    set_playhead_offset(comp, offset, engine.state(comp).get("sections"))  # sections
 
     from . import rig
     rig.remove_legacy(comp)

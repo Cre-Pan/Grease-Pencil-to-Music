@@ -1290,6 +1290,45 @@ def test_blank_keyframe_is_a_silent_section(comp):
         (60, 0.5), (60, 2.5), (67, 6.5)]  # nothing between 4 and 6 s
 
 
+def test_playhead_follows_many_keyframe_sections(comp):
+    """Blender keeps 255 characters of a driver's expression: with many sections the
+    playhead (and the box over the grid) still restarts at each one."""
+    engine, board = sub("engine"), sub("board")
+    scene = bpy.context.scene
+    fps = scene.render.fps / scene.render.fps_base
+    start = scene.frame_start
+    comp.gp2m.length = 2.0
+    begins = [0.0, 3.0, 4.0, 6.0, 7.0, 9.0, 10.0, 12.0]
+    for index, begin in enumerate(begins):
+        add_stroke(comp, 0, line(comp, 0.5, 1.0, 60 + index), frame=start + round(begin * fps))
+    comp.gp2m.use_sections = True
+    result = engine.regenerate(comp)
+    assert result.sections == tuple(begins)
+    head = comp.data.animation_data.drivers.find(
+        f'layers["{board.HEAD_LAYER}"].translation', index=0)
+    assert head.driver.is_valid and len(head.driver.expression) < 256
+    grid = board.grid_object(comp)
+    width = comp.gp2m.seconds_width
+    box_offset = board.local_offset(comp.gp2m)[0]
+
+    def at(seconds):
+        scene.frame_set(start + round(seconds * fps))
+        depsgraph = bpy.context.evaluated_depsgraph_get()
+        x = comp.evaluated_get(depsgraph).data.layers[board.HEAD_LAYER].translation[0]
+        box = grid.evaluated_get(depsgraph).data.layers[board.CURSOR_LAYER].translation[0]
+        return x / width, (box - box_offset) / width
+
+    for seconds, expected in ((1.0, 1.0), (2.5, 0.5), (3.5, 0.5), (4.5, 0.5), (5.5, 1.5),
+                              (6.25, 0.25), (9.5, 0.5), (12.5, 0.5), (15.0, 1.0)):
+        assert at(seconds) == pytest.approx((expected, expected), abs=0.05), seconds
+    scene.frame_set(start)
+
+    comp.gp2m.use_sections = False  # back to one loop: the extra driver goes away
+    engine.regenerate(comp)
+    assert board.SECTION_PROP not in comp.data
+    assert head.driver.is_valid and "sec" not in head.driver.variables
+
+
 def test_keyframe_sections(comp):
     """Every keyframe starts a section that loops its drawing until the next one."""
     engine, board, keyboard = sub("engine"), sub("board"), sub("keyboard")

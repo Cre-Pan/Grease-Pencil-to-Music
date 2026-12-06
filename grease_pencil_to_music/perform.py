@@ -79,7 +79,8 @@ class GP2M_OT_perform_fx(bpy.types.Operator):
 
     def invoke(self, context, event):
         from .operators import _active_settings
-        self.comp, item = _active_settings(context)
+        comp, item = _active_settings(context)
+        self.comp_name = comp.name  # by name: the object may be deleted while it runs
         self.layer = item.name
         self.held = set()
         self.mouse_x = self.pending = event.mouse_x
@@ -98,8 +99,13 @@ class GP2M_OT_perform_fx(bpy.types.Operator):
         context.workspace.status_text_set(HEADER)
         return {"RUNNING_MODAL"}
 
+    def _comp(self):
+        comp = bpy.data.objects.get(self.comp_name)
+        return comp if comp is not None and comp.data is not None else None
+
     def _item(self):
-        return props.find_layer_settings(self.comp.data, self.layer)
+        comp = self._comp()
+        return props.find_layer_settings(comp.data, self.layer) if comp is not None else None
 
     def modal(self, context, event):
         item = self._item()
@@ -146,6 +152,17 @@ class GP2M_OT_perform_fx(bpy.types.Operator):
             return {"RUNNING_MODAL"}
         return {"PASS_THROUGH"}
 
+    def cancel(self, context):
+        """Blender stops the operator (a file loaded, the window closed): the timer and
+        the header text go away (the keys already made stay)."""
+        if getattr(self, "timer", None) is not None:
+            context.window_manager.event_timer_remove(self.timer)
+            self.timer = None
+        if context.area is not None:
+            context.area.header_text_set(None)
+        if context.workspace is not None:
+            context.workspace.status_text_set(None)
+
     def _finish(self, context, cancelled=False):
         item = self._item()
         frame = context.scene.frame_current
@@ -156,13 +173,17 @@ class GP2M_OT_perform_fx(bpy.types.Operator):
                 else:
                     key(item, HOLD_KEYS[name][1], 0.0, frame, constant=True)
         self.held.clear()
-        context.window_manager.event_timer_remove(self.timer)
+        if self.timer is not None:
+            context.window_manager.event_timer_remove(self.timer)
+            self.timer = None
         if context.area is not None:
             context.area.header_text_set(None)
         context.workspace.status_text_set(None)
         if handlers.is_playing():
             bpy.ops.screen.animation_cancel(restore_frame=False)
-        handlers.mark_dirty(self.comp)
+        comp = self._comp()
+        if comp is not None:
+            handlers.mark_dirty(comp)
         if self.keyed:
             self.report({"INFO"}, "Effetti registrati: ritoccali nel Graph Editor")
         return {"CANCELLED"} if cancelled else {"FINISHED"}
