@@ -495,6 +495,28 @@ Bug corretti e suono ricalcolato più in fretta.
     nel messaggio che compare aggiungendo un modificatore (che indicava un pannello che non
     c'è più).
 
+Bug corretti e add-on più leggero.
+
+- **Importa MIDI con file rovinati o tagliati**: un .mid troncato (download interrotto, file
+  danneggiato) faceva comparire un errore Python invece del messaggio «MIDI non leggibile».
+  Ora le note che si possono leggere vengono importate, altrimenti compare il messaggio. Un tempo
+  a 0 nel file non manda più in errore l'import, e i file con migliaia di cambi di tempo si
+  leggono molto più in fretta.
+- **Apri progetto della web app** con un .json danneggiato o di un altro programma (una lista
+  dove ci vuole un oggetto, un numero dove ci vuole una lista...): prima poteva dare un errore
+  Python, ora dice che non è un progetto della web app o apre quello che riesce a leggere.
+- **Selezione delle copie di Array e Simmetria** in Modifica circa 20 volte più veloce: i punti
+  delle copie sono portati sullo schermo tutti insieme invece che uno alla volta (con 50.000
+  punti da circa 70 ms a meno di 4 ms per ogni clic, box o lazo).
+- **Pad XY del filtro aperto due volte**: il primo pad restava attivo sotto il nuovo e
+  riceveva anche lui i movimenti del mouse. Ora aprendo un pad il precedente si chiude.
+- **Avvisi del Sequencer**: un secondo avviso arrivato poco dopo il primo spariva prima del
+  tempo dalla barra di stato. Ora ogni avviso resta 4 secondi.
+- Aprendo un altro file l'add-on non tiene più in coda le anteprime e gli avvisi del file
+  precedente; disattivandolo non restano composizioni in attesa di ricalcolo.
+- Gli aggiornamenti della scena controllano gli oggetti aggiunti o rinominati senza riordinarne
+  i nomi ogni volta (più leggero nelle scene con molti oggetti).
+
 ## 0.0.58
 
 - **Batteria acustica vera**: 18 colpi registrati da *Big Rusty Drums* di Karoryfer Samples

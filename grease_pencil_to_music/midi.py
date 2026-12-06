@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Minimal Standard MIDI File (type 1) writer, no external dependencies."""
 
+import bisect
 import struct
 
 PPQ = 480
@@ -92,6 +93,8 @@ class MidiError(ValueError):
 def _read_vlq(data, pos):
     value = 0
     for _ in range(4):
+        if pos >= len(data):
+            raise MidiError("traccia troncata")
         byte = data[pos]
         pos += 1
         value = (value << 7) | (byte & 0x7F)
@@ -107,8 +110,12 @@ def _read_track(data):
     while pos < len(data):
         delta, pos = _read_vlq(data, pos)
         tick += delta
+        if pos >= len(data):
+            break  # a delta time with no event after it: the track ends here
         byte = data[pos]
         if byte == 0xFF:  # meta event
+            if pos + 1 >= len(data):
+                break
             kind = data[pos + 1]
             length, pos = _read_vlq(data, pos + 2)
             events.append((tick, "meta", kind, 0, 0, bytes(data[pos:pos + length])))
@@ -116,10 +123,13 @@ def _read_track(data):
             if kind == 0x2F:
                 break
             continue
-        if byte in (0xF0, 0xF7):  # sysex
+        if byte in (0xF0, 0xF7):  # sysex (it also ends a running status)
             length, pos = _read_vlq(data, pos + 1)
             pos += length
+            status = None
             continue
+        if 0xF0 <= byte:  # other system messages have no place in a file: unreadable
+            raise MidiError("evento di sistema non valido")
         if byte & 0x80:
             status = byte
             pos += 1
@@ -127,6 +137,8 @@ def _read_track(data):
             raise MidiError("running status senza stato")
         kind, channel = status & 0xF0, status & 0x0F
         size = 1 if kind in (0xC0, 0xD0) else 2
+        if pos + size > len(data):
+            break  # cut in the middle of an event: what came before is kept
         a = data[pos]
         b = data[pos + 1] if size == 2 else 0
         pos += size
@@ -142,15 +154,17 @@ def parse_midi(data):
     ``(start_seconds, end_seconds, pitch, velocity)``.
     """
     data = bytes(data)
-    if data[:4] != b"MThd":
+    if data[:4] != b"MThd" or len(data) < 14:
         raise MidiError("non è un file MIDI")
     header_len = struct.unpack(">I", data[4:8])[0]
     _fmt, count, division = struct.unpack(">HHH", data[8:14])
     ppq = division if not division & 0x8000 else PPQ  # SMPTE time: assume 480
+    if ppq <= 0:
+        raise MidiError("divisione del tempo non valida")
     pos = 8 + header_len
     raw_tracks = []
     for _ in range(count):
-        if data[pos:pos + 4] != b"MTrk":
+        if data[pos:pos + 4] != b"MTrk" or pos + 8 > len(data):
             break
         length = struct.unpack(">I", data[pos + 4:pos + 8])[0]
         raw_tracks.append(_read_track(data[pos + 8:pos + 8 + length]))
@@ -158,7 +172,8 @@ def parse_midi(data):
 
     tempos = sorted((tick, int.from_bytes(payload[:3], "big"))
                     for events in raw_tracks for tick, kind, sub, _a, _b, payload in events
-                    if kind == "meta" and sub == 0x51 and len(payload) >= 3)
+                    if kind == "meta" and sub == 0x51 and len(payload) >= 3
+                    and int.from_bytes(payload[:3], "big") > 0)
     if not tempos or tempos[0][0] > 0:
         tempos.insert(0, (0, 500000))
     # Seconds at every tempo change, for tick -> seconds conversion.
@@ -169,13 +184,10 @@ def parse_midi(data):
             seconds += (tick - prev_tick) * prev_tempo / 1e6 / ppq
         marks.append((tick, seconds, tempo))
 
+    mark_ticks = [mark[0] for mark in marks]
+
     def to_seconds(tick):
-        base = marks[0]
-        for mark in marks:
-            if mark[0] <= tick:
-                base = mark
-            else:
-                break
+        base = marks[max(bisect.bisect_right(mark_ticks, tick) - 1, 0)]
         return base[1] + (tick - base[0]) * base[2] / 1e6 / ppq
 
     tracks = []

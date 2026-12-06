@@ -2573,6 +2573,86 @@ def test_copy_select_hits():
     assert cs.stroke_points([0, 3, 7], [0, 6]) == {0, 1, 2, 3, 4, 5, 6}
 
 
+def test_copy_select_projects_like_blender_and_selects_the_source(comp):
+    """The points are put on screen all at once (NumPy), exactly where Blender's
+    location_3d_to_region_2d puts them (None behind the view); a box around a copy of
+    Array selects the stroke it comes from."""
+    from bpy_extras import view3d_utils
+    from mathutils import Matrix, Vector
+    cs, props = sub("copy_select"), sub("props")
+
+    class Region:
+        width, height = 800, 600
+
+    f, near, far = 2.0, 0.1, 100.0  # a perspective view, as OpenGL's
+
+    class View:
+        perspective_matrix = Matrix(((f * 0.75, 0, 0, 0), (0, f, 0, 0),
+                                     (0, 0, (far + near) / (near - far),
+                                      2 * far * near / (near - far)),
+                                     (0, 0, -1, 0))) @ Matrix.Translation((-1.0, 0.5, -6.0))
+
+    region, rv3d = Region(), View()
+    world = Matrix.Rotation(0.3, 4, "X") @ Matrix.Translation((0.2, 0.0, 0.1))
+    rng = np.random.default_rng(3)
+    co = rng.uniform(-10.0, 10.0, (200, 3))
+    got = cs.project_points(region, rv3d, world, co)
+    for point, screen in zip(co, got):
+        expected = view3d_utils.location_3d_to_region_2d(region, rv3d,
+                                                         world @ Vector(point))
+        if expected is None:
+            assert np.isnan(screen).all()
+        else:
+            assert screen == pytest.approx((expected.x, expected.y), rel=1e-5, abs=1e-3)  # float32
+    # Points behind the view never match a box or a click.
+    behind = [None, (5.0, 5.0)]
+    assert cs.hits(behind, "BOX", {"xmin": 0, "xmax": 10, "ymin": 0, "ymax": 10}) == [1]
+    assert cs.hits(np.array([[np.nan, np.nan]]), "CLICK", {"location": (0, 0)}) == []
+
+    add_stroke(comp, 0, line(comp, 0.5, 1.0, 60, n=5))
+    add_stroke(comp, 0, line(comp, 1.0, 1.5, 64, n=7))
+    first = sub("board").user_layers(comp.data)[0].name
+    settings = props.find_layer_settings(comp.data, first)
+    settings.use_array = True
+    settings.array_count = 3
+    bpy.context.view_layer.objects.active = comp
+    bpy.ops.object.mode_set(mode="EDIT")
+    try:
+        drawing = comp.data.layers[first].current_frame().drawing
+        selection = cs._selection(drawing).data
+        for item in selection:
+            item.value = False
+        bpy.context.view_layer.update()
+        # An orthographic view from the front: screen x, y follow the world x, z.
+        View.perspective_matrix = Matrix(((1 / 4.0, 0, 0, 0), (0, 0, 1 / 3.0, 0),
+                                          (0, -0.01, 0, 0), (0, 0, 0, 1)))
+        ev = comp.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
+        ev_drawing = ev.layers[first].current_frame().drawing
+        n = len(ev_drawing.attributes["position"].data)
+        assert n > 12  # the copies are there
+        world_ev = comp.matrix_world @ comp.data.layers[first].matrix_local
+        screen = cs.project_points(region, rv3d, world_ev, cs._read(
+            ev_drawing.attributes["position"].data, "vector", n * 3, np.float32))
+        source = cs._read(ev_drawing.attributes[sub("stroke_mods").SOURCE_ATTRIBUTE].data,
+                          "value", n, np.int32)
+        # A box around the last evaluated point only: a copy, far from the drawn strokes.
+        x, y = screen[-1]
+        box = {"xmin": x - 0.01, "xmax": x + 0.01, "ymin": y - 0.01, "ymax": y + 0.01}
+        assert cs.hits(screen, "BOX", box) == [n - 1]
+        bpy.context.scene.tool_settings.gpencil_selectmode_edit = "STROKE"
+        changed = cs.apply(bpy.context, ("BOX", box, True), region, rv3d)
+        offsets = [item.value for item in drawing.curve_offsets]
+        stroke = cs.stroke_points(offsets, {int(source[-1])})
+        assert changed == len(stroke)
+        assert {i for i, item in enumerate(selection) if item.value} == stroke
+        # Again: nothing more to change; then the same box deselects them.
+        assert cs.apply(bpy.context, ("BOX", box, True), region, rv3d) == 0
+        assert cs.apply(bpy.context, ("BOX", box, False), region, rv3d) == len(stroke)
+        assert not any(item.value for item in selection)
+    finally:
+        bpy.ops.object.mode_set(mode="OBJECT")
+
+
 def test_instrument_icons_are_loaded(addon):
     icons, families = sub("icons"), sub("families")
     for name in families.icon_names():  # (icon ids stay 0 without a GPU, as here)
