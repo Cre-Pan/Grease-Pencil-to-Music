@@ -596,12 +596,19 @@ class GP2M_LayerSettings(bpy.types.PropertyGroup):
     solo_saved_opacity: FloatProperty(default=-1.0, options={"HIDDEN"},
                                       description="Opacità del livello prima del Solo "
                                       "(-1 = non attenuato)")
-    expanded: BoolProperty(name="Mostra strumenti", default=True)
-    show_fx: BoolProperty(name="Mostra volume ed effetti", default=False)
+    expanded: BoolProperty(name="Mostra strumenti", default=True,
+                           description="Mostra o nascondi la lista degli strumenti del "
+                           "livello")
+    show_fx: BoolProperty(name="Mostra volume ed effetti", default=False,
+                          description="Mostra volume ed effetti dello strumento")
     mode: EnumProperty(name="Lettura", items=LAYER_MODES, default="QUANTIZED",
-                       update=_sound_changed)
+                       update=_sound_changed,
+                       description="Come il tratto diventa note: quantizzato sulla scala e "
+                       "sulla griglia, legato, ottico (segue la linea) o col ritmo della mano")
     fill_mode: EnumProperty(name="Forme piene", items=FILL_MODES, default="TONAL",
-                            update=_sound_changed)
+                            update=_sound_changed,
+                            description="Come suonano le forme piene: tutte le note della "
+                            "scala che coprono, o rumore tra il bordo sotto e quello sopra")
     glide: FloatProperty(name="Tempo di legato", default=0.12, min=0.01, max=1.0,
                          subtype="TIME_ABSOLUTE", unit="TIME_ABSOLUTE",
                          description="Durata dello scivolamento da una nota all'altra",
@@ -619,17 +626,26 @@ class GP2M_LayerSettings(bpy.types.PropertyGroup):
         "prima di ogni nota nuova e la riattacca (0% = ogni nota staccata), mentre "
         "l'altezza continua a scivolare")
     delay_mix: FloatProperty(name="Eco", default=0.0, min=0.0, max=1.0, subtype="FACTOR",
-                             update=_sound_changed)
+                             update=_sound_changed,
+                             description="Quanto si sente l'eco: le ripetizioni del suono a "
+                             "tempo")
     delay_beats: FloatProperty(name="Tempo eco (battiti)", default=0.75, min=0.125, max=4.0,
-                               step=12.5, update=_sound_changed)
+                               step=12.5, update=_sound_changed,
+                               description="Distanza tra due ripetizioni dell'eco, in battiti")
     delay_feedback: FloatProperty(name="Ripetizioni", default=0.35, min=0.0, max=0.9,
-                                  subtype="FACTOR", update=_sound_changed)
+                                  subtype="FACTOR", update=_sound_changed,
+                                  description="Quanto a lungo l'eco continua a ripetersi")
     reverb_mix: FloatProperty(name="Riverbero", default=0.0, min=0.0, max=1.0,
-                              subtype="FACTOR", update=_sound_changed)
+                              subtype="FACTOR", update=_sound_changed,
+                              description="Quanto si sente la stanza intorno al suono")
     reverb_size: FloatProperty(name="Ampiezza stanza", default=0.5, min=0.0, max=1.0,
-                               subtype="FACTOR", update=_sound_changed)
+                               subtype="FACTOR", update=_sound_changed,
+                               description="Grandezza della stanza: piccola e asciutta o "
+                               "grande e lunga")
     lofi: FloatProperty(name="Lo-fi", default=0.0, min=0.0, max=1.0, subtype="FACTOR",
-                        update=_sound_changed)
+                        update=_sound_changed,
+                        description="Suono rovinato come un vecchio campionatore o una radio: "
+                        "meno bit, meno acuti e un po' di fruscio")
     # Performance effects (effects.apply_performance): their amounts can be keyed.
     varispeed: FloatProperty(
         name="Velocità (semitoni)", default=0.0, min=-36.0, max=24.0, soft_min=-24.0,
@@ -642,7 +658,9 @@ class GP2M_LayerSettings(bpy.types.PropertyGroup):
         description="Quanto rallenta il disco (100% = si ferma). Animalo da 0 a 100% "
                     "dove vuoi lo stop")
     vinyl_mode: EnumProperty(name="Quando", items=VINYL_MODES, default="CYCLE",
-                             update=_sound_changed)
+                             update=_sound_changed,
+                             description="Quando il disco frena: alla fine di ogni battuta, o "
+                             "seguendo la curva della Quantità")
     vinyl_beats: FloatProperty(name="Durata (battiti)", default=1.0, min=0.125, max=8.0,
                                step=25, update=_sound_changed,
                                description="Quanto dura la frenata, alla fine del ciclo")
@@ -673,33 +691,44 @@ class GP2M_LayerSettings(bpy.types.PropertyGroup):
         update=_performance_changed("gate_beats"),
         description="Durata di un ciclo: 0.25 = sedicesimi, 0.5 = ottavi, 1 = quarti")
     gate_shape: EnumProperty(name="Forma", items=GATE_SHAPES, default="SQUARE",
-                             update=_sound_changed)
+                             update=_sound_changed,
+                             description="Gate: si apre e si chiude di colpo. Tremolo: onda "
+                             "morbida. Pompa: come un sidechain sulla cassa")
     # Colour effects (0.0.53, color_fx.py): on with their checkbox (use_*).
     distortion: FloatProperty(name="Spinta", default=0.5, min=0.0, max=1.0, subtype="FACTOR",
                               update=_sound_changed,
                               description="Quanto il suono è spinto dentro la distorsione")
     distortion_kind: EnumProperty(name="Tipo", items=color_fx.DISTORTIONS, default="TAPE",
-                                  update=_sound_changed)
+                                  update=_sound_changed,
+                                  description="Il carattere della distorsione, dal nastro "
+                                  "caldo al fuzz sporco")
     distortion_tone: FloatProperty(name="Tono", default=0.6, min=0.0, max=1.0,
                                    subtype="FACTOR", update=_sound_changed,
                                    description="Scuro (0) o brillante (1)")
     mod_kind: EnumProperty(name="Tipo", items=color_fx.MODULATIONS, default="CHORUS",
-                           update=_sound_changed)
+                           update=_sound_changed,
+                           description="Chorus allarga e raddoppia, Flanger fa un fruscio di "
+                           "jet, Phaser un'onda che gira")
     mod_mix: FloatProperty(name="Quantità", default=0.5, min=0.0, max=1.0, subtype="FACTOR",
-                           update=_sound_changed)
+                           update=_sound_changed,
+                           description="Quanto suono modulato si sente")
     mod_rate: FloatProperty(name="Velocità (Hz)", default=0.6, min=0.02, max=10.0,
                             soft_max=4.0, update=_sound_changed,
                             description="Quante volte al secondo l'effetto va e torna")
     mod_depth: FloatProperty(name="Profondità", default=0.6, min=0.0, max=1.0,
-                             subtype="FACTOR", update=_sound_changed)
+                             subtype="FACTOR", update=_sound_changed,
+                             description="Quanto lontano va la modulazione")
     mod_feedback: FloatProperty(name="Risonanza", default=0.4, min=-0.9, max=0.9,
                                 update=_sound_changed,
                                 description="Flanger e phaser: quanto il suono rientra "
                                 "nell'effetto (più metallico)")
     vocal_kind: EnumProperty(name="Vocale", items=color_fx.VOCALS, default="A",
-                             update=_sound_changed)
+                             update=_sound_changed,
+                             description="La vocale che il suono dice, oppure Parla (le "
+                             "vocali si susseguono) o Sott'acqua")
     vocal_mix: FloatProperty(name="Quantità", default=1.0, min=0.0, max=1.0,
-                             subtype="FACTOR", update=_sound_changed)
+                             subtype="FACTOR", update=_sound_changed,
+                             description="Quanto suono filtrato dalla vocale si sente")
     vocal_rate: FloatProperty(name="Velocità (Hz)", default=1.0, min=0.05, max=8.0,
                               update=_sound_changed,
                               description="Parla: vocali al secondo. Sott'acqua: velocità "
@@ -841,7 +870,9 @@ class GP2M_LayerSettings(bpy.types.PropertyGroup):
                              "bassi (passa alto) o tutto tranne una banda; Cutoff e Risonanza "
                              "si animano con i keyframe o si suonano sul pad XY")
     filter_type: EnumProperty(name="Tipo", items=FILTER_TYPE_ITEMS, default="LOWPASS",
-                              update=_sound_changed)
+                              update=_sound_changed,
+                              description="Passa basso taglia gli acuti, passa alto i bassi, "
+                              "passa banda tiene solo il centro")
     filter_cutoff: FloatProperty(
         name="Cutoff", default=0.5, min=0.0, max=1.0, subtype="FACTOR", update=_sound_changed,
         description="Frequenza di taglio, da 20 Hz (0) a 20 kHz (1) in scala logaritmica: "
@@ -875,7 +906,9 @@ class GP2M_LayerSettings(bpy.types.PropertyGroup):
                              description="Ogni copia sale (o scende) di tanto rispetto "
                              "alla precedente")
     array_unit: EnumProperty(name="Unità", items=PITCH_UNITS, default="SCALE",
-                             update=_mods_changed)
+                             update=_mods_changed,
+                             description="Altezza in gradi della scala della composizione o "
+                             "in semitoni")
     array_decay: FloatProperty(name="Smorza", default=0.0, min=0.0, max=0.95,
                                subtype="FACTOR", update=_mods_changed,
                                description="Ogni copia è più piano della precedente (eco "
@@ -901,28 +934,39 @@ class GP2M_LayerSettings(bpy.types.PropertyGroup):
 
     use_transpose: BoolProperty(name="Trasponi", default=False, update=_mods_changed,
                                 description="Sposta tutto in alto o in basso")
-    transpose_steps: IntProperty(name="Di", default=2, min=-36, max=36, update=_mods_changed)
+    transpose_steps: IntProperty(name="Di", default=2, min=-36, max=36, update=_mods_changed,
+                                 description="Di quanto spostare in alto (positivo) o in "
+                                 "basso (negativo)")
     transpose_unit: EnumProperty(name="Unità", items=PITCH_UNITS, default="SCALE",
-                                 update=_mods_changed)
+                                 update=_mods_changed,
+                                 description="Spostamento in gradi della scala della "
+                                 "composizione o in semitoni")
 
     use_fade: BoolProperty(name="Fade", default=False, update=_mods_changed,
                            description="Il tratto parte o finisce sottile: il volume "
                            "cresce o cala")
     fade_direction: EnumProperty(name="Direzione", items=FADE_DIRECTIONS, default="IN",
-                                 update=_mods_changed)
+                                 update=_mods_changed,
+                                 description="Il volume cresce (In), cala (Out) o cresce e "
+                                 "poi cala")
     fade_scope: EnumProperty(name="Su", items=FADE_SCOPES, default="STROKE",
-                             update=_mods_changed)
+                             update=_mods_changed,
+                             description="Ogni tratto ha il suo fade, o un fade solo su tutto "
+                             "il livello")
     fade_length: FloatProperty(name="Lunghezza", default=0.5, min=0.02, max=1.0,
                                subtype="FACTOR", update=_mods_changed,
                                description="Quanta parte del tratto (o del loop) dura il fade")
     fade_minimum: FloatProperty(name="Volume minimo", default=0.05, min=0.0, max=1.0,
-                                subtype="FACTOR", update=_mods_changed)
+                                subtype="FACTOR", update=_mods_changed,
+                                description="Il volume più basso del fade (0 = silenzio)")
 
     use_noise: BoolProperty(name="Noise", default=False, update=_mods_changed,
                             description="Piccole imperfezioni casuali di altezza, volume e "
                             "tempo, come il modificatore Noise di Blender")
     noise_pitch: FloatProperty(name="Altezza (semitoni)", default=0.15, min=0.0, max=12.0,
-                               soft_max=2.0, update=_mods_changed)
+                               soft_max=2.0, update=_mods_changed,
+                               description="Quanto l'altezza delle note trema a caso, in "
+                               "semitoni")
     noise_width: FloatProperty(name="Volume", default=0.25, min=0.0, max=1.0,
                                subtype="FACTOR", update=_mods_changed,
                                description="Quanto cambia lo spessore (il volume)")
@@ -942,7 +986,9 @@ class GP2M_LayerSettings(bpy.types.PropertyGroup):
         "in più cantano \"la\"). Un trattino da solo (-) tiene la vocale su un'altra nota. "
         "Nel Parlato ogni tratto dice la frase successiva")
     voice_mode: EnumProperty(name="Voce", items=voice.MODES, default="SING",
-                             update=_sound_changed)
+                             update=_sound_changed,
+                             description="Canto: una sillaba per nota. Parlato: ogni tratto "
+                             "dice una frase")
     voice_language: EnumProperty(
         name="Lingua", items=voice.LANGUAGES, default="IT", update=_sound_changed,
         description="Come leggere il testo. Coreano, giapponese (kana) e russo si riconoscono "
@@ -966,17 +1012,26 @@ class GP2M_Effects(bpy.types.PropertyGroup):
     """Effects of one instrument (material), applied before the layer effects."""
 
     delay_mix: FloatProperty(name="Eco", default=0.0, min=0.0, max=1.0, subtype="FACTOR",
-                             update=_sound_changed)
+                             update=_sound_changed,
+                             description="Quanto si sente l'eco: le ripetizioni del suono a "
+                             "tempo")
     delay_beats: FloatProperty(name="Tempo eco (battiti)", default=0.75, min=0.125, max=4.0,
-                               step=12.5, update=_sound_changed)
+                               step=12.5, update=_sound_changed,
+                               description="Distanza tra due ripetizioni dell'eco, in battiti")
     delay_feedback: FloatProperty(name="Ripetizioni", default=0.35, min=0.0, max=0.9,
-                                  subtype="FACTOR", update=_sound_changed)
+                                  subtype="FACTOR", update=_sound_changed,
+                                  description="Quanto a lungo l'eco continua a ripetersi")
     reverb_mix: FloatProperty(name="Riverbero", default=0.0, min=0.0, max=1.0,
-                              subtype="FACTOR", update=_sound_changed)
+                              subtype="FACTOR", update=_sound_changed,
+                              description="Quanto si sente la stanza intorno al suono")
     reverb_size: FloatProperty(name="Ampiezza stanza", default=0.5, min=0.0, max=1.0,
-                               subtype="FACTOR", update=_sound_changed)
+                               subtype="FACTOR", update=_sound_changed,
+                               description="Grandezza della stanza: piccola e asciutta o "
+                               "grande e lunga")
     lofi: FloatProperty(name="Lo-fi", default=0.0, min=0.0, max=1.0, subtype="FACTOR",
-                        update=_sound_changed)
+                        update=_sound_changed,
+                        description="Suono rovinato come un vecchio campionatore o una radio: "
+                        "meno bit, meno acuti e un po' di fruscio")
     # The checkboxes in the headers, as for the layer effects (animix.FX_GATES): an
     # effect is heard only when it is on. Files saved before 0.0.60 had none: an amount
     # above zero meant on (see migrate_instrument_fx).
@@ -1096,11 +1151,12 @@ class GP2M_KeyChange(bpy.types.PropertyGroup):
                        description="Da quale battuta vale (1 = l'inizio del loop; battute "
                        "di 4 battiti al BPM della composizione). 2,5 = a metà della "
                        "seconda battuta")
-    scale: EnumProperty(name="Scala", items=[(i, l, "") for i, l, _ in music.SCALES],
+    scale: EnumProperty(name="Scala", items=music.SCALE_ITEMS,
                         default="MAJOR", update=_board_changed,
                         description="La scala, o l'accordo, su cui cadono le note da qui")
     root: EnumProperty(name="Tonica", items=[(n, n, "") for n in music.NOTE_NAMES],
-                       default="C", update=_board_changed)
+                       default="C", update=_board_changed,
+                       description="La nota da cui parte la scala")
 
 
 class GP2M_CompositionSettings(bpy.types.PropertyGroup):
@@ -1149,7 +1205,8 @@ class GP2M_CompositionSettings(bpy.types.PropertyGroup):
                           "del Do centrale (C4), dove sta l'origine, resta sempre: cambiando "
                           "la nota più bassa la tavola cresce o cala in basso e il disegno "
                           "suona le stesse note", update=_range_changed)
-    octaves: IntProperty(name="Ottave", default=3, min=1, max=7, update=_range_changed)
+    octaves: IntProperty(name="Ottave", default=3, min=1, max=7, update=_range_changed,
+                         description="Quante ottave mostra la tavola")
     extra_keys: IntProperty(name="Tasti in più", default=0, min=0, max=11,
                             description="Semitoni sopra le ottave intere (le maniglie delle "
                             "ottave si fermano su ogni tasto)", update=_range_changed)
@@ -1165,9 +1222,12 @@ class GP2M_CompositionSettings(bpy.types.PropertyGroup):
     seconds_width: FloatProperty(name="Larghezza secondo", default=1.0, min=0.1, max=10.0,
                                  description="Larghezza di un secondo sulla tavola",
                                  update=_board_changed)
-    show_beats: BoolProperty(name="Mostra battiti", default=True, update=_board_changed)
+    show_beats: BoolProperty(name="Mostra battiti", default=True, update=_board_changed,
+                             description="Linee dei battiti sulla tavola")
     key_labels: EnumProperty(name="Etichette tasti", items=KEY_LABEL_ITEMS, default="C",
-                             update=_board_changed)
+                             update=_board_changed,
+                             description="Cosa scrivere sulla tastiera della tavola: niente, "
+                             "un pallino su ogni Do, i tasti bianchi o tutte le note")
     kind: EnumProperty(name="Tipo", items=KIND_ITEMS, default="NOTES", update=_lanes_changed,
                        description="Note: la tavola con la tastiera. Ritmica: la tavola del ritmo, "
                        "una percussione per corsia")
@@ -1178,10 +1238,13 @@ class GP2M_CompositionSettings(bpy.types.PropertyGroup):
     lane_anchor: IntProperty(default=0, min=0, max=15, options={"HIDDEN"},
                              description="La corsia dell'origine (non si può togliere)")
 
-    scale: EnumProperty(name="Scala", items=[(i, l, "") for i, l, _ in music.SCALES],
-                        default="CHROMATIC", update=_sound_changed)
+    scale: EnumProperty(name="Scala", items=music.SCALE_ITEMS,
+                        default="CHROMATIC", update=_sound_changed,
+                        description="Le note su cui cade il disegno: le righe fuori dalla "
+                        "scala vanno sulla nota più vicina")
     root: EnumProperty(name="Tonica", items=[(n, n, "") for n in music.NOTE_NAMES],
-                       default="C", update=_sound_changed)
+                       default="C", update=_sound_changed,
+                       description="La nota da cui parte la scala")
     use_key_changes: BoolProperty(
         name="Cambi di tonalità", default=False, update=_board_changed,
         description="Da certe battute il disegno cade su un'altra scala o su un accordo: "
@@ -1190,8 +1253,10 @@ class GP2M_CompositionSettings(bpy.types.PropertyGroup):
     key_changes: CollectionProperty(type=GP2M_KeyChange)
     key_change_index: IntProperty(name="Cambio attivo", default=0, min=0)
     time_grid: EnumProperty(name="Quantizzazione ritmica",
-                            items=[(i, l, "") for i, l, _ in music.TIME_GRIDS],
-                            default="1_16", update=_sound_changed)
+                            items=music.TIME_GRID_ITEMS,
+                            default="1_16", update=_sound_changed,
+                            description="La griglia su cui cadono inizio e fine delle note "
+                            "(Libero = dove le hai disegnate)")
     swing: FloatProperty(name="Swing", default=0.0, min=0.0, max=0.5, subtype="FACTOR",
                          description="Ritarda le note sui contrattempi della griglia ritmica",
                          update=_sound_changed)
@@ -1213,7 +1278,8 @@ class GP2M_CompositionSettings(bpy.types.PropertyGroup):
                             description="Pezzi di tratto più corti vengono assorbiti dalla "
                             "nota vicina", update=_sound_changed)
     master_volume: FloatProperty(name="Volume", default=0.9, min=0.0, max=2.0,
-                                 subtype="FACTOR", update=_sound_changed)
+                                 subtype="FACTOR", update=_sound_changed,
+                                 description="Volume di tutta la composizione")
     use_master: BoolProperty(name="Suono finito", default=True,
                              description="Ambiente, compressore, saturazione morbida e "
                              "limiter sul mix: il suono resta pieno, rotondo e non distorce "
@@ -1249,7 +1315,8 @@ class GP2M_CompositionSettings(bpy.types.PropertyGroup):
         "suoi effetti: puoi alzarlo, abbassarlo o silenziarlo. Insieme suonano come il mix",
         update=_sound_changed)
     sample_rate: EnumProperty(name="Frequenza", items=SAMPLE_RATES, default="44100",
-                              update=_sound_changed)
+                              update=_sound_changed,
+                              description="Frequenza di campionamento del suono calcolato")
 
 
 def _instrument_items():
@@ -1316,7 +1383,9 @@ class GP2M_PlaySettings(bpy.types.PropertyGroup):
     """How the compositions of a scene are heard together."""
 
     mode: EnumProperty(name="Ascolto", items=PLAY_MODES, default="TOGETHER",
-                       update=_arrangement_changed)
+                       update=_arrangement_changed,
+                       description="Le composizioni della scena suonano insieme o una dopo "
+                       "l'altra")
     fit_range: BoolProperty(name="Adatta l'intervallo della scena", default=True,
                             description="Quando le composizioni si allungano o si accorciano la fine "
                             "della scena le segue (così il play va in loop). Start ed End "
@@ -1349,14 +1418,18 @@ class GP2M_TimelineSettings(bpy.types.PropertyGroup):
     """What is drawn in the Timeline / Dope Sheet."""
 
     enabled: BoolProperty(name="Mostra suono nella Timeline", default=True,
-                          update=_timeline_changed)
+                          update=_timeline_changed,
+                          description="Disegna la forma d'onda dell'audio nella Timeline")
     source: EnumProperty(name="Sorgente", items=TIMELINE_SOURCES, default="EVERYTHING",
-                         update=_timeline_changed)
+                         update=_timeline_changed,
+                         description="Quale audio mostrare nella Timeline")
     composition: PointerProperty(name="Composizione", type=bpy.types.Object,
                                  poll=_composition_poll, update=_timeline_changed)
-    channel: IntProperty(name="Canale", default=1, min=1, max=128, update=_timeline_changed)
+    channel: IntProperty(name="Canale", default=1, min=1, max=128, update=_timeline_changed,
+                         description="Il canale del Sequencer da mostrare")
     wave_style: EnumProperty(name="Forma d'onda", items=WAVE_STYLES, default="PEAKS",
-                             update=_timeline_changed)
+                             update=_timeline_changed,
+                             description="Come disegnare la forma d'onda")
     show_notes: BoolProperty(name="Note (MIDI)", default=True, update=_timeline_changed,
                              description="Blocchetti delle note, come un piano roll")
     show_optical: BoolProperty(name="Flusso ottico", default=True, update=_timeline_changed,
@@ -1371,9 +1444,11 @@ class GP2M_TimelineSettings(bpy.types.PropertyGroup):
                                  "(lo stesso della sua strip nel Video Sequencer); spento, "
                                  "o per i livelli senza colore, quello dello strumento")
     height: FloatProperty(name="Altezza", default=1.0, min=0.1, max=1.0, subtype="FACTOR",
-                          update=_timeline_changed)
+                          update=_timeline_changed,
+                          description="Quanta altezza della Timeline occupa la forma d'onda")
     opacity: FloatProperty(name="Opacità", default=0.8, min=0.05, max=1.0, subtype="FACTOR",
-                           update=_timeline_changed)
+                           update=_timeline_changed,
+                           description="Opacità della forma d'onda nella Timeline")
     audio_color: FloatVectorProperty(name="Colore audio", subtype="COLOR", size=3, min=0.0,
                                      max=1.0, default=(1.0, 0.72, 0.38),
                                      update=_timeline_changed,
@@ -1381,7 +1456,8 @@ class GP2M_TimelineSettings(bpy.types.PropertyGroup):
                                      "composizione (Sequencer, Speaker)")
     wave_color: FloatVectorProperty(name="Colore composizioni", subtype="COLOR", size=3, min=0.0,
                                     max=1.0, default=(0.85, 0.9, 1.0),
-                                    update=_timeline_changed)
+                                    update=_timeline_changed,
+                                    description="Colore della forma d'onda delle composizioni")
 
 
 classes = (GP2M_LayerSettings, GP2M_Effects, GP2M_Lane, GP2M_KeyChange,

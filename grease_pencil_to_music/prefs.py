@@ -103,7 +103,9 @@ class GP2M_Preferences(bpy.types.AddonPreferences):
     bl_idname = __package__
 
     note_naming: EnumProperty(name="Nomi delle note", items=NAMING_ITEMS, default="EN",
-                              update=_naming_changed)
+                              update=_naming_changed,
+                              description="Nomi delle note su tavola, tastiera e Timeline: C "
+                              "D E o Do Re Mi")
     resume_after_undo: BoolProperty(name="Riprendi il play dopo Ctrl+Z", default=True,
                                     description="Se Ctrl+Z ferma la riproduzione, la fa "
                                     "ripartire subito")
@@ -115,13 +117,18 @@ class GP2M_Preferences(bpy.types.AddonPreferences):
         description="Nei menu degli strumenti senti una nota dello strumento quando ti "
         "fermi con il mouse su una voce")
     map_thickness: EnumProperty(name="Spessore", items=THICKNESS_ITEMS,
-                                default="VOLUME", update=_changed)
+                                default="VOLUME", update=_changed,
+                                description="Cosa cambia lo spessore del tratto nel suono")
     map_opacity: EnumProperty(name="Opacità", items=OPACITY_ITEMS, default="BRIGHTNESS",
-                              update=_changed)
+                              update=_changed,
+                              description="Cosa cambia l'opacità del tratto nel suono")
     map_vertex_color: EnumProperty(name="Vertex color", items=VERTEX_COLOR_ITEMS,
-                                   default="NONE", update=_changed)
+                                   default="NONE", update=_changed,
+                                   description="Cosa cambia il colore dei vertici del tratto "
+                                   "nel suono")
     map_softness: EnumProperty(name="Morbidezza", items=SOFTNESS_ITEMS, default="ATTACK",
-                               update=_changed)
+                               update=_changed,
+                               description="Cosa cambia la morbidezza del pennello nel suono")
     volume_feedback: EnumProperty(name="Volume visibile sui tratti", items=FEEDBACK_ITEMS,
                                   default="AUTO", update=_feedback_changed,
                                   description="Come il volume di uno strumento si vede sui "
@@ -145,33 +152,53 @@ class GP2M_Preferences(bpy.types.AddonPreferences):
         description="L'aggiornamento automatico calcola il suono fuori dal thread di "
         "Blender: disegno, Edit e Sculpt non si fermano mentre il mix viene calcolato "
         "(il suono è lo stesso)")
-    mp3_bitrate: IntProperty(name="Bitrate MP3 (kbps)", default=192, min=64, max=320)
+    mp3_bitrate: IntProperty(name="Bitrate MP3 (kbps)", default=192, min=64, max=320,
+                             description="Qualità dei file MP3 esportati: più alta, file più "
+                             "grandi")
 
     # Defaults for new compositions (each composition keeps its own copy).
-    new_bpm: FloatProperty(name="BPM", default=120.0, min=20.0, max=300.0)
-    new_length: FloatProperty(name="Durata (s)", default=8.0, min=1.0, max=300.0)
+    new_bpm: FloatProperty(name="BPM", default=120.0, min=20.0, max=300.0,
+                           description="BPM delle nuove composizioni")
+    new_length: FloatProperty(name="Durata (s)", default=8.0, min=1.0, max=300.0,
+                              description="Durata del loop delle nuove composizioni, in "
+                              "secondi")
     new_follow_scene: BoolProperty(
         name="Segui In/Out della scena", default=True,
         description="Le nuove composizioni durano da Start a End della scena (la prima "
         "porta la scena alla sua Durata)")
-    new_low_note: IntProperty(name="Nota più bassa", default=48, min=12, max=96)
-    new_octaves: IntProperty(name="Ottave", default=3, min=1, max=7)
-    new_row_height: FloatProperty(name="Altezza riga", default=0.12, min=0.02, max=1.0)
-    new_seconds_width: FloatProperty(name="Larghezza secondo", default=1.0, min=0.1, max=10.0)
-    new_scale: EnumProperty(name="Scala", items=[(i, l, "") for i, l, _ in music.SCALES],
-                            default="MAJOR")
+    new_low_note: IntProperty(name="Nota più bassa", default=48, min=12, max=96,
+                              description="Nota della riga più bassa delle nuove composizioni "
+                              "(48 = C3)")
+    new_octaves: IntProperty(name="Ottave", default=3, min=1, max=7,
+                             description="Ottave delle nuove composizioni")
+    new_row_height: FloatProperty(name="Altezza riga", default=0.12, min=0.02, max=1.0,
+                                  description="Altezza di un semitono sulla tavola delle "
+                                  "nuove composizioni")
+    new_seconds_width: FloatProperty(name="Larghezza secondo", default=1.0, min=0.1, max=10.0,
+                                     description="Larghezza di un secondo sulla tavola delle "
+                                     "nuove composizioni")
+    new_scale: EnumProperty(name="Scala", items=music.SCALE_ITEMS,
+                            default="MAJOR",
+                            description="Scala delle nuove composizioni")
     new_time_grid: EnumProperty(name="Quantizzazione",
-                                items=[(i, l, "") for i, l, _ in music.TIME_GRIDS],
-                                default="1_16")
-    new_key_labels: EnumProperty(name="Etichette tasti", items=KEY_LABEL_ITEMS, default="C")
-    new_layers: IntProperty(name="Livelli", default=1, min=1, max=16)
+                                items=music.TIME_GRID_ITEMS,
+                                default="1_16",
+                                description="Quantizzazione ritmica delle nuove composizioni")
+    new_key_labels: EnumProperty(name="Etichette tasti", items=KEY_LABEL_ITEMS, default="C",
+                                 description="Etichette della tastiera delle nuove "
+                                 "composizioni")
+    new_layers: IntProperty(name="Livelli", default=1, min=1, max=16,
+                            description="Quanti livelli ha una composizione appena creata")
     enter_draw_mode: BoolProperty(name="Entra in Draw Mode", default=False,
                                   description="Dopo aver creato una composizione passa subito "
                                   "al Draw Mode (altrimenti resta in Object Mode)")
-    new_instruments: EnumProperty(name="Strumenti", items=INSTRUMENT_SET_ITEMS, default="ONE")
+    new_instruments: EnumProperty(name="Strumenti", items=INSTRUMENT_SET_ITEMS, default="ONE",
+                                  description="Quali strumenti ha una composizione appena "
+                                  "creata")
     new_sample_rate: EnumProperty(name="Frequenza audio",
                                   items=(("44100", "44.1 kHz", ""), ("48000", "48 kHz", "")),
-                                  default="44100")
+                                  default="44100",
+                                  description="Frequenza audio delle nuove composizioni")
     record_thickness: FloatProperty(name="Spessore registrazione", default=0.25, min=0.05,
                                     max=1.0, subtype="FACTOR",
                                     description="Spessore dei tratti registrati con la "
