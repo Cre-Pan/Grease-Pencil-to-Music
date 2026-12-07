@@ -143,7 +143,7 @@ Tutto si controlla dalla barra laterale **N → Musica**:
 | ↳ Mixer: Livello, Gruppo | (Mixer) volume, pan, volume clip, Solo e Muto del livello e del suo gruppo |
 | ↳ Lettura e armonia | (Livello) lettura, glissando e unione dei tratti (letture legate), forme piene, **armonia** |
 | ↳ Modificatori | **Array**, **Simmetria**, **Trasponi**, **Fade**, **Noise**: ognuno con la spunta nell'intestazione, come i modificatori di Blender |
-| ↳ Effetti | **Eco**, **Riverbero**, **Lo-fi**, **Intonazione**, **Distorsione**, **Voce**, **Modulazione**, **Grani**, **Freeze**, **Canone**, **Ripetitore**, **Gate / Tremolo**, **Stop disco**, **Varispeed**, con la spunta; **Dal vivo** per suonarli e registrarli in keyframe |
+| ↳ Effetti | in gruppi, ognuno con la spunta: **Spazio** (Eco, Riverbero), **Colore** (Lo-fi, Intonazione, Distorsione, Voce, Modulazione), **Filtro**, **Nuvole** (Grani, Freeze), **Ritmo** (Ripetitore, Gate / Tremolo, Stop disco, Varispeed, **Dal vivo** per suonarli e registrarli in keyframe), **Canone** |
 | Esporta | **WAV**, **MP3**, **MIDI** |
 
 ### Come viene letto un tratto

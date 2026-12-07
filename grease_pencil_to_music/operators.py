@@ -164,6 +164,12 @@ def _composition_arg(context, name):
     return obj if obj is not None and obj.gp2m.is_composition else None
 
 
+def _poll_notes_board(context):
+    """Key changes belong to the boards with a keyboard (not to Ritmica)."""
+    comp = active_composition(context)
+    return comp is not None and not beat.is_beat(comp.gp2m)
+
+
 class GP2M_OT_key_change_add(bpy.types.Operator):
     """Aggiungi un cambio di tonalità una battuta dopo l'ultimo: da lì il disegno cade
     su un'altra scala o su un accordo"""
@@ -174,9 +180,13 @@ class GP2M_OT_key_change_add(bpy.types.Operator):
 
     name: StringProperty(options={"SKIP_SAVE"})
 
+    @classmethod
+    def poll(cls, context):
+        return _poll_notes_board(context)
+
     def execute(self, context):
         obj = _composition_arg(context, self.name)
-        if obj is None:
+        if obj is None or beat.is_beat(obj.gp2m):
             return {"CANCELLED"}
         s = obj.gp2m
         changes = s.key_changes
@@ -202,6 +212,10 @@ class GP2M_OT_key_change_remove(bpy.types.Operator):
     bl_options = {"REGISTER", "UNDO"}
 
     name: StringProperty(options={"SKIP_SAVE"})
+
+    @classmethod
+    def poll(cls, context):
+        return _poll_notes_board(context)
 
     def execute(self, context):
         obj = _composition_arg(context, self.name)
@@ -236,6 +250,10 @@ class GP2M_OT_key_progression(bpy.types.Operator):
     every: EnumProperty(name="Un accordo ogni", items=CHORD_LENGTH_ITEMS, default="4",
                         description="Quanto dura ogni accordo del giro")
     name: StringProperty(options={"SKIP_SAVE"})
+
+    @classmethod
+    def poll(cls, context):
+        return _poll_notes_board(context)
 
     def execute(self, context):
         obj = _composition_arg(context, self.name)
