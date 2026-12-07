@@ -159,15 +159,20 @@ nell'intestazione li accende e li spegne. Ogni effetto comincia con
 **Quantità** (quanto si sente), poi le sue regolazioni. Quasi tutti si possono
 animare con i keyframe (anche dal *Graph Editor*).
 
-- **Eco**, **Riverbero**, **Lo-fi**: lo spazio e la grana del suono.
-- **Intonazione**, **Distorsione**, **Voce**, **Modulazione**, **Filtro**: il
-  colore del suono. Il filtro si suona anche col *Pad XY*.
-- **Canone**: il livello si ripete in altre voci che entrano una dopo l'altra.
-- **Ripetitore**, **Gate / Tremolo**, **Stop disco**, **Varispeed**: effetti a
-  tempo, da suonare anche **dal vivo** (tasti 1-4 mentre la scena suona).
+Sono divisi in gruppi; nell'intestazione di ogni gruppo vedi quali sono accesi.
 
-Anche ogni strumento ha Eco, Riverbero e Lo-fi (*Materiale → Effetti dello
-strumento*): lì non c'è la spunta, una quantità a zero è spenta.
+- **Spazio**: **Eco** e **Riverbero**.
+- **Colore**: **Lo-fi**, **Intonazione**, **Distorsione**, **Voce**,
+  **Modulazione**.
+- **Filtro**: il filtro da DJ, da suonare anche col *Pad XY*.
+- **Nuvole**: **Grani** (il suono sbriciolato che arriva dopo) e **Freeze** (il
+  suono fotografato e tenuto sospeso).
+- **Ritmo**: **Ripetitore**, **Gate / Tremolo**, **Stop disco**, **Varispeed**,
+  da suonare anche **dal vivo** (tasti 1-4 mentre la scena suona).
+- **Canone**: il livello si ripete in altre voci che entrano una dopo l'altra.
+
+Anche ogni strumento ha Eco, Riverbero e Lo-fi, con la loro spunta (*Strumento →
+Effetti dello strumento*).
 """,
     "MIX": """\
 ## Mix

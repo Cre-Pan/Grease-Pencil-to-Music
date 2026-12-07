@@ -860,23 +860,38 @@ LAYER_PANELS = (
     ("mod_fade", "Fade", "mods", draw_mod_fade, "use_fade", None),
     ("mod_noise", "Noise", "mods", draw_mod_noise, "use_noise", None),
     ("fx", "Effetti", None, None, None, "EFFECTS"),
-    ("fx_echo", "Eco", "fx", draw_fx_echo, "use_echo", None),
-    ("fx_reverb", "Riverbero", "fx", draw_fx_reverb, "use_reverb", None),
-    ("fx_lofi", "Lo-fi", "fx", draw_fx_lofi, "use_lofi", None),
-    ("fx_pitch", "Intonazione", "fx", draw_fx_pitch, "use_pitch", None),
-    ("fx_distortion", "Distorsione", "fx", draw_fx_distortion, "use_distortion", None),
-    ("fx_vocal", "Voce", "fx", draw_fx_vocal, "use_vocal", None),
-    ("fx_modulation", "Modulazione", "fx", draw_fx_modulation, "use_modulation", None),
-    ("fx_grain", "Grani", "fx", draw_fx_grain, "use_grain", None),
-    ("fx_freeze", "Freeze", "fx", draw_fx_freeze, "use_freeze", None),
+    # The effects in groups (the order is the one of the chain, see effects.apply_chain).
+    ("fx_space", "Spazio", "fx", None, None, None),
+    ("fx_echo", "Eco", "fx_space", draw_fx_echo, "use_echo", None),
+    ("fx_reverb", "Riverbero", "fx_space", draw_fx_reverb, "use_reverb", None),
+    ("fx_colour", "Colore", "fx", None, None, None),
+    ("fx_lofi", "Lo-fi", "fx_colour", draw_fx_lofi, "use_lofi", None),
+    ("fx_pitch", "Intonazione", "fx_colour", draw_fx_pitch, "use_pitch", None),
+    ("fx_distortion", "Distorsione", "fx_colour", draw_fx_distortion, "use_distortion", None),
+    ("fx_vocal", "Voce", "fx_colour", draw_fx_vocal, "use_vocal", None),
+    ("fx_modulation", "Modulazione", "fx_colour", draw_fx_modulation, "use_modulation", None),
     ("fx_filter", "Filtro", "fx", draw_fx_filter, "use_filter", None),
+    ("fx_clouds", "Nuvole", "fx", None, None, None),
+    ("fx_grain", "Grani", "fx_clouds", draw_fx_grain, "use_grain", None),
+    ("fx_freeze", "Freeze", "fx_clouds", draw_fx_freeze, "use_freeze", None),
+    ("fx_rhythm", "Ritmo", "fx", None, None, None),
+    ("fx_repeat", "Ripetitore", "fx_rhythm", draw_fx_repeat, "use_repeat", None),
+    ("fx_gate", "Gate / Tremolo", "fx_rhythm", draw_fx_gate, "use_gate", None),
+    ("fx_vinyl", "Stop disco", "fx_rhythm", draw_fx_vinyl, "use_vinyl", None),
+    ("fx_varispeed", "Varispeed", "fx_rhythm", draw_fx_varispeed, "use_varispeed", None),
+    ("fx_perform", "Dal vivo", "fx_rhythm", draw_fx_perform, None, None),
     ("fx_canon", "Canone", "fx", draw_fx_canon, "use_canon", None),
-    ("fx_repeat", "Ripetitore", "fx", draw_fx_repeat, "use_repeat", None),
-    ("fx_gate", "Gate / Tremolo", "fx", draw_fx_gate, "use_gate", None),
-    ("fx_vinyl", "Stop disco", "fx", draw_fx_vinyl, "use_vinyl", None),
-    ("fx_varispeed", "Varispeed", "fx", draw_fx_varispeed, "use_varispeed", None),
-    ("fx_perform", "Dal vivo", "fx", draw_fx_perform, None, None),
 )
+
+
+def _descendants(key):
+    """The keys of the panels under ``key``, at any depth."""
+    out = []
+    for k, _l, parent, _d, _t, _h in LAYER_PANELS:
+        if parent == key:
+            out.append(k)
+            out.extend(_descendants(k))
+    return tuple(out)
 
 
 # The modifier panels and the kind the Copia / Incolla / Applica buttons act on.
@@ -929,7 +944,7 @@ def _layer_panel(base, prefix, layer_parent, key, label, parent, draw, toggle, h
         if key == "instruments":
             draw_layer_instruments(self.layout, comp, layer, settings)
         elif children:
-            _group_summary(self.layout, settings, children)
+            _group_summary(self.layout, settings, _descendants(key))
             if key == "mods":
                 self.layout.prop(comp.gp2m, "show_layer_mods")
         else:
