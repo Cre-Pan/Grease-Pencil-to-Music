@@ -589,6 +589,9 @@ def draw_layer_instruments(layout, comp, layer, settings):
     if settings is not None:
         add.context_pointer_set("gp2m_layer", settings)
     add.menu("GP2M_MT_add_instrument", text="Aggiungi strumento", icon="SPEAKER")
+    if len(own) > 1:  # the stroke color can choose among them
+        painting = prefs.get_prefs().map_vertex_color == "INSTRUMENT"
+        add.operator("gp2m.paint_instruments", text="", icon="COLOR", depress=painting)
     loose = board.loose_instruments(comp)
     if loose:
         layout.label(text="Senza livello", icon="MATERIAL")

@@ -1579,6 +1579,61 @@ def test_mapping_presets(addon):
     assert p.map_thickness == "VOLUME" and p.map_opacity == "BRIGHTNESS"
 
 
+def test_stroke_color_picks_the_instrument(comp):
+    """Colore -> strumento: a stroke painted with an instrument's color plays that
+    instrument; unpainted strokes keep their material; the palette is set up."""
+    prefs, reader = sub("prefs"), sub("reader")
+    p = prefs.get_prefs()
+    own = sub("board").layer_instruments(comp, "Livello 1")
+    assert len(own) >= 2
+    (slot_a, mat_a), (slot_b, mat_b) = own[0], own[1]
+    mat_a.grease_pencil.color = (0.8, 0.05, 0.05, 1.0)
+    mat_b.grease_pencil.color = (0.05, 0.2, 0.9, 1.0)
+    painted = add_stroke(comp, 0, line(comp, 0.5, 1.0, 60), material_index=slot_a)
+    add_stroke(comp, 0, line(comp, 2.0, 2.5, 64), material_index=slot_a)
+    for point in painted.points:
+        point.vertex_color = (0.1, 0.3, 1.0, 1.0)  # a light blue: the second instrument
+    want_a = reader.material_instrument(mat_a)
+    want_b = reader.material_instrument(mat_b)
+    try:
+        p.map_vertex_color = "NONE"
+        layer = reader.read_composition(comp, bpy.context.scene.frame_current)[0]
+        assert [s.instrument for s in layer.strokes] == [want_a, want_a]
+        comp.data.layers.active = sub("board").user_layers(comp.data)[0]
+        comp.active_material_index = slot_b
+        assert bpy.ops.gp2m.paint_instruments() == {"FINISHED"}
+        assert p.map_vertex_color == "INSTRUMENT"
+        paint = bpy.context.scene.tool_settings.gpencil_paint
+        assert paint.color_mode == "VERTEXCOLOR"
+        assert len(paint.palette.colors) == len(own)
+        assert tuple(paint.palette.colors[1].color) == pytest.approx((0.05, 0.2, 0.9), abs=1e-4)
+        layer = reader.read_composition(comp, bpy.context.scene.frame_current)[0]
+        assert [s.instrument for s in layer.strokes] == [want_b, want_a]
+        result = sub("engine").regenerate(comp, force=True)
+        assert {(n.pitch, n.instrument) for n in result.notes} == {(60, want_b), (64, want_a)}
+        mat_b.grease_pencil.hide = True  # a hidden instrument silences its color too
+        layer = reader.read_composition(comp, bpy.context.scene.frame_current)[0]
+        assert [s.instrument for s in layer.strokes] == [want_a]
+    finally:
+        mat_b.grease_pencil.hide = False
+        bpy.ops.gp2m.mapping_preset(preset="CLASSIC")
+
+
+def test_pressing_harder_vibrates_in_blender(comp):
+    p = sub("prefs").get_prefs()
+    try:
+        assert bpy.ops.gp2m.mapping_preset(preset="PAINTER") == {"FINISHED"}
+        assert sub("prefs").get_mapping().thickness == "VOLUME_PRESS"
+        stroke = add_stroke(comp, 0, line(comp, 1.0, 3.0, 69, n=60), radius=0.03)
+        for k, point in enumerate(stroke.points):
+            point.radius = 0.03 if k < 30 else 0.03 + 0.03 * (k - 30) / 29
+        result = sub("engine").regenerate(comp, force=True)
+        assert [n.pitch for n in result.notes] == [69]
+    finally:
+        bpy.ops.gp2m.mapping_preset(preset="CLASSIC")
+    assert p.map_vertex_color == "NONE"
+
+
 def test_scene_start_and_frame_rate_changes_follow(comp):
     """Moving the scene start or changing fps re-places strips and keyframe sections."""
     handlers, engine = sub("handlers"), sub("engine")

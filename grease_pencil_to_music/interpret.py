@@ -38,9 +38,73 @@ THICKNESS_FLOOR = 0.06  # the thinnest stroke is still heard
 THICKNESS_CURVE = 0.9
 
 
+# "Volume + vibrato premendo": where the stroke swells above its own usual
+# thickness (the pen pressed harder) the note gets vibrato, like a singer or a
+# violinist leaning into it. Relative to the stroke, so any brush size works.
+PRESS_START = 1.12  # thickness / median thickness where the vibrato begins
+PRESS_FULL = 1.6  # ... and where it is at full depth
+
+
+def press_vibrato(radius_slow):
+    """Vibrato amount (0..1) per point from how much the stroke swells."""
+    radius_slow = np.asarray(radius_slow, dtype=np.float64)
+    median = float(np.median(radius_slow)) if len(radius_slow) else 0.0
+    if median <= 1e-9:
+        return np.zeros(len(radius_slow))
+    swell = radius_slow / median
+    return np.clip((swell - PRESS_START) / (PRESS_FULL - PRESS_START), 0.0, 1.0)
+
+
+# "Colore -> strumento": a stroke painted with a vertex color plays the
+# instrument of its layer whose color is the nearest (the material keeps the
+# look). Strokes without paint (alpha under PAINTED) keep their material.
+PAINTED = 0.5
+
+
+def stroke_paint(color):
+    """Average linear RGB of the paint on a stroke, or None when it is unpainted.
+
+    ``color``: (N, 4) linear RGBA vertex colors; the alpha is how much of the
+    vertex color covers the material color."""
+    if color is None or len(color) == 0:
+        return None
+    color = np.asarray(color, dtype=np.float64)
+    alpha = np.clip(color[:, 3], 0.0, 1.0)
+    if float(np.mean(alpha)) < PAINTED:
+        return None
+    return tuple(float(c) for c in (color[:, :3] * alpha[:, None]).sum(0) / alpha.sum())
+
+
+def _oklab(rgb):
+    """Linear sRGB -> OKLab (Björn Ottosson), for distances that match the eye."""
+    r, g, b = (max(float(c), 0.0) for c in rgb[:3])
+    l = 0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b
+    m = 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b
+    s = 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b
+    l, m, s = np.cbrt(l), np.cbrt(m), np.cbrt(s)
+    return np.array([0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+                     1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+                     0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s])
+
+
+def nearest_color(rgb, palette):
+    """Index of the color of ``palette`` (linear RGB tuples) nearest to ``rgb``,
+    or None when the palette is empty. Hue and saturation count more than
+    lightness, so a darker red is still the red instrument."""
+    if not palette:
+        return None
+    target = _oklab(rgb)
+    weights = np.array([0.5, 1.0, 1.0])
+    distances = [float(np.sum(weights * (_oklab(c) - target) ** 2)) for c in palette]
+    return int(np.argmin(distances))
+
+
 def full_radius(row_height):
     """Radius (board units) of a stroke at full volume."""
     return FULL_VOLUME_RADIUS * max(float(row_height), 1e-9)
+
+
+VOLUME_THICKNESS = ("VOLUME", "VOLUME_VIBRATO", "VOLUME_PRESS")  # thickness = volume
 
 
 def thickness_level(radius, ref):
@@ -88,9 +152,11 @@ class BoardSpec:
 class Mapping:
     """How stroke attributes become sound (set in the add-on preferences)."""
 
-    thickness: str = "VOLUME"  # VOLUME, VOLUME_VIBRATO, VIBRATO, BRIGHTNESS, NONE
+    # VOLUME, VOLUME_VIBRATO, VOLUME_PRESS (pressing harder adds vibrato), VIBRATO,
+    # BRIGHTNESS, NONE
+    thickness: str = "VOLUME"
     opacity: str = "BRIGHTNESS"  # VOLUME, BRIGHTNESS, NONE
-    vertex_color: str = "NONE"  # PAN, BRIGHTNESS, NONE
+    vertex_color: str = "NONE"  # PAN, BRIGHTNESS, INSTRUMENT (read by reader.py), NONE
     softness: str = "ATTACK"  # ATTACK, NONE
     vibrato_depth: float = 0.6  # semitones at full jitter
     vibrato_rate: float = 5.5  # Hz
@@ -192,6 +258,8 @@ def _point_channels(stroke, x_keep, arrays, mapping, radius_ref):
     if mapping.thickness == "VOLUME_VIBRATO":
         amp *= thickness_level(radius_slow, ref)
         vibrato = jitter
+    elif mapping.thickness == "VOLUME_PRESS":
+        amp *= thickness_level(radius, ref)
     elif mapping.thickness == "VOLUME":
         amp *= thickness_level(radius, ref)
     elif mapping.thickness == "VIBRATO":
@@ -219,6 +287,8 @@ def _point_channels(stroke, x_keep, arrays, mapping, radius_ref):
 
     # Clean strokes have a tiny jitter from tablet noise: ignore it.
     vibrato_amount = np.clip((vibrato - 0.03) * 2.2, 0.0, 1.0) * mapping.vibrato_depth
+    if mapping.thickness == "VOLUME_PRESS":
+        vibrato_amount = press_vibrato(radius_slow) * mapping.vibrato_depth
 
     amp = amp * float(stroke.gain)
     return {
@@ -342,7 +412,7 @@ def _interpret_fill(stroke, spec, mapping, fill_mode, radius_ref):
 
     ref = radius_ref if radius_ref > 0 else max(float(np.max(stroke.radius)), 1e-9)
     level = float(stroke.gain)
-    if mapping.thickness in ("VOLUME", "VOLUME_VIBRATO"):
+    if mapping.thickness in VOLUME_THICKNESS:
         level *= float(thickness_level(np.mean(stroke.radius), ref))
     if mapping.opacity == "VOLUME":
         level *= float(np.mean(stroke.opacity))
