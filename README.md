@@ -103,7 +103,7 @@ non usa internet.
 | *File → Import / Export* | composizione da MIDI; composizione in WAV / MP3 / MIDI; **progetto della web app (.json)** |
 | **?** nell'intestazione dei pannelli | spiega quella parte (come il **?** della web app): c'è in ogni pannello principale e in Tavola e tempo, Scala e ritmo, Modificatori, Effetti, Mix, Sequencer e ascolto |
 | Barra laterale **N → Musica** | versione compatta per quando disegni |
-| Preferences dell'add-on | mappatura degli attributi (con preset), valori delle nuove composizioni, tastiera MIDI |
+| Preferences dell'add-on | mappatura degli attributi (con preset), valori delle nuove composizioni, tastiera e controller MIDI |
 
 ### Suona mentre disegni
 
@@ -144,6 +144,25 @@ il play): ogni tasto tenuto diventa un tratto sul livello attivo. **Esc** esce.
 Una **tastiera MIDI** collegata suona insieme alla tastiera del PC (velocity = volume, pedale
 di sustain); la porta si sceglie nelle Preferences (vuoto = la prima trovata). Con le
 sezioni da keyframe la nota registrata finisce nel disegno della sezione che sta suonando.
+
+### Suonare dal vivo con un controller MIDI
+
+Pannello N → Musica → **Controller MIDI** (anche nelle Preferences): *Ascolta il controller*
+apre la porta e la tiene aperta finché non lo spegni. Accanto a ogni comando c'è un pulsante:
+premilo, poi muovi una manopola o premi un pad del controller (MIDI learn).
+
+| Gruppo | Comandi |
+|---|---|
+| Filtro | Cutoff, Risonanza, Mix (manopole: sono la X e la Y del pad XY), Tipo successivo |
+| Effetti dal vivo | Ripetitore, Gate, Stop disco (tieni premuto il pad), Varispeed (manopola, al centro 0) |
+| Livello | Volume, Eco, Riverbero, livello precedente / successivo |
+| Trasporto | Play / Stop, Registra keyframe |
+
+I comandi valgono per il livello attivo. Con **Registra** acceso (il pulsante della Timeline) e la
+composizione in play, ogni movimento diventa keyframe da ritoccare nel Graph Editor; il suono
+della ripresa arriva quando fermi il play. Le note e i pad non imparati suonano lo strumento
+attivo (sulla tavola ritmica le corsie, da C2). La porta è la stessa di *Suona con la tastiera*:
+le due cose vanno insieme.
 
 ### Suono nella Timeline
 

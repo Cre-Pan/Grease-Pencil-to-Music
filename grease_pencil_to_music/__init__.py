@@ -9,13 +9,13 @@ sound. Inspired by the drawn sound of Norman McLaren and Daphne Oram.
 import bpy
 
 from . import (copy_select, dj_pad, draw_sound, fonttext, handlers, help, icons,  # noqa: F401
-               keyboard, midi_import, midi_input, operators, perform, prefs, props, rig, samples,
+               keyboard, midi_control, midi_import, midi_input, operators, perform, prefs, props, rig, samples,
                seqsync, table,
                theme, timeline, ui, voice, web_io)
 
 _classes = (props.classes + prefs.classes + help.classes + operators.classes + midi_import.classes
             + keyboard.classes + timeline.classes + rig.classes + table.classes + ui.classes
-            + web_io.classes + perform.classes + dj_pad.classes)
+            + web_io.classes + perform.classes + dj_pad.classes + midi_control.classes)
 
 
 def register():
@@ -35,11 +35,13 @@ def register():
     theme.register()
     rig.register_keymap()
     copy_select.register()
+    midi_control.register()
     fonttext.schedule_warm_up()  # the playhead gizmo draws digits: lay them out now
 
 
 def unregister():
     voice.shutdown()
+    midi_control.unregister()
     fonttext.unregister()
     copy_select.unregister()
     dj_pad.unregister()

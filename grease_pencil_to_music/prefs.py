@@ -2,7 +2,8 @@
 """Add-on preferences: how each Grease Pencil attribute becomes sound."""
 
 import bpy
-from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty, StringProperty
+from bpy.props import (BoolProperty, CollectionProperty, EnumProperty, FloatProperty, IntProperty,
+                       StringProperty)
 
 from . import music
 from .board import KEY_LABEL_ITEMS
@@ -97,6 +98,29 @@ def _feedback_changed(_self, _context):
     from . import feedback, handlers
     for obj in handlers.compositions():
         feedback.sync(obj)
+
+
+class GP2M_MidiBinding(bpy.types.PropertyGroup):
+    """A control of the MIDI controller learned for a command (midi_control.TARGETS)."""
+
+    target: StringProperty(name="Comando")
+    kind: StringProperty(name="Tipo", default="CC", description="CC o NOTE")
+    channel: IntProperty(name="Canale", default=-1, min=-1, max=15,
+                         description="Canale MIDI da 0 a 15 (-1 = tutti)")
+    number: IntProperty(name="Numero", default=0, min=0, max=127,
+                        description="Numero del controllo (CC) o della nota")
+
+
+def _controller_changed(_self, _context):
+    from . import midi_control
+    midi_control.sync()
+
+
+def _port_changed(_self, _context):
+    from . import midi_control
+    if midi_control.connected():  # reopen on the new port
+        midi_control.stop()
+        midi_control.sync()
 
 
 class GP2M_Preferences(bpy.types.AddonPreferences):
@@ -208,8 +232,18 @@ class GP2M_Preferences(bpy.types.AddonPreferences):
                                  "anche una tastiera MIDI collegata")
     midi_port: StringProperty(name="Porta MIDI", default="",
                               search=lambda _self, _context, _text: _midi_ports(),
+                              update=_port_changed,
                               description="Nome della porta MIDI (vuoto = la prima trovata; "
                               "accetta * come jolly)")
+    use_midi_controller: BoolProperty(
+        name="Ascolta il controller", default=False, update=_controller_changed,
+        description="Ascolta sempre il controller MIDI: manopole, fader e pad imparati suonano "
+        "il filtro, gli effetti dal vivo e il trasporto del livello attivo")
+    midi_controller_notes: BoolProperty(
+        name="Le note suonano", default=True,
+        description="I tasti e i pad non imparati suonano lo strumento del livello attivo "
+        "(su una tavola ritmica le corsie, da C2)")
+    midi_bindings: CollectionProperty(type=GP2M_MidiBinding)
 
     def draw(self, _context):
         # The same layout as the panels: labels on the left, values on the right.
@@ -261,6 +295,11 @@ class GP2M_Preferences(bpy.types.AddonPreferences):
         sub.prop(self, "midi_port")
         col.prop(self, "record_thickness", slider=True)
 
+        col = self._section(layout, "Controller MIDI", "EVENT_M")
+        col.use_property_split = False
+        from . import midi_control
+        midi_control.draw_controller(col)
+
         col = self._section(layout, "Avanzate", "PREFERENCES")
         col.prop(self, "debounce")
         col.prop(self, "background_render")
@@ -311,6 +350,9 @@ class _Defaults:
     record_thickness = 0.25
     use_midi_input = True
     midi_port = ""
+    use_midi_controller = False
+    midi_controller_notes = True
+    midi_bindings = ()
 
 
 def new_instrument_idents():
@@ -382,4 +424,4 @@ class GP2M_OT_mapping_preset(bpy.types.Operator):
         return {"FINISHED"}
 
 
-classes = (GP2M_Preferences, GP2M_OT_mapping_preset)
+classes = (GP2M_MidiBinding, GP2M_Preferences, GP2M_OT_mapping_preset)
