@@ -746,13 +746,14 @@ def midi_tracks(notes):
             group = [interpret.MidiNote(n.start, n.end, synth.midi_drum_note(ident, n.pitch),
                                         n.velocity, n.instrument, n.layer) for n in group]
         tracks.append({"name": f"{layer} - {inst.label}", "program": inst.gm_program,
-                       "notes": group})
+                       "notes": group, "layer": layer})
     return tracks
 
 
-def _clip_mix(obj, result, scene=None):
-    """The mix as the Sequencer plays it: every layer with its clip volume and pan, and
-    those of its groups (of layers and of compositions)."""
+def _clip_gains(obj, result, scene=None):
+    """``(gains, animated)``: every layer's static ``(volume, pan)`` as the Sequencer
+    plays it (its clip, its groups of layers and of compositions), and the
+    :class:`mixer.Envelope` of the clips whose volume or pan is keyframed."""
     gains, animated = {}, {}
     curves = animix.fcurves(obj.data)
     strips = layer_strips(scene, obj) if scene is not None else {}
@@ -769,24 +770,53 @@ def _clip_mix(obj, result, scene=None):
             env = _strip_envelope(scene, strip, len(result.audio) / result.sample_rate)
             if env:
                 animated[name] = env
+    return gains, animated
+
+
+def _gain_pan(audio, volume, pan):
+    audio = np.asarray(audio, dtype=np.float32) * volume
+    if audio.ndim == 2 and audio.shape[1] == 2 and abs(pan) > 1e-6:
+        pan = min(max(pan, -1.0), 1.0)
+        audio = audio * np.array([min(1.0, 1.0 - pan), min(1.0, 1.0 + pan)], dtype=np.float32)
+    return audio
+
+
+def _clip_layer(audio, volume, pan, env, sample_rate):
+    if env is not None:  # the clip's own curves replace its static volume / pan
+        volume = volume if env.volume is None else 1.0
+        pan = pan if env.pan is None else 0.0
+    audio = _gain_pan(audio, volume, pan)
+    if env is not None:
+        audio = mixer.apply_envelope(audio, sample_rate, env)
+    return audio
+
+
+def _clip_mix(obj, result, scene=None):
+    """The mix as the Sequencer plays it: every layer with its clip volume and pan, and
+    those of its groups (of layers and of compositions)."""
+    gains, animated = _clip_gains(obj, result, scene)
     if not animated and all(abs(v - 1.0) < 1e-6 and abs(p) < 1e-6 for v, p in gains.values()):
         return result.audio
     total = np.zeros_like(result.audio, dtype=np.float32)
     for name, audio in result.stems:
         volume, pan = gains.get(name, (1.0, 0.0))
-        env = animated.get(name)
-        if env is not None:  # the clip's own curves replace its static volume / pan
-            volume = volume if env.volume is None else 1.0
-            pan = pan if env.pan is None else 0.0
-        audio = np.asarray(audio, dtype=np.float32) * volume
-        if audio.ndim == 2 and audio.shape[1] == 2 and abs(pan) > 1e-6:
-            audio = audio * np.array([min(1.0, 1.0 - pan), min(1.0, 1.0 + pan)],
-                                     dtype=np.float32)
-        if env is not None:
-            audio = mixer.apply_envelope(audio, result.sample_rate, env)
+        audio = _clip_layer(audio, volume, pan, animated.get(name), result.sample_rate)
         count = min(len(total), len(audio))
         total[:count] += audio[:count]
     return np.clip(total, -1.0, 1.0)
+
+
+def layer_mixes(obj, result, scene=None):
+    """``[(layer, audio)]``: every layer as the export of the whole composition has it
+    (clip volume and pan, groups, the composition's own clip), so that the stems
+    played together are the WAV / MP3 of :func:`export`."""
+    if obj.gp2m.layer_channels:
+        gains, animated = _clip_gains(obj, result, scene)
+        return [(name, _clip_layer(audio, *gains.get(name, (1.0, 0.0)), animated.get(name),
+                                   result.sample_rate))
+                for name, audio in result.stems]
+    volume, pan = strip_bus(scene, obj) if scene is not None else (1.0, 0.0)
+    return [(name, _gain_pan(audio, volume, pan)) for name, audio in result.stems]
 
 
 def _strip_envelope(scene, strip, seconds):
@@ -829,14 +859,53 @@ def export(obj, scene, path, fmt):
             audio = result.audio
             volume, pan = strip_bus(scene, obj) if scene is not None else (1.0, 0.0)
             if abs(volume - 1.0) > 1e-6 or abs(pan) > 1e-6:
-                audio = np.asarray(audio, dtype=np.float32) * volume
-                if audio.ndim == 2 and audio.shape[1] == 2 and abs(pan) > 1e-6:
-                    pan = min(max(pan, -1.0), 1.0)
-                    audio = audio * np.array([min(1.0, 1.0 - pan), min(1.0, 1.0 + pan)],
-                                             dtype=np.float32)
-                audio = np.clip(audio, -1.0, 1.0)
+                audio = np.clip(_gain_pan(audio, volume, pan), -1.0, 1.0)
         write_audio(path, audio, result.sample_rate, fmt, prefs.get_prefs().mp3_bitrate)
     return result
+
+
+def stem_paths(folder, names, ext):
+    """One file name per layer, numbered in the order of the layers (as a DAW lists
+    them): ``01 Livello 1.wav``; two layers never share a file."""
+    paths, used = [], set()
+    for index, name in enumerate(names, 1):
+        stem = f"{index:02d} {_safe(name).replace('_', ' ')}"
+        while stem.lower() in used:
+            stem += "_"
+        used.add(stem.lower())
+        paths.append(os.path.join(folder, stem + ext))
+    return paths
+
+
+def export_stems(obj, scene, folder, fmt):
+    """Every visible layer in its own file inside ``folder``: WAV / MP3 (the layer
+    after the master bus, with its clip volume and pan: together they are the mix
+    of :func:`export`, each as long as the whole piece so a DAW lines them up at 0)
+    or MIDI (the layer's tracks, one per instrument). Returns the paths written."""
+    os.makedirs(folder, exist_ok=True)
+    result, _reads = render_composition(obj, scene, stems=True)
+    if fmt == "MIDI":
+        by_layer = {}
+        for track in midi_tracks(result.notes):
+            by_layer.setdefault(track["layer"], []).append(track)
+        names = [name for name in _layer_order(obj) if name in by_layer]
+        names += [name for name in by_layer if name not in names]
+        paths = stem_paths(folder, names, ".mid")
+        for name, path in zip(names, paths):
+            midi.write_midi(path, by_layer[name], obj.gp2m.bpm)
+        return paths
+    # A layer that makes no sound (empty, or every stroke silent) gives no file.
+    stems = [(name, audio) for name, audio in layer_mixes(obj, result, scene)
+             if len(audio) and float(np.abs(audio).max()) > 1e-5]
+    paths = stem_paths(folder, [name for name, _audio in stems], AUDIO_FORMATS[fmt][2])
+    bitrate = prefs.get_prefs().mp3_bitrate
+    for (_name, audio), path in zip(stems, paths):
+        write_audio(path, np.clip(audio, -1.0, 1.0), result.sample_rate, fmt, bitrate)
+    return paths
+
+
+def _layer_order(obj):
+    return [layer.name for layer in obj.data.layers]
 
 
 # --- Video Sequencer -----------------------------------------------------------

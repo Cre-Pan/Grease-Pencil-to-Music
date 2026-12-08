@@ -364,6 +364,9 @@ class GP2M_OT_export(bpy.types.Operator):
 
     format: EnumProperty(name="Formato", items=EXPORT_FORMATS, default="WAV",
                          description="Il tipo di file da esportare")
+    stems: BoolProperty(name="Tracce separate", default=False,
+                        description="Un file per livello (stem) in una cartella, da mettere "
+                        "nella DAW: suonati insieme sono la composizione intera")
     filepath: StringProperty(subtype="FILE_PATH")
     filter_glob: StringProperty(default="*.wav;*.mp3;*.mid", options={"HIDDEN"})
 
@@ -371,9 +374,19 @@ class GP2M_OT_export(bpy.types.Operator):
     def poll(cls, context):
         return active_composition(context) is not None
 
+    @classmethod
+    def description(cls, _context, properties):
+        if properties.stems:
+            kind = "MIDI" if properties.format == "MIDI" else properties.format
+            return (f"Un file {kind} per livello, in una cartella: le tracce separate (stem) da "
+                    "mettere nella DAW, tutte lunghe quanto il brano")
+        return None
+
     def _with_extension(self, path):
-        ext = EXTENSIONS[self.format]
         root, current = os.path.splitext(path)
+        if self.stems:  # a folder: no extension
+            return root if current.lower() in EXTENSIONS.values() else path
+        ext = EXTENSIONS[self.format]
         return path if current.lower() == ext else root + ext
 
     def check(self, _context):
@@ -386,7 +399,9 @@ class GP2M_OT_export(bpy.types.Operator):
     def invoke(self, context, _event):
         comp = active_composition(context)
         folder = os.path.dirname(bpy.data.filepath) if bpy.data.filepath else os.path.expanduser("~")
-        self.filepath = os.path.join(folder, engine._safe(comp.name) + EXTENSIONS[self.format])
+        name = engine._safe(comp.name)
+        self.filepath = os.path.join(folder, f"{name} stem" if self.stems
+                                     else name + EXTENSIONS[self.format])
         context.window_manager.fileselect_add(self)
         return {"RUNNING_MODAL"}
 
@@ -394,11 +409,20 @@ class GP2M_OT_export(bpy.types.Operator):
         comp = active_composition(context)
         path = self._with_extension(bpy.path.abspath(self.filepath))
         try:
-            result = engine.export(comp, context.scene, path, self.format)
+            if self.stems:
+                paths = engine.export_stems(comp, context.scene, path, self.format)
+            else:
+                result = engine.export(comp, context.scene, path, self.format)
         except Exception as error:
             self.report({"ERROR"}, f"Esportazione non riuscita: {error}")
             return {"CANCELLED"}
-        self.report({"INFO"}, f"Esportato {os.path.basename(path)} ({len(result.notes)} note)")
+        if self.stems:
+            if not paths:
+                self.report({"WARNING"}, "Nessun livello da esportare (tutti nascosti o vuoti)")
+                return {"CANCELLED"}
+            self.report({"INFO"}, f"Esportate {len(paths)} tracce in {os.path.basename(path)}")
+        else:
+            self.report({"INFO"}, f"Esportato {os.path.basename(path)} ({len(result.notes)} note)")
         return {"FINISHED"}
 
 
