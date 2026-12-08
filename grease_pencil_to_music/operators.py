@@ -572,6 +572,81 @@ def use_instrument(comp, layer_name, index=None):
         index = own[0][0] if own else None
     if index is not None and 0 <= index < len(comp.material_slots):
         comp.active_material_index = index
+        from . import reader
+        if reader.paints_instruments():  # the brush takes the instrument's color
+            paint = bpy.context.scene.tool_settings.gpencil_paint
+            if paint is not None and paint.color_mode == "VERTEXCOLOR":
+                _brush_color(paint, reader.material_color(comp.material_slots[index].material))
+
+
+PAINT_PALETTE = "Doodle Music · Strumenti"
+
+
+def _brush_color(paint, rgb):
+    brush = paint.brush
+    if brush is None:
+        return
+    try:
+        brush.color = rgb
+        settings = brush.gpencil_settings
+        if settings is not None:
+            settings.vertex_color_factor = 1.0
+            if settings.vertex_mode == "FILL":
+                settings.vertex_mode = "BOTH"
+    except (AttributeError, TypeError):  # brush assets can be read-only
+        pass
+
+
+def paint_instruments(context, comp, layer_name):
+    """Set up "Colore -> strumento": the vertex color picks the instrument, the brush
+    paints with vertex colors and a palette holds the layer's instrument colors."""
+    from . import prefs, reader
+    p = prefs.get_prefs()
+    if getattr(p, "map_vertex_color", "INSTRUMENT") != "INSTRUMENT" and hasattr(p, "bl_rna"):
+        p.map_vertex_color = "INSTRUMENT"
+    colors = [rgb for rgb, _slot in reader.paint_palette(comp, layer_name)]
+    palette = bpy.data.palettes.get(PAINT_PALETTE) or bpy.data.palettes.new(PAINT_PALETTE)
+    palette.colors.clear()
+    for rgb in colors:
+        palette.colors.new().color = rgb
+    paint = context.scene.tool_settings.gpencil_paint
+    if paint is None:
+        return palette
+    paint.palette = palette
+    paint.color_mode = "VERTEXCOLOR"
+    index = comp.active_material_index
+    slots = [slot for _rgb, slot in reader.paint_palette(comp, layer_name)]
+    if colors:
+        rgb = colors[slots.index(index)] if index in slots else colors[0]
+        _brush_color(paint, rgb)
+    return palette
+
+
+class GP2M_OT_paint_instruments(bpy.types.Operator):
+    """Il colore del tratto sceglie lo strumento: in Draw Mode dipingi col vertex color e
+    scegli il colore dalla palette con i colori degli strumenti del livello"""
+
+    bl_idname = "gp2m.paint_instruments"
+    bl_label = "Colore → strumento"
+    bl_options = {"REGISTER", "UNDO"}
+
+    @classmethod
+    def poll(cls, context):
+        return _composition_poll(context)
+
+    def execute(self, context):
+        comp = active_composition(context)
+        layer = comp.data.layers.active
+        if layer is None or board.is_board_layer(layer):
+            self.report({"WARNING"}, "Scegli un livello")
+            return {"CANCELLED"}
+        palette = paint_instruments(context, comp, layer.name)
+        if not len(palette.colors):
+            self.report({"WARNING"}, "Il livello non ha strumenti")
+            return {"CANCELLED"}
+        self.report({"INFO"}, f"{len(palette.colors)} colori in palette: ogni colore suona "
+                    "il suo strumento")
+        return {"FINISHED"}
 
 
 def _preview(ident):
@@ -1531,6 +1606,7 @@ classes = (
     GP2M_OT_preview_lane,
     GP2M_OT_set_instrument,
     GP2M_OT_use_instrument,
+    GP2M_OT_paint_instruments,
     GP2M_OT_load_sample,
     GP2M_OT_speak,
     GP2M_OT_remove_instrument,

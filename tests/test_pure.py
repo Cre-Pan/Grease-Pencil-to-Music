@@ -199,6 +199,42 @@ def test_vertex_color_pan():
     assert np.mean(red.voices[0].pan) < -0.5 < 0.5 < np.mean(blue.voices[0].pan)
 
 
+def test_pressing_harder_adds_vibrato():
+    """Volume + vibrato premendo: the swelling end of a stroke vibrates, the even part
+    does not, and the thickness is still the volume."""
+    radius = np.concatenate([np.full(120, 0.02), np.linspace(0.02, 0.04, 80)])
+    mapping = interpret.Mapping(thickness="VOLUME_PRESS")
+    pressed = interpret.interpret_stroke(stroke((0, 1), (5, 5), radius=radius), free_spec(),
+                                         mapping).voices[0]
+    even = interpret.interpret_stroke(stroke((0, 1), (5, 5), radius=0.02), free_spec(),
+                                      mapping).voices[0]
+    n = len(pressed.vibrato)
+    assert np.max(pressed.vibrato[: n // 3]) == 0.0
+    assert pressed.vibrato[-5] == pytest.approx(mapping.vibrato_depth, abs=0.05)
+    assert np.max(even.vibrato) == 0.0
+    assert pressed.amp[-5] > pressed.amp[5] * 1.5  # thicker = louder
+    # A shaky hand at an even pressure is not vibrato in this mode.
+    rng = np.random.default_rng(1)
+    shaky = 0.02 * (1 + 0.08 * rng.uniform(-1, 1, 200))
+    calm = interpret.interpret_stroke(stroke((0, 1), (5, 5), radius=shaky), free_spec(),
+                                      mapping).voices[0]
+    assert np.max(calm.vibrato) < 0.05
+
+
+def test_stroke_paint_and_nearest_color():
+    assert interpret.stroke_paint(None) is None
+    unpainted = np.tile([1.0, 0.0, 0.0, 0.0], (10, 1))  # a color with no alpha: the material
+    assert interpret.stroke_paint(unpainted) is None
+    half = np.vstack([np.tile([1.0, 0.0, 0.0, 1.0], (6, 1)), np.tile([0, 0, 1.0, 0.0], (4, 1))])
+    assert interpret.stroke_paint(half) == pytest.approx((1.0, 0.0, 0.0))
+    palette = [(0.8, 0.05, 0.05), (0.05, 0.2, 0.9), (0.9, 0.8, 0.05), (0.05, 0.6, 0.1)]
+    assert interpret.nearest_color((0.25, 0.0, 0.0), palette) == 0  # dark red is still red
+    assert interpret.nearest_color((0.3, 0.5, 1.0), palette) == 1  # light blue
+    assert interpret.nearest_color((1.0, 0.6, 0.0), palette) == 2  # orange -> yellow
+    assert interpret.nearest_color((0.0, 0.3, 0.05), palette) == 3
+    assert interpret.nearest_color((1, 1, 1), []) is None
+
+
 # --- synth ---------------------------------------------------------------------
 
 def dominant_frequency(mono):

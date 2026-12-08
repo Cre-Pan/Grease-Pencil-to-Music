@@ -10,9 +10,9 @@ from dataclasses import dataclass, field
 import bpy
 import numpy as np
 
-from .board import is_board_layer, is_hidden
+from .board import is_board_layer, is_hidden, layer_instruments
 from .props import layer_silent, layer_volume
-from .interpret import StrokeData
+from .interpret import StrokeData, nearest_color, stroke_paint
 from . import synth
 
 _DTYPES = {"INT": np.int32, "BOOLEAN": bool, "INT8": np.int8}
@@ -112,16 +112,38 @@ def _animated_material_fx(fx, timing):
                  else round(values[name], 4) for name in FX_FIELDS)
 
 
+def material_color(material):
+    """Linear RGB of a material's stroke color (the swatch beside the instrument)."""
+    style = getattr(material, "grease_pencil", None) if material is not None else None
+    if style is None:
+        return (1.0, 1.0, 1.0)
+    return tuple(float(c) for c in style.color[:3])
+
+
+def paint_palette(obj, layer_name):
+    """``[(linear RGB, material slot)]`` of a layer's instruments, for "Colore ->
+    strumento" (Preferences > Vertex color > Strumento)."""
+    return [(material_color(material), index)
+            for index, material in layer_instruments(obj, layer_name)]
+
+
+def paints_instruments():
+    from .prefs import get_prefs
+    return getattr(get_prefs(), "map_vertex_color", "NONE") == "INSTRUMENT"
+
+
 def material_muted(material):
     return bool(material is not None and material.grease_pencil is not None
                 and material.grease_pencil.hide)
 
 
 def read_drawing(drawing, materials, layer_name, matrix=None, radius_divisors=None,
-                 fx_timing=None):
+                 fx_timing=None, palette=None):
     """Return the audible strokes of one drawing as :class:`StrokeData`.
 
-    ``fx_timing``: see :func:`material_fx` (animated instrument effects)."""
+    ``fx_timing``: see :func:`material_fx` (animated instrument effects).
+    ``palette``: :func:`paint_palette` of the layer when the vertex color picks the
+    instrument: a painted stroke plays the instrument with the nearest color."""
     curves = len(drawing.strokes)
     if curves == 0:
         return []  # an empty drawing reports one offset but cannot read it
@@ -160,6 +182,10 @@ def read_drawing(drawing, materials, layer_name, matrix=None, radius_divisors=No
         if b <= a:
             continue
         idx = int(material_index[i])
+        if palette and color is not None:
+            paint = stroke_paint(color[a:b])
+            if paint is not None:
+                idx = palette[nearest_color(paint, [rgb for rgb, _slot in palette])][1]
         if idx not in per_material:
             material = materials[idx] if 0 <= idx < len(materials) else None
             per_material[idx] = None if material_muted(material) else (
@@ -212,6 +238,7 @@ def read_composition(obj, frame_number, use_modifiers=False, depsgraph=None, onl
         from .feedback import radius_divisors
         divisors = radius_divisors(obj)
     result = []
+    paint = paints_instruments()
     for layer in gp.layers:
         if is_hidden(layer) or is_board_layer(layer) or layer_silent(obj.data, layer.name):
             continue
@@ -227,7 +254,8 @@ def read_composition(obj, frame_number, use_modifiers=False, depsgraph=None, onl
         if drawing is not None:
             read.strokes = read_drawing(drawing, materials, layer.name,
                                         _board_space(obj, layer.matrix_local), divisors,
-                                        fx_timing)
+                                        fx_timing,
+                                        paint_palette(obj, layer.name) if paint else None)
         result.append(read)
     return result
 

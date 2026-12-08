@@ -345,17 +345,26 @@ Voce è il Coro. `python tools/build_chimera.py` ricompila il motore.
 | Nomi delle note | **C D E F G A B**, Do Re Mi Fa Sol La Si |
 | Suona mentre disegni | **sì** (anche dal pulsante a matita accanto a *Suona con la tastiera*) |
 | Riprendi il play dopo Ctrl+Z | **sì** |
-| Spessore | **Volume**, Volume + Vibrato, Vibrato, Brillantezza, Nessuno |
+| Spessore | **Volume**, Volume + Vibrato, Volume + vibrato premendo, Vibrato, Brillantezza, Nessuno |
 | Opacità | **Brillantezza**, Volume, Nessuno |
-| Vertex color | **Nessuno**, Pan stereo (rosso = sinistra, blu = destra), Brillantezza |
+| Vertex color | **Nessuno**, Pan stereo (rosso = sinistra, blu = destra), Brillantezza, Strumento |
 | Morbidezza | **Attacco**, Nessuno |
 
 **Preset**: *Classico* (quello sopra), *Espressivo* (jitter = vibrato, colore = pan),
-*McLaren* (spessore e opacità = volume, colore chiaro = brillante), *Pulito* (ogni tratto
-suona uguale).
+*McLaren* (spessore e opacità = volume, colore chiaro = brillante), *Pittore* (colore =
+strumento, premere = vibrato), *Pulito* (ogni tratto suona uguale).
 
 *Volume + Vibrato* separa lo spessore in due: l'andamento lento è il volume,
 l'irregolarità veloce (per esempio il jitter del pennello Ink) diventa vibrato.
+*Volume + vibrato premendo* invece mette vibrato dove il tratto si allarga rispetto al suo
+spessore abituale: premendo di più la penna a fine nota la fai vibrare.
+
+**Colore → strumento** (Vertex color = *Strumento*, o il pulsante a tavolozza accanto ad
+*Aggiungi strumento*): un tratto dipinto col vertex color suona lo strumento del livello col
+colore più vicino. Il pulsante mette il pennello in modalità vertex color e crea la palette
+*Doodle Music · Strumenti* con i colori degli strumenti del livello: in Draw Mode scegli il
+colore e disegni con quello strumento senza cambiare materiale. I tratti non dipinti suonano col
+loro materiale.
 
 Lo spessore è un volume **assoluto**, uguale alla web app: un tratto largo 0,8 righe suona al
 massimo, uno più sottile più piano. Non dipende dagli altri tratti: un tratto spesso in un

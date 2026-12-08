@@ -386,6 +386,23 @@ Suonare dal vivo con un controller MIDI.
   sola): si possono usare insieme, e i tasti imparati come comandi non suonano note.
 - Se il controller non è collegato l'add-on riprova ogni due secondi: basta attaccarlo.
 
+Pressione e colore del tratto che suonano.
+
+- **Colore → strumento**: un tratto dipinto col vertex color suona lo strumento del suo livello
+  col colore più vicino, mentre resta disegnato col suo materiale. Si accende col nuovo pulsante
+  a tavolozza accanto ad *Aggiungi strumento* (quando il livello ha almeno due strumenti): il
+  pennello passa al vertex color e la palette **Doodle Music · Strumenti** in Draw Mode ha i
+  colori degli strumenti del livello. Scegli un colore e disegni con quello strumento, senza
+  cambiare materiale; anche un rosso più scuro resta il violino rosso. Vale per il suono, la
+  Timeline, gli export WAV/MP3/MIDI e per *Suona mentre disegni*. I tratti non dipinti suonano
+  come prima, col loro materiale; uno strumento nascosto zittisce anche i tratti col suo colore.
+  In *Preferenze → Cosa suona nel tratto* è la voce **Strumento** del Vertex color.
+- **Volume + vibrato premendo** (Preferenze → Spessore): lo spessore resta il volume, e dove il
+  tratto si allarga rispetto al suo spessore abituale (premi di più la penna) la nota prende
+  vibrato, fino alla profondità del Vibrato. Diversamente da *Volume + Vibrato*, che legge il
+  tremolio della mano, qui il vibrato si decide: basta appoggiarsi sulla penna a fine nota.
+- Nuovo preset **Pittore**: colore = strumento, premere = vibrato.
+
 ## 0.1.0 (prima release pubblica)
 
 - **macOS e Linux**: oltre a Windows ci sono gli zip per macOS Apple Silicon (`macos_arm64`),

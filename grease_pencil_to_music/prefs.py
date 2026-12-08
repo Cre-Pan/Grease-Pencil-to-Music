@@ -7,12 +7,15 @@ from bpy.props import (BoolProperty, CollectionProperty, EnumProperty, FloatProp
 
 from . import music
 from .board import KEY_LABEL_ITEMS
-from .interpret import Mapping
+from .interpret import VOLUME_THICKNESS, Mapping
 
 THICKNESS_ITEMS = (
     ("VOLUME", "Volume", "Lo spessore è il volume (il jitter diventa tremolo)"),
     ("VOLUME_VIBRATO", "Volume + Vibrato",
      "L'andamento lento dello spessore è il volume, la sua irregolarità (jitter) è il vibrato"),
+    ("VOLUME_PRESS", "Volume + vibrato premendo",
+     "Lo spessore è il volume; dove il tratto si allarga (premi di più la penna) la nota "
+     "prende vibrato, come un violinista che si appoggia sull'arco"),
     ("VIBRATO", "Vibrato", "L'irregolarità dello spessore è il vibrato"),
     ("BRIGHTNESS", "Brillantezza", "Tratto spesso = suono brillante, tratto fine = suono scuro"),
     ("NONE", "Nessuno", "Lo spessore non influisce sul suono"),
@@ -26,6 +29,9 @@ VERTEX_COLOR_ITEMS = (
     ("NONE", "Nessuno", "Il vertex color non influisce sul suono"),
     ("PAN", "Pan stereo", "Rosso = sinistra, blu = destra (pesato dall'alpha del vertex color)"),
     ("BRIGHTNESS", "Brillantezza", "Colori chiari = suono brillante"),
+    ("INSTRUMENT", "Strumento",
+     "Un tratto dipinto col vertex color suona lo strumento del suo livello col colore più "
+     "vicino (scegli il colore nella palette Strumenti in Draw Mode)"),
 )
 SOFTNESS_ITEMS = (
     ("ATTACK", "Attacco", "Tratto morbido (softness) = attacco lento"),
@@ -46,6 +52,11 @@ MAPPING_PRESETS = {
                 dict(map_thickness="VOLUME", map_opacity="VOLUME",
                      map_vertex_color="BRIGHTNESS", map_softness="NONE", vibrato_depth=0.3,
                      vibrato_rate=6.0)),
+    "PAINTER": ("Pittore", "Il colore del tratto sceglie lo strumento del livello, "
+                "premere di più la penna aggiunge vibrato",
+                dict(map_thickness="VOLUME_PRESS", map_opacity="BRIGHTNESS",
+                     map_vertex_color="INSTRUMENT", map_softness="ATTACK", vibrato_depth=0.6,
+                     vibrato_rate=5.5)),
     "CLEAN": ("Pulito", "Ogni tratto suona uguale: conta solo dove lo disegni (utile per "
               "MIDI e spartiti)",
               dict(map_thickness="NONE", map_opacity="NONE", map_vertex_color="NONE",
@@ -368,7 +379,7 @@ def feedback_mode():
     p = get_prefs()
     if p.volume_feedback != "AUTO":
         return p.volume_feedback
-    if p.map_thickness in ("VOLUME", "VOLUME_VIBRATO"):
+    if p.map_thickness in VOLUME_THICKNESS:
         return "THICKNESS"
     return "OPACITY"
 
