@@ -368,9 +368,10 @@
 
 - **Tolto l'export video (.mp4)** da *Proprietà → Output → Musica* e da *File → Esporta*:
   il video si fa a mano, con il render di Blender. Restano WAV, MP3, MIDI e gli stem.
-- **Voce più veloce, di nuovo**: la Voce di tutti i livelli comincia a cantare subito, su
-  altri thread, mentre gli altri strumenti vengono sintetizzati. In una scena di 300 tratti
-  il primo calcolo con la Voce passa da 8,3 a 4,5 s.
+- **Primo calcolo fino a 2,5 volte più veloce con la Voce**: la Voce di tutti i livelli
+  comincia a cantare subito, su altri thread, mentre gli altri strumenti vengono
+  sintetizzati. Una composizione di 300 tratti passa da 8,4 a 4,3 s, una di 1200 tratti
+  (un minuto) da 23 a 15 s, una scena con 12 composizioni da 52 a 21 s.
 - Ricalcolare una Voce già cantata (cambiando un altro livello, il volume, un effetto) passa
   da 3,3 s a 0,15 s in un brano di un minuto: le frasi già cantate sono ricordate già
   convertite a 44,1 kHz, e la curva del volume dallo spessore non costa più 2 s.
