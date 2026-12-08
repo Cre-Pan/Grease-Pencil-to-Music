@@ -364,6 +364,20 @@
   tenendo premuto uno strumento lo senti suonare di più: un accordo arpeggiato che resta, o un
   piccolo ritmo per le percussioni.
 
+## Prossima versione (prima release pubblica)
+
+- **macOS e Linux**: oltre a Windows ci sono gli zip per macOS Apple Silicon (`macos_arm64`),
+  macOS Intel (`macos_x64`) e Linux (`linux_x64`), ognuno con le sue wheel di `rtmidi2`
+  (tastiere MIDI) e `wasmtime` (Voce). `tools/build_zip.py` senza opzioni li costruisce tutti.
+- Manifest pronto per [extensions.blender.org](https://extensions.blender.org): copyright,
+  tutte le piattaforme e la spiegazione del permesso sui file entro i 64 caratteri richiesti
+  (prima il validatore di Blender rifiutava lo zip). Un test controlla ogni zip con il
+  validatore di Blender stesso.
+- Workflow *Release*: un tag `v<versione>` costruisce i quattro zip e prepara una bozza di
+  release su GitHub.
+- README con GIF, download per sistema e una sezione in inglese; testo per la pagina dello
+  store in `docs/extensions-listing.md`.
+
 ## 0.0.64
 
 Rifiniture.

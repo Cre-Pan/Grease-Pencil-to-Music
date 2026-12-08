@@ -2,25 +2,54 @@
 
 *(prima si chiamava Grease Pencil to Music)*
 
-Add-on per **Blender 5.3** che trasforma i disegni Grease Pencil in musica.
-Si ispira al *suono disegnato* di Norman McLaren e Daphne Oram (Oramics): si
-disegna su una tavola, e la tavola suona.
+**Disegna musica in Blender.** Doodle Music è un add-on per **Blender 5.3** che trasforma i
+disegni Grease Pencil in musica: disegni su una tavola, e la tavola suona. Si ispira al
+*suono disegnato* di Norman McLaren e Daphne Oram (Oramics).
 
-![La tavola musicale](docs/tavola.png)
+[**⬇ Scarica**](https://github.com/Cre-Pan/Grease-Pencil-to-Music/releases/latest) ·
+[**Prova nel browser**](https://cre-pan.github.io/Grease-Pencil-to-Music/) ·
+[Novità](CHANGELOG.md) · [English](#in-english)
+
+![Un disegno che suona: tre tratti, tre strumenti, poi la testina che li legge](docs/img/demo-web.gif)
+
+*Sopra: la web app gemella (stesso motore, stessi strumenti), che apre e salva gli stessi
+progetti dell'add-on. Sotto: la tavola in Blender.*
+
+![La tavola musicale in Blender](docs/tavola.png)
 
 - **X = tempo** (linee verticali = secondi, più tenui i battiti)
 - **Z = altezza** (una riga per semitono, tastiera verticale a sinistra: tasti alti quanto le righe, neri verso la griglia)
-- **Materiale = strumento**, con volume per strumento
+- **Materiale = strumento**, con volume per strumento: decine di strumenti registrati (CC0) e sintetizzati, batterie e una voce che canta le parole
 - **Spessore, opacità, vertex color, morbidezza** modellano il suono (configurabile)
 - **Forme piene = cluster** (note della scala coperte dalla forma, oppure banda di rumore)
+- **Suona mentre disegni**, con tastiera MIDI, effetti per livello, Sequencer e Timeline
+- **Esporta** in WAV, MP3 e MIDI; importa i MIDI come disegni
 
-> Stato: **0.0.x, prototipo**. Pacchetto solo per Windows x64 per ora.
+> Stato: **0.x, prima versione pubblica**. Funziona su Windows, macOS (Apple Silicon e
+> Intel) e Linux. Segnala problemi e idee nelle
+> [Issues](https://github.com/Cre-Pan/Grease-Pencil-to-Music/issues).
 
 ## Installazione
 
-1. Scarica `grease_pencil_to_music-<versione>-windows_x64.zip`.
+Serve **Blender 5.3** o più recente.
+
+1. Dalla pagina [Releases](https://github.com/Cre-Pan/Grease-Pencil-to-Music/releases/latest)
+   scarica lo zip del tuo sistema:
+
+   | Sistema | File |
+   |---|---|
+   | Windows | `grease_pencil_to_music-<versione>-windows_x64.zip` |
+   | macOS con Apple Silicon (M1 e successivi) | `grease_pencil_to_music-<versione>-macos_arm64.zip` |
+   | macOS con Intel | `grease_pencil_to_music-<versione>-macos_x64.zip` |
+   | Linux | `grease_pencil_to_music-<versione>-linux_x64.zip` |
+
 2. In Blender: *Edit → Preferences → Get Extensions → ▾ (in alto a destra) → Install from Disk…*
+   (oppure trascina lo zip nella finestra di Blender).
 3. Scegli lo zip. L'add-on si attiva da solo (un aggiornamento sostituisce la versione precedente).
+
+Ogni zip contiene già tutto: gli strumenti registrati e le due librerie Python che servono per
+le tastiere MIDI (`rtmidi2`) e per la Voce (`wasmtime`). Non serve installare altro e l'add-on
+non usa internet.
 
 ## Uso
 
@@ -510,10 +539,32 @@ I test usano Blender come modulo Python (`bpy` da PyPI):
 python -m venv .venv
 .venv/bin/pip install bpy==5.3.0 pytest wasmtime
 .venv/bin/python -m pytest
-python tools/build_zip.py          # -> dist/grease_pencil_to_music-<versione>-windows_x64.zip
+python tools/build_zip.py          # -> dist/: uno zip per sistema (Windows, macOS arm64 e x64, Linux)
 ```
 
 Vedi [DESIGN.md](DESIGN.md) per decisioni e roadmap, [RESEARCH.md](RESEARCH.md) per le fonti, [CHANGELOG.md](CHANGELOG.md) per le versioni.
+
+### Pubblicare una versione
+
+1. Aggiorna `version` in `grease_pencil_to_music/blender_manifest.toml` e il [CHANGELOG](CHANGELOG.md).
+2. Crea e invia un tag `v<versione>` (per esempio `git tag v0.1.0 && git push origin v0.1.0`).
+   Il workflow *Release* costruisce i quattro zip, li controlla col validatore di Blender e
+   prepara una **bozza** di release su GitHub con gli zip allegati: la pubblichi tu.
+3. Su [extensions.blender.org](https://extensions.blender.org) carica gli stessi quattro zip
+   (uno per sistema) nella stessa versione. Testo e immagini per la pagina sono in
+   [docs/extensions-listing.md](docs/extensions-listing.md).
+
+## In English
+
+**Doodle Music** is a Blender 5.3+ add-on that turns Grease Pencil drawings into music, in
+the spirit of Norman McLaren's and Daphne Oram's *drawn sound*. Draw on a board: X is time,
+height is pitch, the material is the instrument, and thickness, opacity and colour shape the
+sound. Hear strokes while you draw them, play them with a MIDI keyboard, add per-layer
+effects, and export WAV, MP3 or MIDI. Download the zip for your system from
+[Releases](https://github.com/Cre-Pan/Grease-Pencil-to-Music/releases/latest) and install it
+with *Edit → Preferences → Get Extensions → ▾ → Install from Disk…*. The interface is in
+Italian for now. A browser version runs at
+[cre-pan.github.io/Grease-Pencil-to-Music](https://cre-pan.github.io/Grease-Pencil-to-Music/).
 
 ## Licenza
 

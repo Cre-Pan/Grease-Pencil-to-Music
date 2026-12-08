@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Build the installable extension zip.
 
-    python tools/build_zip.py                    # dist/grease_pencil_to_music-<version>-windows_x64.zip
-    python tools/build_zip.py --platform linux-x64 --out <dir>   # e.g. for local tests
+    python tools/build_zip.py                    # one zip per manifest platform in dist/:
+                                                 # grease_pencil_to_music-<version>-<platform>.zip
+    python tools/build_zip.py --platform linux-x64 --out <dir>   # one platform (local tests)
 
 Install in Blender: Edit > Preferences > Get Extensions > ▾ > Install from Disk.
 
@@ -83,10 +84,12 @@ def build(out_dir, platform=None):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--platform", help="override manifest platforms (e.g. linux-x64)")
+    parser.add_argument("--platform", help="build only this platform (e.g. linux-x64)")
     parser.add_argument("--out", type=pathlib.Path, default=ROOT / "dist")
     args = parser.parse_args(argv)
-    print(build(args.out, args.platform))
+    # Blender Extensions takes one upload per platform: each zip carries only its own wheels.
+    for platform in [args.platform] if args.platform else read_manifest()[3]:
+        print(build(args.out, platform))
 
 
 if __name__ == "__main__":
