@@ -17,8 +17,17 @@ import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-_USER_DIR = tempfile.mkdtemp(prefix="gp2m_blender_user_")
-os.environ["BLENDER_USER_RESOURCES"] = _USER_DIR
+if "bpy" in sys.modules:
+    # Inside a real Blender (``tools/blender_tests.py``): its user
+    # folders were fixed at startup, so changing the variable now would install the
+    # extension where Blender no longer looks. The runner sets it before launching.
+    _USER_DIR = os.environ.get("BLENDER_USER_RESOURCES")
+    if not _USER_DIR:
+        raise RuntimeError("Run the tests in Blender with tools/blender_tests.py: it "
+                           "points BLENDER_USER_RESOURCES to a temporary folder")
+else:
+    _USER_DIR = tempfile.mkdtemp(prefix="gp2m_blender_user_")
+    os.environ["BLENDER_USER_RESOURCES"] = _USER_DIR
 
 for folder in (ROOT, ROOT / "tests"):
     if str(folder) not in sys.path:

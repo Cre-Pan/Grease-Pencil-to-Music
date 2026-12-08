@@ -76,7 +76,11 @@ props.py prefs.py operators.py ui.py samples.py feedback.py                 [bpy
 
 I moduli "puri" non importano `bpy` e sono testati direttamente; i test
 d'integrazione installano lo zip in Blender 5.3 (`bpy` da PyPI) ed eseguono il
-flusso completo.
+flusso completo. `tools/blender_tests.py` li fa girare in un Blender vero: passano tutti su
+5.2.0, 5.2.5 e 5.3.0. Da 5.3 servono solo `label_multiline` e `label_markdown`: su 5.2
+`compat.py` disegna lo stesso testo con etichette semplici. Blender 4.5 resta fuori: non ha il
+riempimento per tratto (`fill_id`) né l'API Grease Pencil di 5.x, i dati si chiamano
+`grease_pencils_v3` e Python è 3.11 (le wheel sono per 3.13).
 
 Note tecniche su Blender 5.2 / 5.3 emerse durante lo sviluppo:
 

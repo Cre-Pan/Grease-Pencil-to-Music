@@ -3,10 +3,13 @@
 
 The panels stay free of fixed explanations (as in the web app): hovering a
 control shows its tooltip, the "?" in a panel header opens the whole story.
-Written in Markdown and shown with ``UILayout.label_markdown`` (Blender 5.3).
+Written in Markdown and shown with ``UILayout.label_markdown`` (Blender 5.3; plain
+wrapped labels on 5.2, see ``compat``).
 """
 
 import bpy
+
+from . import compat
 
 HELP = {
     "MAIN": """\
@@ -222,7 +225,7 @@ def _help_panel(key, space="PROPERTIES"):
         bl_ui_units_x = 20
 
         def draw(self, _context):
-            self.layout.label_markdown(text=HELP[key])
+            compat.label_markdown(self.layout, HELP[key])
 
     Panel.__name__ = f"GP2M_PT_help_{key.lower()}"
     Panel.bl_idname = Panel.__name__

@@ -364,6 +364,16 @@
   tenendo premuto uno strumento lo senti suonare di più: un accordo arpeggiato che resta, o un
   piccolo ritmo per le percussioni.
 
+## Add-on (prossima versione)
+
+- Funziona anche su **Blender 5.2 LTS** (prima chiedeva 5.3). Tutti i test sono stati fatti
+  girare in Blender veri, scaricati da blender.org: 5.2.0, 5.2.5 e 5.3.0. Su 5.2 i testi dei
+  pulsanti "?" e degli avvisi sono semplici righe, senza grassetti e titoli (5.3 ha il Markdown).
+- Scene con molte composizioni più leggere: ogni aggiornamento della scena rilegge il Sequencer
+  meno volte (con 12 composizioni il controllo costa quasi la metà).
+- Sviluppo: `tools/blender_tests.py` lancia i test in un Blender vero, `tests/bench_scale.py`
+  misura scene che crescono (più tratti, più composizioni, brani più lunghi).
+
 ## 0.0.64
 
 Rifiniture.

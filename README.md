@@ -2,7 +2,7 @@
 
 *(prima si chiamava Grease Pencil to Music)*
 
-Add-on per **Blender 5.3** che trasforma i disegni Grease Pencil in musica.
+Add-on per **Blender 5.3** (e 5.2 LTS) che trasforma i disegni Grease Pencil in musica.
 Si ispira al *suono disegnato* di Norman McLaren e Daphne Oram (Oramics): si
 disegna su una tavola, e la tavola suona.
 
@@ -511,6 +511,16 @@ python -m venv .venv
 .venv/bin/pip install bpy==5.3.0 pytest wasmtime
 .venv/bin/python -m pytest
 python tools/build_zip.py          # -> dist/grease_pencil_to_music-<versione>-windows_x64.zip
+```
+
+Gli stessi test girano anche dentro un Blender vero (scaricato da blender.org, in background e
+con le impostazioni di fabbrica in una cartella temporanea): così si provano le versioni supportate,
+5.2 LTS e 5.3.
+
+```bash
+.venv/bin/python tools/blender_tests.py ~/blender-5.2.5-linux-x64/blender -q
+.venv/bin/python tools/blender_tests.py ~/blender-5.3.0-linux-x64/blender -q
+.venv/bin/python tools/blender_tests.py ~/blender-5.3.0-linux-x64/blender tests/bench_scale.py -s -q  # scene grandi
 ```
 
 Vedi [DESIGN.md](DESIGN.md) per decisioni e roadmap, [RESEARCH.md](RESEARCH.md) per le fonti, [CHANGELOG.md](CHANGELOG.md) per le versioni.

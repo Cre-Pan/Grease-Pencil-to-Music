@@ -643,47 +643,57 @@ def sync_scene(scene):
     changed = False
     try:
         changed |= _sync_groups(scene)
-        for obj in engine.scene_compositions(scene):
-            top = engine.top_strip(scene, obj)
-            if top is not None and top.lock:
-                continue  # locked in the Sequencer: left as it is
-            if obj.gp2m.layer_channels and _check_clips(scene, obj):
-                changed = True
-                continue
-            changed |= _sync_composition_mute(scene, obj)
-            st = engine.state(obj)
-            if st.get("muted_stale") and not obj.gp2m.mute \
-                    and not engine.muted_by_group(scene, obj):
-                engine.regenerate_safe(obj, scene)  # its group is heard again
-                changed = True
-            changed |= _sync_name(scene, obj)
-            if obj.gp2m.layer_channels and _sync_foreign_layers(scene, obj):
-                changed = True
-            if not obj.gp2m.layer_channels or engine.meta_strip(scene, obj) is None:
-                if engine.top_strip(scene, obj) is not None:
-                    changed |= _sync_channel(scene, obj)
-                    changed |= _sync_time(scene, obj)
-                continue
-            if _sync_layer_groups(scene, obj):
-                changed = True
-                continue  # the clips follow the layers at the next arrangement
-            changed |= _sync_layer_group_clips(scene, obj)
-            changed |= _sync_mutes(scene, obj)
-            if _sync_bus(scene, obj):
-                changed = True
-            else:
-                changed |= _sync_mix(scene, obj)
-            changed |= _sync_order(scene, obj)
-            changed |= _sync_channel(scene, obj)
-            changed |= _sync_length(scene, obj)
-            changed |= _sync_layer_times(scene, obj)
-            changed |= _sync_time(scene, obj)
+        with engine.cached_groups():  # the groups are made above, not in this loop
+            changed |= _sync_compositions(scene)
         for obj in engine.scene_compositions(scene):
             engine.save_sync_state(obj)
     finally:
         _busy[0] = False
     if changed:
         engine.arrange_safe(scene)
+    return changed
+
+
+def _sync_compositions(scene):
+    """The loop of ``sync_scene``: each composition reads its clips back."""
+    changed = False
+    for obj in engine.scene_compositions(scene):
+        if changed:
+            engine.forget_groups()  # a step acted: read the groups again
+        top = engine.top_strip(scene, obj)
+        if top is not None and top.lock:
+            continue  # locked in the Sequencer: left as it is
+        if obj.gp2m.layer_channels and _check_clips(scene, obj):
+            changed = True
+            continue
+        changed |= _sync_composition_mute(scene, obj)
+        st = engine.state(obj)
+        if st.get("muted_stale") and not obj.gp2m.mute \
+                and not engine.muted_by_group(scene, obj):
+            engine.regenerate_safe(obj, scene)  # its group is heard again
+            changed = True
+        changed |= _sync_name(scene, obj)
+        if obj.gp2m.layer_channels and _sync_foreign_layers(scene, obj):
+            changed = True
+        if not obj.gp2m.layer_channels or engine.meta_strip(scene, obj) is None:
+            if engine.top_strip(scene, obj) is not None:
+                changed |= _sync_channel(scene, obj)
+                changed |= _sync_time(scene, obj)
+            continue
+        if _sync_layer_groups(scene, obj):
+            changed = True
+            continue  # the clips follow the layers at the next arrangement
+        changed |= _sync_layer_group_clips(scene, obj)
+        changed |= _sync_mutes(scene, obj)
+        if _sync_bus(scene, obj):
+            changed = True
+        else:
+            changed |= _sync_mix(scene, obj)
+        changed |= _sync_order(scene, obj)
+        changed |= _sync_channel(scene, obj)
+        changed |= _sync_length(scene, obj)
+        changed |= _sync_layer_times(scene, obj)
+        changed |= _sync_time(scene, obj)
     return changed
 
 
