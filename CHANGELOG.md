@@ -366,7 +366,10 @@
 
 ## 0.2.0
 
-Suonare dal vivo con un controller MIDI.
+Tutto quello che è arrivato dopo la prima release pubblica, insieme: controller MIDI, pressione
+e colore del tratto, tracce separate e video, Blender 5.2 LTS e Voce più veloce.
+
+### Suonare dal vivo con un controller MIDI
 
 - **Controller MIDI** (pannello N → Musica, e Preferenze): *Ascolta il controller* tiene aperta
   la porta MIDI anche fuori da *Suona con la tastiera*. Ogni comando ha il suo pulsante di
@@ -386,7 +389,7 @@ Suonare dal vivo con un controller MIDI.
   sola): si possono usare insieme, e i tasti imparati come comandi non suonano note.
 - Se il controller non è collegato l'add-on riprova ogni due secondi: basta attaccarlo.
 
-Pressione e colore del tratto che suonano.
+### Pressione e colore del tratto che suonano
 
 - **Colore → strumento**: un tratto dipinto col vertex color suona lo strumento del suo livello
   col colore più vicino, mentre resta disegnato col suo materiale. Si accende col nuovo pulsante
@@ -403,7 +406,7 @@ Pressione e colore del tratto che suonano.
   tremolio della mano, qui il vibrato si decide: basta appoggiarsi sulla penna a fine nota.
 - Nuovo preset **Pittore**: colore = strumento, premere = vibrato.
 
-Tracce separate e video.
+### Tracce separate e video
 
 - **Stem, un file per livello**: in *Proprietà → Output → Musica* (e in *File → Esporta*) i
   pulsanti *WAV stem*, *MP3 stem* e *MIDI stem* scrivono una cartella con un file per ogni
@@ -419,6 +422,8 @@ Tracce separate e video.
   brano breve. Dura quanto la clip della composizione nel Sequencer (il loop, tutte le sezioni,
   o fino alla Fine della scena) e l'audio è quello che senti premendo Play. Le impostazioni di
   render della scena e la camera tornano come erano.
+
+### Blender 5.2 LTS e velocità
 
 - Funziona anche su **Blender 5.2 LTS** (prima chiedeva 5.3). Tutti i test sono stati fatti
   girare in Blender veri, scaricati da blender.org: 5.2.0, 5.2.5 e 5.3.0. Su 5.2 i testi dei
