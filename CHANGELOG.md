@@ -369,6 +369,11 @@
 - Funziona anche su **Blender 5.2 LTS** (prima chiedeva 5.3). Tutti i test sono stati fatti
   girare in Blender veri, scaricati da blender.org: 5.2.0, 5.2.5 e 5.3.0. Su 5.2 i testi dei
   pulsanti "?" e degli avvisi sono semplici righe, senza grassetti e titoli (5.3 ha il Markdown).
+- **Voce fino a 4 volte più veloce**: ogni frase (separata dalle altre da un silenzio) è cantata
+  per conto suo, più frasi insieme, e ricordata. Un tratto Voce aggiunto o spostato ricanta solo
+  la sua frase: in una scena di 300 tratti il primo calcolo passa da 36 a 10 s e un tratto Voce
+  da 13-15 a 2-3 s. Il canto è lo stesso; cambiano solo le piccole variazioni casuali della gola
+  (come cantare un'altra volta la stessa frase).
 - Scene con molte composizioni più leggere: ogni aggiornamento della scena rilegge il Sequencer
   meno volte (con 12 composizioni il controllo costa quasi la metà).
 - Sviluppo: `tools/blender_tests.py` lancia i test in un Blender vero, `tests/bench_scale.py`
