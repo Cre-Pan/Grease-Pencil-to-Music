@@ -364,7 +364,7 @@
   tenendo premuto uno strumento lo senti suonare di più: un accordo arpeggiato che resta, o un
   piccolo ritmo per le percussioni.
 
-## Prossima versione (prima release pubblica)
+## 0.1.0 (prima release pubblica)
 
 - **macOS e Linux**: oltre a Windows ci sono gli zip per macOS Apple Silicon (`macos_arm64`),
   macOS Intel (`macos_x64`) e Linux (`linux_x64`), ognuno con le sue wheel di `rtmidi2`

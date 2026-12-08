@@ -25,7 +25,7 @@ progetti dell'add-on. Sotto: la tavola in Blender.*
 - **Suona mentre disegni**, con tastiera MIDI, effetti per livello, Sequencer e Timeline
 - **Esporta** in WAV, MP3 e MIDI; importa i MIDI come disegni
 
-> Stato: **0.x, prima versione pubblica**. Funziona su Windows, macOS (Apple Silicon e
+> Stato: **0.1, prima versione pubblica**. Funziona su Windows, macOS (Apple Silicon e
 > Intel) e Linux. Segnala problemi e idee nelle
 > [Issues](https://github.com/Cre-Pan/Grease-Pencil-to-Music/issues).
 
