@@ -199,6 +199,42 @@ def test_vertex_color_pan():
     assert np.mean(red.voices[0].pan) < -0.5 < 0.5 < np.mean(blue.voices[0].pan)
 
 
+def test_pressing_harder_adds_vibrato():
+    """Volume + vibrato premendo: the swelling end of a stroke vibrates, the even part
+    does not, and the thickness is still the volume."""
+    radius = np.concatenate([np.full(120, 0.02), np.linspace(0.02, 0.04, 80)])
+    mapping = interpret.Mapping(thickness="VOLUME_PRESS")
+    pressed = interpret.interpret_stroke(stroke((0, 1), (5, 5), radius=radius), free_spec(),
+                                         mapping).voices[0]
+    even = interpret.interpret_stroke(stroke((0, 1), (5, 5), radius=0.02), free_spec(),
+                                      mapping).voices[0]
+    n = len(pressed.vibrato)
+    assert np.max(pressed.vibrato[: n // 3]) == 0.0
+    assert pressed.vibrato[-5] == pytest.approx(mapping.vibrato_depth, abs=0.05)
+    assert np.max(even.vibrato) == 0.0
+    assert pressed.amp[-5] > pressed.amp[5] * 1.5  # thicker = louder
+    # A shaky hand at an even pressure is not vibrato in this mode.
+    rng = np.random.default_rng(1)
+    shaky = 0.02 * (1 + 0.08 * rng.uniform(-1, 1, 200))
+    calm = interpret.interpret_stroke(stroke((0, 1), (5, 5), radius=shaky), free_spec(),
+                                      mapping).voices[0]
+    assert np.max(calm.vibrato) < 0.05
+
+
+def test_stroke_paint_and_nearest_color():
+    assert interpret.stroke_paint(None) is None
+    unpainted = np.tile([1.0, 0.0, 0.0, 0.0], (10, 1))  # a color with no alpha: the material
+    assert interpret.stroke_paint(unpainted) is None
+    half = np.vstack([np.tile([1.0, 0.0, 0.0, 1.0], (6, 1)), np.tile([0, 0, 1.0, 0.0], (4, 1))])
+    assert interpret.stroke_paint(half) == pytest.approx((1.0, 0.0, 0.0))
+    palette = [(0.8, 0.05, 0.05), (0.05, 0.2, 0.9), (0.9, 0.8, 0.05), (0.05, 0.6, 0.1)]
+    assert interpret.nearest_color((0.25, 0.0, 0.0), palette) == 0  # dark red is still red
+    assert interpret.nearest_color((0.3, 0.5, 1.0), palette) == 1  # light blue
+    assert interpret.nearest_color((1.0, 0.6, 0.0), palette) == 2  # orange -> yellow
+    assert interpret.nearest_color((0.0, 0.3, 0.05), palette) == 3
+    assert interpret.nearest_color((1, 1, 1), []) is None
+
+
 # --- synth ---------------------------------------------------------------------
 
 def dominant_frequency(mono):
@@ -952,6 +988,51 @@ def test_midi_input_decoding():
     assert midi_input.decode([0xB0, 7, 127]) is None  # other controllers ignored
     assert midi_input.decode([0xF8]) is None  # clock
     assert midi_input.decode(None) is None
+
+
+def test_midi_input_raw_messages():
+    from grease_pencil_to_music import midi_input
+    assert midi_input.raw([0xB3, 74, 100]) == (0xB0, 3, 74, 100)  # CC on channel 4
+    assert midi_input.raw([0x99, 36, 0]) == (0x80, 9, 36, 0)  # velocity 0 = off
+    assert midi_input.raw([0xC0, 5]) == (0xC0, 0, 5, 0)  # program change: two bytes
+    assert midi_input.raw([0xF8]) is None and midi_input.raw([]) is None
+
+
+def test_midi_port_shared_between_readers(monkeypatch):
+    """The keyboard mode and the controller read the same open port, each its own
+    queue; the last one to leave closes it (Windows opens a port only once)."""
+    from grease_pencil_to_music import midi_input
+    opened = []
+
+    class FakeMidi:
+        def __init__(self):
+            self.queue = []
+
+        def get_message(self):
+            return self.queue.pop(0) if self.queue else None
+
+    class FakeInput:
+        def __init__(self, pattern=""):
+            self.midi, self.name, self.closed = FakeMidi(), pattern or "Pad", False
+            opened.append(self)
+
+        def close(self):
+            self.closed = True
+
+    monkeypatch.setattr(midi_input, "Input", FakeInput)
+    monkeypatch.setattr(midi_input, "_shared", {"input": None, "pattern": None, "queues": {}})
+    first = midi_input.acquire("controller")
+    assert midi_input.acquire("keyboard") is first and len(opened) == 1
+    first.midi.queue += [[0xB0, 74, 1], [0x90, 60, 90]]
+    assert midi_input.messages("controller") == [(0xB0, 74, 1), (0x90, 60, 90)]
+    assert midi_input.messages("controller") == []
+    assert midi_input.messages("keyboard") == [(0xB0, 74, 1), (0x90, 60, 90)]
+    midi_input.release("keyboard")
+    assert not first.closed and midi_input.owners() == {"controller"}
+    second = midi_input.acquire("controller", "Altro")  # alone: it may change port
+    assert first.closed and second is not first and midi_input.shared_name() == "Altro"
+    midi_input.release("controller")
+    assert second.closed and midi_input.shared_name() == ""
 
 
 def test_sections_repeat_each_loop_until_the_next_one():

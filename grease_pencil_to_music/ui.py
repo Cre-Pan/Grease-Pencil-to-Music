@@ -10,8 +10,8 @@
 
 import bpy
 
-from . import (beat, board, engine, families, help, music, operators, prefs, props, reader,
-               voice)
+from . import (beat, board, compat, engine, families, help, music, operators, prefs, props,
+               reader, voice)
 from .icons import composition_icon, family_icon, icon, icon_kwargs, instrument_icon
 from .operators import active_composition
 
@@ -589,6 +589,9 @@ def draw_layer_instruments(layout, comp, layer, settings):
     if settings is not None:
         add.context_pointer_set("gp2m_layer", settings)
     add.menu("GP2M_MT_add_instrument", text="Aggiungi strumento", icon="SPEAKER")
+    if len(own) > 1:  # the stroke color can choose among them
+        painting = prefs.get_prefs().map_vertex_color == "INSTRUMENT"
+        add.operator("gp2m.paint_instruments", text="", icon="COLOR", depress=painting)
     loose = board.loose_instruments(comp)
     if loose:
         layout.label(text="Senza livello", icon="MATERIAL")
@@ -1064,7 +1067,7 @@ def draw_status(layout, comp):
         box = layout.box()
         box.alert = True
         box.label(text="Errore nella generazione", icon="ERROR")
-        box.label_multiline(text=st["error"], max_lines=6)
+        compat.label_multiline(box, st["error"], max_lines=6)
     stats = st.get("stats")
     if stats:
         parts = [f"{stats['notes']} note", f"{stats['seconds'] * 1000:.0f} ms"]
@@ -1080,8 +1083,8 @@ def draw_status(layout, comp):
                          icon="ERROR")
         if stats["multi_keyframes"]:
             box = layout.box()
-            box.label_multiline(text="Viene letto solo il keyframe all'inizio della scena: "
-                                + ", ".join(stats["multi_keyframes"]), icon="INFO")
+            compat.label_multiline(box, "Viene letto solo il keyframe all'inizio della scena: "
+                                   + ", ".join(stats["multi_keyframes"]), icon="INFO")
             box.prop(comp.gp2m, "use_sections")
     if reader.has_unsupported_stack(comp) and not comp.gp2m.use_modifiers:
         row = layout.row(align=True)
@@ -1367,6 +1370,12 @@ def draw_export(layout):
     row = layout.row(align=True)
     for fmt in ("WAV", "MP3", "MIDI"):
         row.operator("gp2m.export", text=fmt, icon="EXPORT").format = fmt
+    layout.label(text="Un file per livello (stem)")
+    row = layout.row(align=True)
+    for fmt in ("WAV", "MP3", "MIDI"):
+        op = row.operator("gp2m.export", text=f"{fmt} stem", icon="NLA")
+        op.format, op.stems = fmt, True
+    layout.operator("gp2m.export_video", text="Video (.mp4)", icon="FILE_MOVIE")
     layout.operator("gp2m.export_web", text="Web app (.json)", icon="URL")
 
 
@@ -1767,6 +1776,11 @@ def draw_export_menu(self, _context):
                        ("MP3", "Composizione musicale (.mp3)"),
                        ("MIDI", "Composizione musicale (.mid)")):
         self.layout.operator("gp2m.export", text=label, icon="FILE_SOUND").format = fmt
+    op = self.layout.operator("gp2m.export", text="Composizione musicale, un file per livello (stem)",
+                              icon="NLA")
+    op.format, op.stems = "WAV", True
+    self.layout.operator("gp2m.export_video", text="Composizione musicale, video (.mp4)",
+                         icon="FILE_MOVIE")
 
 
 # --- Sequencer sidebar: the groups (Ctrl+G) ------------------------------------------

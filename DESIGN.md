@@ -35,7 +35,7 @@ colore = voce).
 | Scala oggetto | X = durata del loop, Z = ottave; la scala torna a 1 a fine trasformazione |
 | Edit / Sculpt Mode | qualsiasi modifica ai tratti rigenera il suono |
 | Modificatori GP | ignorati per default (avviso), letti con "Modificatori di Blender" (Scala e ritmo); gli effetti visivi non suonano |
-| Dipendenze | NumPy e `aud` di Blender; unica wheel inclusa: `rtmidi2` (MIT) per le tastiere MIDI |
+| Dipendenze | NumPy e `aud` di Blender; wheel incluse per ogni piattaforma: `rtmidi2` (MIT) per le tastiere MIDI e `wasmtime` (Apache-2.0) per la Voce |
 | Nuova composizione | vuota, un livello e uno strumento (Preferences per cambiare) |
 | Web app | stesso progetto: import/export del .json della web app (`web_project.py` puro, `web_io.py` in Blender) |
 | Aiuto | niente testi fissi nei pannelli: tooltip e **?** nell'intestazione con testo Markdown (`label_markdown`, 5.3) |
@@ -76,7 +76,11 @@ props.py prefs.py operators.py ui.py samples.py feedback.py                 [bpy
 
 I moduli "puri" non importano `bpy` e sono testati direttamente; i test
 d'integrazione installano lo zip in Blender 5.3 (`bpy` da PyPI) ed eseguono il
-flusso completo.
+flusso completo. `tools/blender_tests.py` li fa girare in un Blender vero: passano tutti su
+5.2.0, 5.2.5 e 5.3.0. Da 5.3 servono solo `label_multiline` e `label_markdown`: su 5.2
+`compat.py` disegna lo stesso testo con etichette semplici. Blender 4.5 resta fuori: non ha il
+riempimento per tratto (`fill_id`) né l'API Grease Pencil di 5.x, i dati si chiamano
+`grease_pencils_v3` e Python è 3.11 (le wheel sono per 3.13).
 
 Note tecniche su Blender 5.2 / 5.3 emerse durante lo sviluppo:
 

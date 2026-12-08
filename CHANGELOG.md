@@ -364,6 +364,94 @@
   tenendo premuto uno strumento lo senti suonare di più: un accordo arpeggiato che resta, o un
   piccolo ritmo per le percussioni.
 
+## 0.2.0
+
+Tutto quello che è arrivato dopo la prima release pubblica, insieme: controller MIDI, pressione
+e colore del tratto, tracce separate e video, Blender 5.2 LTS e Voce più veloce.
+
+### Suonare dal vivo con un controller MIDI
+
+- **Controller MIDI** (pannello N → Musica, e Preferenze): *Ascolta il controller* tiene aperta
+  la porta MIDI anche fuori da *Suona con la tastiera*. Ogni comando ha il suo pulsante di
+  **MIDI learn**: premilo e muovi una manopola, un fader o un pad. Un controllo fa un solo
+  comando; la X lo dimentica.
+- Manopole e fader: **Cutoff**, **Risonanza** e **Mix** del filtro DJ (il pad XY sullo schermo
+  si muove con loro), **Varispeed** (al centro 0, ai lati ±12 semitoni), **Volume**, **Eco** e
+  **Riverbero** del livello attivo.
+- Pad e pulsanti tenuti premuti: **Ripetitore**, **Gate** e **Stop disco**, come i tasti 1-3 di
+  *Effetti dal vivo*. Premuti una volta: tipo di filtro successivo, livello precedente /
+  successivo, **Play / Stop** e **Registra** (il pulsante della Timeline).
+- Con Registra acceso e la composizione in play ogni movimento diventa keyframe del livello; il
+  suono della ripresa si calcola allo stop.
+- Le note e i pad non imparati suonano lo strumento attivo (sulla tavola ritmica le corsie da
+  C2), con velocity e pedale.
+- La porta è condivisa con *Suona con la tastiera* (su Windows una porta si apre una volta
+  sola): si possono usare insieme, e i tasti imparati come comandi non suonano note.
+- Se il controller non è collegato l'add-on riprova ogni due secondi: basta attaccarlo.
+
+### Pressione e colore del tratto che suonano
+
+- **Colore → strumento**: un tratto dipinto col vertex color suona lo strumento del suo livello
+  col colore più vicino, mentre resta disegnato col suo materiale. Si accende col nuovo pulsante
+  a tavolozza accanto ad *Aggiungi strumento* (quando il livello ha almeno due strumenti): il
+  pennello passa al vertex color e la palette **Doodle Music · Strumenti** in Draw Mode ha i
+  colori degli strumenti del livello. Scegli un colore e disegni con quello strumento, senza
+  cambiare materiale; anche un rosso più scuro resta il violino rosso. Vale per il suono, la
+  Timeline, gli export WAV/MP3/MIDI e per *Suona mentre disegni*. I tratti non dipinti suonano
+  come prima, col loro materiale; uno strumento nascosto zittisce anche i tratti col suo colore.
+  In *Preferenze → Cosa suona nel tratto* è la voce **Strumento** del Vertex color.
+- **Volume + vibrato premendo** (Preferenze → Spessore): lo spessore resta il volume, e dove il
+  tratto si allarga rispetto al suo spessore abituale (premi di più la penna) la nota prende
+  vibrato, fino alla profondità del Vibrato. Diversamente da *Volume + Vibrato*, che legge il
+  tremolio della mano, qui il vibrato si decide: basta appoggiarsi sulla penna a fine nota.
+- Nuovo preset **Pittore**: colore = strumento, premere = vibrato.
+
+### Tracce separate e video
+
+- **Stem, un file per livello**: in *Proprietà → Output → Musica* (e in *File → Esporta*) i
+  pulsanti *WAV stem*, *MP3 stem* e *MIDI stem* scrivono una cartella con un file per ogni
+  livello visibile, numerati nell'ordine dei livelli (*01 Livello 1.wav*, *02 Basso.wav*...).
+  Gli audio sono tutti lunghi quanto il brano, con il volume, il pan e gli effetti del master
+  di ciascun livello: messi in una DAW partono insieme e suonati insieme sono esattamente il WAV
+  della composizione. I MIDI hanno una traccia per strumento del livello. I livelli muti o vuoti
+  non danno file.
+- **Video (.mp4)**: la tavola con la testina che scorre sul disegno e la musica, come
+  nell'Esporta della web app. Formato 16:9, 1:1, 9:16 o il riquadro della tavola; 720p o
+  1080p; con o senza audio. Lo fa il render di Blender da una camera temporanea davanti alla
+  tavola (gli altri oggetti della scena restano fuori), con Workbench: pochi secondi per un
+  brano breve. Dura quanto la clip della composizione nel Sequencer (il loop, tutte le sezioni,
+  o fino alla Fine della scena) e l'audio è quello che senti premendo Play. Le impostazioni di
+  render della scena e la camera tornano come erano.
+
+### Blender 5.2 LTS e velocità
+
+- Funziona anche su **Blender 5.2 LTS** (prima chiedeva 5.3). Tutti i test sono stati fatti
+  girare in Blender veri, scaricati da blender.org: 5.2.0, 5.2.5 e 5.3.0. Su 5.2 i testi dei
+  pulsanti "?" e degli avvisi sono semplici righe, senza grassetti e titoli (5.3 ha il Markdown).
+- **Voce fino a 4 volte più veloce**: ogni frase (separata dalle altre da un silenzio) è cantata
+  per conto suo, più frasi insieme, e ricordata. Un tratto Voce aggiunto o spostato ricanta solo
+  la sua frase: in una scena di 300 tratti il primo calcolo passa da 36 a 10 s e un tratto Voce
+  da 13-15 a 2-3 s. Il canto è lo stesso; cambiano solo le piccole variazioni casuali della gola
+  (come cantare un'altra volta la stessa frase).
+- Scene con molte composizioni più leggere: ogni aggiornamento della scena rilegge il Sequencer
+  meno volte (con 12 composizioni il controllo costa quasi la metà).
+- Sviluppo: `tools/blender_tests.py` lancia i test in un Blender vero, `tests/bench_scale.py`
+  misura scene che crescono (più tratti, più composizioni, brani più lunghi).
+
+## 0.1.0 (prima release pubblica)
+
+- **macOS e Linux**: oltre a Windows ci sono gli zip per macOS Apple Silicon (`macos_arm64`),
+  macOS Intel (`macos_x64`) e Linux (`linux_x64`), ognuno con le sue wheel di `rtmidi2`
+  (tastiere MIDI) e `wasmtime` (Voce). `tools/build_zip.py` senza opzioni li costruisce tutti.
+- Manifest pronto per [extensions.blender.org](https://extensions.blender.org): copyright,
+  tutte le piattaforme e la spiegazione del permesso sui file entro i 64 caratteri richiesti
+  (prima il validatore di Blender rifiutava lo zip). Un test controlla ogni zip con il
+  validatore di Blender stesso.
+- Workflow *Release*: un tag `v<versione>` costruisce i quattro zip e prepara una bozza di
+  release su GitHub.
+- README con GIF, download per sistema e una sezione in inglese; testo per la pagina dello
+  store in `docs/extensions-listing.md`.
+
 ## 0.0.64
 
 Rifiniture.

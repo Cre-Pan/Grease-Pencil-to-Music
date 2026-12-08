@@ -324,6 +324,115 @@ def test_export_wav_mp3_midi(comp, tmp_path):
     assert (tmp_path / "out.mid").read_bytes()[:4] == b"MThd"
 
 
+def test_export_stems_add_up_to_the_mix(comp, tmp_path):
+    add_stroke(comp, 0, line(comp, 0.5, 1.5, 60))
+    add_stroke(comp, 1, line(comp, 2.0, 3.0, 52))
+    comp.gp2m.layer_channels = True
+    item = sub("props").find_layer_settings(comp.data, "Livello 2")
+    item["clip_volume"] = 0.5  # the clip volume is in the stem too
+    mix_path = tmp_path / "mix.wav"
+    assert bpy.ops.gp2m.export(format="WAV", filepath=str(mix_path)) == {"FINISHED"}
+    folder = tmp_path / "stem"
+    assert bpy.ops.gp2m.export(format="WAV", stems=True, filepath=str(folder)) == {"FINISHED"}
+    names = sorted(os.listdir(folder))
+    assert names == ["01 Livello 1.wav", "02 Livello 2.wav"]  # the empty layer 3: no file
+    _rate, mix = read_wav(str(mix_path))
+    stems = [read_wav(str(folder / name))[1].astype(np.int32) for name in names]
+    assert all(len(stem) == len(mix) for stem in stems)  # all as long as the piece
+    assert np.abs(sum(stems) - mix).max() <= len(stems)  # 16-bit rounding only
+    assert np.abs(stems[0]).max() > 1000 and np.abs(stems[1]).max() > 1000
+
+    midi_folder = tmp_path / "midi"
+    assert bpy.ops.gp2m.export(format="MIDI", stems=True,
+                               filepath=str(midi_folder)) == {"FINISHED"}
+    files = sorted(os.listdir(midi_folder))
+    assert files == ["01 Livello 1.mid", "02 Livello 2.mid"]
+    assert all((midi_folder / name).read_bytes()[:4] == b"MThd" for name in files)
+
+
+def test_stem_paths_are_numbered_and_distinct(addon):
+    paths = sub("engine").stem_paths("/x", ["Basso", "Basso", "a/b"], ".wav")
+    assert [os.path.basename(p) for p in paths] == ["01 Basso.wav", "02 Basso.wav",
+                                                     "03 a b.wav"]
+
+
+def test_video_framing(comp):
+    video = sub("video")
+    box = video.content_box(comp)
+    x0, x1, z0, z1 = box
+    assert x0 < 0.0 < comp.gp2m.length * comp.gp2m.seconds_width <= x1 and z0 < 0.0 < z1
+    assert video.frame_size(box, "16:9", 1080) == (1920, 1080)
+    assert video.frame_size(box, "9:16", 720) == (720, 1280)
+    width, height = video.frame_size(box, "BOARD", 720)
+    assert height == 720 and width % 2 == 0 and width > height
+    # The whole board fits the frame whatever its shape.
+    for aspect in ("16:9", "1:1", "9:16", "BOARD"):
+        pixels = video.frame_size(box, aspect, 720)
+        scale = video.ortho_scale(box, pixels)
+        ratio = pixels[0] / pixels[1]
+        shown = (scale, scale / ratio) if ratio >= 1 else (scale * ratio, scale)
+        assert shown[0] >= x1 - x0 and shown[1] >= z1 - z0
+    scene = bpy.context.scene
+    start, end = video.frame_range(comp, scene)
+    fps = scene.render.fps / scene.render.fps_base
+    assert start == scene.frame_start and end - start + 1 == round(comp.gp2m.length * fps)
+
+
+def test_video_settings_are_put_back(comp, tmp_path):
+    video = sub("video")
+    scene = bpy.context.scene
+    before = (scene.camera, scene.frame_start, scene.frame_end, scene.render.resolution_x,
+              scene.render.use_sequencer, scene.render.image_settings.file_format,
+              scene.render.filepath, scene.render.engine)
+    objects, scenes = set(bpy.data.objects), set(bpy.data.scenes)
+    job = video.VideoJob(comp, scene, str(tmp_path / "v.mp4"), "1:1", "720")
+    job.setup_frames()
+    assert scene.camera.data.type == "ORTHO" and scene.camera is not before[0]
+    assert (scene.render.resolution_x, scene.render.resolution_y) == (720, 720)
+    assert not scene.render.use_sequencer  # else Blender renders the Sequencer
+    job.cleanup()
+    assert (scene.camera, scene.frame_start, scene.frame_end, scene.render.resolution_x,
+            scene.render.use_sequencer, scene.render.image_settings.file_format,
+            scene.render.filepath, scene.render.engine) == before
+    assert set(bpy.data.objects) == objects and set(bpy.data.scenes) == scenes
+    assert not os.path.exists(job.folder)
+
+
+def test_export_video_has_the_moving_playhead_and_the_sound(comp, tmp_path):
+    video, engine = sub("video"), sub("engine")
+    scene = bpy.context.scene
+    comp.gp2m.length = 1.0
+    add_stroke(comp, 0, line(comp, 0.1, 0.9, 60))
+    engine.regenerate(comp, scene)
+    engine.wait_background()
+    frames = []
+    job = video.VideoJob(comp, scene, str(tmp_path / "v.mp4"), "16:9", "120")
+    original = job.end_frames
+
+    def keep_frames():  # look at two frames before they are deleted
+        files = job.frame_files()
+        frames.extend(bpy.data.images.load(os.path.join(job.folder, files[i]))
+                      for i in (0, len(files) - 1))
+        for image in frames:
+            image.pixels[0]  # read now: the files go away
+        return original()
+    job.end_frames = keep_frames
+    job.run_blocking()
+    path = tmp_path / "v.mp4"
+    assert path.stat().st_size > 1000 and path.read_bytes()[4:8] == b"ftyp"
+    fps = scene.render.fps / scene.render.fps_base
+    assert not os.path.exists(job.folder) and job.frames == round(fps)
+    import aud
+    sound = aud.Sound(str(path)).data()
+    assert np.abs(sound).max() > 0.05  # the scene's sound is in the video
+    assert scene.render.use_sequencer and scene.camera is not None
+    assert not any(s.name.startswith("Doodle Music") for s in bpy.data.scenes)
+    first, last = (np.array(image.pixels[:]) for image in frames)
+    if np.ptp(first) < 1e-3:  # bpy with no GPU (e.g. no Vulkan driver) draws nothing
+        pytest.skip("Blender here cannot draw: VK_ICD_FILENAMES=<lavapipe icd.json>")
+    assert np.abs(first - last).max() > 0.2  # the playhead moved
+
+
 def test_board_rebuild_follows_settings(comp):
     board = sub("board")
     add_stroke(comp, 0, line(comp, 1.0, 2.0, 60))
@@ -355,8 +464,8 @@ class MockLayout:
 
     row = box = split = grid_flow = _child
 
-    def label(self, **_kwargs):
-        pass
+    def label(self, text="", **_kwargs):
+        self.log.append(("label", text))
 
     def label_multiline(self, **kwargs):  # Blender 5.3
         assert "label_multiline" in bpy.types.UILayout.bl_rna.functions
@@ -512,6 +621,7 @@ def test_panels_menus_and_preferences_draw(comp):
     ui.draw_add_menu(_Drawer(log), bpy.context)
     preferences = bpy.context.preferences.addons[MODULE].preferences
     type(preferences).draw(_Drawer(log, preferences), bpy.context)
+    sub("midi_control").GP2M_PT_midi_controller.draw(_Drawer(log), bpy.context)
     drawn = {entry[1] for entry in log}
     assert {"GP2M_MT_instrument_category", "gp2m_volume", "mode", "fill_mode", "reverb_mix",
             "map_thickness", "note_naming", "gp2m.export", "gp2m.add_instrument",
@@ -530,8 +640,12 @@ def test_panels_menus_and_preferences_draw(comp):
             "gp2m.composition_move", "gp2m.composition_toggle", "gp2m.table_stack",
             "gp2m.board_octaves", "gp2m.mod_copy", "gp2m.mod_paste",
             "gp2m.mod_apply", "use_repeat", "repeat_mix", "gate_shape", "vinyl_amount",
-            "varispeed", "gp2m.perform_fx"} <= drawn
-    assert sum(1 for entry in log if entry[0] == "markdown") == len(sub("help").classes)
+            "varispeed", "gp2m.perform_fx", "use_midi_controller", "midi_controller_notes",
+            "gp2m.midi_learn", "gp2m.midi_unbind", "gp2m.midi_unbind_all"} <= drawn
+    if sub("compat").HAS_MARKDOWN:
+        assert sum(1 for entry in log if entry[0] == "markdown") == len(sub("help").classes)
+    else:  # Blender 5.2: the help is drawn as plain labels
+        assert "DOODLE MUSIC" in drawn
 
 
 def test_instrument_pickers_category_then_instrument(comp):
@@ -1441,25 +1555,16 @@ def test_midi_keyboard_plays_and_records(comp):
     scene = bpy.context.scene
     fps = scene.render.fps / scene.render.fps_base
 
-    class Port:
-        def __init__(self):
-            self.queue = []
-
-        def events(self):
-            out, self.queue = self.queue, []
-            return out
-
     methods = keyboard.GP2M_OT_play_keyboard.__dict__
     Fake = type("Fake", (), {k: methods[k] for k in
                              ("_press", "_release", "_end_note", "_poll_midi")})
     op = Fake()
-    op.held, op.sustained, op.sustain, op.recording, op.midi = {}, {}, False, True, Port()
+    op.held, op.sustained, op.sustain, op.recording, op.midi = {}, {}, False, True, None
     context = SimpleNamespace(scene=scene, screen=SimpleNamespace(is_animation_playing=True))
 
     def at(seconds, *events):
         scene.frame_current = scene.frame_start + round(seconds * fps)
-        op.midi.queue = [midi_input.decode(e) for e in events]
-        op._poll_midi(context, comp)
+        op._poll_midi(context, comp, [tuple(e) for e in events])
 
     at(1.0, [0x90, 60, 100])
     at(1.5, [0x80, 60, 0])
@@ -1577,6 +1682,61 @@ def test_mapping_presets(addon):
         bpy.ops.gp2m.mapping_preset(preset="CLASSIC")
     assert prefs.applied_preset() == "CLASSIC"
     assert p.map_thickness == "VOLUME" and p.map_opacity == "BRIGHTNESS"
+
+
+def test_stroke_color_picks_the_instrument(comp):
+    """Colore -> strumento: a stroke painted with an instrument's color plays that
+    instrument; unpainted strokes keep their material; the palette is set up."""
+    prefs, reader = sub("prefs"), sub("reader")
+    p = prefs.get_prefs()
+    own = sub("board").layer_instruments(comp, "Livello 1")
+    assert len(own) >= 2
+    (slot_a, mat_a), (slot_b, mat_b) = own[0], own[1]
+    mat_a.grease_pencil.color = (0.8, 0.05, 0.05, 1.0)
+    mat_b.grease_pencil.color = (0.05, 0.2, 0.9, 1.0)
+    painted = add_stroke(comp, 0, line(comp, 0.5, 1.0, 60), material_index=slot_a)
+    add_stroke(comp, 0, line(comp, 2.0, 2.5, 64), material_index=slot_a)
+    for point in painted.points:
+        point.vertex_color = (0.1, 0.3, 1.0, 1.0)  # a light blue: the second instrument
+    want_a = reader.material_instrument(mat_a)
+    want_b = reader.material_instrument(mat_b)
+    try:
+        p.map_vertex_color = "NONE"
+        layer = reader.read_composition(comp, bpy.context.scene.frame_current)[0]
+        assert [s.instrument for s in layer.strokes] == [want_a, want_a]
+        comp.data.layers.active = sub("board").user_layers(comp.data)[0]
+        comp.active_material_index = slot_b
+        assert bpy.ops.gp2m.paint_instruments() == {"FINISHED"}
+        assert p.map_vertex_color == "INSTRUMENT"
+        paint = bpy.context.scene.tool_settings.gpencil_paint
+        assert paint.color_mode == "VERTEXCOLOR"
+        assert len(paint.palette.colors) == len(own)
+        assert tuple(paint.palette.colors[1].color) == pytest.approx((0.05, 0.2, 0.9), abs=1e-4)
+        layer = reader.read_composition(comp, bpy.context.scene.frame_current)[0]
+        assert [s.instrument for s in layer.strokes] == [want_b, want_a]
+        result = sub("engine").regenerate(comp, force=True)
+        assert {(n.pitch, n.instrument) for n in result.notes} == {(60, want_b), (64, want_a)}
+        mat_b.grease_pencil.hide = True  # a hidden instrument silences its color too
+        layer = reader.read_composition(comp, bpy.context.scene.frame_current)[0]
+        assert [s.instrument for s in layer.strokes] == [want_a]
+    finally:
+        mat_b.grease_pencil.hide = False
+        bpy.ops.gp2m.mapping_preset(preset="CLASSIC")
+
+
+def test_pressing_harder_vibrates_in_blender(comp):
+    p = sub("prefs").get_prefs()
+    try:
+        assert bpy.ops.gp2m.mapping_preset(preset="PAINTER") == {"FINISHED"}
+        assert sub("prefs").get_mapping().thickness == "VOLUME_PRESS"
+        stroke = add_stroke(comp, 0, line(comp, 1.0, 3.0, 69, n=60), radius=0.03)
+        for k, point in enumerate(stroke.points):
+            point.radius = 0.03 if k < 30 else 0.03 + 0.03 * (k - 30) / 29
+        result = sub("engine").regenerate(comp, force=True)
+        assert [n.pitch for n in result.notes] == [69]
+    finally:
+        bpy.ops.gp2m.mapping_preset(preset="CLASSIC")
+    assert p.map_vertex_color == "NONE"
 
 
 def test_scene_start_and_frame_rate_changes_follow(comp):
@@ -2775,7 +2935,7 @@ def test_follow_scene_in_and_out(comp):
 
     scene.frame_start += 24  # new In: the strips move, the length stays
     engine.arrange(scene)
-    assert engine.find_strip(scene, comp).frame_final_start == scene.frame_start
+    assert engine.find_strip(scene, comp).left_handle == scene.frame_start
     scene.frame_start -= 24
     comp.gp2m.follow_scene = other.gp2m.follow_scene = False
     bpy.data.objects.remove(other, do_unlink=True)
@@ -3436,11 +3596,12 @@ def test_a_layer_clip_pasted_in_another_composition_moves_the_layer(comp):
     pasted = target.strips.new_sound(source.name + ".001", source.sound.filepath, 5,
                                      int(source.content_start))
     pasted[engine.OWNER_KEY], pasted[engine.LAYER_KEY] = comp.name, names[1]
+    pasted_name = pasted.name  # the sync removes the strip: never read it afterwards
     seqsync.sync_scene(scene)
     assert comp.data.layers.get(names[1]) is None
     moved = [l for l in board.user_layers(other.data) if l.name not in theirs]
     assert len(moved) == 1 and len(moved[0].frames[0].drawing.strokes) == strokes
-    assert pasted.name not in [s.name for s in target.strips]
+    assert pasted_name not in [s.name for s in target.strips]
     result = engine.regenerate(other)
     assert 67 in {round(n.pitch) for n in result.notes}  # it still plays its note
 
@@ -3969,15 +4130,15 @@ def test_redo_of_a_clip_moved_in_the_sequencer_keeps_the_move(comp):
     _names, meta = _meta_ready(comp)
     before = comp["gp2m_sync"]
     meta.channel = meta.channel  # (the clip as it is)
-    meta.frame_start = meta.frame_start + 12
+    meta.content_start = meta.content_start + 12
     step = {(comp, '["gp2m_sync"]'): before, (comp.gp2m, "start_delay"): 0.0}
     assert seqsync.sync_scene(scene)
     fps = scene.render.fps / scene.render.fps_base
     assert comp.gp2m.start_delay == pytest.approx(12 / fps, abs=1e-3)
-    moved = engine.meta_strip(scene, comp).frame_start
+    moved = engine.meta_strip(scene, comp).content_start
     _undo_to(step)  # Ctrl+Shift+Z: the moved clip, "Parte dopo" 0, the place of before
     # (setting "Parte dopo" from Python placed the clip again: Undo gives it back moved)
-    engine.meta_strip(scene, comp).frame_start = moved
+    engine.meta_strip(scene, comp).content_start = moved
     sub("handlers").on_undo_redo()
     assert comp.gp2m.start_delay == pytest.approx(12 / fps, abs=1e-3)
     assert engine.meta_sounds(engine.meta_strip(scene, comp))[0].content_start \
@@ -5091,3 +5252,131 @@ def test_board_layers_wait_for_edit_mode_to_end(addon):
         if obj.mode != "OBJECT":
             bpy.ops.object.mode_set(mode="OBJECT")
         sub("engine")._state.pop(obj.name, None)
+
+
+def test_midi_controller_learn_knobs_pads_and_buttons(comp):
+    """MIDI learn binds a knob, a pad or a button to a command; the knobs set the
+    filter and the effects of the active layer, the pads hold the performance
+    effects, the buttons step the filter type, the layer and the record button."""
+    mc, props = sub("midi_control"), sub("props")
+    p = bpy.context.preferences.addons[MODULE].preferences
+    p.midi_bindings.clear()
+    layers = sub("board").user_layers(comp.data)
+    comp.data.layers.active = layers[0]
+    settings = props.find_layer_settings(comp.data, layers[0].name)
+    scene = bpy.context.scene
+    scene.tool_settings.use_keyframe_insert_auto = False
+    assert not settings.use_filter
+
+    # Pure helpers.
+    assert mc.event_of([0xB1, 74, 5]) == ("CC", 1, 74, 5)
+    assert mc.event_of([0x99, 36, 0]) == ("NOTE", 9, 36, 0)
+    assert mc.event_of([0xE0, 0, 64]) is None  # pitch bend: not a control
+    assert mc.scaled("VARISPEED", 64) == 0.0 and mc.scaled("VARISPEED", 127) == 12.0
+    assert mc.scaled("VARISPEED", 0) == -12.0 and mc.scaled("FILTER_MIX", 127) == 1.0
+    assert mc.next_filter_type("BANDPASS") == "LOWPASS"
+
+    # Learn: the next control moved is bound.
+    assert bpy.ops.gp2m.midi_learn(target="FILTER_CUTOFF") == {"FINISHED"}
+    assert mc._state["learning"] == "FILTER_CUTOFF"
+    mc._handle([(0xB0, 74, 33)])
+    assert mc._state["learning"] is None
+    binding = mc.binding_of("FILTER_CUTOFF")
+    assert (binding.kind, binding.channel, binding.number) == ("CC", 0, 74)
+    assert mc.describe(binding) == "CC 74 · can. 1"
+    assert not settings.use_filter  # learning does not move anything
+
+    # A knob: only its last value counts, the filter switches on.
+    mc._handle([(0xB0, 74, 10), (0xB0, 74, 127)])
+    assert settings.use_filter and settings.filter_mix == 1.0
+    assert settings.filter_cutoff == pytest.approx(1.0)
+    mc._handle([(0xB1, 74, 0)])  # another channel: not this control
+    assert settings.filter_cutoff == pytest.approx(1.0)
+
+    # One control, one command: CC 74 learned again moves to the resonance.
+    mc._state["learning"] = "FILTER_RESONANCE"
+    mc._handle([(0xB0, 74, 0)])
+    assert mc.binding_of("FILTER_CUTOFF") is None
+    mc._handle([(0xB0, 74, 127)])
+    assert settings.filter_resonance == pytest.approx(1.0)
+
+    # Varispeed on a knob, the volume on a fader.
+    for ident, cc in (("VARISPEED", 20), ("VOLUME", 7)):
+        mc._state["learning"] = ident
+        mc._handle([(0xB0, cc, 1)])
+    mc._handle([(0xB0, 20, 127), (0xB0, 7, 64)])
+    assert settings.use_varispeed and settings.varispeed == pytest.approx(12.0)
+    assert layers[0].opacity == pytest.approx(64 / 127, abs=1e-3)
+
+    # A pad held: the Ripetitore is on while it is down.
+    mc._state["learning"] = "REPEAT"
+    mc._handle([(0x99, 36, 100)])
+    mc._handle([(0x89, 36, 0)])  # its release after learning changes nothing
+    assert not settings.use_repeat
+    mc._handle([(0x99, 36, 90)])
+    assert settings.use_repeat and settings.repeat_mix == 1.0
+    mc._handle([(0x99, 36, 0)])
+    assert settings.repeat_mix == 0.0
+
+    # Buttons: each press is one step (the release does nothing).
+    for ident, cc in (("FILTER_TYPE", 30), ("RECORD", 31), ("LAYER_NEXT", 32)):
+        mc._state["learning"] = ident
+        mc._handle([(0xB0, cc, 127)])
+        mc._handle([(0xB0, cc, 0)])
+    kind = settings.filter_type
+    mc._handle([(0xB0, 30, 127), (0xB0, 30, 0)])
+    assert settings.filter_type == mc.next_filter_type(kind)
+    mc._handle([(0xB0, 31, 127), (0xB0, 31, 0)])
+    assert scene.tool_settings.use_keyframe_insert_auto
+    if len(layers) > 1:
+        mc._handle([(0xB0, 32, 127), (0xB0, 32, 0)])
+        assert comp.data.layers.active != layers[0]
+        comp.data.layers.active = layers[0]
+
+    # With the record button on, a knob leaves keyframes.
+    scene.frame_set(12)
+    mc._handle([(0xB0, 74, 32)])
+    assert settings.filter_resonance == pytest.approx(32 / 127, abs=1e-3)
+    path = settings.path_from_id("filter_resonance")
+    assert sub("animix").fcurves(comp.data).get(path) is not None
+    scene.tool_settings.use_keyframe_insert_auto = False
+    comp.data.animation_data_clear()
+
+    # A note that is not learned plays (no audio device here: nothing to hear).
+    mc._handle([(0x90, 60, 100), (0x80, 60, 0)])
+
+    # The listening timer reads the shared port (a fake one here).
+    midi_input = sub("midi_input")
+
+    class FakeMidi:
+        queue = [[0xB0, 74, 0]]
+
+        def get_message(self):
+            return self.queue.pop(0) if self.queue else None
+
+    class FakeInput:
+        def __init__(self, pattern=""):
+            self.midi, self.name = FakeMidi(), "Controller finto"
+
+        def close(self):
+            pass
+
+    real_input, real_rtmidi = midi_input.Input, midi_input._module[0]
+    midi_input.Input, midi_input._module[0] = FakeInput, object()
+    try:
+        mc.start()
+        assert mc._tick() == mc.POLL and mc.connected()
+        assert mc.status()[0] == "Collegato: Controller finto"
+        assert settings.filter_resonance == 0.0  # CC 74 at 0 came through the port
+        assert mc.is_bound((0xB0, 74, 5)) and not mc.is_bound((0xB0, 75, 5))
+        mc.stop()
+        assert not mc.connected() and midi_input.owners() == set()
+    finally:
+        midi_input.Input, midi_input._module[0] = real_input, real_rtmidi
+
+    assert bpy.ops.gp2m.midi_unbind(target="REPEAT") == {"FINISHED"}
+    assert mc.binding_of("REPEAT") is None
+    assert bpy.ops.gp2m.midi_unbind_all("EXEC_DEFAULT") == {"FINISHED"}
+    assert len(p.midi_bindings) == 0
+    mc.stop()
+    p.use_midi_controller = False

@@ -1,0 +1,51 @@
+# Builds the four extension zips (Windows, macOS arm64 and x64, Linux) when a tag v<version>
+# is pushed, checks them with Blender's own extension validator and prepares a DRAFT GitHub
+# release with the zips attached. Publishing the draft (and uploading to
+# extensions.blender.org) stays a manual step.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: The tag matches the manifest version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          version=$(python -c "import tomllib;print(tomllib.load(open('grease_pencil_to_music/blender_manifest.toml','rb'))['version'])")
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "Tag $GITHUB_REF_NAME but manifest says $version"; exit 1; }
+      - name: Validate (Blender's extension validator, from the bpy module)
+        run: |
+          pip install bpy==5.3.0 pytest
+          python -m pytest tests/test_release.py -q
+      - name: Build the zips
+        run: python tools/build_zip.py --out dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: extension-zips
+          path: dist/*.zip
+      - name: Draft release with the zips (tags only)
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes=$(python - <<'PY'
+          import re
+          text = open("CHANGELOG.md", encoding="utf-8").read()
+          version = "${{ github.ref_name }}"[1:]
+          m = re.search(rf"^## {re.escape(version)}\b[^\n]*\n(.*?)(?=^## |\Z)", text, re.S | re.M)
+          print((m.group(1).strip() if m else "") + "\n\nInstall: Blender 5.3+, Edit → Preferences → Get Extensions → ▾ → Install from Disk, and pick the zip for your system.")
+          PY
+          )
+          gh release create "$GITHUB_REF_NAME" dist/*.zip --draft --title "Doodle Music ${GITHUB_REF_NAME#v}" --notes "$notes"

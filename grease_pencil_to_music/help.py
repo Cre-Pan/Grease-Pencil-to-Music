@@ -3,10 +3,13 @@
 
 The panels stay free of fixed explanations (as in the web app): hovering a
 control shows its tooltip, the "?" in a panel header opens the whole story.
-Written in Markdown and shown with ``UILayout.label_markdown`` (Blender 5.3).
+Written in Markdown and shown with ``UILayout.label_markdown`` (Blender 5.3; plain
+wrapped labels on 5.2, see ``compat``).
 """
 
 import bpy
+
+from . import compat
 
 HELP = {
     "MAIN": """\
@@ -207,6 +210,13 @@ abbassa il buffer audio di Blender.
 - **WAV / MP3**: il suono della composizione (il loop, o tutte le sezioni).
 - **MIDI**: una traccia per livello e strumento; le percussioni usano le note
   General MIDI della batteria.
+- **Stem** (*un file per livello*): una cartella con un WAV, MP3 o MIDI per ogni
+  livello visibile (*01 Livello 1.wav*...), tutti lunghi quanto il brano: messi
+  nella DAW partono insieme, e suonati insieme sono la composizione intera.
+- **Video (.mp4)**: la tavola con la testina che scorre sul disegno, e la musica.
+  Formato 16:9, 1:1, 9:16 o il riquadro della tavola, 720p o 1080p. Lo fa il
+  render di Blender (si vede nella finestra del render); dura quanto la clip
+  della composizione nel Sequencer e l'audio è quello che senti premendo Play.
 - **Web app (.json)**: il progetto da aprire sull'iPad con *File → Apri*: livelli,
   letture, tratti, forme piene e i campioni.
 - *Mix di tutta la scena* mette insieme ogni composizione e l'audio del Sequencer.
@@ -222,7 +232,7 @@ def _help_panel(key, space="PROPERTIES"):
         bl_ui_units_x = 20
 
         def draw(self, _context):
-            self.layout.label_markdown(text=HELP[key])
+            compat.label_markdown(self.layout, HELP[key])
 
     Panel.__name__ = f"GP2M_PT_help_{key.lower()}"
     Panel.bl_idname = Panel.__name__

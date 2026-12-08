@@ -98,7 +98,7 @@ def tip_pitch(z, spec, mode, rows=None, seconds=0.0):
 def tip_volume(radius, full_radius, mapping):
     """Playback volume from the thickness at the tip (thickness = volume), on the
     same absolute scale as the rendered sound (``interpret.thickness_level``)."""
-    if mapping.thickness not in ("VOLUME", "VOLUME_VIBRATO") or full_radius <= 0:
+    if mapping.thickness not in interpret.VOLUME_THICKNESS or full_radius <= 0:
         return 0.8
     return float(interpret.thickness_level(radius, full_radius)) * 0.8
 
@@ -156,7 +156,20 @@ def _tip(obj, scene):
     x = float(tip[0]) if tip is not None else None
     r = float(radius.data[end - 1].value) if radius is not None else 0.01
     m = int(material.data[strokes - 1].value) if material is not None else 0
+    if reader.paints_instruments():  # the paint on the tip may pick another instrument
+        m = painted_slot(drawing, end - 1, reader.paint_palette(obj, layer.name), m)
     return key, strokes, end - start, z, r, m, layer, x
+
+
+def painted_slot(drawing, point, palette, slot):
+    """Material slot heard for a stroke whose tip is ``point`` ("Colore -> strumento")."""
+    color = drawing.attributes.get("vertex_color")
+    if not palette or color is None:
+        return slot
+    paint = interpret.stroke_paint(np.array([tuple(color.data[point].color)]))
+    if paint is None:
+        return slot
+    return palette[interpret.nearest_color(paint, [rgb for rgb, _slot in palette])][1]
 
 
 def _play(obj, tip, event):

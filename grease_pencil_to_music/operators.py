@@ -364,6 +364,9 @@ class GP2M_OT_export(bpy.types.Operator):
 
     format: EnumProperty(name="Formato", items=EXPORT_FORMATS, default="WAV",
                          description="Il tipo di file da esportare")
+    stems: BoolProperty(name="Tracce separate", default=False,
+                        description="Un file per livello (stem) in una cartella, da mettere "
+                        "nella DAW: suonati insieme sono la composizione intera")
     filepath: StringProperty(subtype="FILE_PATH")
     filter_glob: StringProperty(default="*.wav;*.mp3;*.mid", options={"HIDDEN"})
 
@@ -371,9 +374,19 @@ class GP2M_OT_export(bpy.types.Operator):
     def poll(cls, context):
         return active_composition(context) is not None
 
+    @classmethod
+    def description(cls, _context, properties):
+        if properties.stems:
+            kind = "MIDI" if properties.format == "MIDI" else properties.format
+            return (f"Un file {kind} per livello, in una cartella: le tracce separate (stem) da "
+                    "mettere nella DAW, tutte lunghe quanto il brano")
+        return None
+
     def _with_extension(self, path):
-        ext = EXTENSIONS[self.format]
         root, current = os.path.splitext(path)
+        if self.stems:  # a folder: no extension
+            return root if current.lower() in EXTENSIONS.values() else path
+        ext = EXTENSIONS[self.format]
         return path if current.lower() == ext else root + ext
 
     def check(self, _context):
@@ -386,7 +399,9 @@ class GP2M_OT_export(bpy.types.Operator):
     def invoke(self, context, _event):
         comp = active_composition(context)
         folder = os.path.dirname(bpy.data.filepath) if bpy.data.filepath else os.path.expanduser("~")
-        self.filepath = os.path.join(folder, engine._safe(comp.name) + EXTENSIONS[self.format])
+        name = engine._safe(comp.name)
+        self.filepath = os.path.join(folder, f"{name} stem" if self.stems
+                                     else name + EXTENSIONS[self.format])
         context.window_manager.fileselect_add(self)
         return {"RUNNING_MODAL"}
 
@@ -394,11 +409,20 @@ class GP2M_OT_export(bpy.types.Operator):
         comp = active_composition(context)
         path = self._with_extension(bpy.path.abspath(self.filepath))
         try:
-            result = engine.export(comp, context.scene, path, self.format)
+            if self.stems:
+                paths = engine.export_stems(comp, context.scene, path, self.format)
+            else:
+                result = engine.export(comp, context.scene, path, self.format)
         except Exception as error:
             self.report({"ERROR"}, f"Esportazione non riuscita: {error}")
             return {"CANCELLED"}
-        self.report({"INFO"}, f"Esportato {os.path.basename(path)} ({len(result.notes)} note)")
+        if self.stems:
+            if not paths:
+                self.report({"WARNING"}, "Nessun livello da esportare (tutti nascosti o vuoti)")
+                return {"CANCELLED"}
+            self.report({"INFO"}, f"Esportate {len(paths)} tracce in {os.path.basename(path)}")
+        else:
+            self.report({"INFO"}, f"Esportato {os.path.basename(path)} ({len(result.notes)} note)")
         return {"FINISHED"}
 
 
@@ -572,6 +596,81 @@ def use_instrument(comp, layer_name, index=None):
         index = own[0][0] if own else None
     if index is not None and 0 <= index < len(comp.material_slots):
         comp.active_material_index = index
+        from . import reader
+        if reader.paints_instruments():  # the brush takes the instrument's color
+            paint = bpy.context.scene.tool_settings.gpencil_paint
+            if paint is not None and paint.color_mode == "VERTEXCOLOR":
+                _brush_color(paint, reader.material_color(comp.material_slots[index].material))
+
+
+PAINT_PALETTE = "Doodle Music · Strumenti"
+
+
+def _brush_color(paint, rgb):
+    brush = paint.brush
+    if brush is None:
+        return
+    try:
+        brush.color = rgb
+        settings = brush.gpencil_settings
+        if settings is not None:
+            settings.vertex_color_factor = 1.0
+            if settings.vertex_mode == "FILL":
+                settings.vertex_mode = "BOTH"
+    except (AttributeError, TypeError):  # brush assets can be read-only
+        pass
+
+
+def paint_instruments(context, comp, layer_name):
+    """Set up "Colore -> strumento": the vertex color picks the instrument, the brush
+    paints with vertex colors and a palette holds the layer's instrument colors."""
+    from . import prefs, reader
+    p = prefs.get_prefs()
+    if getattr(p, "map_vertex_color", "INSTRUMENT") != "INSTRUMENT" and hasattr(p, "bl_rna"):
+        p.map_vertex_color = "INSTRUMENT"
+    colors = [rgb for rgb, _slot in reader.paint_palette(comp, layer_name)]
+    palette = bpy.data.palettes.get(PAINT_PALETTE) or bpy.data.palettes.new(PAINT_PALETTE)
+    palette.colors.clear()
+    for rgb in colors:
+        palette.colors.new().color = rgb
+    paint = context.scene.tool_settings.gpencil_paint
+    if paint is None:
+        return palette
+    paint.palette = palette
+    paint.color_mode = "VERTEXCOLOR"
+    index = comp.active_material_index
+    slots = [slot for _rgb, slot in reader.paint_palette(comp, layer_name)]
+    if colors:
+        rgb = colors[slots.index(index)] if index in slots else colors[0]
+        _brush_color(paint, rgb)
+    return palette
+
+
+class GP2M_OT_paint_instruments(bpy.types.Operator):
+    """Il colore del tratto sceglie lo strumento: in Draw Mode dipingi col vertex color e
+    scegli il colore dalla palette con i colori degli strumenti del livello"""
+
+    bl_idname = "gp2m.paint_instruments"
+    bl_label = "Colore → strumento"
+    bl_options = {"REGISTER", "UNDO"}
+
+    @classmethod
+    def poll(cls, context):
+        return _composition_poll(context)
+
+    def execute(self, context):
+        comp = active_composition(context)
+        layer = comp.data.layers.active
+        if layer is None or board.is_board_layer(layer):
+            self.report({"WARNING"}, "Scegli un livello")
+            return {"CANCELLED"}
+        palette = paint_instruments(context, comp, layer.name)
+        if not len(palette.colors):
+            self.report({"WARNING"}, "Il livello non ha strumenti")
+            return {"CANCELLED"}
+        self.report({"INFO"}, f"{len(palette.colors)} colori in palette: ogni colore suona "
+                    "il suo strumento")
+        return {"FINISHED"}
 
 
 def _preview(ident):
@@ -1531,6 +1630,7 @@ classes = (
     GP2M_OT_preview_lane,
     GP2M_OT_set_instrument,
     GP2M_OT_use_instrument,
+    GP2M_OT_paint_instruments,
     GP2M_OT_load_sample,
     GP2M_OT_speak,
     GP2M_OT_remove_instrument,

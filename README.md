@@ -2,25 +2,54 @@
 
 *(prima si chiamava Grease Pencil to Music)*
 
-Add-on per **Blender 5.3** che trasforma i disegni Grease Pencil in musica.
-Si ispira al *suono disegnato* di Norman McLaren e Daphne Oram (Oramics): si
-disegna su una tavola, e la tavola suona.
+**Disegna musica in Blender.** Doodle Music è un add-on per **Blender 5.3** (e 5.2 LTS) che
+trasforma i disegni Grease Pencil in musica: disegni su una tavola, e la tavola suona. Si ispira
+al *suono disegnato* di Norman McLaren e Daphne Oram (Oramics).
 
-![La tavola musicale](docs/tavola.png)
+[**⬇ Scarica**](https://github.com/Cre-Pan/Grease-Pencil-to-Music/releases/latest) ·
+[**Prova nel browser**](https://cre-pan.github.io/Grease-Pencil-to-Music/) ·
+[Novità](CHANGELOG.md) · [English](#in-english)
+
+![Un disegno che suona: tre tratti, tre strumenti, poi la testina che li legge](docs/img/demo-web.gif)
+
+*Sopra: la web app gemella (stesso motore, stessi strumenti), che apre e salva gli stessi
+progetti dell'add-on. Sotto: la tavola in Blender.*
+
+![La tavola musicale in Blender](docs/tavola.png)
 
 - **X = tempo** (linee verticali = secondi, più tenui i battiti)
 - **Z = altezza** (una riga per semitono, tastiera verticale a sinistra: tasti alti quanto le righe, neri verso la griglia)
-- **Materiale = strumento**, con volume per strumento
+- **Materiale = strumento**, con volume per strumento: decine di strumenti registrati (CC0) e sintetizzati, batterie e una voce che canta le parole
 - **Spessore, opacità, vertex color, morbidezza** modellano il suono (configurabile)
 - **Forme piene = cluster** (note della scala coperte dalla forma, oppure banda di rumore)
+- **Suona mentre disegni**, con tastiera MIDI, effetti per livello, Sequencer e Timeline
+- **Esporta** in WAV, MP3 e MIDI; importa i MIDI come disegni
 
-> Stato: **0.0.x, prototipo**. Pacchetto solo per Windows x64 per ora.
+> Stato: **0.1, prima versione pubblica**. Funziona su Windows, macOS (Apple Silicon e
+> Intel) e Linux. Segnala problemi e idee nelle
+> [Issues](https://github.com/Cre-Pan/Grease-Pencil-to-Music/issues).
 
 ## Installazione
 
-1. Scarica `grease_pencil_to_music-<versione>-windows_x64.zip`.
+Serve **Blender 5.3** o più recente.
+
+1. Dalla pagina [Releases](https://github.com/Cre-Pan/Grease-Pencil-to-Music/releases/latest)
+   scarica lo zip del tuo sistema:
+
+   | Sistema | File |
+   |---|---|
+   | Windows | `grease_pencil_to_music-<versione>-windows_x64.zip` |
+   | macOS con Apple Silicon (M1 e successivi) | `grease_pencil_to_music-<versione>-macos_arm64.zip` |
+   | macOS con Intel | `grease_pencil_to_music-<versione>-macos_x64.zip` |
+   | Linux | `grease_pencil_to_music-<versione>-linux_x64.zip` |
+
 2. In Blender: *Edit → Preferences → Get Extensions → ▾ (in alto a destra) → Install from Disk…*
+   (oppure trascina lo zip nella finestra di Blender).
 3. Scegli lo zip. L'add-on si attiva da solo (un aggiornamento sostituisce la versione precedente).
+
+Ogni zip contiene già tutto: gli strumenti registrati e le due librerie Python che servono per
+le tastiere MIDI (`rtmidi2`) e per la Voce (`wasmtime`). Non serve installare altro e l'add-on
+non usa internet.
 
 ## Uso
 
@@ -69,12 +98,12 @@ disegna su una tavola, e la tavola suona.
 |---|---|
 | Proprietà → **Dati oggetto** → Musica | stato, tavola e tempo, lettura, **livelli con i loro strumenti**, canone, canale del Sequencer, **un canale per livello** |
 | Proprietà → **Materiale** → Strumento musicale | tipo di strumento, volume, campione, effetti dello strumento |
-| Proprietà → **Output** → Musica | export WAV / MP3 / MIDI, mix di tutta la scena |
+| Proprietà → **Output** → Musica | export WAV / MP3 / MIDI, **stem** (un file per livello), **video .mp4**, mix di tutta la scena |
 | Proprietà → **Scena** → Musica | ascolto delle composizioni (canali, ordine, muto) |
-| *File → Import / Export* | composizione da MIDI; composizione in WAV / MP3 / MIDI; **progetto della web app (.json)** |
+| *File → Import / Export* | composizione da MIDI; composizione in WAV / MP3 / MIDI, stem o video; **progetto della web app (.json)** |
 | **?** nell'intestazione dei pannelli | spiega quella parte (come il **?** della web app): c'è in ogni pannello principale e in Tavola e tempo, Scala e ritmo, Modificatori, Effetti, Mix, Sequencer e ascolto |
 | Barra laterale **N → Musica** | versione compatta per quando disegni |
-| Preferences dell'add-on | mappatura degli attributi (con preset), valori delle nuove composizioni, tastiera MIDI |
+| Preferences dell'add-on | mappatura degli attributi (con preset), valori delle nuove composizioni, tastiera e controller MIDI |
 
 ### Suona mentre disegni
 
@@ -116,6 +145,25 @@ Una **tastiera MIDI** collegata suona insieme alla tastiera del PC (velocity = v
 di sustain); la porta si sceglie nelle Preferences (vuoto = la prima trovata). Con le
 sezioni da keyframe la nota registrata finisce nel disegno della sezione che sta suonando.
 
+### Suonare dal vivo con un controller MIDI
+
+Pannello N → Musica → **Controller MIDI** (anche nelle Preferences): *Ascolta il controller*
+apre la porta e la tiene aperta finché non lo spegni. Accanto a ogni comando c'è un pulsante:
+premilo, poi muovi una manopola o premi un pad del controller (MIDI learn).
+
+| Gruppo | Comandi |
+|---|---|
+| Filtro | Cutoff, Risonanza, Mix (manopole: sono la X e la Y del pad XY), Tipo successivo |
+| Effetti dal vivo | Ripetitore, Gate, Stop disco (tieni premuto il pad), Varispeed (manopola, al centro 0) |
+| Livello | Volume, Eco, Riverbero, livello precedente / successivo |
+| Trasporto | Play / Stop, Registra keyframe |
+
+I comandi valgono per il livello attivo. Con **Registra** acceso (il pulsante della Timeline) e la
+composizione in play, ogni movimento diventa keyframe da ritoccare nel Graph Editor; il suono
+della ripresa arriva quando fermi il play. Le note e i pad non imparati suonano lo strumento
+attivo (sulla tavola ritmica le corsie, da C2). La porta è la stessa di *Suona con la tastiera*:
+le due cose vanno insieme.
+
 ### Suono nella Timeline
 
 Nell'header della Timeline / Dope Sheet, accanto agli Overlay, c'è il pulsante con la
@@ -144,7 +192,7 @@ Tutto si controlla dalla barra laterale **N → Musica**:
 | ↳ Lettura e armonia | (Livello) lettura, glissando e unione dei tratti (letture legate), forme piene, **armonia** |
 | ↳ Modificatori | **Array**, **Simmetria**, **Trasponi**, **Fade**, **Noise**: ognuno con la spunta nell'intestazione, come i modificatori di Blender |
 | ↳ Effetti | in gruppi, ognuno con la spunta: **Spazio** (Eco, Riverbero), **Colore** (Lo-fi, Intonazione, Distorsione, Voce, Modulazione), **Filtro**, **Nuvole** (Grani, Freeze), **Ritmo** (Ripetitore, Gate / Tremolo, Stop disco, Varispeed, **Dal vivo** per suonarli e registrarli in keyframe), **Canone** |
-| Esporta | **WAV**, **MP3**, **MIDI** |
+| Esporta | **WAV**, **MP3**, **MIDI**, **stem** per livello, **video** (.mp4) |
 
 ### Come viene letto un tratto
 
@@ -297,17 +345,26 @@ Voce è il Coro. `python tools/build_chimera.py` ricompila il motore.
 | Nomi delle note | **C D E F G A B**, Do Re Mi Fa Sol La Si |
 | Suona mentre disegni | **sì** (anche dal pulsante a matita accanto a *Suona con la tastiera*) |
 | Riprendi il play dopo Ctrl+Z | **sì** |
-| Spessore | **Volume**, Volume + Vibrato, Vibrato, Brillantezza, Nessuno |
+| Spessore | **Volume**, Volume + Vibrato, Volume + vibrato premendo, Vibrato, Brillantezza, Nessuno |
 | Opacità | **Brillantezza**, Volume, Nessuno |
-| Vertex color | **Nessuno**, Pan stereo (rosso = sinistra, blu = destra), Brillantezza |
+| Vertex color | **Nessuno**, Pan stereo (rosso = sinistra, blu = destra), Brillantezza, Strumento |
 | Morbidezza | **Attacco**, Nessuno |
 
 **Preset**: *Classico* (quello sopra), *Espressivo* (jitter = vibrato, colore = pan),
-*McLaren* (spessore e opacità = volume, colore chiaro = brillante), *Pulito* (ogni tratto
-suona uguale).
+*McLaren* (spessore e opacità = volume, colore chiaro = brillante), *Pittore* (colore =
+strumento, premere = vibrato), *Pulito* (ogni tratto suona uguale).
 
 *Volume + Vibrato* separa lo spessore in due: l'andamento lento è il volume,
 l'irregolarità veloce (per esempio il jitter del pennello Ink) diventa vibrato.
+*Volume + vibrato premendo* invece mette vibrato dove il tratto si allarga rispetto al suo
+spessore abituale: premendo di più la penna a fine nota la fai vibrare.
+
+**Colore → strumento** (Vertex color = *Strumento*, o il pulsante a tavolozza accanto ad
+*Aggiungi strumento*): un tratto dipinto col vertex color suona lo strumento del livello col
+colore più vicino. Il pulsante mette il pennello in modalità vertex color e crea la palette
+*Doodle Music · Strumenti* con i colori degli strumenti del livello: in Draw Mode scegli il
+colore e disegni con quello strumento senza cambiare materiale. I tratti non dipinti suonano col
+loro materiale.
 
 Lo spessore è un volume **assoluto**, uguale alla web app: un tratto largo 0,8 righe suona al
 massimo, uno più sottile più piano. Non dipende dagli altri tratti: un tratto spesso in un
@@ -510,10 +567,42 @@ I test usano Blender come modulo Python (`bpy` da PyPI):
 python -m venv .venv
 .venv/bin/pip install bpy==5.3.0 pytest wasmtime
 .venv/bin/python -m pytest
-python tools/build_zip.py          # -> dist/grease_pencil_to_music-<versione>-windows_x64.zip
+python tools/build_zip.py          # -> dist/: uno zip per sistema (Windows, macOS arm64 e x64, Linux)
+```
+
+Gli stessi test girano anche dentro un Blender vero (scaricato da blender.org, in background e
+con le impostazioni di fabbrica in una cartella temporanea): così si provano le versioni supportate,
+5.2 LTS e 5.3.
+
+```bash
+.venv/bin/python tools/blender_tests.py ~/blender-5.2.5-linux-x64/blender -q
+.venv/bin/python tools/blender_tests.py ~/blender-5.3.0-linux-x64/blender -q
+.venv/bin/python tools/blender_tests.py ~/blender-5.3.0-linux-x64/blender tests/bench_scale.py -s -q  # scene grandi
 ```
 
 Vedi [DESIGN.md](DESIGN.md) per decisioni e roadmap, [RESEARCH.md](RESEARCH.md) per le fonti, [CHANGELOG.md](CHANGELOG.md) per le versioni.
+
+### Pubblicare una versione
+
+1. Aggiorna `version` in `grease_pencil_to_music/blender_manifest.toml` e il [CHANGELOG](CHANGELOG.md).
+2. Crea e invia un tag `v<versione>` (per esempio `git tag v0.1.0 && git push origin v0.1.0`).
+   Il workflow *Release* costruisce i quattro zip, li controlla col validatore di Blender e
+   prepara una **bozza** di release su GitHub con gli zip allegati: la pubblichi tu.
+3. Su [extensions.blender.org](https://extensions.blender.org) carica gli stessi quattro zip
+   (uno per sistema) nella stessa versione. Testo e immagini per la pagina sono in
+   [docs/extensions-listing.md](docs/extensions-listing.md).
+
+## In English
+
+**Doodle Music** is an add-on for Blender 5.3 (and 5.2 LTS) that turns Grease Pencil drawings into music, in
+the spirit of Norman McLaren's and Daphne Oram's *drawn sound*. Draw on a board: X is time,
+height is pitch, the material is the instrument, and thickness, opacity and colour shape the
+sound. Hear strokes while you draw them, play them with a MIDI keyboard, add per-layer
+effects, and export WAV, MP3 or MIDI. Download the zip for your system from
+[Releases](https://github.com/Cre-Pan/Grease-Pencil-to-Music/releases/latest) and install it
+with *Edit → Preferences → Get Extensions → ▾ → Install from Disk…*. The interface is in
+Italian for now. A browser version runs at
+[cre-pan.github.io/Grease-Pencil-to-Music](https://cre-pan.github.io/Grease-Pencil-to-Music/).
 
 ## Licenza
 
