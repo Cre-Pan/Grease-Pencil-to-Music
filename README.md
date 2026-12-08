@@ -98,9 +98,9 @@ non usa internet.
 |---|---|
 | Proprietà → **Dati oggetto** → Musica | stato, tavola e tempo, lettura, **livelli con i loro strumenti**, canone, canale del Sequencer, **un canale per livello** |
 | Proprietà → **Materiale** → Strumento musicale | tipo di strumento, volume, campione, effetti dello strumento |
-| Proprietà → **Output** → Musica | export WAV / MP3 / MIDI, **stem** (un file per livello), **video .mp4**, mix di tutta la scena |
+| Proprietà → **Output** → Musica | export WAV / MP3 / MIDI, **stem** (un file per livello), mix di tutta la scena |
 | Proprietà → **Scena** → Musica | ascolto delle composizioni (canali, ordine, muto) |
-| *File → Import / Export* | composizione da MIDI; composizione in WAV / MP3 / MIDI, stem o video; **progetto della web app (.json)** |
+| *File → Import / Export* | composizione da MIDI; composizione in WAV / MP3 / MIDI o stem; **progetto della web app (.json)** |
 | **?** nell'intestazione dei pannelli | spiega quella parte (come il **?** della web app): c'è in ogni pannello principale e in Tavola e tempo, Scala e ritmo, Modificatori, Effetti, Mix, Sequencer e ascolto |
 | Barra laterale **N → Musica** | versione compatta per quando disegni |
 | Preferences dell'add-on | mappatura degli attributi (con preset), valori delle nuove composizioni, tastiera e controller MIDI |
@@ -192,7 +192,7 @@ Tutto si controlla dalla barra laterale **N → Musica**:
 | ↳ Lettura e armonia | (Livello) lettura, glissando e unione dei tratti (letture legate), forme piene, **armonia** |
 | ↳ Modificatori | **Array**, **Simmetria**, **Trasponi**, **Fade**, **Noise**: ognuno con la spunta nell'intestazione, come i modificatori di Blender |
 | ↳ Effetti | in gruppi, ognuno con la spunta: **Spazio** (Eco, Riverbero), **Colore** (Lo-fi, Intonazione, Distorsione, Voce, Modulazione), **Filtro**, **Nuvole** (Grani, Freeze), **Ritmo** (Ripetitore, Gate / Tremolo, Stop disco, Varispeed, **Dal vivo** per suonarli e registrarli in keyframe), **Canone** |
-| Esporta | **WAV**, **MP3**, **MIDI**, **stem** per livello, **video** (.mp4) |
+| Esporta | **WAV**, **MP3**, **MIDI**, **stem** per livello |
 
 ### Come viene letto un tratto
 

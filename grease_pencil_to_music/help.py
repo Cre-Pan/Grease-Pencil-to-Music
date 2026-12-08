@@ -213,10 +213,6 @@ abbassa il buffer audio di Blender.
 - **Stem** (*un file per livello*): una cartella con un WAV, MP3 o MIDI per ogni
   livello visibile (*01 Livello 1.wav*...), tutti lunghi quanto il brano: messi
   nella DAW partono insieme, e suonati insieme sono la composizione intera.
-- **Video (.mp4)**: la tavola con la testina che scorre sul disegno, e la musica.
-  Formato 16:9, 1:1, 9:16 o il riquadro della tavola, 720p o 1080p. Lo fa il
-  render di Blender (si vede nella finestra del render); dura quanto la clip
-  della composizione nel Sequencer e l'audio è quello che senti premendo Play.
 - **Web app (.json)**: il progetto da aprire sull'iPad con *File → Apri*: livelli,
   letture, tratti, forme piene e i campioni.
 - *Mix di tutta la scena* mette insieme ogni composizione e l'audio del Sequencer.
