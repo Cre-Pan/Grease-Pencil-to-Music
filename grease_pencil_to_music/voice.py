@@ -18,8 +18,13 @@ Voce strokes are sung by the choir synth instead, see synth.py).
 """
 
 import atexit
+import collections
+import concurrent.futures
+import contextlib
 import gzip
+import hashlib
 import json
+import os
 import pathlib
 import re
 import struct
@@ -86,11 +91,14 @@ class ChimeraError(RuntimeError):
 class Engine:
     """Chimera's wasm module: its JSON calls (planning, text) and its voice (audio)."""
 
-    def __init__(self, path=WASM):
+    def __init__(self, path=WASM, compiled=None):
         import wasmtime
-        self._engine = wasmtime.Engine()
+        if compiled is None:
+            wasm_engine = wasmtime.Engine()
+            compiled = (wasm_engine, wasmtime.Module.from_file(wasm_engine, str(path)))
+        self._compiled = compiled
+        self._engine, module = compiled
         self._store = wasmtime.Store(self._engine)
-        module = wasmtime.Module.from_file(self._engine, str(path))
         if module.imports:
             raise ChimeraError("chimera.wasm must not have imports")
         self._exports = wasmtime.Instance(self._store, module, []).exports(self._store)
@@ -98,6 +106,11 @@ class Engine:
         if self._fn("chimera_layout_version") != LAYOUT_VERSION:
             raise ChimeraError("chimera.wasm: unknown record layout")
         self.dictionary = False
+
+    def sibling(self):
+        """Another instance of the same module (compiled once): its own memory and voices,
+        so two threads can sing at the same time."""
+        return Engine(compiled=self._compiled)
 
     def _fn(self, name, *args):
         return self._exports[name](self._store, *args)
@@ -127,9 +140,9 @@ class Engine:
                 self.call("g2pLoad", text=file.read())
             self.dictionary = True
 
-    def render(self, plans, seconds, sample_rate, female=0.0, child=0.0):
-        """Sing ``plans`` (lists of gestures, times in seconds from the start) on one voice:
-        ``seconds`` of mono float32 audio at ``sample_rate``."""
+    def render(self, plans, seconds, sample_rate, female=0.0, child=0.0, start=0.0):
+        """Sing ``plans`` (lists of gestures, times in seconds) on one voice: ``seconds`` of
+        mono float32 audio at ``sample_rate``, from the time ``start`` of the plans."""
         handle = self._fn("engine_new", float(sample_rate))
         try:
             if female or child:
@@ -139,7 +152,7 @@ class Engine:
                 for begin in range(0, len(gestures), MAX_SCHEDULE):
                     part = gestures[begin:begin + MAX_SCHEDULE]
                     self._memory.write(self._store, encode_gestures(part), records)
-                    self._fn("engine_schedule", handle, len(part), 0.0, 0)
+                    self._fn("engine_schedule", handle, len(part), -float(start), 0)
             count = max(0, int(round(seconds * sample_rate)))
             out = np.empty(count, dtype=np.float32)
             done = 0
@@ -203,11 +216,32 @@ def engine():
     return _engine
 
 
+_spares = []  # more instances of the engine, for singing several phrases at once
+_spares_lock = threading.Lock()
+
+
+@contextlib.contextmanager
+def _borrowed():
+    """An instance of the engine for one thread alone (made from the shared one once)."""
+    with _spares_lock:
+        eng = _spares.pop() if _spares else None
+    if eng is None:
+        eng = engine().sibling()
+    try:
+        yield eng
+    finally:
+        with _spares_lock:
+            _spares.append(eng)
+
+
 def shutdown():
-    """Let the wasm instance go now (add-on disabled), not when Python is torn down."""
+    """Let the wasm instances go now (add-on disabled), not when Python is torn down."""
     global _engine, _engine_error
     with _lock:
         _engine, _engine_error = None, None
+    with _spares_lock:
+        _spares.clear()
+    _takes.clear()
 
 
 atexit.register(shutdown)
@@ -499,13 +533,81 @@ def lyric_blocks(notes, windows, settings):
     return out
 
 
+PRE_ROLL = 0.25  # s of rest before a take's first gesture (the throat starts from rest)
+WORKERS = min(4, max(1, (os.cpu_count() or 2) - 1))  # takes sung at the same time
+TAKES_MAX = ENGINE_RATE * 240  # samples of takes kept (about 46 MB)
+_takes = collections.OrderedDict()  # key -> float32 audio at ENGINE_RATE (least recent first)
+_takes_size = [0]
+
+
+def takes(plans, seconds):
+    """The phrases grouped in takes: ``[(start, stop, [plan index])]`` in seconds. Between two
+    takes the voice is at rest (it is silent, -100 dB, a moment after a phrase ends), so
+    each take is sung on its own: the silence in between costs nothing and a stroke drawn
+    or moved sings its take again, not the whole layer."""
+    spans = sorted((min(g["t0"] for g in plan) - PRE_ROLL, max(g["t1"] for g in plan) + TAIL,
+                    index) for index, plan in enumerate(plans) if plan)
+    out = []
+    for start, stop, index in spans:
+        stop = min(stop, seconds)
+        if out and start <= out[-1][1]:
+            out[-1][1] = max(out[-1][1], stop)
+            out[-1][2].append(index)
+        elif start < seconds:
+            out.append([max(start, 0.0), stop, [index]])
+    return [tuple(take) for take in out]
+
+
+def _shifted(plans, start):
+    return [[dict(g, t0=g["t0"] - start, t1=g["t1"] - start) for g in plan] for plan in plans]
+
+
+def _sing_take(plans, seconds, female, child):
+    """One take, its times from 0: cached by what it sings, not by where (a phrase moved in
+    time is not sung again)."""
+    digest = hashlib.blake2b(digest_size=16)
+    for plan in plans:
+        digest.update(encode_gestures(plan))
+    key = (digest.hexdigest(), round(seconds, 6), float(female), float(child))
+    with _spares_lock:
+        found = _takes.get(key)
+        if found is not None:
+            _takes.move_to_end(key)
+            return found
+    with _borrowed() as eng:
+        audio = eng.render(plans, seconds, ENGINE_RATE, female, child)
+    with _spares_lock:
+        _takes[key] = audio
+        _takes_size[0] += len(audio)
+        while _takes_size[0] > TAKES_MAX and len(_takes) > 1:
+            _takes_size[0] -= len(_takes.popitem(last=False)[1])
+    return audio
+
+
 def render(plans, end, settings, sample_rate):
     """The voice of ``plans`` as mono float32 at ``sample_rate``; sample 0 is the start of the
-    composition (the LEAD before it is returned as ``pre``): ``(pre, audio)``."""
-    eng = engine()
+    composition (the LEAD before it is returned as ``pre``): ``(pre, audio)``.
+
+    Each take (see :func:`takes`) is sung by its own voice, several at once: the same
+    singing as one voice for the whole layer, only the small random variations of the
+    throat (the vibrato's jitter, the breath noise) are a different take."""
     seconds = end + TAIL
-    with _lock:
-        audio = eng.render(plans, seconds, ENGINE_RATE, settings.female, settings.child)
+    engine()  # made once, before the threads
+    count = max(0, int(round(seconds * ENGINE_RATE)))
+    audio = np.zeros(count, dtype=np.float32)
+    parts = [(start, _shifted([plans[i] for i in indices], start), stop - start)
+             for start, stop, indices in takes(plans, seconds)]
+    sing = lambda part: _sing_take(part[1], part[2], settings.female, settings.child)  # noqa
+    if len(parts) > 1 and WORKERS > 1:
+        with concurrent.futures.ThreadPoolExecutor(min(WORKERS, len(parts))) as pool:
+            sung = list(pool.map(sing, parts))
+    else:
+        sung = [sing(part) for part in parts]
+    for (start, _plans, _length), take in zip(parts, sung):
+        at = int(round(start * ENGINE_RATE))
+        length = min(len(take), count - at)
+        if length > 0:
+            audio[at:at + length] += take[:length]
     if sample_rate != ENGINE_RATE:
         audio = _resample(audio, ENGINE_RATE, sample_rate)
     lead = int(round(LEAD * sample_rate))

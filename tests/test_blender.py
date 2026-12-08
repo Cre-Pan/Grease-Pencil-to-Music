@@ -464,8 +464,8 @@ class MockLayout:
 
     row = box = split = grid_flow = _child
 
-    def label(self, **_kwargs):
-        pass
+    def label(self, text="", **_kwargs):
+        self.log.append(("label", text))
 
     def label_multiline(self, **kwargs):  # Blender 5.3
         assert "label_multiline" in bpy.types.UILayout.bl_rna.functions
@@ -642,7 +642,10 @@ def test_panels_menus_and_preferences_draw(comp):
             "gp2m.mod_apply", "use_repeat", "repeat_mix", "gate_shape", "vinyl_amount",
             "varispeed", "gp2m.perform_fx", "use_midi_controller", "midi_controller_notes",
             "gp2m.midi_learn", "gp2m.midi_unbind", "gp2m.midi_unbind_all"} <= drawn
-    assert sum(1 for entry in log if entry[0] == "markdown") == len(sub("help").classes)
+    if sub("compat").HAS_MARKDOWN:
+        assert sum(1 for entry in log if entry[0] == "markdown") == len(sub("help").classes)
+    else:  # Blender 5.2: the help is drawn as plain labels
+        assert "DOODLE MUSIC" in drawn
 
 
 def test_instrument_pickers_category_then_instrument(comp):
@@ -2932,7 +2935,7 @@ def test_follow_scene_in_and_out(comp):
 
     scene.frame_start += 24  # new In: the strips move, the length stays
     engine.arrange(scene)
-    assert engine.find_strip(scene, comp).frame_final_start == scene.frame_start
+    assert engine.find_strip(scene, comp).left_handle == scene.frame_start
     scene.frame_start -= 24
     comp.gp2m.follow_scene = other.gp2m.follow_scene = False
     bpy.data.objects.remove(other, do_unlink=True)
@@ -3593,11 +3596,12 @@ def test_a_layer_clip_pasted_in_another_composition_moves_the_layer(comp):
     pasted = target.strips.new_sound(source.name + ".001", source.sound.filepath, 5,
                                      int(source.content_start))
     pasted[engine.OWNER_KEY], pasted[engine.LAYER_KEY] = comp.name, names[1]
+    pasted_name = pasted.name  # the sync removes the strip: never read it afterwards
     seqsync.sync_scene(scene)
     assert comp.data.layers.get(names[1]) is None
     moved = [l for l in board.user_layers(other.data) if l.name not in theirs]
     assert len(moved) == 1 and len(moved[0].frames[0].drawing.strokes) == strokes
-    assert pasted.name not in [s.name for s in target.strips]
+    assert pasted_name not in [s.name for s in target.strips]
     result = engine.regenerate(other)
     assert 67 in {round(n.pitch) for n in result.notes}  # it still plays its note
 
@@ -4126,15 +4130,15 @@ def test_redo_of_a_clip_moved_in_the_sequencer_keeps_the_move(comp):
     _names, meta = _meta_ready(comp)
     before = comp["gp2m_sync"]
     meta.channel = meta.channel  # (the clip as it is)
-    meta.frame_start = meta.frame_start + 12
+    meta.content_start = meta.content_start + 12
     step = {(comp, '["gp2m_sync"]'): before, (comp.gp2m, "start_delay"): 0.0}
     assert seqsync.sync_scene(scene)
     fps = scene.render.fps / scene.render.fps_base
     assert comp.gp2m.start_delay == pytest.approx(12 / fps, abs=1e-3)
-    moved = engine.meta_strip(scene, comp).frame_start
+    moved = engine.meta_strip(scene, comp).content_start
     _undo_to(step)  # Ctrl+Shift+Z: the moved clip, "Parte dopo" 0, the place of before
     # (setting "Parte dopo" from Python placed the clip again: Undo gives it back moved)
-    engine.meta_strip(scene, comp).frame_start = moved
+    engine.meta_strip(scene, comp).content_start = moved
     sub("handlers").on_undo_redo()
     assert comp.gp2m.start_delay == pytest.approx(12 / fps, abs=1e-3)
     assert engine.meta_sounds(engine.meta_strip(scene, comp))[0].content_start \

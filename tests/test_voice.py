@@ -123,6 +123,44 @@ def test_engine_sings_the_notes():
     assert abs(_pitch(audio, SR, 1.5) / 659.26 - 1.0) < 0.04
 
 
+def _gesture(t0, t1):
+    return {"t0": t0, "t1": t1, "rampIn": 0.05, "rampOut": 0.05, "strength": 1.0,
+            "targets": {}, "label": None}
+
+
+def test_phrases_far_apart_are_separate_takes():
+    plans = [[_gesture(1.0, 2.0)], [_gesture(2.2, 3.0)], [_gesture(8.0, 9.0)], []]
+    found = voice.takes(plans, 20.0)
+    # The first two overlap once the breath out and the rest before are counted.
+    assert [indices for _a, _b, indices in found] == [[0, 1], [2]]
+    assert found[0][0] == pytest.approx(1.0 - voice.PRE_ROLL)
+    assert found[1][1] == pytest.approx(9.0 + voice.TAIL)
+    assert voice.takes(plans, 3.0) == [(1.0 - voice.PRE_ROLL, 3.0, [0, 1])]  # never past the end
+
+
+@needs_engine
+def test_takes_are_sung_once_and_follow_the_phrase():
+    """Two phrases far apart: silent in between, and a phrase moved in time is the same
+    take (not sung again), placed where it now is."""
+    settings = voice.VoiceSettings(text="la", language="IT")
+
+    def sing(second):
+        notes = [voice.SungNote(0.0, 0.6, 64, stroke=0),
+                 voice.SungNote(second, second + 0.6, 64, stroke=1)]
+        plans, end = voice.plan_song(notes, settings, 120.0)
+        return voice.render(plans, end, settings, SR)[1]
+
+    voice._takes.clear()
+    first = sing(4.0)
+    assert len(voice._takes) == 2
+    assert np.abs(first[int(1.8 * SR):int(3.0 * SR)]).max() < 1e-3  # at rest in between
+    moved = sing(5.0)
+    assert len(voice._takes) == 2  # the same two takes
+    at = lambda audio, t: audio[int(t * SR):int((t + 0.6) * SR)]  # noqa: E731
+    assert np.allclose(at(first, 4.0), at(moved, 5.0), atol=1e-4)
+    assert np.allclose(first[:SR], moved[:SR], atol=1e-4)
+
+
 @needs_engine
 def test_engine_texts():
     english = voice.syllables("hello world", "EN")

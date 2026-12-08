@@ -7,6 +7,7 @@ Play in Blender plays the drawing.
 """
 
 import collections
+import contextlib
 import os
 import queue
 import re
@@ -970,8 +971,40 @@ def is_group_meta(strip):
     return strip.type == "META" and strip.get(GROUP_KEY) is not None
 
 
+_groups_cache = {}  # editor pointer -> group_metas, only while a Sequencer sync runs
+
+
+@contextlib.contextmanager
+def cached_groups():
+    """Inside it ``group_metas`` reads the Sequencer once instead of at every lookup of a
+    composition's clip (it is called a few dozen times per composition and per sync).
+    Only for code that makes no groups of compositions; ``forget_groups`` after one."""
+    _groups_cache.clear()
+    _groups_cache[None] = True  # active
+    try:
+        yield
+    finally:
+        _groups_cache.clear()
+
+
+def forget_groups():
+    if _groups_cache:
+        _groups_cache.clear()
+        _groups_cache[None] = True
+
+
 def group_metas(editor):
     """Every group of compositions in the Sequencer, the outer ones first."""
+    if editor is not None and _groups_cache:
+        key = editor.as_pointer()
+        found = _groups_cache.get(key)
+        if found is None:
+            found = _groups_cache[key] = _scan_group_metas(editor)
+        return list(found)
+    return _scan_group_metas(editor)
+
+
+def _scan_group_metas(editor):
     found = []
     if editor is None:
         return found
@@ -1072,10 +1105,17 @@ def _top_strips(editor, obj):
     strip per layer inside) or its mix strip, plus layer strips of 0.0.21 and earlier."""
     if editor is None:
         return []
-    return [strip for strips in _containers(editor) for strip in strips
-            if not is_group_meta(strip)
-            and (strip.get(OWNER_KEY) is not None or strip.name.startswith(STRIP_PREFIX))
-            and _owned(strip, obj)]
+    # Runs for every composition on every Sequencer sync: one ``get`` per strip, the
+    # rest only for the strips of this composition (the same test as ``_owned``).
+    name, legacy = obj.name, strip_name(obj)
+    found = []
+    for strips in _containers(editor):
+        for strip in strips:
+            owner = strip.get(OWNER_KEY)
+            if (owner == name if owner is not None else strip.name == legacy) \
+                    and not is_group_meta(strip):
+                found.append(strip)
+    return found
 
 
 def _main(strips, obj):
@@ -1092,10 +1132,10 @@ def meta_strip(scene, obj):
 
 def top_strip(scene, obj):
     """What the composition shows on its channel: its meta-clip or its mix strip."""
-    meta = meta_strip(scene, obj)
-    if meta is not None:
-        return meta
     strips = _top_strips(scene.sequence_editor, obj)
+    metas = [strip for strip in strips if strip.type == "META"]
+    if metas:
+        return _main(metas, obj)  # as meta_strip, without reading the Sequencer twice
     return min(strips, key=lambda strip: strip.channel) if strips else None
 
 

@@ -2,9 +2,9 @@
 
 *(prima si chiamava Grease Pencil to Music)*
 
-**Disegna musica in Blender.** Doodle Music è un add-on per **Blender 5.3** che trasforma i
-disegni Grease Pencil in musica: disegni su una tavola, e la tavola suona. Si ispira al
-*suono disegnato* di Norman McLaren e Daphne Oram (Oramics).
+**Disegna musica in Blender.** Doodle Music è un add-on per **Blender 5.3** (e 5.2 LTS) che
+trasforma i disegni Grease Pencil in musica: disegni su una tavola, e la tavola suona. Si ispira
+al *suono disegnato* di Norman McLaren e Daphne Oram (Oramics).
 
 [**⬇ Scarica**](https://github.com/Cre-Pan/Grease-Pencil-to-Music/releases/latest) ·
 [**Prova nel browser**](https://cre-pan.github.io/Grease-Pencil-to-Music/) ·
@@ -570,6 +570,16 @@ python -m venv .venv
 python tools/build_zip.py          # -> dist/: uno zip per sistema (Windows, macOS arm64 e x64, Linux)
 ```
 
+Gli stessi test girano anche dentro un Blender vero (scaricato da blender.org, in background e
+con le impostazioni di fabbrica in una cartella temporanea): così si provano le versioni supportate,
+5.2 LTS e 5.3.
+
+```bash
+.venv/bin/python tools/blender_tests.py ~/blender-5.2.5-linux-x64/blender -q
+.venv/bin/python tools/blender_tests.py ~/blender-5.3.0-linux-x64/blender -q
+.venv/bin/python tools/blender_tests.py ~/blender-5.3.0-linux-x64/blender tests/bench_scale.py -s -q  # scene grandi
+```
+
 Vedi [DESIGN.md](DESIGN.md) per decisioni e roadmap, [RESEARCH.md](RESEARCH.md) per le fonti, [CHANGELOG.md](CHANGELOG.md) per le versioni.
 
 ### Pubblicare una versione
@@ -584,7 +594,7 @@ Vedi [DESIGN.md](DESIGN.md) per decisioni e roadmap, [RESEARCH.md](RESEARCH.md) 
 
 ## In English
 
-**Doodle Music** is a Blender 5.3+ add-on that turns Grease Pencil drawings into music, in
+**Doodle Music** is an add-on for Blender 5.3 (and 5.2 LTS) that turns Grease Pencil drawings into music, in
 the spirit of Norman McLaren's and Daphne Oram's *drawn sound*. Draw on a board: X is time,
 height is pitch, the material is the instrument, and thickness, opacity and colour shape the
 sound. Hear strokes while you draw them, play them with a MIDI keyboard, add per-layer

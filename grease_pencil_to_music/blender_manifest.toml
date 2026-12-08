@@ -11,7 +11,7 @@ website = "https://github.com/cre-pan/grease-pencil-to-music"
 
 tags = ["Grease Pencil", "Sequencer"]
 
-blender_version_min = "5.3.0"
+blender_version_min = "5.2.0"
 
 copyright = ["2026 Alessandro Pannoli"]
 

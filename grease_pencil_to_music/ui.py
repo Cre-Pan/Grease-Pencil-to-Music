@@ -10,8 +10,8 @@
 
 import bpy
 
-from . import (beat, board, engine, families, help, music, operators, prefs, props, reader,
-               voice)
+from . import (beat, board, compat, engine, families, help, music, operators, prefs, props,
+               reader, voice)
 from .icons import composition_icon, family_icon, icon, icon_kwargs, instrument_icon
 from .operators import active_composition
 
@@ -1067,7 +1067,7 @@ def draw_status(layout, comp):
         box = layout.box()
         box.alert = True
         box.label(text="Errore nella generazione", icon="ERROR")
-        box.label_multiline(text=st["error"], max_lines=6)
+        compat.label_multiline(box, st["error"], max_lines=6)
     stats = st.get("stats")
     if stats:
         parts = [f"{stats['notes']} note", f"{stats['seconds'] * 1000:.0f} ms"]
@@ -1083,8 +1083,8 @@ def draw_status(layout, comp):
                          icon="ERROR")
         if stats["multi_keyframes"]:
             box = layout.box()
-            box.label_multiline(text="Viene letto solo il keyframe all'inizio della scena: "
-                                + ", ".join(stats["multi_keyframes"]), icon="INFO")
+            compat.label_multiline(box, "Viene letto solo il keyframe all'inizio della scena: "
+                                   + ", ".join(stats["multi_keyframes"]), icon="INFO")
             box.prop(comp.gp2m, "use_sections")
     if reader.has_unsupported_stack(comp) and not comp.gp2m.use_modifiers:
         row = layout.row(align=True)
