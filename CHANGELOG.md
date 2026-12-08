@@ -364,6 +364,20 @@
   tenendo premuto uno strumento lo senti suonare di più: un accordo arpeggiato che resta, o un
   piccolo ritmo per le percussioni.
 
+## Add-on (prossima versione)
+
+- **Tolto l'export video (.mp4)** da *Proprietà → Output → Musica* e da *File → Esporta*:
+  il video si fa a mano, con il render di Blender. Restano WAV, MP3, MIDI e gli stem.
+- **Voce più veloce, di nuovo**: la Voce di tutti i livelli comincia a cantare subito, su
+  altri thread, mentre gli altri strumenti vengono sintetizzati. In una scena di 300 tratti
+  il primo calcolo con la Voce passa da 8,3 a 4,5 s.
+- Ricalcolare una Voce già cantata (cambiando un altro livello, il volume, un effetto) passa
+  da 3,3 s a 0,15 s in un brano di un minuto: le frasi già cantate sono ricordate già
+  convertite a 44,1 kHz, e la curva del volume dallo spessore non costa più 2 s.
+- Filtri dei synth, percussioni e ambienti più veloci: le FFT hanno lunghezze "comode"
+  (una nota lunga un numero primo di campioni costava fino a 6 volte di più). Il suono è
+  lo stesso, salvo le code dei filtri che non tornano più all'inizio della nota.
+
 ## 0.2.0
 
 Tutto quello che è arrivato dopo la prima release pubblica, insieme: controller MIDI, pressione

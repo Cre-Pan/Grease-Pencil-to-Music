@@ -2549,3 +2549,20 @@ def test_web_project_with_wrong_types_is_refused_or_read():
                 pass
     project = web_project.parse(json.dumps(base), available)
     assert len(project.layers[0].strokes) == 1
+
+
+def test_fast_fft_lengths():
+    def smooth(n):  # only 2, 3, 5 and 7 as prime factors
+        for prime in (2, 3, 5, 7):
+            while n % prime == 0:
+                n //= prime
+        return n == 1
+
+    for n in (1, 2, 13, 97, 1009, 44101, 100003, 2646001):
+        size = music.fast_length(n)
+        assert size >= n and smooth(size)
+        assert not any(smooth(k) for k in range(n, size))  # the smallest
+    # The filters of the synths pad to it and give back as many samples.
+    signal = np.random.default_rng(0).standard_normal(1009)
+    assert len(synth._lowpass(signal, SR, 2000.0)) == 1009
+    assert len(synth._highpass(signal, SR, 200.0)) == 1009
