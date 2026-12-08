@@ -2,6 +2,37 @@
 
 ## Web app (iPad)
 
+Allineata all'add-on 0.2.0.
+
+- **Cambi di tonalità** (*Preferenze → Tavola → Cambi di tonalità*, con la sua spunta), come
+  nell'add-on 0.0.62: una lista di cambi, ognuno con **Battuta** (anche 2,5 = metà della seconda),
+  **Tonica** e **Scala**. Da quella battuta il disegno cade sulla nuova scala: la stessa riga
+  suona Do sotto Do maggiore e Do♯ sotto Mi maggiore. Valgono per Quantizzata, Legato, Gesto, le
+  forme piene, l'**Armonia** (la terza sopra è minore sotto un accordo minore) e il suono che
+  senti mentre disegni; l'Ottica resta continua. Sulla tavola il nome di ogni cambio (*Lam*,
+  *Sol7*, *Re dorica*) sta accanto al numero della battuta, con una linea viola dove cambia.
+- **Accordi come scale**: *Accordo maggiore*, *Accordo minore* e *Accordo di settima*, anche come
+  scala di tutta la composizione: una linea diventa un arpeggio.
+- **Giro di accordi…**: *Pop (I–V–vi–IV)*, *Canone*, *Jazz (ii–V–I)*, *Blues in 12 battute*,
+  *Cadenza andalusa* e *Modulazioni per quinte*, sulla tonica della composizione, un accordo
+  ogni mezza battuta, battuta o due battute. Sostituisce i cambi; se il loop è troppo corto te
+  lo dice.
+- I cambi passano all'add-on col file .json del progetto, e ritorno (*Apri progetto web…* /
+  *Salva per la web app*).
+- **Premi per il vibrato** (*Preferenze → Pennello e Pencil*), come *Volume + vibrato premendo*
+  dell'add-on: lo spessore resta il volume, e dove il tratto si allarga rispetto al suo
+  spessore abituale (premi di più la Pencil) la nota prende vibrato, fino alla **Profondità del
+  vibrato** scelta. Vale per l'ascolto e per gli export audio.
+- **Controller MIDI** (*Preferenze → Controller MIDI*, Chrome ed Edge), come nell'add-on: ogni
+  comando ha il suo **Impara**: premilo e muovi una manopola, un fader o un pad. Manopole e
+  fader: **Cutoff**, **Risonanza** e **Mix** del filtro DJ (il pad XY segue), **Volume**, **Pan**
+  e **Riverbero** del livello attivo. Pad e pulsanti: **Play / Stop**, **Registra**, tipo di
+  filtro successivo, livello precedente / successivo. Un controllo fa un solo comando, la ✕ lo
+  dimentica; le note non imparate suonano lo strumento e il pedale resta il pedale. *Ascolta il
+  controller* tiene aperta la porta anche fuori dalla sezione MIDI.
+- Traduzioni: i nomi della batteria acustica e jazz (0.0.58) ora sono tradotti anche in inglese,
+  francese, spagnolo, cinese e russo.
+
 - **Filtro da DJ** in ogni livello (*Livelli → dettagli del livello*), come la modalità DJ (FX) di
   GarageBand: Spento, Passa basso, Passa alto o Passa banda, e un **pad XY** disegnato dove X è il
   Cutoff (da 20 Hz a 20 kHz) e Y la Risonanza. Trascinando sul pad il suono cambia mentre ti

@@ -159,11 +159,13 @@ WEB_DRUMS = ("KICK", "SNARE", "CLAP", "HAT", "OHAT", "TOM", "RIM", "SHAKER")
 WEB_DRUM_NOTES = {"KICK": 36, "SNARE": 38, "CLAP": 39, "HAT": 42, "OHAT": 46, "TOM": 45,
                   "RIM": 37, "SHAKER": 70}
 WEB_MODES = ("QUANTIZED", "LEGATO", "OPTICAL", "OPTICAL_LEGATO", "GESTURE")
+_CHORDS = {"CHORD_MAJOR": "CHORD_MAJOR", "CHORD_MINOR": "CHORD_MINOR", "CHORD_7": "CHORD_7"}
 SCALE_TO_ADDON = {"CHROMATIC": "CHROMATIC", "MAJOR": "MAJOR", "MINOR": "MINOR",
-                  "DORIAN": "DORIAN", "PENTA": "PENTA_MAJOR", "BLUES": "BLUES"}
+                  "DORIAN": "DORIAN", "PENTA": "PENTA_MAJOR", "BLUES": "BLUES", **_CHORDS}
 SCALE_TO_WEB = {"CHROMATIC": "CHROMATIC", "MAJOR": "MAJOR", "MINOR": "MINOR",
                 "DORIAN": "DORIAN", "PENTA_MAJOR": "PENTA", "PENTA_MINOR": "PENTA",
-                "BLUES": "BLUES"}
+                "BLUES": "BLUES", **_CHORDS}
+KEY_CHANGES_MAX = 64
 # (beats per grid step, add-on time grid)
 GRIDS = ((0.0, "OFF"), (1.0, "1_4"), (0.5, "1_8"), (1 / 3, "1_8T"), (0.25, "1_16"),
          (1 / 6, "1_16T"), (0.125, "1_32"))
@@ -241,6 +243,9 @@ class Project:
     sounds: list = field(default_factory=list)
     skipped: list = field(default_factory=list)  # web instruments with no match (waves)
     room: str = "HALL"  # add-on room (effects.ROOMS) of every reverb
+    # Key changes: [(bar from 1, add-on scale, root 0-11)], heard when use_key_changes is on
+    key_changes: list = field(default_factory=list)
+    use_key_changes: bool = False
 
 
 def _clamp(value, low, high):
@@ -399,6 +404,8 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
         root=int(_num(state.get("root"), 0)) % 12, grid=grid_ident(state.get("grid", 0.25)),
         room=ROOMS.get(state.get("room"), "HALL"),
     )
+    project.key_changes = read_key_changes(state.get("keys"))
+    project.use_key_changes = bool(state.get("keysOn")) and bool(project.key_changes)
     sounds = data.get("sounds") if isinstance(data.get("sounds"), dict) else {}
     for meta in _list(state.get("samples")):
         if isinstance(meta, dict) and str(meta.get("id", "")).startswith("SMP:"):
@@ -477,6 +484,25 @@ def read_filter(raw):
     return {"type": kind, "cutoff": round(_clamp(_num(raw.get("cutoff"), 1.0), 0.0, 1.0), 4),
             "res": round(_clamp(_num(raw.get("res"), 0.0), 0.0, 1.0), 4),
             "mix": round(mix, 4)}
+
+
+def read_key_changes(raw):
+    """The key changes of a web project, checked: ``[(bar, add-on scale, root)]``. The web
+    app writes ``{"bar": 2.5, "scale": "CHORD_MINOR", "root": 9}`` (bar 1 = the start)."""
+    out = []
+    for item in _list(raw)[:KEY_CHANGES_MAX]:
+        if not isinstance(item, dict):
+            continue
+        out.append((round(_clamp(_num(item.get("bar"), 1.0), 1.0, 999.0), 2),
+                    SCALE_TO_ADDON.get(item.get("scale"), "MAJOR"),
+                    int(_num(item.get("root"), 0)) % 12))
+    return out
+
+
+def write_key_changes(changes):
+    """``[(bar, add-on scale, root)]`` as the web app's ``keys`` list."""
+    return [{"bar": round(float(bar), 2), "scale": SCALE_TO_WEB.get(scale, "MAJOR"),
+             "root": int(root) % 12} for bar, scale, root in list(changes)[:KEY_CHANGES_MAX]]
 
 
 def mods_to_settings(mods, low_note=48, octaves=3):
@@ -630,6 +656,9 @@ def dump(project):
         "grid": grid_beats(project.grid), "layers": layers, "active": layers[-1]["id"],
         "strokes": strokes, "beat": _blank_beat(), "samples": samples, "waves": [],
     }
+    if project.key_changes:
+        state["keys"] = write_key_changes(project.key_changes)
+        state["keysOn"] = bool(project.use_key_changes)
     room = next((web for web, ident in ROOMS.items() if ident == project.room), "hall")
     if room != "hall":  # the web app leaves out its default room
         state["room"] = room

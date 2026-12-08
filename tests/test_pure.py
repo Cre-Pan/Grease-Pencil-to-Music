@@ -1390,6 +1390,26 @@ def test_web_beat_follows_swing_and_the_ab_chain():
     assert web_project.beat_hits({**beat, "on": False}, bars=4) == []
 
 
+def test_web_key_changes_go_both_ways():
+    import json
+    available = set(synth.INSTRUMENT_BY_ID)
+    keys = [{"bar": 1, "scale": "CHORD_MAJOR", "root": 0}, {"bar": 2.5, "scale": "CHORD_MINOR", "root": 9},
+            {"bar": 3, "scale": "PENTA", "root": 7}, {"bar": "x", "scale": "NOPE", "root": 14}, "junk"]
+    project = web_project.parse(_web(keys=keys, keysOn=True), available)
+    assert project.use_key_changes
+    assert project.key_changes == [(1.0, "CHORD_MAJOR", 0), (2.5, "CHORD_MINOR", 9),
+                                   (3.0, "PENTA_MAJOR", 7), (1.0, "MAJOR", 2)]
+    state = json.loads(web_project.dump(project))["state"]
+    assert state["keysOn"] is True
+    assert state["keys"][1] == {"bar": 2.5, "scale": "CHORD_MINOR", "root": 9}
+    assert state["keys"][2]["scale"] == "PENTA"
+    # off in the file, or no changes: off in the add-on, and nothing written back
+    assert not web_project.parse(_web(keys=keys, keysOn=False), available).use_key_changes
+    plain = web_project.parse(_web(), available)
+    assert plain.key_changes == [] and not plain.use_key_changes
+    assert "keys" not in json.loads(web_project.dump(plain))["state"]
+
+
 def test_web_instruments_fall_back_when_the_addon_lacks_them():
     available = set(synth.INSTRUMENT_BY_ID)
     assert web_project.addon_instrument("GUITAR", available) == "PLUCK"
