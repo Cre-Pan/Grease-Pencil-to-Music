@@ -364,6 +364,25 @@
   tenendo premuto uno strumento lo senti suonare di più: un accordo arpeggiato che resta, o un
   piccolo ritmo per le percussioni.
 
+## 0.0.65
+
+Tracce separate e video.
+
+- **Stem, un file per livello**: in *Proprietà → Output → Musica* (e in *File → Esporta*) i
+  pulsanti *WAV stem*, *MP3 stem* e *MIDI stem* scrivono una cartella con un file per ogni
+  livello visibile, numerati nell'ordine dei livelli (*01 Livello 1.wav*, *02 Basso.wav*...).
+  Gli audio sono tutti lunghi quanto il brano, con il volume, il pan e gli effetti del master
+  di ciascun livello: messi in una DAW partono insieme e suonati insieme sono esattamente il WAV
+  della composizione. I MIDI hanno una traccia per strumento del livello. I livelli muti o vuoti
+  non danno file.
+- **Video (.mp4)**: la tavola con la testina che scorre sul disegno e la musica, come
+  nell'Esporta della web app. Formato 16:9, 1:1, 9:16 o il riquadro della tavola; 720p o
+  1080p; con o senza audio. Lo fa il render di Blender da una camera temporanea davanti alla
+  tavola (gli altri oggetti della scena restano fuori), con Workbench: pochi secondi per un
+  brano breve. Dura quanto la clip della composizione nel Sequencer (il loop, tutte le sezioni,
+  o fino alla Fine della scena) e l'audio è quello che senti premendo Play. Le impostazioni di
+  render della scena e la camera tornano come erano.
+
 ## 0.0.64
 
 Rifiniture.
