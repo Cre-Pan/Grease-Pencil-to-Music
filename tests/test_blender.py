@@ -512,6 +512,7 @@ def test_panels_menus_and_preferences_draw(comp):
     ui.draw_add_menu(_Drawer(log), bpy.context)
     preferences = bpy.context.preferences.addons[MODULE].preferences
     type(preferences).draw(_Drawer(log, preferences), bpy.context)
+    sub("midi_control").GP2M_PT_midi_controller.draw(_Drawer(log), bpy.context)
     drawn = {entry[1] for entry in log}
     assert {"GP2M_MT_instrument_category", "gp2m_volume", "mode", "fill_mode", "reverb_mix",
             "map_thickness", "note_naming", "gp2m.export", "gp2m.add_instrument",
@@ -530,7 +531,8 @@ def test_panels_menus_and_preferences_draw(comp):
             "gp2m.composition_move", "gp2m.composition_toggle", "gp2m.table_stack",
             "gp2m.board_octaves", "gp2m.mod_copy", "gp2m.mod_paste",
             "gp2m.mod_apply", "use_repeat", "repeat_mix", "gate_shape", "vinyl_amount",
-            "varispeed", "gp2m.perform_fx"} <= drawn
+            "varispeed", "gp2m.perform_fx", "use_midi_controller", "midi_controller_notes",
+            "gp2m.midi_learn", "gp2m.midi_unbind", "gp2m.midi_unbind_all"} <= drawn
     assert sum(1 for entry in log if entry[0] == "markdown") == len(sub("help").classes)
 
 
@@ -1441,25 +1443,16 @@ def test_midi_keyboard_plays_and_records(comp):
     scene = bpy.context.scene
     fps = scene.render.fps / scene.render.fps_base
 
-    class Port:
-        def __init__(self):
-            self.queue = []
-
-        def events(self):
-            out, self.queue = self.queue, []
-            return out
-
     methods = keyboard.GP2M_OT_play_keyboard.__dict__
     Fake = type("Fake", (), {k: methods[k] for k in
                              ("_press", "_release", "_end_note", "_poll_midi")})
     op = Fake()
-    op.held, op.sustained, op.sustain, op.recording, op.midi = {}, {}, False, True, Port()
+    op.held, op.sustained, op.sustain, op.recording, op.midi = {}, {}, False, True, None
     context = SimpleNamespace(scene=scene, screen=SimpleNamespace(is_animation_playing=True))
 
     def at(seconds, *events):
         scene.frame_current = scene.frame_start + round(seconds * fps)
-        op.midi.queue = [midi_input.decode(e) for e in events]
-        op._poll_midi(context, comp)
+        op._poll_midi(context, comp, [tuple(e) for e in events])
 
     at(1.0, [0x90, 60, 100])
     at(1.5, [0x80, 60, 0])
@@ -5091,3 +5084,131 @@ def test_board_layers_wait_for_edit_mode_to_end(addon):
         if obj.mode != "OBJECT":
             bpy.ops.object.mode_set(mode="OBJECT")
         sub("engine")._state.pop(obj.name, None)
+
+
+def test_midi_controller_learn_knobs_pads_and_buttons(comp):
+    """MIDI learn binds a knob, a pad or a button to a command; the knobs set the
+    filter and the effects of the active layer, the pads hold the performance
+    effects, the buttons step the filter type, the layer and the record button."""
+    mc, props = sub("midi_control"), sub("props")
+    p = bpy.context.preferences.addons[MODULE].preferences
+    p.midi_bindings.clear()
+    layers = sub("board").user_layers(comp.data)
+    comp.data.layers.active = layers[0]
+    settings = props.find_layer_settings(comp.data, layers[0].name)
+    scene = bpy.context.scene
+    scene.tool_settings.use_keyframe_insert_auto = False
+    assert not settings.use_filter
+
+    # Pure helpers.
+    assert mc.event_of([0xB1, 74, 5]) == ("CC", 1, 74, 5)
+    assert mc.event_of([0x99, 36, 0]) == ("NOTE", 9, 36, 0)
+    assert mc.event_of([0xE0, 0, 64]) is None  # pitch bend: not a control
+    assert mc.scaled("VARISPEED", 64) == 0.0 and mc.scaled("VARISPEED", 127) == 12.0
+    assert mc.scaled("VARISPEED", 0) == -12.0 and mc.scaled("FILTER_MIX", 127) == 1.0
+    assert mc.next_filter_type("BANDPASS") == "LOWPASS"
+
+    # Learn: the next control moved is bound.
+    assert bpy.ops.gp2m.midi_learn(target="FILTER_CUTOFF") == {"FINISHED"}
+    assert mc._state["learning"] == "FILTER_CUTOFF"
+    mc._handle([(0xB0, 74, 33)])
+    assert mc._state["learning"] is None
+    binding = mc.binding_of("FILTER_CUTOFF")
+    assert (binding.kind, binding.channel, binding.number) == ("CC", 0, 74)
+    assert mc.describe(binding) == "CC 74 · can. 1"
+    assert not settings.use_filter  # learning does not move anything
+
+    # A knob: only its last value counts, the filter switches on.
+    mc._handle([(0xB0, 74, 10), (0xB0, 74, 127)])
+    assert settings.use_filter and settings.filter_mix == 1.0
+    assert settings.filter_cutoff == pytest.approx(1.0)
+    mc._handle([(0xB1, 74, 0)])  # another channel: not this control
+    assert settings.filter_cutoff == pytest.approx(1.0)
+
+    # One control, one command: CC 74 learned again moves to the resonance.
+    mc._state["learning"] = "FILTER_RESONANCE"
+    mc._handle([(0xB0, 74, 0)])
+    assert mc.binding_of("FILTER_CUTOFF") is None
+    mc._handle([(0xB0, 74, 127)])
+    assert settings.filter_resonance == pytest.approx(1.0)
+
+    # Varispeed on a knob, the volume on a fader.
+    for ident, cc in (("VARISPEED", 20), ("VOLUME", 7)):
+        mc._state["learning"] = ident
+        mc._handle([(0xB0, cc, 1)])
+    mc._handle([(0xB0, 20, 127), (0xB0, 7, 64)])
+    assert settings.use_varispeed and settings.varispeed == pytest.approx(12.0)
+    assert layers[0].opacity == pytest.approx(64 / 127, abs=1e-3)
+
+    # A pad held: the Ripetitore is on while it is down.
+    mc._state["learning"] = "REPEAT"
+    mc._handle([(0x99, 36, 100)])
+    mc._handle([(0x89, 36, 0)])  # its release after learning changes nothing
+    assert not settings.use_repeat
+    mc._handle([(0x99, 36, 90)])
+    assert settings.use_repeat and settings.repeat_mix == 1.0
+    mc._handle([(0x99, 36, 0)])
+    assert settings.repeat_mix == 0.0
+
+    # Buttons: each press is one step (the release does nothing).
+    for ident, cc in (("FILTER_TYPE", 30), ("RECORD", 31), ("LAYER_NEXT", 32)):
+        mc._state["learning"] = ident
+        mc._handle([(0xB0, cc, 127)])
+        mc._handle([(0xB0, cc, 0)])
+    kind = settings.filter_type
+    mc._handle([(0xB0, 30, 127), (0xB0, 30, 0)])
+    assert settings.filter_type == mc.next_filter_type(kind)
+    mc._handle([(0xB0, 31, 127), (0xB0, 31, 0)])
+    assert scene.tool_settings.use_keyframe_insert_auto
+    if len(layers) > 1:
+        mc._handle([(0xB0, 32, 127), (0xB0, 32, 0)])
+        assert comp.data.layers.active != layers[0]
+        comp.data.layers.active = layers[0]
+
+    # With the record button on, a knob leaves keyframes.
+    scene.frame_set(12)
+    mc._handle([(0xB0, 74, 32)])
+    assert settings.filter_resonance == pytest.approx(32 / 127, abs=1e-3)
+    path = settings.path_from_id("filter_resonance")
+    assert sub("animix").fcurves(comp.data).get(path) is not None
+    scene.tool_settings.use_keyframe_insert_auto = False
+    comp.data.animation_data_clear()
+
+    # A note that is not learned plays (no audio device here: nothing to hear).
+    mc._handle([(0x90, 60, 100), (0x80, 60, 0)])
+
+    # The listening timer reads the shared port (a fake one here).
+    midi_input = sub("midi_input")
+
+    class FakeMidi:
+        queue = [[0xB0, 74, 0]]
+
+        def get_message(self):
+            return self.queue.pop(0) if self.queue else None
+
+    class FakeInput:
+        def __init__(self, pattern=""):
+            self.midi, self.name = FakeMidi(), "Controller finto"
+
+        def close(self):
+            pass
+
+    real_input, real_rtmidi = midi_input.Input, midi_input._module[0]
+    midi_input.Input, midi_input._module[0] = FakeInput, object()
+    try:
+        mc.start()
+        assert mc._tick() == mc.POLL and mc.connected()
+        assert mc.status()[0] == "Collegato: Controller finto"
+        assert settings.filter_resonance == 0.0  # CC 74 at 0 came through the port
+        assert mc.is_bound((0xB0, 74, 5)) and not mc.is_bound((0xB0, 75, 5))
+        mc.stop()
+        assert not mc.connected() and midi_input.owners() == set()
+    finally:
+        midi_input.Input, midi_input._module[0] = real_input, real_rtmidi
+
+    assert bpy.ops.gp2m.midi_unbind(target="REPEAT") == {"FINISHED"}
+    assert mc.binding_of("REPEAT") is None
+    assert bpy.ops.gp2m.midi_unbind_all("EXEC_DEFAULT") == {"FINISHED"}
+    assert len(p.midi_bindings) == 0
+    mc.stop()
+    p.use_midi_controller = False

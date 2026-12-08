@@ -954,6 +954,51 @@ def test_midi_input_decoding():
     assert midi_input.decode(None) is None
 
 
+def test_midi_input_raw_messages():
+    from grease_pencil_to_music import midi_input
+    assert midi_input.raw([0xB3, 74, 100]) == (0xB0, 3, 74, 100)  # CC on channel 4
+    assert midi_input.raw([0x99, 36, 0]) == (0x80, 9, 36, 0)  # velocity 0 = off
+    assert midi_input.raw([0xC0, 5]) == (0xC0, 0, 5, 0)  # program change: two bytes
+    assert midi_input.raw([0xF8]) is None and midi_input.raw([]) is None
+
+
+def test_midi_port_shared_between_readers(monkeypatch):
+    """The keyboard mode and the controller read the same open port, each its own
+    queue; the last one to leave closes it (Windows opens a port only once)."""
+    from grease_pencil_to_music import midi_input
+    opened = []
+
+    class FakeMidi:
+        def __init__(self):
+            self.queue = []
+
+        def get_message(self):
+            return self.queue.pop(0) if self.queue else None
+
+    class FakeInput:
+        def __init__(self, pattern=""):
+            self.midi, self.name, self.closed = FakeMidi(), pattern or "Pad", False
+            opened.append(self)
+
+        def close(self):
+            self.closed = True
+
+    monkeypatch.setattr(midi_input, "Input", FakeInput)
+    monkeypatch.setattr(midi_input, "_shared", {"input": None, "pattern": None, "queues": {}})
+    first = midi_input.acquire("controller")
+    assert midi_input.acquire("keyboard") is first and len(opened) == 1
+    first.midi.queue += [[0xB0, 74, 1], [0x90, 60, 90]]
+    assert midi_input.messages("controller") == [(0xB0, 74, 1), (0x90, 60, 90)]
+    assert midi_input.messages("controller") == []
+    assert midi_input.messages("keyboard") == [(0xB0, 74, 1), (0x90, 60, 90)]
+    midi_input.release("keyboard")
+    assert not first.closed and midi_input.owners() == {"controller"}
+    second = midi_input.acquire("controller", "Altro")  # alone: it may change port
+    assert first.closed and second is not first and midi_input.shared_name() == "Altro"
+    midi_input.release("controller")
+    assert second.closed and midi_input.shared_name() == ""
+
+
 def test_sections_repeat_each_loop_until_the_next_one():
     def part(pitch):
         return mixer.render([mixer.LayerInput("L", [stroke((0.5, 1.0), (pitch, pitch))])],

@@ -2,8 +2,15 @@
 """MIDI keyboards (input) through the bundled ``rtmidi2`` wheel.
 
 The port is polled from the main thread (a window timer in the keyboard
-operator): no callback thread ever touches Blender data.
+operator, an app timer for the controller): no callback thread ever touches
+Blender data.
+
+On Windows a MIDI port can be opened by one program at a time, and only once:
+the keyboard mode and the controller (:mod:`midi_control`) share the same open
+port through :func:`acquire` / :func:`messages`, each with its own queue.
 """
+
+from collections import deque
 
 NOTE_OFF, NOTE_ON, CONTROL = 0x80, 0x90, 0xB0
 SUSTAIN = 64
@@ -36,6 +43,22 @@ def port_names():
         return []
 
 
+def raw(message):
+    """``(kind, channel, data1, data2)`` of a channel message (kind = status & 0xF0,
+    note on with velocity 0 is a note off), or None for system messages."""
+    if not message or len(message) < 2:
+        return None
+    status = int(message[0])
+    if status >= 0xF0 or status < 0x80:
+        return None
+    kind, channel = status & 0xF0, status & 0x0F
+    data1 = int(message[1])
+    data2 = int(message[2]) if len(message) > 2 else 0
+    if kind == NOTE_ON and data2 == 0:
+        kind = NOTE_OFF
+    return kind, channel, data1, data2
+
+
 def decode(message):
     """``("on", note, velocity)``, ``("off", note, 0)``, ``("sustain", 0, value)`` or None."""
     if not message or len(message) < 3:
@@ -63,7 +86,7 @@ class Input:
             raise MidiInputError(f"MIDI non disponibile: {error}") from error
         ports = [str(name) for name in self.midi.ports]
         if not ports:
-            raise MidiInputError("nessuna tastiera MIDI collegata")
+            raise MidiInputError("nessun dispositivo MIDI collegato")
         try:
             self.midi.open_port(pattern.strip() or 0)
         except Exception as error:
@@ -91,3 +114,73 @@ class Input:
             self.midi.close_port()
         except Exception:
             pass
+
+
+# --- One open port, many readers ----------------------------------------------------
+
+QUEUE_SIZE = 2048
+_shared = {"input": None, "pattern": None, "queues": {}}
+
+
+def acquire(owner, pattern=""):
+    """Open the port (or share the one already open) for ``owner``; returns the
+    :class:`Input`. Raises :class:`MidiInputError` when it cannot be opened."""
+    current = _shared["input"]
+    if current is not None and _shared["pattern"] != pattern.strip() \
+            and not _shared["queues"].keys() - {owner}:
+        _close_shared()  # only this owner used it: reopen on the new port
+        current = None
+    if current is None:
+        current = Input(pattern)
+        _shared["input"], _shared["pattern"] = current, pattern.strip()
+    _shared["queues"].setdefault(owner, deque(maxlen=QUEUE_SIZE))
+    return current
+
+
+def release(owner):
+    """``owner`` stops reading; the last one closes the port."""
+    _shared["queues"].pop(owner, None)
+    if not _shared["queues"]:
+        _close_shared()
+
+
+def owners():
+    return set(_shared["queues"])
+
+
+def shared_name():
+    current = _shared["input"]
+    return current.name if current is not None else ""
+
+
+def _close_shared():
+    current = _shared["input"]
+    _shared["input"], _shared["pattern"] = None, None
+    if current is not None:
+        current.close()
+
+
+def _pump(limit=512):
+    current = _shared["input"]
+    if current is None:
+        return
+    for _ in range(limit):
+        try:
+            message = current.midi.get_message()
+        except Exception:
+            break
+        if message is None:
+            break
+        for queue in _shared["queues"].values():
+            queue.append(tuple(message))
+
+
+def messages(owner):
+    """The raw messages that arrived for ``owner`` since its last call."""
+    _pump()
+    queue = _shared["queues"].get(owner)
+    if not queue:
+        return []
+    out = list(queue)
+    queue.clear()
+    return out

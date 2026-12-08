@@ -282,7 +282,7 @@ class GP2M_OT_play_keyboard(bpy.types.Operator):
         if not p.use_midi_input or midi_input.rtmidi() is None:
             return None
         try:
-            return midi_input.Input(p.midi_port)
+            return midi_input.acquire("keyboard", p.midi_port)
         except midi_input.MidiInputError as error:
             if p.midi_port.strip():  # only complain when a port was asked for
                 self.report({"WARNING"}, str(error))
@@ -314,7 +314,8 @@ class GP2M_OT_play_keyboard(bpy.types.Operator):
             context.window_manager.event_timer_remove(self.timer)
             self.timer = None
         if self.midi is not None:
-            self.midi.close()
+            from . import midi_input
+            midi_input.release("keyboard")  # the controller may still be reading it
             self.midi = None
         area = self._area(context)
         if area is not None:
@@ -368,8 +369,19 @@ class GP2M_OT_play_keyboard(bpy.types.Operator):
             else:
                 record_stroke(comp, scene, pitch, start, end, index)
 
-    def _poll_midi(self, context, comp):
-        for kind, note, value in self.midi.events():
+    def _poll_midi(self, context, comp, messages=None):
+        """Play the MIDI messages waiting on the shared port (or ``messages``)."""
+        from . import midi_control, midi_input
+        if messages is None:
+            messages = midi_input.messages("keyboard")
+        events = []
+        for message in messages:
+            if midi_control.is_bound(message):
+                continue  # a key or pad learned by the controller: it is a command
+            event = midi_input.decode(message)
+            if event is not None:
+                events.append(event)
+        for kind, note, value in events:
             if kind == "on":
                 if _rhythm(comp):
                     pitch = _lane_pitch(comp, note - MIDI_FIRST_LANE)

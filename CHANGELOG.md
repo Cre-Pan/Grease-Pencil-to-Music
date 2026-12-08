@@ -364,6 +364,28 @@
   tenendo premuto uno strumento lo senti suonare di più: un accordo arpeggiato che resta, o un
   piccolo ritmo per le percussioni.
 
+## 0.0.65
+
+Suonare dal vivo con un controller MIDI.
+
+- **Controller MIDI** (pannello N → Musica, e Preferenze): *Ascolta il controller* tiene aperta
+  la porta MIDI anche fuori da *Suona con la tastiera*. Ogni comando ha il suo pulsante di
+  **MIDI learn**: premilo e muovi una manopola, un fader o un pad. Un controllo fa un solo
+  comando; la X lo dimentica.
+- Manopole e fader: **Cutoff**, **Risonanza** e **Mix** del filtro DJ (il pad XY sullo schermo
+  si muove con loro), **Varispeed** (al centro 0, ai lati ±12 semitoni), **Volume**, **Eco** e
+  **Riverbero** del livello attivo.
+- Pad e pulsanti tenuti premuti: **Ripetitore**, **Gate** e **Stop disco**, come i tasti 1-3 di
+  *Effetti dal vivo*. Premuti una volta: tipo di filtro successivo, livello precedente /
+  successivo, **Play / Stop** e **Registra** (il pulsante della Timeline).
+- Con Registra acceso e la composizione in play ogni movimento diventa keyframe del livello; il
+  suono della ripresa si calcola allo stop.
+- Le note e i pad non imparati suonano lo strumento attivo (sulla tavola ritmica le corsie da
+  C2), con velocity e pedale.
+- La porta è condivisa con *Suona con la tastiera* (su Windows una porta si apre una volta
+  sola): si possono usare insieme, e i tasti imparati come comandi non suonano note.
+- Se il controller non è collegato l'add-on riprova ogni due secondi: basta attaccarlo.
+
 ## 0.0.64
 
 Rifiniture.
