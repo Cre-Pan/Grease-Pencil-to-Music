@@ -102,7 +102,8 @@ class GP2M_OT_filter_preset(bpy.types.Operator):
     preset: EnumProperty(
         name="Preset",
         items=[(key, name, TYPE_NAMES.get(kind, "")) for key, name, kind, *_r
-               in effects.FILTER_PRESETS])
+               in effects.FILTER_PRESETS],
+                         description="Un suono pronto del filtro")
 
     @classmethod
     def poll(cls, context):

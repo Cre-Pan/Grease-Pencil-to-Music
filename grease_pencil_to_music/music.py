@@ -41,6 +41,24 @@ TIME_GRIDS = (
 TIME_GRID_DIVISIONS = {ident: div for ident, _label, div in TIME_GRIDS}
 
 
+def _scale_tip(ident, intervals):
+    if ident == "CHROMATIC":
+        return "Tutte le righe suonano: ogni semitono"
+    notes = " ".join(NOTE_NAMES_IT[i] for i in intervals)
+    what = "Accordo" if ident.startswith("CHORD_") else "Scala"
+    return f"{what} con tonica Do: {notes}. Le righe fuori vanno sulla nota più vicina"
+
+
+# Enum items (identifier, label, tooltip) of the scales and of the rhythmic grids.
+SCALE_ITEMS = tuple((ident, label, _scale_tip(ident, intervals))
+                    for ident, label, intervals in SCALES)
+TIME_GRID_ITEMS = tuple(
+    (ident, label, "Le note restano dove le hai disegnate" if div == 0 else
+     f"Inizio e fine delle note cadono sulla griglia da {label.split()[0]}"
+     + (", in terzine" if ident.endswith("T") else ""))
+    for ident, label, div in TIME_GRIDS)
+
+
 def note_name(midi, style="EN"):
     """Scientific pitch notation: 60 -> 'C4' (or 'Do4' with style 'IT')."""
     midi = int(midi)

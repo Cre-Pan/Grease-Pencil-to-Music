@@ -364,6 +364,28 @@
   tenendo premuto uno strumento lo senti suonare di più: un accordo arpeggiato che resta, o un
   piccolo ritmo per le percussioni.
 
+## 0.0.64
+
+Rifiniture.
+
+- **Tutto in una versione**: le novità dalla 0.0.50 alla 0.0.63, che stavano in rami separati,
+  sono ora insieme in un'unica versione (effetti animabili, filtro DJ, effetti performance,
+  colore e generatori, Voce, batteria acustica, riga delle percussioni, testi della Voce,
+  interfaccia coerente, cambi di tonalità, Grani e Freeze).
+- **Effetti in gruppi**: gli effetti del livello, ormai quindici, non sono più una lista lunga
+  ma stanno in **Spazio** (Eco, Riverbero), **Colore** (Lo-fi, Intonazione, Distorsione, Voce,
+  Modulazione), **Filtro**, **Nuvole** (Grani, Freeze), **Ritmo** (Ripetitore, Gate / Tremolo,
+  Stop disco, Varispeed, Dal vivo) e **Canone**. Ogni gruppo dice quali effetti sono accesi
+  anche da chiuso. Il **?** degli Effetti spiega i gruppi.
+- **Suggerimenti ovunque**: passando il mouse su qualsiasi comando compare una spiegazione in
+  italiano (prima circa 80 comandi non ne avevano: effetti, lettura, modificatori, Timeline,
+  Preferenze, Esporta, giro di accordi...). Le scale dicono le loro note (*Maggiore: Do Re Mi
+  Fa Sol La Si*) e le griglie ritmiche dove cadono le note.
+- I cambi di tonalità e il giro di accordi non si offrono più sulla composizione Ritmica, dove
+  non avrebbero effetto.
+- Provati da script tutti i comandi dell'add-on sulle composizioni Note, Ritmica e Voce, e ogni
+  impostazione del livello portata a ogni suo valore con il suono ricalcolato: nessun errore.
+
 ## 0.0.63
 
 Nuvole di grani e suoni congelati.

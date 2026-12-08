@@ -64,7 +64,9 @@ class GP2M_OT_add_composition(bpy.types.Operator):
     bl_label = "Composizione Musicale"
     bl_options = {"REGISTER", "UNDO"}
 
-    kind: EnumProperty(name="Tipo", items=beat.KIND_ITEMS, default=beat.NOTES)
+    kind: EnumProperty(name="Tipo", items=beat.KIND_ITEMS, default=beat.NOTES,
+                       description="Note: la tavola con la tastiera. Ritmica: una percussione "
+                       "per corsia")
     voice: BoolProperty(name="Voce", default=False,
                         description="La tavola delle note con lo strumento Voce: canta il "
                         "testo del livello")
@@ -162,6 +164,12 @@ def _composition_arg(context, name):
     return obj if obj is not None and obj.gp2m.is_composition else None
 
 
+def _poll_notes_board(context):
+    """Key changes belong to the boards with a keyboard (not to Ritmica)."""
+    comp = active_composition(context)
+    return comp is not None and not beat.is_beat(comp.gp2m)
+
+
 class GP2M_OT_key_change_add(bpy.types.Operator):
     """Aggiungi un cambio di tonalità una battuta dopo l'ultimo: da lì il disegno cade
     su un'altra scala o su un accordo"""
@@ -172,9 +180,13 @@ class GP2M_OT_key_change_add(bpy.types.Operator):
 
     name: StringProperty(options={"SKIP_SAVE"})
 
+    @classmethod
+    def poll(cls, context):
+        return _poll_notes_board(context)
+
     def execute(self, context):
         obj = _composition_arg(context, self.name)
-        if obj is None:
+        if obj is None or beat.is_beat(obj.gp2m):
             return {"CANCELLED"}
         s = obj.gp2m
         changes = s.key_changes
@@ -200,6 +212,10 @@ class GP2M_OT_key_change_remove(bpy.types.Operator):
     bl_options = {"REGISTER", "UNDO"}
 
     name: StringProperty(options={"SKIP_SAVE"})
+
+    @classmethod
+    def poll(cls, context):
+        return _poll_notes_board(context)
 
     def execute(self, context):
         obj = _composition_arg(context, self.name)
@@ -228,9 +244,16 @@ class GP2M_OT_key_progression(bpy.types.Operator):
     bl_options = {"REGISTER", "UNDO"}
     bl_property = "progression"
 
-    progression: EnumProperty(name="Giro", items=PROGRESSION_ITEMS, default="POP")
-    every: EnumProperty(name="Un accordo ogni", items=CHORD_LENGTH_ITEMS, default="4")
+    progression: EnumProperty(name="Giro", items=PROGRESSION_ITEMS, default="POP",
+                              description="Il giro di accordi, sulla tonica della "
+                              "composizione")
+    every: EnumProperty(name="Un accordo ogni", items=CHORD_LENGTH_ITEMS, default="4",
+                        description="Quanto dura ogni accordo del giro")
     name: StringProperty(options={"SKIP_SAVE"})
+
+    @classmethod
+    def poll(cls, context):
+        return _poll_notes_board(context)
 
     def execute(self, context):
         obj = _composition_arg(context, self.name)
@@ -339,7 +362,8 @@ class GP2M_OT_export(bpy.types.Operator):
     bl_idname = "gp2m.export"
     bl_label = "Esporta"
 
-    format: EnumProperty(name="Formato", items=EXPORT_FORMATS, default="WAV")
+    format: EnumProperty(name="Formato", items=EXPORT_FORMATS, default="WAV",
+                         description="Il tipo di file da esportare")
     filepath: StringProperty(subtype="FILE_PATH")
     filter_glob: StringProperty(default="*.wav;*.mp3;*.mid", options={"HIDDEN"})
 
@@ -567,7 +591,8 @@ class GP2M_OT_add_instrument(bpy.types.Operator):
     bl_label = "Aggiungi strumento"
     bl_options = {"REGISTER", "UNDO"}
 
-    instrument: EnumProperty(name="Strumento", items=props.INSTRUMENT_ITEMS)
+    instrument: EnumProperty(name="Strumento", items=props.INSTRUMENT_ITEMS,
+                             description="Lo strumento")
     layer: StringProperty(name="Livello", description="Vuoto = livello attivo")
 
     @classmethod
@@ -674,7 +699,8 @@ class GP2M_OT_set_instrument(bpy.types.Operator):
     bl_label = "Cambia strumento"
     bl_options = {"REGISTER", "UNDO", "INTERNAL"}
 
-    instrument: EnumProperty(name="Strumento", items=props.INSTRUMENT_ITEMS)
+    instrument: EnumProperty(name="Strumento", items=props.INSTRUMENT_ITEMS,
+                             description="Lo strumento")
     index: IntProperty(default=-1, description="Slot dello strumento (-1 = strumento attivo)")
 
     @classmethod
@@ -766,7 +792,9 @@ class GP2M_OT_speak(bpy.types.Operator):
         ("it", "Italiano", ""), ("en", "Inglese", ""), ("fr", "Francese", ""),
         ("de", "Tedesco", ""), ("es", "Spagnolo", "")),
         description="Si usa una voce di questa lingua, se il computer ne ha una")
-    speed: FloatProperty(name="Velocità", default=1.0, min=0.5, max=2.0, subtype="FACTOR")
+    speed: FloatProperty(name="Velocità", default=1.0, min=0.5, max=2.0, subtype="FACTOR",
+                         description="Velocità della voce: sotto 1 più lenta, sopra più "
+                         "veloce")
 
     @classmethod
     def poll(cls, context):
@@ -1183,7 +1211,8 @@ class GP2M_OT_layers_lock(bpy.types.Operator):
     bl_label = "Blocca tutti"
     bl_options = {"REGISTER", "UNDO"}
 
-    lock: BoolProperty(name="Blocca", default=True)
+    lock: BoolProperty(name="Blocca", default=True,
+                       description="Blocca (o sblocca) tutti i livelli")
 
     @classmethod
     def poll(cls, context):
