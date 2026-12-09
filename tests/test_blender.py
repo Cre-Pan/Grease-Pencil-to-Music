@@ -2819,6 +2819,68 @@ def test_strips_given_back_an_older_file_are_written_again(comp, tmp_path, per_l
     comp.gp2m.auto_update = True
 
 
+
+def test_hidden_layer_keeps_the_file_undo_gives_back(comp, tmp_path):
+    """A hidden layer keeps its clip, muted, with the file of its last sound. After a few
+    Ctrl+Z / Ctrl+Shift+Z it is the file of that step, not the last one written, or a
+    file already deleted: muted, it plays nothing either way, and it is rendered again
+    when the layer is heard."""
+    engine, board = sub("engine"), sub("board")
+    scene = bpy.context.scene
+    comp.gp2m.layer_channels = True
+    add_stroke(comp, 0, line(comp, 0.5, 2.0, 60))
+    add_stroke(comp, 1, line(comp, 0.5, 2.0, 64))
+    engine.regenerate(comp, scene, force=True)
+    hidden = board.user_layers(comp.data)[1]
+    hidden.hide = True
+    engine.regenerate(comp, scene)
+    assert hidden.name in engine.silent_layers(comp)
+    strip = engine.layer_strips(scene, comp)[hidden.name]
+    older = str(tmp_path / "older.wav")
+    engine.write_audio(older, np.zeros((100, 2), np.float32), 44100)
+    strip.sound.filepath = older  # what undo / redo does
+    assert engine.sound_files_ok(comp, scene)
+    os.remove(older)  # deleted (the oldest files go)
+    assert engine.sound_files_ok(comp, scene)
+    hidden.hide = False  # heard again: it gets its sound
+    assert not engine.sound_files_ok(comp, scene)
+    engine.regenerate(comp, scene)
+    assert engine.sound_files_ok(comp, scene)
+    strip = engine.layer_strips(scene, comp)[hidden.name]
+    assert not strip.mute and engine._strip_file_ok(strip)
+
+
+def test_a_composition_that_did_not_change_is_not_rendered_again(comp):
+    """Blender reports every drawing as changed when it rebuilds its relations (a layer
+    added to another composition, Shift+D, a mode change): a composition whose strokes
+    and settings are those of its sound is not rendered again."""
+    engine, handlers = sub("engine"), sub("handlers")
+    scene = bpy.context.scene
+    add_stroke(comp, 0, line(comp, 0.5, 2.0, 60))
+    handlers.mark_dirty(comp)
+    handlers.flush()
+    stats = engine.state(comp)["stats"]
+    assert engine.unchanged(comp, scene)
+    handlers.mark_dirty(comp, strokes_only=True)  # what a relations update looks like
+    handlers.flush()
+    assert engine.state(comp)["stats"] is stats  # not rendered
+    add_stroke(comp, 1, line(comp, 1.0, 2.5, 64))  # a real change
+    assert not engine.unchanged(comp, scene)
+    handlers.mark_dirty(comp, strokes_only=True)
+    handlers.flush()
+    assert engine.state(comp)["stats"] is not stats
+    stats = engine.state(comp)["stats"]
+    comp.material_slots[1].material.gp2m_volume = 0.5  # an instrument of the strokes
+    assert not engine.unchanged(comp, scene)
+    comp.material_slots[1].material.gp2m_volume = 1.0
+    assert engine.unchanged(comp, scene)
+    sub("board").user_layers(comp.data)[2].hide = True  # a layer silenced
+    assert not engine.unchanged(comp, scene)
+    sub("board").user_layers(comp.data)[2].hide = False
+    handlers.mark_dirty(comp)  # any other change renders, whatever it is
+    handlers.flush()
+    assert engine.state(comp)["stats"] is not stats
+
 def _only(comp):
     engine = sub("engine")
     for obj in engine.scene_compositions(bpy.context.scene):

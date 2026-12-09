@@ -1244,6 +1244,30 @@ def test_cache_is_limited_in_memory():
     assert cache.bytes == 440
 
 
+
+def test_mono_buffers_are_summed_on_both_channels():
+    mono = np.array([1.0, 2.0, 3.0], dtype=np.float32)
+    out = mixer._sum([(-1, mono), (2, np.ones((2, 2), np.float32))], 4, loop=True)
+    assert out.tolist() == [[2.0, 2.0], [3.0, 3.0], [1.0, 1.0], [2.0, 2.0]]
+
+
+def test_caches_are_limited_by_memory_not_by_a_few_entries():
+    """Two compositions of 1500 strokes and 16 layers each: the entries must not run out
+    before the memory does, or each render pushes the other composition out."""
+    assert mixer._stroke_cache.size >= 2 * 1500 and mixer._interp_cache.size >= 2 * 1500
+    for cache in (mixer._layer_cache, mixer._linear_cache):
+        assert cache.size >= 2 * 16
+
+
+def test_master_room_of_a_stem_is_cached_in_float32():
+    mixer.clear_cache()
+    settings = mixer.MasterFx(enabled=True, ambience=0.25, room="HALL")
+    stem = np.random.default_rng(0).normal(0, 0.1, (4096, 2)).astype(np.float32)
+    mixer.finish_stems([stem, stem * 0.5], SR, settings, True, want_stems=True,
+                       keys=["a", "b"])
+    assert mixer._linear_cache.data
+    assert all(value[0].dtype == np.float32 for value, _w in mixer._linear_cache.data.values())
+
 # --- sound while drawing (draw_sound, pure part) -----------------------------------
 
 def test_draw_sound_tracker_follows_the_growing_stroke():

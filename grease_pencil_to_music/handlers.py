@@ -192,10 +192,12 @@ def flush(background=False):
         except Exception as error:
             print(f"[Doodle Music] stroke modifiers update failed: {error!r}")
         only_active = name not in full and obj.gp2m.auto_active_layer
+        # Only strokes changed (or so Blender says): nothing to do if they did not.
+        skip = name not in full
         if background:
-            engine.regenerate_background(obj, only_active=only_active)
+            engine.regenerate_background(obj, only_active=only_active, skip_unchanged=skip)
         else:
-            engine.regenerate_safe(obj, only_active=only_active)
+            engine.regenerate_safe(obj, only_active=only_active, skip_unchanged=skip)
 
 
 def _signature():
