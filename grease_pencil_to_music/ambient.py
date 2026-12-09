@@ -10,6 +10,8 @@ Pure Python + NumPy: no ``bpy`` import.
 
 import numpy as np
 
+from . import music
+
 
 # (ident, label, description, colour, General MIDI program 0-based)
 AMBIENTS = (
@@ -39,7 +41,7 @@ LEVEL = 0.25  # RMS of every texture, like the noise band
 def _spectral_noise(n, rate, rng, gain):
     """White noise shaped by ``gain(freqs)`` with one FFT (never silent: the gain of
     the loudest bin is at least a whisper)."""
-    size = max(n, 2)
+    size = music.fast_length(max(n, 2))  # noise is noise: a longer one, cut, is as good
     spectrum = np.fft.rfft(rng.standard_normal(size))
     spectrum *= gain(np.maximum(np.fft.rfftfreq(size, 1.0 / rate), 1.0))
     return np.fft.irfft(spectrum, size)[:n]

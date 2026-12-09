@@ -281,3 +281,27 @@ def harmony_pitches(pitch, harmony, scale="MAJOR", root=0, changes=(), times=0.0
         else:
             out.append(shift_in_time(pitch, times, step, scale, root, changes))
     return out
+
+
+def _fast_lengths(limit=1 << 27):
+    """Every length up to ``limit`` with only 2, 3, 5 and 7 as prime factors, sorted."""
+    out = [1]
+    for prime in (2, 3, 5, 7):
+        out = [n * prime ** k for n in out for k in range(64) if n * prime ** k <= limit]
+    return np.array(sorted(set(out)), dtype=np.int64)
+
+
+_FAST = []
+
+
+def fast_length(n):
+    """The smallest length >= ``n`` that NumPy's FFT does quickly (only 2, 3, 5 and 7 as
+    prime factors). A note lasts any number of samples, and an FFT of a length with a
+    large prime factor is several times slower: the filters of the synths pad to this."""
+    if not _FAST:
+        _FAST.append(_fast_lengths())
+    table = _FAST[0]
+    n = max(int(n), 1)
+    if n > table[-1]:
+        return n
+    return int(table[np.searchsorted(table, n)])

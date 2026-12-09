@@ -1170,9 +1170,11 @@ CURSOR_BOX_H, CURSOR_RADIUS = 32.0, 9.0  # the playhead box (CURSORE BLU)
 CURSOR_STEM = 5.0  # width of the stem, as the playhead line
 
 
-def cursor_half_width(text):
-    """Half width (design px) of the playhead box: it widens with the frame number."""
-    _lines, width = fonttext.number_outline(text)
+def cursor_half_width(text, width=None):
+    """Half width (design px) of the playhead box: it widens with the frame number
+    (``width``: of its outline, when already known)."""
+    if width is None:
+        _lines, width = fonttext.number_outline(text)
     return max(22.0, width * CURSOR_TEXT / 2.0 + 10.0)
 
 
@@ -1199,13 +1201,13 @@ def _cursor_specs(s, index, text):
     u = unit(s)
     top = dimensions(s)[2]
     foot = cursor_foot(s)
-    hw = cursor_half_width(text) * u
+    lines, width = fonttext.number_outline(text)  # once per frame while playing
+    hw = cursor_half_width(text, width) * u
     box = _rounded_rect(-hw, foot, hw, foot + CURSOR_BOX_H * u, CURSOR_RADIUS * u,
                         8)
     specs = [([(0.0, top + (MARGIN_TOP - 1.0) * u), (0.0, foot + 2.0 * u)],
               CURSOR_STEM / 2.0 * u, index["GP2M Cursore"], "line"),
              (box, 0.001, index["GP2M Cursore"], "fill")]
-    lines, width = fonttext.number_outline(text)
     size = CURSOR_TEXT * u
     baseline = foot + CURSOR_BOX_H * u / 2.0 - fonttext.metrics()["digit"] * size / 2.0
     specs += fonttext.specs(fonttext.place(lines, width, 0.0, baseline, size, "CENTER"),
