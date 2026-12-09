@@ -67,7 +67,7 @@ def main():
         row = {"id": ident, "name": inst["name"], "color": colours[inst["c"]],
                "gm": inst.get("gm", -1), "rel": inst.get("rel", 0.0), "kind": inst.get("kind", ""),
                "drum": inst.get("drum", 0), "sus": bool(inst.get("sus")),
-               "hold": bool(inst.get("hold")),
+               "hold": bool(inst.get("hold")), "rep": bool(inst.get("rep")),
                "zones": zones.get(ident, []) if inst.get("smp") else [],
                "length": 0.0}
         if row["zones"] == [0]:

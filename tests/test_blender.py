@@ -134,7 +134,7 @@ def test_add_composition_has_its_grid_apart(comp):
     assert board_materials == ["GP2M Testina", "GP2M Presa"]
     instruments = [slot.material.gp2m_instrument for slot in comp.material_slots
                    if not board.is_board_material(slot.material)]
-    assert len(instruments) == 26
+    assert len(instruments) == 31  # the synths (0.3.0: + Ghironda, Cornamusa, Bombarda, 808, schiocco)
     assert {"PLUCK", "KICK", "SNARE", "HIHAT", "VOICE"} <= set(instruments)
     labels = board.grid_object(comp).data.layers.get("GP2M Etichette").frames[0].drawing
     assert len(labels.strokes) == 3  # a dot on every whole C (3 octaves)
@@ -2033,7 +2033,7 @@ def test_installed_addon_plays_the_web_app_recordings(comp):
     sounds = samples.sounds_dir()
     assert sounds.endswith("sounds") and os.path.isfile(os.path.join(sounds, "rooms", "church.mp3"))
     assert len([d for d in os.listdir(os.path.join(sounds, "samples"))
-                if os.path.isdir(os.path.join(sounds, "samples", d))]) == 69 + 18
+                if os.path.isdir(os.path.join(sounds, "samples", d))]) == 69 + 18 + 41
     # Recordings shared by two instruments are in the zip once (sounds/samples/aliases.txt),
     # and every note is decoded only when it first plays.
     assert not os.path.exists(os.path.join(sounds, "samples", "STRINGS", "53.mp3"))
@@ -2048,7 +2048,8 @@ def test_installed_addon_plays_the_web_app_recordings(comp):
            "PAD", "BASS", "DRUM", "KICK", "SNARE", "HIHAT", "OPENHAT", "CRASH", "CLAP", "TOM",
            "COWBELL", "RIM", "SHAKER", "SAMPLE", "LIBRARY")  # the 0.0.10 list, in its order
     assert [values[ident] for ident in old] == list(range(len(old)))
-    assert len(values) == len(synth.INSTRUMENTS) == 96 + 18 + len(synth.AMBIENT_INSTRUMENTS) + 1
+    assert len(values) == len(synth.INSTRUMENTS) == (96 + 18 + len(synth.AMBIENT_INSTRUMENTS) + 1
+                                                     + 41 + 5)  # 0.3.0
     assert values["VOICE"] == synth.VOICE_ENUM_BASE  # a number of its own (0.0.54)
     material = sub("board").instrument_material(synth.get_instrument("S_HARP"))
     assert material.gp2m_instrument == "S_HARP" and material.name.startswith("Arpa")
@@ -2825,10 +2826,12 @@ def test_instrument_icons_are_loaded(addon):
     synth = sub("synth")
     assert numbers == synth.ENUM_NUMBERS
     regular = [inst for inst in synth.INSTRUMENTS if inst not in synth.AMBIENT_INSTRUMENTS
-               and inst not in synth.VOICE_INSTRUMENTS and not synth.is_drum_kit(inst.ident)]
+               and inst not in synth.VOICE_INSTRUMENTS and not synth.is_drum_kit(inst.ident)
+               and inst.ident not in synth.LATER]
     assert all(numbers[inst.ident] == n for n, inst in enumerate(regular))
     assert numbers["AMB_WHITE"] == synth.AMBIENT_ENUM_BASE
     assert numbers["S_AC_KICK"] == synth.KIT_ENUM_BASE  # the drum kit of 0.0.58
+    assert numbers["S_VIOLINS"] == synth.LATER_ENUM_BASE  # the instruments of 0.3.0
     order = [i.identifier for i in items]
     assert order.index("S_FLUTE") < order.index("SINE") < order.index("S_TRUMPET")
 
