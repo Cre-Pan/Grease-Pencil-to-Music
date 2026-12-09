@@ -252,8 +252,12 @@ def actions():
         return None
 
     def duplicate():
+        # Shift+D without the move that follows the mouse (a modal transform waits for a
+        # click that a script never gives: the add-on rightly waits for it to end).
         select_only(first())
-        return op("object.duplicate_move")
+        result = op("object.duplicate")
+        bpy.context.view_layer.objects.active.location.z += 30.0
+        return result
 
     def delete_last():
         objs = comps()
