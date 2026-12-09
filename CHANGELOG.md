@@ -4,6 +4,24 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Effetti del livello** (*Livello → Effetti*), gli stessi 15 dell'add-on, in gruppi
+  richiudibili: *Spazio* (**Eco**), *Colore* (**Lo-fi**, **Intonazione**, **Distorsione**,
+  **Voce**, **Modulazione**), *Nuvole* (**Grani**, **Freeze**), *Ritmo* (**Ripetitore**,
+  **Gate / Tremolo**, **Stop disco**, **Varispeed**) e **Canone**. Stessi parametri e stesso
+  suono dell'add-on (verificati campione per campione), calcolati in un worker per non
+  bloccare la tavola. Valgono per l'ascolto e per tutti gli export.
+- **Voce** (strumento *Voce*, famiglia *Voci e pad*): il motore Chimera dell'add-on canta o
+  parla il **Testo** del livello, una sillaba per nota, con **Lingua**, **Donna**, **Bambino**
+  e **Vibrato**. Le parole compaiono come sottotitoli in fondo alla tavola. Serve la web app
+  installata o aperta dal sito: dove non può cantare (anteprima su claude.ai) le sue note le
+  canta il **Coro**.
+- **Stem MIDI**: l'export delle tracce aggiunge un .mid per livello accanto al suo audio,
+  nella cartella *tracce/*.
+- Effetti e Voce passano all'add-on col file .json del progetto, e ritorno.
+- Add-on: l'italiano non perde più l'ultima vocale di *ci*, *gi*, *sci*, *gli* (*baci* diceva
+  «ba») e la *s* finale di *autobus* non diventa sonora.
+- Non portati: *Dal vivo* e la grandezza del riverbero (il riverbero resta la mandata del livello).
+
 - **Cambi di tonalità** (*Preferenze → Tavola → Cambi di tonalità*, con la sua spunta), come
   nell'add-on 0.0.62: una lista di cambi, ognuno con **Battuta** (anche 2,5 = metà della seconda),
   **Tonica** e **Scala**. Da quella battuta il disegno cade sulla nuova scala: la stessa riga

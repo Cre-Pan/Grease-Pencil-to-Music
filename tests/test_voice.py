@@ -50,6 +50,17 @@ def test_italian_spelling_rules():
     assert spoken("caro") == "kˈa ro"
 
 
+def test_italian_keeps_the_last_vowel_of_ci_gi_sci_gli():
+    # Past the end of a word there is no vowel: "baci" kept only "ba", "ci" and "gli" were silent
+    # and the last s of "autobus" was voiced (0.2.1)
+    assert spoken("baci") == "bˈa tʃi"
+    assert spoken("ci") == "tʃi"  # a clitic: no stress of its own
+    assert spoken("gli") == "ʎi"  # an article: no stress of its own
+    assert spoken("sci") == "ʃˈi"
+    assert spoken("valigia") == "va lˈi dʒa"  # the i before a vowel still only softens the g
+    assert spoken("autobus") == "aw t̪o bˈus"
+
+
 def test_italian_stress_and_accents():
     assert spoken("perché") == "per kˈe"
     assert spoken("città") == "tʃi t̪ːˈa"

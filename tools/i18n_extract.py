@@ -77,7 +77,8 @@ DROP = {"use strict", ').join(", ")})', ')}") 5 4, default', "transform 0.22s va
         "· due dita per annullare", "· vuoto", "Fai suonare", "(tieni premuto: solo questo)", "s · tocca per fermare",
         "· {0} tratti ora suonano Piano elettrico", "Strumento:", "Battuta", "Registrazione", "Nascondi", "Mostra", "Silenzia",
         "Spazio · B · E · S · L", "input, textarea, [contenteditable]", "Do Re Mi", "Italiano", "English", "Français", "Español", "script, style, [data-notr]", "Livelli eliminati · due dita per annullare",
-        "CHORD_7", "item key-row", "item midi-learn-row"}
+        "CHORD_7", "item key-row", "item midi-learn-row",
+        "Voce:", "tracce/{0} {1}", "mods voice-panel", "mods fx-panel", "mini-range wide"}
 ADD = ["ritardo audio", "con cuffie o casse col filo è più basso", "Pronto: {0}", "Salvato: {0}", "Ora suonano: {0}", "«{0}» è nascosto: rendilo visibile per disegnare.",
        "{0} è fuori dalla tavola: cambia la nota più bassa in Tavola.", "Tastiera MIDI: {0}", "MIDI non leggibile: {0}",
        "Progetto aperto: {0}", "Progetto non leggibile: {0}", "Come funziona: {0}", "due dita per annullare",
@@ -88,14 +89,14 @@ ADD = ["ritardo audio", "con cuffie o casse col filo è più basso", "Pronto: {0
        "Livello {0}", "{0} battute", "{0} battuta", "1 tratto", "1 livello", "rilevata", "leggera", "decisa", "media",
        "pausa", "spessore", "Registrazione", "Spazio", "nessuna nota chiara: {0}", "{0} ottave", "{0} ottava", "secondi", "battuta", "battute",
        "maggiore", "minore", "dorica", "cromatica", "penta", "semitoni", "can.", "Porta MIDI chiusa"]
-found = [s for s in found if s not in DROP]
+found = [s for s in found if s not in DROP and not s.startswith(("il lo la i gli", "degli delle al", "nei negli nelle", "ne me te ce"))]
 # keep the strings added by hand earlier (labels built in code the scan cannot see)
 prev = json.loads(out.read_text(encoding="utf-8")) if out.exists() else []
 for s in ADD:
     if s not in found:
         found.append(s)
 for s in prev:
-    if s not in found and s not in DROP:
+    if s not in found and s not in DROP and not s.startswith(("il lo la i gli", "degli delle al", "nei negli nelle", "ne me te ce")):
         found.append(s)
 out.write_text(json.dumps(found, ensure_ascii=False, indent=1), encoding="utf-8")
 print(len(found), "after curation")

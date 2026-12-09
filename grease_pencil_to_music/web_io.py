@@ -171,7 +171,8 @@ def import_project(context, path):
                 settings.filter_resonance = layer.filter["res"]
                 settings.filter_mix = layer.filter["mix"]
                 settings.use_filter = True
-            for key, value in layer.mods.items():
+            # modifiers, then the effects and the Voce (the add-on's own names)
+            for key, value in {**layer.mods, **layer.fx, **layer.voice}.items():
                 try:
                     setattr(settings, key, value)
                 except (AttributeError, TypeError, ValueError):
