@@ -392,6 +392,11 @@
   la finestra delle percussioni divide ogni colonna in gruppi. Il Campanaccio synth sta ora nella
   Batteria elettronica, Triangolo e Agogô nei Metalli, il Flauto dolce nei Medievali.
 - I file salvati tengono i loro strumenti: i nuovi hanno numeri propri.
+- **Web app**: gli stessi strumenti nuovi (con il pizzico ripetuto) e la stessa divisione in gruppi.
+  Nella finestra Strumento ogni famiglia mostra i suoi gruppi con un titolo e una linea tra l'uno e
+  l'altro, e una linea separa le famiglie vicine; anche il menu per aggiungere una percussione al
+  beat mostra i gruppi. Nomi degli strumenti e dei gruppi tradotti in inglese, francese, spagnolo,
+  russo e cinese (anche quelli della batteria acustica, che mancavano).
 
 ## 0.2.0
 
