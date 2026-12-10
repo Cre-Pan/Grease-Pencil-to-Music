@@ -413,7 +413,12 @@ Allineata all'add-on 0.2.0.
   tenendo premuto uno strumento lo senti suonare di più: un accordo arpeggiato che resta, o un
   piccolo ritmo per le percussioni.
 
-## Prossima versione: nuovi strumenti, in gruppi
+## 0.3.0
+
+Tutto quello che è arrivato dopo la 0.2.0, insieme: 46 strumenti nuovi riordinati in gruppi,
+file grandi più stabili, Voce più veloce e niente più export video.
+
+### Nuovi strumenti, in gruppi
 
 - **41 strumenti registrati nuovi** (tutti CC0, anche nella web app):
   - *Archi*: Violini (sezione), Violino tremolo, Viola (anche staccato e pizzicato),
@@ -451,7 +456,7 @@ Allineata all'add-on 0.2.0.
   *Cassa e rullante* e *Battimani*). Un progetto dell'add-on che li usa si apre nella web app con
   gli stessi strumenti, e viceversa.
 
-## Add-on (prossima versione)
+### Add-on: più veloce e più stabile
 
 - **Tolto l'export video (.mp4)** da *Proprietà → Output → Musica* e da *File → Esporta*:
   il video si fa a mano, con il render di Blender. Restano WAV, MP3, MIDI e gli stem.
