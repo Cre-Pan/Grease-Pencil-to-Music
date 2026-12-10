@@ -2367,6 +2367,42 @@ def test_web_filter_round_trip():
     assert [layer.filter for layer in again.layers] == [a.filter, None, c.filter]
 
 
+def test_web_effects_and_voice_round_trip():
+    import json
+    available = set(synth.INSTRUMENT_BY_ID)
+    fx = {"use_echo": True, "delay_beats": 0.5, "use_pitch": True, "pitch_shift": 99,
+          "use_modulation": True, "mod_kind": "NOPE", "use_canon": True, "canon_voices": 0,
+          "use_lofi": False, "lofi": 0.9, "use_grain": "yes"}
+    voice = {"text": "Fra Martino", "mode": "SPEAK", "lang": "EN", "female": 2, "vibrato": "x"}
+    text = _web(layers=[{"id": "a", "name": "A", "fx": fx, "voice": voice}, {"id": "b", "name": "B"}],
+                strokes=[{"id": "s", "layer": "a", "inst": "VOICE", "pts": [[0, 60, 1, 0], [1, 60, 1, 9]]}])
+    project = web_project.parse(text, available)
+    a, b = project.layers
+    assert a.fx == {"use_echo": True, "delay_mix": 0.3, "delay_beats": 0.5, "delay_feedback": 0.35,
+                    "use_modulation": True, "mod_kind": "CHORUS", "mod_mix": 0.5, "mod_rate": 0.6,
+                    "mod_depth": 0.6, "mod_feedback": 0.4, "use_pitch": True,
+                    "pitch_shift": 24.0, "pitch_mix": 1.0, "use_canon": True,
+                    "canon_voices": 2, "canon_delay": 4.0, "canon_transpose": 0}
+    assert a.voice == {"voice_text": "Fra Martino", "voice_mode": "SPEAK", "voice_language": "EN",
+                       "voice_female": 1.0, "voice_child": 0.0, "voice_vibrato": 35.0}
+    assert b.fx == {} and b.voice == {}
+    assert a.strokes[0].instrument == "VOICE"  # the Voce is sung by Chimera on both sides
+    state = json.loads(web_project.dump(project))["state"]
+    assert state["layers"][0]["fx"] == a.fx
+    assert state["layers"][0]["voice"] == {"text": "Fra Martino", "mode": "SPEAK", "lang": "EN",
+                                           "female": 1.0, "child": 0.0, "vibrato": 35.0}
+    assert "fx" not in state["layers"][1] and "voice" not in state["layers"][1]
+    assert state["strokes"][0]["inst"] == "VOICE"
+    # from the add-on's own settings (all of them, as props.layer_values gives them)
+    settings = {**{k: v[0] for k, v in web_project.FX_NUMBERS.items()},
+                **{k: v[0] for k, v in web_project.FX_CHOICES.items()},
+                **{k: False for k in web_project.FX_SWITCHES}, "use_gate": True,
+                "gate_shape": "PUMP", "voice_text": "", "voice_mode": "SING"}
+    assert web_project.write_fx(settings) == {"use_gate": True, "gate_depth": 1.0,
+                                              "gate_beats": 0.25, "gate_shape": "PUMP"}
+    assert web_project.write_voice(settings) is None  # a voice left as it is: nothing written
+
+
 # --- Key changes and chord progressions -----------------------------------------------
 
 def test_key_segments_and_key_at():

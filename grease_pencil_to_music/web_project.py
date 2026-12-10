@@ -128,6 +128,7 @@ WEB_TO_ADDON.update({
 # The web app's own synths that the add-on now has too (0.0.11).
 WEB_TO_ADDON.update({"ORGAN": ("ORGAN", "SINE"), "CHOIR": ("CHOIR", "PAD", "STRINGS"),
                      "BRASS": ("BRASS", "SAW")})
+WEB_TO_ADDON["VOICE"] = ("VOICE", "CHOIR", "PAD")  # the Voce (Chimera), in both
 # Recorded instruments: the add-on has the same recordings ("S_<id>"); the synth stand-ins
 # above stay as the second choice.
 RECORDED = ('PIANO', 'GRAND', 'HARPSI', 'PIPEORGAN', 'MARIMBA', 'VIBES', 'XYLO', 'TUBULAR',
@@ -151,7 +152,7 @@ ADDON_TO_WEB = {
     "DRUM": "SNARE", "KICK": "KICK", "SNARE": "SNARE", "HIHAT": "HAT", "OPENHAT": "OHAT",
     "CRASH": "CRASH", "CLAP": "CLAP", "TOM": "TOM", "COWBELL": "COWBELL", "RIM": "RIM",
     "SHAKER": "SHAKER", "ORGAN": "ORGAN", "CHOIR": "CHOIR", "BRASS": "BRASS",
-    "VOICE": "CHOIR",  # the web app has no Chimera voice yet: its choir sings the notes
+    "VOICE": "VOICE",  # sung by Chimera in the web app too
 }
 ADDON_TO_WEB.update({"S_" + web: web for web in RECORDED})
 ROOMS = {"hall": "HALL", "room": "ROOM", "concert": "CONCERT", "church": "CHURCH"}
@@ -219,6 +220,8 @@ class Layer:
     strokes: list = field(default_factory=list)
     mods: dict = field(default_factory=dict)  # layer settings of the modifiers (mods_to_settings)
     filter: dict = None  # DJ filter: {"type", "cutoff", "res", "mix"} (read_filter), None = off
+    fx: dict = field(default_factory=dict)  # effects of the layer: the add-on's settings (read_fx)
+    voice: dict = field(default_factory=dict)  # the Voce: the add-on's voice_* settings (read_voice)
 
 
 @dataclass
@@ -429,6 +432,8 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
             reverb=_clamp(_num(raw.get("reverb"), 0.0), 0.0, 1.0),
             harmony=harmony if harmony in HARMONIES else "OFF",
             filter=read_filter(raw.get("filter")),
+            fx=read_fx(raw.get("fx")),
+            voice=read_voice(raw.get("voice")),
             mods=mods_to_settings((raw.get("mods") if isinstance(raw.get("mods"), list) else [])
                                   + (state.get("mods") if isinstance(state.get("mods"), list)
                                      else []), board.low_note, board.octaves),
@@ -484,6 +489,123 @@ def read_filter(raw):
     return {"type": kind, "cutoff": round(_clamp(_num(raw.get("cutoff"), 1.0), 0.0, 1.0), 4),
             "res": round(_clamp(_num(raw.get("res"), 0.0), 0.0, 1.0), 4),
             "mix": round(mix, 4)}
+
+
+# The effects of a layer: the web app keeps the add-on's own names (props.GP2M_LayerSettings),
+# name -> (default, low, high) for numbers, or the choices. A switch (use_*) and its settings.
+FX_NUMBERS = {
+    "delay_mix": (0.3, 0.0, 1.0), "delay_beats": (0.75, 0.125, 4.0), "delay_feedback": (0.35, 0.0, 0.9),
+    "lofi": (0.4, 0.0, 1.0), "varispeed": (0.0, -36.0, 24.0),
+    "vinyl_amount": (1.0, 0.0, 1.0), "vinyl_beats": (1.0, 0.125, 8.0), "vinyl_every": (4.0, 0.25, 64.0),
+    "repeat_mix": (1.0, 0.0, 1.0), "repeat_beats": (0.25, 1 / 32, 4.0), "repeat_every": (4.0, 0.25, 64.0),
+    "gate_depth": (1.0, 0.0, 1.0), "gate_beats": (0.25, 1 / 16, 4.0),
+    "distortion": (0.5, 0.0, 1.0), "distortion_tone": (0.6, 0.0, 1.0),
+    "mod_mix": (0.5, 0.0, 1.0), "mod_rate": (0.6, 0.02, 10.0), "mod_depth": (0.6, 0.0, 1.0),
+    "mod_feedback": (0.4, -0.9, 0.9),
+    "vocal_mix": (1.0, 0.0, 1.0), "vocal_rate": (1.0, 0.05, 8.0), "vocal_shift": (0.0, -12.0, 12.0),
+    "pitch_shift": (12.0, -24.0, 24.0), "pitch_mix": (1.0, 0.0, 1.0),
+    "grain_mix": (0.5, 0.0, 1.0), "grain_beats": (0.5, 0.0625, 8.0), "grain_size": (0.08, 0.01, 0.5),
+    "grain_pitch": (0.0, -24.0, 24.0), "grain_spray": (0.3, 0.0, 1.0), "grain_feedback": (0.3, 0.0, 0.9),
+    "freeze_mix": (1.0, 0.0, 1.0), "freeze_beats": (4.0, 0.25, 32.0), "freeze_smear": (0.3, 0.0, 1.0),
+    "canon_voices": (2, 1, 4), "canon_delay": (4.0, 0.25, 32.0), "canon_transpose": (0, -24, 24),
+}
+FX_INTS = ("canon_voices", "canon_transpose")
+FX_CHOICES = {
+    "gate_shape": ("SQUARE", "SINE", "PUMP"), "distortion_kind": ("TAPE", "OVERDRIVE", "FUZZ", "FOLD"),
+    "mod_kind": ("CHORUS", "FLANGER", "PHASER"),
+    "vocal_kind": ("A", "E", "I", "O", "U", "TALK", "UNDERWATER"),
+}
+# Each switch and the settings it turns on (the web app has no Riverbero switch: its reverb is the
+# layer's send, "reverb"; nor Dal vivo, the add-on's live recording of the effects).
+FX_SWITCHES = {
+    "use_echo": ("delay_mix", "delay_beats", "delay_feedback"), "use_lofi": ("lofi",),
+    "use_varispeed": ("varispeed",), "use_vinyl": ("vinyl_amount", "vinyl_beats", "vinyl_every"),
+    "use_repeat": ("repeat_mix", "repeat_beats", "repeat_every"),
+    "use_gate": ("gate_depth", "gate_beats", "gate_shape"),
+    "use_distortion": ("distortion", "distortion_kind", "distortion_tone"),
+    "use_modulation": ("mod_kind", "mod_mix", "mod_rate", "mod_depth", "mod_feedback"),
+    "use_vocal": ("vocal_kind", "vocal_mix", "vocal_rate", "vocal_shift"),
+    "use_pitch": ("pitch_shift", "pitch_mix"),
+    "use_grain": ("grain_mix", "grain_beats", "grain_size", "grain_pitch", "grain_spray",
+                  "grain_feedback"),
+    "use_freeze": ("freeze_mix", "freeze_beats", "freeze_smear"),
+    "use_canon": ("canon_voices", "canon_delay", "canon_transpose"),
+}
+# An effect switched on with its amount at zero would be silent: it starts from the default
+# (as props._switch_on).
+FX_AMOUNTS = {"use_echo": "delay_mix", "use_lofi": "lofi", "use_vinyl": "vinyl_amount",
+              "use_repeat": "repeat_mix", "use_gate": "gate_depth", "use_canon": "canon_voices"}
+
+
+def _fx_value(name, value):
+    if name in FX_CHOICES:
+        return value if value in FX_CHOICES[name] else FX_CHOICES[name][0]
+    default, low, high = FX_NUMBERS[name]
+    number = _clamp(_num(value, default), low, high)
+    return int(round(number)) if name in FX_INTS else round(float(number), 4)
+
+
+def read_fx(raw):
+    """The effects of a layer of the web app, checked: the add-on's layer settings (``use_echo``,
+    ``delay_mix``...) of the effects that are on, with their settings. Off ones are left out."""
+    out = {}
+    if not isinstance(raw, dict):
+        return out
+    for switch, names in FX_SWITCHES.items():
+        if raw.get(switch) is not True:
+            continue
+        out[switch] = True
+        for name in names:
+            out[name] = _fx_value(name, raw.get(name))
+        amount = FX_AMOUNTS.get(switch)
+        if amount and out[amount] <= (1 if amount == "canon_voices" else 0):
+            out[amount] = FX_NUMBERS[amount][0]
+    return out
+
+
+def write_fx(values):
+    """The web app's ``fx`` of layer settings (a dict with the add-on's names): the effects that
+    are on, with their settings."""
+    out = {}
+    get = (values or {}).get
+    for switch, names in FX_SWITCHES.items():
+        if not get(switch):
+            continue
+        out[switch] = True
+        for name in names:
+            out[name] = _fx_value(name, get(name, FX_CHOICES.get(name, FX_NUMBERS.get(name))[0]))
+    return out
+
+
+VOICE_MODES = ("SING", "SPEAK")
+VOICE_LANGUAGES = ("IT", "EN", "TR", "FI", "IPA")
+VOICE_TEXT_MAX = 2000
+
+
+def read_voice(raw):
+    """The Voce of a layer of the web app (``{"text", "mode", "lang", "female", "child",
+    "vibrato"}``) as the add-on's settings (``voice_text``...), or {} when it has none."""
+    if not isinstance(raw, dict):
+        return {}
+    return {"voice_text": str(raw.get("text") or "")[:VOICE_TEXT_MAX],
+            "voice_mode": raw.get("mode") if raw.get("mode") in VOICE_MODES else "SING",
+            "voice_language": raw.get("lang") if raw.get("lang") in VOICE_LANGUAGES else "IT",
+            "voice_female": round(_clamp(_num(raw.get("female"), 0.0), 0.0, 1.0), 4),
+            "voice_child": round(_clamp(_num(raw.get("child"), 0.0), 0.0, 1.0), 4),
+            "voice_vibrato": round(_clamp(_num(raw.get("vibrato"), 35.0), 0.0, 150.0), 3)}
+
+
+def write_voice(values):
+    """The web app's ``voice`` of layer settings, or None when the voice is all defaults."""
+    get = (values or {}).get
+    voice = read_voice({"text": get("voice_text", ""), "mode": get("voice_mode", "SING"),
+                        "lang": get("voice_language", "IT"), "female": get("voice_female", 0.0),
+                        "child": get("voice_child", 0.0), "vibrato": get("voice_vibrato", 35.0)})
+    if voice == read_voice({}):
+        return None
+    return {"text": voice["voice_text"], "mode": voice["voice_mode"],
+            "lang": voice["voice_language"], "female": voice["voice_female"],
+            "child": voice["voice_child"], "vibrato": voice["voice_vibrato"]}
 
 
 def read_key_changes(raw):
@@ -635,6 +757,12 @@ def dump(project):
             entry["mods"] = mods
         if read_filter(layer.filter):
             entry["filter"] = read_filter(layer.filter)
+        fx = write_fx(layer.fx or layer.mods)
+        if fx:
+            entry["fx"] = fx
+        voice = write_voice(layer.voice or layer.mods)
+        if voice:
+            entry["voice"] = voice
         layers.append(entry)
         for stroke in layer.strokes:
             if len(stroke.x) == 0:

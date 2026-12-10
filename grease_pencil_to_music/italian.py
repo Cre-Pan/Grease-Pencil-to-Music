@@ -68,6 +68,9 @@ def word_phones(word):
     def front(k):  # e or i next
         return at(k) in ("e", "i")
 
+    def vowel(k):  # a vowel there (past the end of the word there is none: "" is in VOWELS)
+        return at(k) != "" and at(k) in VOWELS
+
     def add(ipa, text, vowel=False, accent=None):
         if not vowel and phones and not phones[-1]["vowel"] and phones[-1]["ipa"] == ipa:
             phones[-1]["long"] = True  # a double consonant
@@ -105,7 +108,7 @@ def word_phones(word):
             if front(i + 1):
                 add("tʃ", "c")
                 # "ci" + vowel: the i only softens the c (ciao, cielo)
-                if at(i + 1) == "i" and at(i + 2) in VOWELS and letters[i + 1][1] is None:
+                if at(i + 1) == "i" and vowel(i + 2) and letters[i + 1][1] is None:
                     phones[-1]["text"] += "i"
                     i += 2
                 else:
@@ -133,7 +136,7 @@ def word_phones(word):
                 add("ʎ", "gl")
                 if i > 0:
                     phones[-1]["long"] = True
-                if at(i + 3) in VOWELS and letters[i + 2][1] is None:
+                if vowel(i + 3) and letters[i + 2][1] is None:
                     phones[-1]["text"] += "i"
                     i += 3
                 else:
@@ -141,7 +144,7 @@ def word_phones(word):
                 continue
             if front(i + 1):
                 add("dʒ", "g")
-                if at(i + 1) == "i" and at(i + 2) in VOWELS and letters[i + 1][1] is None:
+                if at(i + 1) == "i" and vowel(i + 2) and letters[i + 1][1] is None:
                     phones[-1]["text"] += "i"
                     i += 2
                 else:
@@ -154,7 +157,7 @@ def word_phones(word):
             add("ʃ", "sc")
             if i > 0:
                 phones[-1]["long"] = True
-            if at(i + 2) == "i" and at(i + 3) in VOWELS and letters[i + 2][1] is None:
+            if at(i + 2) == "i" and vowel(i + 3) and letters[i + 2][1] is None:
                 phones[-1]["text"] += "i"
                 i += 3
             else:
@@ -165,7 +168,7 @@ def word_phones(word):
             i += 1
             continue
         if ch == "s":
-            between = i > 0 and at(i - 1) in VOWELS and nxt in VOWELS
+            between = i > 0 and vowel(i - 1) and vowel(i + 1)
             add("z" if between or nxt in VOICED else "s", "s")
             i += 1
             continue
