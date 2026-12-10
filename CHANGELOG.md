@@ -413,6 +413,40 @@ Allineata all'add-on 0.2.0.
   tenendo premuto uno strumento lo senti suonare di più: un accordo arpeggiato che resta, o un
   piccolo ritmo per le percussioni.
 
+## Prossima versione: nuovi strumenti, in gruppi
+
+- **41 strumenti registrati nuovi** (tutti CC0, anche nella web app):
+  - *Archi*: Violini (sezione), Violino tremolo, Viola (anche staccato e pizzicato),
+    Contrabbasso (anche pizzicato).
+  - *Ottoni*: Sezione di ottoni (tromba, corno, trombone e tuba insieme su ogni nota), Tromba con
+    sordina, Tromba staccato, Corno con sordina, Trombone staccato.
+  - *Chitarre e corde pizzicate*: Chitarra acustica, elettrica e jazz, Banjo, Dulcimer, Arpa
+    celtica, Đàn tranh e Đàn tranh tremolo.
+  - *Medievali e antichi* (famiglia nuova): Lira medievale, Salterio, Salterio ad arco, Flauto
+    dolce soprano, tenore e basso (col contralto che c'era), Organo rinascimentale.
+  - *Percussioni intonate*: Balafon, Campanelli a mano, Mbira, Timpani (anche nella tavola
+    ritmica).
+  - *Percussioni*: Battimani veri, Woodblock, Frusta, Vibraslap, Flessatono, Cimbali a dita, Mark
+    tree, Campanaccio vero, Tamburo medievale (a corde), Ocean drum.
+- **Le chitarre ripetono il pizzico**: chitarre, banjo, dulcimer e lira, tenuti a lungo, pizzicano
+  di nuovo a ogni ottavo, a tempo col brano (anche nella web app).
+- **Batteria elettronica rifatta** sul modello delle drum machine analogiche: Battimani (più mani
+  non insieme e la coda della stanza), Cassa, Rullante, Charleston, Piatto, Rimshot, Tom e Shaker
+  più veri. Nuove: **Cassa 808** e **Schiocco di dita**.
+- **Medievali sintetizzati**: Ghironda (con i bordoni all'ottava e alla quinta sotto), Cornamusa,
+  Bombarda.
+- **Strumenti riordinati in gruppi**: ogni famiglia è divisa in gruppi di strumenti simili, ognuno
+  col suo titolo e una linea tra un gruppo e l'altro (negli Archi: Orchestra d'archi, Violino,
+  Viola, Violoncello, Contrabbasso); nella colonna delle famiglie una linea separa quelle vicine, e
+  la finestra delle percussioni divide ogni colonna in gruppi. Il Campanaccio synth sta ora nella
+  Batteria elettronica, Triangolo e Agogô nei Metalli, il Flauto dolce nei Medievali.
+- I file salvati tengono i loro strumenti: i nuovi hanno numeri propri.
+- **Web app**: gli stessi strumenti nuovi (con il pizzico ripetuto) e la stessa divisione in gruppi.
+  Nella finestra Strumento ogni famiglia mostra i suoi gruppi con un titolo e una linea tra l'uno e
+  l'altro, e una linea separa le famiglie vicine; anche il menu per aggiungere una percussione al
+  beat mostra i gruppi. Nomi degli strumenti e dei gruppi tradotti in inglese, francese, spagnolo,
+  russo e cinese (anche quelli della batteria acustica, che mancavano).
+
 ## Add-on (prossima versione)
 
 - **Tolto l'export video (.mp4)** da *Proprietà → Output → Musica* e da *File → Esporta*:

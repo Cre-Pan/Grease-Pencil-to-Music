@@ -45,24 +45,27 @@ def _instrument_button(layout, context, ident, target, text=None, kwargs=None):
         op.index = index
 
 
+def _group_buttons(layout, context, family, target):
+    """The instruments of a family, group by group: similar instruments together under
+    their heading, a line between two groups (one group alone needs neither)."""
+    grouped = families.groups(family)
+    for index, (heading, idents) in enumerate(grouped):
+        if len(grouped) > 1:
+            if index:
+                layout.separator(type="LINE")
+            layout.label(text=heading)
+        for ident in idents:
+            _instrument_button(layout, context, ident, target)
+
+
 def _family_buttons(layout, context, family, change):
-    """The instruments of a family: the recorded ones, then the synthesized ones."""
+    """The instruments of a family, in groups (see families.py)."""
     target = None
     if change:
         target = _change_target(context)
         if target[0] is None:
             return
-    recorded, synths = families.split(family)
-    both = recorded and synths
-    for title, idents in (("Registrati", recorded), ("Sintetizzati", synths)):
-        if not idents:
-            continue
-        if both:
-            if title == "Sintetizzati":
-                layout.separator()
-            layout.label(text=title)
-        for ident in idents:
-            _instrument_button(layout, context, ident, target)
+    _group_buttons(layout, context, family, target)
 
 
 def _family_menu_id(family, change):
@@ -105,6 +108,8 @@ def _draw_sections(layout, context, change):
             idents = families.idents(family)
             if not idents:
                 continue
+            if family.key in families.LINE_BEFORE:
+                col.separator(type="LINE")
             if family is mine:  # keeps its own icon (a check mark read as a "v")
                 _instrument_button(col, context, current, target, text=family.title,
                                    kwargs=icon_kwargs(*family_icon(family)))
@@ -123,13 +128,16 @@ def _draw_rhythm_window(layout, context):
     groups = [(family, idents) for family, idents in families.rhythm_idents() if idents]
     for start in range(0, len(groups), RHYTHM_COLUMNS):
         row = layout.row()
-        for family, idents in groups[start:start + RHYTHM_COLUMNS]:
+        for family, _idents in groups[start:start + RHYTHM_COLUMNS]:
             col = row.column(align=True)
             col.label(text=family.title, **icon_kwargs(*family_icon(family)))
-            for ident in idents:
-                _instrument_button(col, context, ident, None)
+            for index, (_heading, idents) in enumerate(families.groups(family)):
+                if index:  # a thin line between two groups of similar percussions
+                    col.separator(type="LINE")
+                for ident in idents:
+                    _instrument_button(col, context, ident, None)
         if start + RHYTHM_COLUMNS < len(groups):
-            layout.separator()
+            layout.separator(type="LINE")
 
 
 class GP2M_MT_add_instrument(bpy.types.Menu):

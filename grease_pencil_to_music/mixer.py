@@ -352,13 +352,14 @@ class _Errors:
             self.count += other.count
 
 
-def _render_voices(voices, sample_rate, mapping, errors):
+def _render_voices(voices, sample_rate, mapping, errors, bpm=120.0):
     """Render each voice on its own: one broken voice does not silence the rest."""
     out = []
+    pulse = synth.repeat_pulse(bpm)
     for voice in voices:
         try:
             out.append(synth.render_voice(voice, sample_rate, mapping.vibrato_rate,
-                                          mapping.on_time))
+                                          mapping.on_time, pulse))
         except Exception as error:  # noqa: BLE001 - keep the other voices
             errors.add(error, "voice")
     return out
@@ -533,14 +534,14 @@ def _render_stroke(stroke, spec, mapping, mode, fill_mode, radius_ref, sample_ra
         if rendered is None:
             before = errors.count
             voices = _render_voices(unit_interp.voices, sample_rate, mapping,
-                                    errors)
+                                    errors, spec.bpm)
             rendered = (voices, unit_interp.notes, _curves_of(unit_interp.voices))
             if errors.count == before:
                 _stroke_cache.put(unit_key, rendered)
         return key, (_scaled(rendered[0], stroke.gain), interp.notes,
                      _curves_of(interp.voices))
     before = errors.count
-    rendered = _render_voices(interp.voices, sample_rate, mapping, errors)
+    rendered = _render_voices(interp.voices, sample_rate, mapping, errors, spec.bpm)
     value = (rendered, interp.notes, _curves_of(interp.voices))
     if errors.count == before:
         _stroke_cache.put(key, value)
@@ -606,7 +607,7 @@ def _render_legato(layer, spec, mapping, radius_ref, sample_rate, context_key, t
                 drawn = any(tags[i][0] not in filled for i in members)
                 with_harmony = harmonize(interpret.Interpretation([voice], []),
                                          layer.harmony if drawn else "OFF", spec).voices
-                value = _render_voices(with_harmony, sample_rate, mapping, errors)
+                value = _render_voices(with_harmony, sample_rate, mapping, errors, spec.bpm)
                 if errors.count == before:
                     _stroke_cache.put(vkey, value)
             rendered.extend(value if scale is None else _scaled(value, scale))

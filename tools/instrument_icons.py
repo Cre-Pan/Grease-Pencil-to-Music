@@ -288,10 +288,11 @@ def ambient(color):
     return p.done()
 
 
-# One icon per category (see grease_pencil_to_music/families.py). organ, bell, harp (a lyre),
-# pad and square are drawn too, but not used: the instruments have no icon of their own.
+# One icon per category (see grease_pencil_to_music/families.py): the lyre ("harp") is the
+# medieval instruments' (0.3.0). organ, bell, pad and square are drawn too, but not used:
+# the instruments have no icon of their own.
 ICONS = {
     "keys": keys, "mallets": mallets, "violin": violin, "guitar": guitar, "wind": wind,
     "trumpet": trumpet, "choir": choir, "saw": saw, "snare": snare, "cymbal": cymbal,
-    "found": found, "ambient": ambient,
+    "found": found, "ambient": ambient, "harp": harp,
 }

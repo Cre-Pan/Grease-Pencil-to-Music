@@ -102,6 +102,22 @@ class Recording:
     sustained: bool  # loops its middle when the note outlasts the recording
     hold: bool  # a hit (scrape, roll) that lasts as long as the line
     kind: str  # the web app's synth kind (piano, pluck, …)
+    repeat: bool = False  # plucked again on every eighth note while the line lasts
+
+
+# Where the recordings come from (the description of the instrument); the rest are from
+# VS Chamber Orchestra CE and the Versilian Community Sample Library.
+SOURCES = {"AC_": "Big Rusty Drums, Karoryfer", "BR_": "Big Rusty Drums, Karoryfer",
+           "GUITAR_AC": "Shinyguitar, Karoryfer", "GUITAR_EL": "Shinyguitar, Karoryfer",
+           "GUITAR_JAZZ": "Emilyguitar, Karoryfer", "LYRE": "Cithara Barbarica",
+           "BANJO": "ganjo, itsclipping"}
+
+
+def _source(web_id):
+    for key, source in SOURCES.items():
+        if web_id == key or (key.endswith("_") and web_id.startswith(key)):
+            return source
+    return "VSCO 2 CE / VCSL"
 
 
 RECORDINGS = {}
@@ -115,12 +131,10 @@ def _recorded_instruments():
         ident = SAMPLED_PREFIX + row["id"]
         hit = list(row["zones"]) == [0]
         RECORDINGS[ident] = Recording(row["id"], tuple(row["zones"]), row["sus"], row["hold"],
-                                      row["kind"])
+                                      row["kind"], bool(row.get("rep")))
         what = "colpo registrato" if hit else "strumento registrato"
         out.append(Instrument(
-            ident, row["name"], f"{row['name']}: {what} ("
-            f"{'Big Rusty Drums, Karoryfer' if row['id'].startswith(('AC_', 'BR_')) else 'VSCO 2 CE / VCSL'}"
-            ", CC0)",
+            ident, row["name"], f"{row['name']}: {what} ({_source(row['id'])}, CC0)",
             tuple(row["color"]), -1 if hit else int(row["gm"]),
             0.0 if hit else float(row["rel"]), SAMPLED_DRUM_GAIN if hit else SAMPLED_GAIN,
             hit, float(row["length"]) if hit else 0.0, int(row["drum"]) if hit else 0))
@@ -146,7 +160,23 @@ VOICE_INSTRUMENTS = (
 )
 VOICE_ENUM_BASE = 2000
 
-INSTRUMENTS = INSTRUMENTS + SAMPLED_INSTRUMENTS + AMBIENT_INSTRUMENTS + VOICE_INSTRUMENTS
+# Synths of 0.3.0: medieval winds and strings, two more electronic drums.
+LATER_SYNTHS = (
+    Instrument("GHIRONDA", "Ghironda (synth)", "Ghironda: corda strofinata da una ruota, "
+               "con i bordoni all'ottava e alla quinta sotto", (0.62, 0.42, 0.22, 1.0), 110,
+               0.2, 0.45),
+    Instrument("CORNAMUSA", "Cornamusa (synth)", "Cornamusa: canna nasale e bordone continuo",
+               (0.5, 0.6, 0.3, 1.0), 109, 0.08, 0.4),
+    Instrument("BOMBARDA", "Bombarda (synth)", "Bombarda (ciaramella): ancia doppia, "
+               "forte e ronzante", (0.75, 0.45, 0.2, 1.0), 111, 0.08, 0.4),
+    Instrument("BOOM", "Cassa 808", "Cassa lunga e profonda da drum machine",
+               (0.5, 0.25, 0.35, 1.0), -1, 0.0, 0.95, True, 1.4, 35),
+    Instrument("SNAP", "Schiocco di dita", "Schiocco di dita, secco e brillante",
+               (0.95, 0.8, 0.6, 1.0), -1, 0.0, 0.5, True, 0.18, 39),
+)
+
+INSTRUMENTS = (INSTRUMENTS + SAMPLED_INSTRUMENTS + AMBIENT_INSTRUMENTS + VOICE_INSTRUMENTS
+               + LATER_SYNTHS)
 # The acoustic drum kit (0.0.58, Big Rusty Drums): recordings with numbers of their own
 # too, so the instruments listed after them keep theirs.
 KIT_PREFIXES = (SAMPLED_PREFIX + "AC_", SAMPLED_PREFIX + "BR_")
@@ -157,15 +187,37 @@ def is_drum_kit(ident):
     return ident.startswith(KIT_PREFIXES)
 
 
+# The instruments added from 0.3.0 on have numbers of their own too, in the order they were
+# added: append new ones at the end, never in the middle, and never remove one.
+LATER_ENUM_BASE = 4000
+LATER = (
+    # 0.3.0
+    "S_VIOLINS", "S_VIOLIN_TREM", "S_VIOLA", "S_VIOLA_STAC", "S_VIOLA_PIZZ",
+    "S_CONTRABASS", "S_CONTRABASS_PIZZ", "S_TRUMPET_MUTE", "S_TRUMPET_STAC",
+    "S_HORN_MUTE", "S_TROMBONE_STAC", "S_BRASS_ENS", "S_PSALTERY", "S_PSALTERY_BOW",
+    "S_RENORGAN", "S_RECORDER_SOP", "S_RECORDER_TEN", "S_RECORDER_BASS", "S_FOLKHARP",
+    "S_DULCIMER", "S_DANTRANH", "S_DANTRANH_TREM", "S_GUITAR_AC", "S_GUITAR_EL",
+    "S_GUITAR_JAZZ", "S_LYRE", "S_BANJO", "S_HANDCHIMES", "S_BALAFON", "S_MBIRA",
+    "S_TIMPANI", "S_CLAPS", "S_WOODBLOCK", "S_SLAPSTICK", "S_VIBRASLAP",
+    "S_FLEXATONE", "S_FINGERCYMB", "S_MARKTREE", "S_COWBELL_AC", "S_ROPESNARE",
+    "S_OCEAN", "GHIRONDA", "CORNAMUSA", "BOMBARDA", "BOOM", "SNAP",
+)
+
+
+def _numbered_in_order(inst):
+    return not is_drum_kit(inst.ident) and inst.ident not in LATER
+
+
 # Number of each instrument in Blender's enum (the one saved in .blend files).
 ENUM_NUMBERS = {inst.ident: index for index, inst in
-                enumerate(i for i in INSTRUMENTS if not is_drum_kit(i.ident))}
+                enumerate(i for i in INSTRUMENTS if _numbered_in_order(i))}
 ENUM_NUMBERS.update({inst.ident: KIT_ENUM_BASE + index for index, inst in
                      enumerate(i for i in INSTRUMENTS if is_drum_kit(i.ident))})
 ENUM_NUMBERS.update({inst.ident: AMBIENT_ENUM_BASE + index
                      for index, inst in enumerate(AMBIENT_INSTRUMENTS)})
 ENUM_NUMBERS.update({inst.ident: VOICE_ENUM_BASE + index
                      for index, inst in enumerate(VOICE_INSTRUMENTS)})
+ENUM_NUMBERS.update({ident: LATER_ENUM_BASE + index for index, ident in enumerate(LATER)})
 INSTRUMENT_BY_ID = {inst.ident: inst for inst in INSTRUMENTS}
 SYNTH_INSTRUMENTS = tuple(i for i in INSTRUMENTS if not i.ident.startswith(SAMPLED_PREFIX)
                           and i.ident not in ("SAMPLE", "LIBRARY")
@@ -410,43 +462,90 @@ def _normalize(signal):
     return signal / max(float(np.max(np.abs(signal))), 1e-9)
 
 
+# The six square waves of the classic drum machines' cymbals and hi-hats (Hz).
+METAL_FREQS = (205.3, 304.4, 369.6, 522.7, 540.0, 800.0)
+
+
+def _metal(t, sample_rate, tune, spread):
+    """The drum machine's metallic noise: six detuned square waves (``spread`` times the
+    classic frequencies)."""
+    out = np.zeros(len(t))
+    for f in METAL_FREQS:
+        out += np.sign(np.sin(2 * np.pi * f * spread * tune * t + f))
+    return out
+
+
+def _decay(t, tau, start=0.0):
+    return np.exp(-np.maximum(t - start, 0.0) / tau) * (t >= start)
+
+
 def _percussion(ident, n, sample_rate, pitch, rng):
+    """The electronic kit, modelled on the analogue drum machines (0.3.0): every drum is
+    a tone that bends and a band of noise, each with its own decay."""
     t = np.arange(n) / sample_rate
     tune = 2.0 ** ((pitch - 60.0) / 24.0)  # higher rows = slightly higher drums
     noise = rng.uniform(-1.0, 1.0, n)
-    if ident == "KICK":
-        freq = 55.0 * tune * (1.0 + 2.5 * np.exp(-t / 0.04))
-        body = np.sin(2 * np.pi * np.cumsum(freq) / sample_rate) * np.exp(-t / 0.28)
-        return _normalize(body + 0.3 * noise * np.exp(-t / 0.003))
+    if ident in ("KICK", "BOOM"):
+        long = ident == "BOOM"
+        base = (48.0 if long else 52.0) * tune
+        freq = base * (1.0 + (1.6 if long else 2.2) * np.exp(-t / (0.03 if long else 0.04)))
+        body = np.sin(2 * np.pi * np.cumsum(freq) / sample_rate)
+        body *= _decay(t, 0.75 if long else 0.32) * np.clip(t / 0.0015, 0.0, 1.0)
+        click = _normalize(_bandpass(noise, sample_rate, 3500.0, 1.0)) * _decay(t, 0.004)
+        drive = 2.2 if long else 1.6
+        return _normalize(np.tanh(drive * (body + 0.25 * click)))
     if ident == "SNARE":
-        tone = np.sin(2 * np.pi * 190.0 * tune * t) * np.exp(-t / 0.07)
-        rattle = _normalize(_highpass(noise, sample_rate, 1500.0)) * np.exp(-t / 0.12)
-        return _normalize(0.6 * tone + rattle)
-    if ident == "HIHAT":
-        return _normalize(_highpass(noise, sample_rate, 7000.0 * tune)) * np.exp(-t / 0.035)
-    if ident == "OPENHAT":
-        return _normalize(_highpass(noise, sample_rate, 7000.0 * tune)) * np.exp(-t / 0.13)
-    if ident == "RIM":
-        click = np.sin(2 * np.pi * 1700.0 * tune * t) * np.exp(-t / 0.012)
-        body = _bandpass(np.sign(np.sin(2 * np.pi * 480.0 * tune * t)), sample_rate,
-                         900.0 * tune, 0.6) * np.exp(-t / 0.018)
-        return _normalize(0.55 * click + _normalize(body))
-    if ident == "SHAKER":
-        envelope = np.clip(t / 0.014, 0.0, 1.0) * np.exp(-np.maximum(t - 0.014, 0.0) / 0.035)
-        return _normalize(_highpass(noise, sample_rate, 5200.0 * tune)) * envelope
-    if ident == "CRASH":
-        bright = _normalize(_highpass(noise, sample_rate, 3500.0 * tune))
-        return bright * np.exp(-t / 0.9)
+        tone = (np.sin(2 * np.pi * np.cumsum(185.0 * tune * (1 + 0.25 * np.exp(-t / 0.01)))
+                       / sample_rate) * _decay(t, 0.07)
+                + 0.5 * np.sin(2 * np.pi * 330.0 * tune * t) * _decay(t, 0.045))
+        wires = _normalize(_bandpass(noise, sample_rate, 4200.0 * tune, 1.3)) * _decay(t, 0.16)
+        snap = _normalize(_highpass(noise, sample_rate, 7000.0)) * _decay(t, 0.012)
+        return _normalize(0.55 * tone + 0.8 * wires + 0.35 * snap)
     if ident == "CLAP":
-        band = _normalize(_bandpass(noise, sample_rate, 1500.0 * tune))
-        envelope = 0.8 * np.exp(-np.maximum(t - 0.03, 0.0) / 0.14) * (t >= 0.03)
-        for hit in (0.0, 0.011, 0.022):
-            envelope += np.exp(-np.maximum(t - hit, 0.0) / 0.006) * (t >= hit)
-        return _normalize(band * envelope)
+        # Several hands, not quite together, then the room: band-passed noise in
+        # four quick bursts with a diffuse tail.
+        band = _normalize(_bandpass(noise, sample_rate, 1250.0 * tune, 0.55))
+        hits = (0.0, 0.0085 + 0.002 * rng.random(), 0.019 + 0.002 * rng.random(),
+                0.031 + 0.002 * rng.random())
+        envelope = np.zeros(n)
+        for k, hit in enumerate(hits):
+            envelope += (0.75 + 0.25 * k / 3) * _decay(t, 0.0045, hit)
+        tail = _normalize(_bandpass(rng.uniform(-1.0, 1.0, n), sample_rate, 1500.0 * tune, 0.8))
+        body = band * envelope + 0.55 * tail * _decay(t, 0.13, hits[-1]) * (t >= hits[-1])
+        return _normalize(_highpass(body, sample_rate, 400.0))
+    if ident == "SNAP":
+        crack = _normalize(_bandpass(noise, sample_rate, 2600.0 * tune, 0.5)) * _decay(t, 0.012)
+        ring = np.sin(2 * np.pi * 1850.0 * tune * t) * _decay(t, 0.02)
+        return _normalize(crack + 0.4 * ring)
+    if ident in ("HIHAT", "OPENHAT"):
+        decay = 0.045 if ident == "HIHAT" else 0.32
+        metal = _bandpass(_metal(t, sample_rate, tune, 1.55), sample_rate, 10000.0, 0.7)
+        metal = _normalize(_highpass(metal, sample_rate, 7000.0))
+        air = _normalize(_highpass(noise, sample_rate, 8000.0))
+        envelope = _decay(t, decay) * np.clip(t / 0.0008, 0.0, 1.0)
+        return _normalize((metal + 0.35 * air) * envelope)
+    if ident == "RIM":
+        click = np.sin(2 * np.pi * 1700.0 * tune * t) * _decay(t, 0.011)
+        body = _bandpass(np.sign(np.sin(2 * np.pi * 480.0 * tune * t)), sample_rate,
+                         900.0 * tune, 0.6) * _decay(t, 0.018)
+        tick = _normalize(_highpass(noise, sample_rate, 5000.0)) * _decay(t, 0.002)
+        return _normalize(0.55 * click + _normalize(body) + 0.25 * tick)
+    if ident == "SHAKER":
+        grains = np.clip(t / 0.014, 0.0, 1.0) * _decay(t, 0.035, 0.014)
+        grains += 0.35 * _decay(t, 0.02, 0.05)  # the beads landing
+        return _normalize(_bandpass(_highpass(noise, sample_rate, 4500.0 * tune), sample_rate,
+                                    7500.0 * tune, 1.0)) * grains
+    if ident == "CRASH":
+        metal = _normalize(_highpass(_metal(t, sample_rate, tune, 1.12), sample_rate, 3200.0))
+        wash = _normalize(_highpass(noise, sample_rate, 4500.0 * tune))
+        hit = _normalize(_bandpass(noise, sample_rate, 7500.0, 1.0)) * _decay(t, 0.1)
+        return _normalize((0.45 * metal + wash) * _decay(t, 0.9) + 0.6 * hit)
     if ident == "TOM":
-        freq = float(music.midi_to_freq(pitch - 12)) * (1.0 + 0.5 * np.exp(-t / 0.05))
-        body = np.sin(2 * np.pi * np.cumsum(freq) / sample_rate) * np.exp(-t / 0.3)
-        return _normalize(body + 0.1 * noise * np.exp(-t / 0.01))
+        freq = float(music.midi_to_freq(pitch - 12)) * (1.0 + 0.6 * np.exp(-t / 0.04))
+        phase = 2 * np.pi * np.cumsum(freq) / sample_rate
+        body = (np.sin(phase) + 0.2 * np.sin(1.5 * phase) * _decay(t, 0.08)) * _decay(t, 0.32)
+        stick = _normalize(_bandpass(noise, sample_rate, 2000.0, 1.0)) * _decay(t, 0.008)
+        return _normalize(np.tanh(1.3 * (body + 0.2 * stick)))
     if ident == "COWBELL":
         phase = 2 * np.pi * t
         metal = np.sign(np.sin(phase * 540.0 * tune)) + np.sign(np.sin(phase * 800.0 * tune))
@@ -544,7 +643,43 @@ def _recorded_zone(voice, inst):
     return zone_ready(pick_zone(zones, float(voice.pitch[0])))
 
 
-def _recorded(voice, inst, freq, ts, sample_rate, brightness, lead=0.0):
+REPEAT_MIN = 1.5  # pulses: shorter notes are plucked once
+REPEAT_DAMP = 0.03  # seconds: the string is damped under the next pluck
+REPEAT_UP = 0.8  # the up strokes are a little softer than the down strokes
+
+
+def repeat_pulse(bpm):
+    """Seconds between two plucks of a held note: an eighth note, within reason."""
+    return float(min(max(30.0 / max(float(bpm), 1e-6), 0.12), 0.5))
+
+
+def _replucked(zone, ratio, ts, sample_rate, lead, duration, pulse):
+    """A held note plucked again on every ``pulse`` (from the start of the voice, so on
+    the beat when the note is), each pluck damping the one before."""
+    data = zone.data
+    grid = np.arange(len(data))
+    travelled = np.concatenate(([0.0], np.cumsum(ratio[:-1])))
+    out = np.zeros(len(ts))
+    damp = max(1, int(REPEAT_DAMP * sample_rate))
+    end = lead + duration - 0.05
+    times = [0.0] + [lead + k * pulse for k in range(1, int((end - lead) / pulse) + 1)
+                     if lead + k * pulse < end]
+    for k, start in enumerate(times):
+        i0 = int(round(start * sample_rate))
+        if i0 >= len(ts):
+            break
+        last = k == len(times) - 1
+        i1 = len(ts) if last else min(len(ts), int(round(times[k + 1] * sample_rate)) + damp)
+        position = zone.offset + travelled[i0:i1] - travelled[i0]
+        part = np.interp(position, grid, data) * (position < len(data) - 1)
+        if not last:
+            m = min(damp, len(part))
+            part[len(part) - m:] *= np.linspace(1.0, 0.0, m)
+        out[i0:i1] += part * (REPEAT_UP if k % 2 else 1.0)
+    return out
+
+
+def _recorded(voice, inst, freq, ts, sample_rate, brightness, lead=0.0, pulse=0.25):
     """A recorded instrument: the nearest recorded note retuned to follow the line, or one
     recorded hit (as long as the line for scrapes and rolls). ``ts`` starts with the
     sound, ``lead`` seconds before the voice (see :func:`attack_lead`)."""
@@ -567,6 +702,10 @@ def _recorded(voice, inst, freq, ts, sample_rate, brightness, lead=0.0):
     if len(zone.data) < 2:
         return np.zeros(len(ts))
     ratio = freq / float(music.midi_to_freq(zone.root)) * (zone.rate / sample_rate)
+    if rec.repeat and voice.duration > REPEAT_MIN * pulse:
+        signal = _replucked(zone, ratio, ts, sample_rate, lead, voice.duration, pulse)
+        signal = _lowpass(signal, sample_rate, 1500.0 + float(np.mean(brightness)) * 16000.0)
+        return signal * zone.gain
     position = zone.offset + np.concatenate(([0.0], np.cumsum(ratio[:-1])))
     if rec.sustained:
         signal = _sustain(zone.data, position, zone.rate, zone.offset)
@@ -651,10 +790,61 @@ def _choir(freq, ts, sample_rate, brightness):
     return _shape(mix, sample_rate, vowel)
 
 
+def _formants(signal, sample_rate, peaks, floor=0.25):
+    """``signal`` through resonances: ``peaks`` = ((Hz, Q, level), ...)."""
+    def gain(f):
+        g = floor * _biquad_gain(f, 350.0, 0.7, "low")
+        for center, q, level in peaks:
+            g = g + level * _biquad_gain(f, center, q, "band")
+        return g
+    return _shape(signal, sample_rate, gain)
+
+
+def _pulse(phase, freq, sample_rate, duty):
+    """Band-limited pulse wave (two saws), ``duty`` the fraction of the period it is up."""
+    return _saw(phase, freq, sample_rate) - _saw(phase + 2 * np.pi * duty, freq, sample_rate)
+
+
+def _ghironda(freq, ts, sample_rate, brightness):
+    """Hurdy-gurdy: a string rubbed by a rosined wheel (a bright saw with a rough,
+    uneven grain) through a small wooden body, over drones an octave and a fifth below
+    (the parallel fifths of medieval organum)."""
+    b = float(np.mean(brightness))
+    grain = 1.0 + 0.06 * np.sin(2 * np.pi * 9.0 * ts) + 0.04 * np.sin(2 * np.pi * 13.7 * ts)
+    melody = _saw(_detuned_phase(freq, _vibrato_cents(ts, 6.0, 0.5), sample_rate), freq,
+                  sample_rate) * grain
+    drones = (0.5 * _saw(2 * np.pi * np.cumsum(freq / 2.0) / sample_rate, freq / 2.0,
+                         sample_rate)
+              + 0.35 * _saw(2 * np.pi * np.cumsum(freq * 2.0 / 3.0) / sample_rate,
+                            freq * 2.0 / 3.0, sample_rate))
+    body = ((480.0, 3.0, 1.2), (1150.0, 4.0, 0.9), (2600.0, 5.0, 0.35 + 0.5 * b))
+    return _formants(melody + 0.55 * drones, sample_rate, body)
+
+
+def _cornamusa(freq, ts, sample_rate, brightness):
+    """Bagpipe: a narrow, nasal reed (thin pulse through a strong formant) that never
+    changes its loudness, and a drone two octaves below."""
+    b = float(np.mean(brightness))
+    chanter = _pulse(2 * np.pi * np.cumsum(freq) / sample_rate, freq, sample_rate, 0.22)
+    drone = _saw(2 * np.pi * np.cumsum(freq / 4.0) / sample_rate, freq / 4.0, sample_rate)
+    peaks = ((1300.0, 3.0, 1.4), (2400.0, 4.0, 0.6 + 0.6 * b), (650.0, 2.0, 0.5))
+    return _formants(chanter + 0.45 * drone, sample_rate, peaks, floor=0.15)
+
+
+def _bombarda(freq, ts, sample_rate, brightness):
+    """Shawm: a loud double reed, buzzy and bright, with a quick breath at the start."""
+    b = float(np.mean(brightness))
+    cents = _vibrato_cents(ts, 8.0, 0.4) - 25.0 * np.clip(1.0 - ts / 0.04, 0.0, 1.0)
+    reed = _pulse(_detuned_phase(freq, cents, sample_rate), freq * 2 ** (cents / 1200.0),
+                  sample_rate, 0.35)
+    peaks = ((900.0, 2.5, 1.3), (1700.0, 3.5, 0.9), (2900.0, 5.0, 0.4 + 0.6 * b))
+    return np.tanh(1.4 * _formants(reed, sample_rate, peaks, floor=0.2))
+
+
 # Instruments that use the brightness themselves (no extra dulling lowpass).
 SELF_BRIGHT = ("BELL", "SINE", "SAMPLE", "LIBRARY", NOISE_BAND, "EPIANO", "MARIMBA", "PAD",
                "BASS", "ORGAN", "CHOIR", "BRASS", "VOICE") + ambient.IDENTS
-SLOW_ATTACK = {"STRINGS": 0.12, "PAD": 0.4, "CHOIR": 0.22, "VOICE": 0.12}
+SLOW_ATTACK = {"STRINGS": 0.12, "PAD": 0.4, "CHOIR": 0.22, "VOICE": 0.12, "GHIRONDA": 0.05}
 AMBIENT_ATTACK = 0.08  # seconds: a texture fades in (no click), on time
 
 
@@ -716,11 +906,12 @@ def voice_length(voice, sample_rate):
     return max(1, int(round(voice.duration * sample_rate))) + int(inst.release * sample_rate)
 
 
-def render_voice(voice, sample_rate=44100, vibrato_rate=5.5, on_time=True):
+def render_voice(voice, sample_rate=44100, vibrato_rate=5.5, on_time=True, pulse=0.25):
     """Return ``(offset_in_samples, stereo_float32_buffer)``.
 
     With ``on_time`` slow attacks start before the voice (:func:`attack_lead`): the
-    offset is earlier, and the note is heard at ``voice.start``."""
+    offset is earlier, and the note is heard at ``voice.start``. ``pulse``: seconds of an
+    eighth note, how often the re-plucked instruments (guitars...) pluck a held note."""
     inst = get_instrument(voice.instrument)
     lead = attack_lead(voice, sample_rate) if on_time else 0.0
     pre = int(round(lead * sample_rate))
@@ -790,13 +981,19 @@ def render_voice(voice, sample_rate=44100, vibrato_rate=5.5, on_time=True):
     elif inst.ident in ("SAMPLE", "LIBRARY"):
         signal = _sample(voice, freq, sample_rate)
     elif inst.ident in RECORDINGS:
-        signal = _recorded(voice, inst, freq, ts, sample_rate, brightness, lead)
+        signal = _recorded(voice, inst, freq, ts, sample_rate, brightness, lead, pulse)
     elif inst.ident == "ORGAN":
         signal = _organ(freq, ts, sample_rate, brightness, rng)
     elif inst.ident in ("CHOIR", "VOICE"):
         signal = _choir(freq, ts, sample_rate, brightness)
     elif inst.ident == "BRASS":
         signal = _brass(freq, ts, sample_rate, brightness)
+    elif inst.ident == "GHIRONDA":
+        signal = _ghironda(freq, ts, sample_rate, brightness)
+    elif inst.ident == "CORNAMUSA":
+        signal = _cornamusa(freq, ts, sample_rate, brightness)
+    elif inst.ident == "BOMBARDA":
+        signal = _bombarda(freq, ts, sample_rate, brightness)
     elif inst.ident in ambient.IDENTS:
         signal = ambient.render(inst.ident, n, sample_rate, freq, voice.duration, rng)
     elif inst.ident == NOISE_BAND:

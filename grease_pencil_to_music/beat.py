@@ -31,7 +31,8 @@ EMPTY_LABEL = "Vuota"
 NEUTRAL_PITCH = 60  # the drums sound as designed (no retuning by the row)
 LANE_PITCH = {"TOM": 57,  # a mid tom
               # tuned percussions: a note in the middle of what was recorded
-              "S_GLOCK": 84, "S_XYLO": 76, "S_TUBULAR": 67, "S_KALIMBA": 67}
+              "S_GLOCK": 84, "S_XYLO": 76, "S_TUBULAR": 67, "S_KALIMBA": 67,
+              "S_HANDCHIMES": 72, "S_BALAFON": 72, "S_MBIRA": 66, "S_TIMPANI": 48}
 
 
 def percussions():

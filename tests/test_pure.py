@@ -1541,7 +1541,7 @@ def test_reverb_impulse_is_computed_once():
 def test_every_web_instrument_has_its_own_addon_instrument():
     from grease_pencil_to_music import web_instruments
     available = set(synth.INSTRUMENT_BY_ID)
-    assert len(web_instruments.INSTRUMENTS) == 107  # 89 + the drum kit of 0.0.58
+    assert len(web_instruments.INSTRUMENTS) == 148  # 89 + the drum kit of 0.0.58 + 41 (0.3.0)
     for row in web_instruments.INSTRUMENTS:
         ident = web_project.addon_instrument(row["id"], available)
         if row["zones"]:  # recorded: the same recordings, not a synth stand-in
@@ -1809,6 +1809,93 @@ def test_every_instrument_is_in_one_family_with_an_icon():
     # The recorded instrument comes before the synth of the same kind.
     flutes = families.idents(families.family_of("SINE"))
     assert flutes.index("S_FLUTE") < flutes.index("SINE")
+
+
+# --- 0.3.0: new instruments, in groups ------------------------------------------------
+
+# The enum numbers of 0.2.0 (saved .blend files): a few of each kind.
+NUMBERS_0_2 = {"SINE": 0, "BRASS": 26, "S_PIANO": 27, "S_GLASS": 95, "S_AC_KICK": 3000, "VOICE": 2000}
+
+
+def test_new_instruments_keep_the_old_numbers():
+    numbers = synth.ENUM_NUMBERS
+    for ident, number in NUMBERS_0_2.items():
+        if number is not None:
+            assert numbers[ident] == number, ident
+    assert [numbers[i] for i in synth.LATER] == [
+        synth.LATER_ENUM_BASE + k for k in range(len(synth.LATER))]
+    assert len(set(numbers.values())) == len(numbers) == len(synth.INSTRUMENTS)
+    assert set(synth.LATER) <= set(synth.INSTRUMENT_BY_ID)  # all bundled
+
+
+def test_families_put_similar_instruments_in_groups():
+    from grease_pencil_to_music import families
+    strings = dict(families.groups(families.family_of("S_VIOLA")))
+    assert strings["Viola"] == ("S_VIOLA", "S_VIOLA_STAC", "S_VIOLA_PIZZ")
+    assert "S_CONTRABASS_PIZZ" in strings["Contrabbasso"]
+    medieval = families.family_of("S_LYRE")
+    assert medieval is families.family_of("GHIRONDA") is families.family_of("S_RECORDER_SOP")
+    assert families.family_of("S_GUITAR_AC") is families.family_of("PLUCK")
+    assert families.family_of("BOOM") is families.family_of("CLAP")
+    # The timpani play in the rhythm board too, in the middle of their range.
+    from grease_pencil_to_music import beat
+    assert beat.can_play("S_TIMPANI") and beat.lane_pitch("S_TIMPANI") == 48
+    for family in families.ALL:
+        for heading, members in families.groups(family):
+            assert heading and members
+
+
+def _onsets(buf, rate, window=0.01):
+    """Times where the loudness jumps (a new pluck)."""
+    mono = np.abs(buf[:, 0])
+    step = int(window * rate)
+    env = np.array([mono[k:k + step].max() for k in range(0, len(mono) - step, step)])
+    jumps = np.flatnonzero(env[1:] > 1.8 * np.maximum(env[:-1], 1e-4)) + 1
+    return [k * window for k in jumps]
+
+
+def test_held_guitar_notes_are_plucked_again_in_time():
+    assert synth.RECORDINGS["S_GUITAR_AC"].repeat and not synth.RECORDINGS["S_HARP"].repeat
+    pulse = synth.repeat_pulse(120.0)
+    assert pulse == pytest.approx(0.25)
+    _offset, held = synth.render_voice(voice("S_GUITAR_AC", 52, 2.0), SR, pulse=pulse)
+    plucks = _onsets(held, SR)
+    for k in range(1, 7):  # one on every eighth note
+        assert any(abs(t - k * pulse) < 0.03 for t in plucks), (k, plucks)
+    # A short note is plucked once, as before.
+    _offset, short = synth.render_voice(voice("S_GUITAR_AC", 52, 0.3), SR, pulse=pulse)
+    assert all(t < 0.05 for t in _onsets(short, SR))
+    # Faster tempo, faster plucks; never faster than a tremolo.
+    assert synth.repeat_pulse(60.0) == 0.5 and synth.repeat_pulse(400.0) == 0.12
+
+
+@pytest.mark.parametrize("ident", ["S_GUITAR_AC", "S_LYRE", "S_BANJO", "S_VIOLA",
+                                   "S_CONTRABASS", "S_TIMPANI", "S_BRASS_ENS"])
+def test_new_recordings_play_the_right_pitch(ident):
+    note = {"S_CONTRABASS": 45, "S_TIMPANI": 48, "S_LYRE": 69, "S_BANJO": 57,
+            "S_GUITAR_AC": 57}.get(ident, 60)
+    _offset, buf = synth.render_voice(voice(ident, note, 1.5), SR, pulse=10.0)
+    f0 = float(music.midi_to_freq(note))
+    found = dominant_frequency(buf[SR // 10: SR, 0])
+    assert min(abs(found / (k * f0) - 1) for k in (1, 2, 3, 4)) < 0.03
+
+
+def test_electronic_clap_is_several_hands():
+    _offset, buf = synth.render_voice(voice("CLAP", 60, 0.3), SR)
+    early = np.abs(buf[: int(0.045 * SR), 0])
+    env = np.array([early[k:k + 44].max() for k in range(0, len(early) - 44, 44)])
+    peaks = np.flatnonzero((env[1:-1] > env[:-2]) & (env[1:-1] >= env[2:])
+                           & (env[1:-1] > 0.3 * env.max()))
+    assert len(peaks) >= 3  # the bursts, then the tail
+    assert np.abs(buf[int(0.1 * SR):int(0.12 * SR), 0]).max() > 0.02
+
+
+@pytest.mark.parametrize("ident", ["GHIRONDA", "CORNAMUSA", "BOMBARDA"])
+def test_medieval_synths_play_the_right_note(ident):
+    _offset, buf = synth.render_voice(voice(ident, 69, 1.0), SR)
+    found = dominant_frequency(buf[SR // 10: SR, 0])
+    # the note or one of its partials; the drones sound an octave, a fifth or two below
+    assert min(abs(found / (k * 440.0) - 1) for k in (0.25, 0.5, 2 / 3, 1, 2, 3, 4)) < 0.03
 
 
 # --- 0.0.28: faster master bus, same sound ---------------------------------------------

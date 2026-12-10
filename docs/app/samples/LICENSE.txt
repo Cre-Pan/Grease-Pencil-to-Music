@@ -1,12 +1,9 @@
 Samples from VS Chamber Orchestra: Community Edition (https://github.com/sgossner/VSCO-2-CE),
 recorded by Sam Gossner and Simon Dalzell (upright piano: Simon Dalzell, Ivy Audio),
-and from the Versilian Community Sample Library (https://github.com/sgossner/VCSL)
-(grand piano, harpsichord, pipe organ, mallets, kalimba, ocarina, recorder, harmonica,
-tenor saxophone, conga, cajon, darbuka), Versilian Studios. Released under CC0 1.0 Universal
-(public domain). Converted to mono MP3 by tools/build_samples.py.
-
-The acoustic drum kit (AC_*: kick, snare, rimshot, side stick, hi-hat, toms, ride, crash;
-BR_*: the same kit played with jazz brushes, swirl included) comes from Big Rusty Drums by
-Karoryfer Samples (https://github.com/sfzinstruments/karoryfer.big-rusty-drums), released
-under CC0 1.0 Universal (public domain). Close and overhead microphones mixed to mono MP3 by
-tools/build_drums.py.
+and from the Versilian Community Sample Library (https://github.com/sgossner/VCSL),
+Versilian Studios. Guitars from Karoryfer Samples' Shinyguitar and Emilyguitar
+(https://github.com/sfzinstruments/karoryfer.shinyguitar, .../karoryfer.emilyguitar),
+the medieval lyre from Cithara Barbarica (https://github.com/sfzinstruments/cithara-barbarica)
+and the guitar banjo from ganjo by itsclipping (https://github.com/sfzinstruments/ganjo).
+All released under CC0 1.0 Universal (public domain). Converted to mono MP3 by
+tools/build_samples.py and tools/build_more_samples.py.

@@ -281,33 +281,51 @@ per l'ambiente comune, e si salva nei progetti della web app.
 
 ### Strumenti
 
-L'add-on ha tutti gli 89 strumenti della web app. *+ Strumento* (e la freccia accanto a uno
-strumento, per cambiarlo) li mostra in tre colonne: *Melodici* (tastiere, percussioni intonate,
-archi, corde pizzicate, legni, ottoni, voci e pad, synth), *Percussioni* (batteria, tamburi,
-metalli, legni e blocchi, fruscii e sfregamenti, oggetti) e *Suoni tuoi* (Campione, Libreria).
-Ogni famiglia è un sottomenu con prima i registrati e poi i sintetizzati dello stesso tipo
-(per esempio *Flauto* e *Flauto (synth)* stanno insieme). Ogni strumento ha un'icona
+L'add-on ha tutti i 148 strumenti della web app, più i suoi sintetizzati. *+ Strumento* (e la
+freccia accanto a uno strumento, per cambiarlo) li mostra in tre colonne: *Melodici* (tastiere,
+percussioni intonate | archi, chitarre e corde pizzicate | legni, ottoni | medievali e antichi |
+voci e pad, synth), *Percussioni* (batterie | tamburi, metalli, legni e blocchi, fruscii e
+sfregamenti, oggetti) e *Suoni tuoi* (Campione, Libreria), con una linea tra le famiglie
+vicine. Ogni famiglia è un sottomenu diviso in **gruppi di strumenti simili**, ognuno col suo
+titolo e una linea tra un gruppo e l'altro: negli *Archi* per esempio *Orchestra d'archi*,
+*Violino*, *Viola*, *Violoncello*, *Contrabbasso*. In ogni gruppo vengono prima i registrati e poi
+i sintetizzati dello stesso tipo (*Flauto* e *Flauto (synth)* stanno insieme). Anche la finestra
+delle percussioni della tavola ritmica divide ogni colonna in gruppi con una linea. Ogni strumento ha un'icona
 minimale a due toni nello stile di Blender, la stessa nella lista dei livelli, nei menu e nel menu
 *Strumento* della scheda Materiale.
 
-**Registrati** (69, gli stessi file della web app, dentro lo zip dell'add-on): dal VS Chamber
-Orchestra Community Edition e dalla Versilian Community Sample Library (CC0). Tastiere
+**Registrati** (gli stessi file della web app, dentro lo zip dell'add-on, tutti CC0): dal VS
+Chamber Orchestra Community Edition, dalla Versilian Community Sample Library, da Big Rusty
+Drums, Shinyguitar ed Emilyguitar di Karoryfer, da Cithara Barbarica e da ganjo. Tastiere
 (Pianoforte, Pianoforte a coda, Clavicembalo, Organo a canne), percussioni intonate (Marimba,
 Vibrafono, Xilofono, Glockenspiel, Campane tubolari, Kalimba), archi (Archi, tremolo,
 pizzicato; Violino e Violoncello, anche staccato e pizzicato), Arpa, legni (Flauto, Flauto
 dolce, Ocarina, Clarinetto, Oboe, Fagotto, Sassofono, Armonica), ottoni (Tromba, Trombone,
 Corno, Tuba) e 37 percussioni registrate (membrane, metalli, legni e blocchi, fruscii e
-sfregamenti, oggetti). Suonano la nota registrata più vicina, riaccordata sulla linea; quelli
+sfregamenti, oggetti). Dalla 0.3.0 anche: archi (Violini in sezione, Violino tremolo, Viola
+anche staccato e pizzicato, Contrabbasso anche pizzicato), ottoni (Sezione di ottoni, Tromba con
+sordina e staccato, Corno con sordina, Trombone staccato), chitarre (acustica, elettrica, jazz),
+Banjo, Dulcimer, Arpa celtica, Đàn tranh (anche tremolo), medievali e antichi (Lira medievale,
+Salterio pizzicato e ad arco, Flauto dolce soprano, tenore e basso, Organo rinascimentale),
+percussioni intonate (Balafon, Campanelli a mano, Mbira, Timpani) e altre dieci percussioni
+(Battimani veri, Woodblock, Frusta, Vibraslap, Flessatono, Cimbali a dita, Mark tree,
+Campanaccio vero, Tamburo medievale, Ocean drum).
+Suonano la nota registrata più vicina, riaccordata sulla linea; quelli
 tenuti (archi, fiati, organo a canne) ripetono la parte centrale con dissolvenze quando la
 nota dura più della registrazione. Le percussioni registrate sono un colpo intero; quelle
 sfregate o rullate (Güiro, Raganella, Tamburello rullato…) durano quanto il tratto. I file si
-leggono la prima volta che lo strumento suona.
+leggono la prima volta che lo strumento suona. Le chitarre, il banjo, il dulcimer e la lira
+**ripetono il pizzico** quando la nota è lunga: una pennata a ogni ottavo, a tempo col brano
+(in giù forte, in su un po' più piano), la corda smorzata sotto la pennata nuova.
 
 **Sintetizzati** — Melodici: Piano elettrico (FM), Organo, Flauto (synth), Marimba (synth),
 Campana (FM), Chitarra (Karplus-Strong), Archi (synth), Coro, Pad, Ottoni, Synth, 8-bit,
-Ocarina (synth), Basso.
-Percussioni: Percussioni (generiche, dipendono dalla riga), Cassa, Rullante, Battimani,
-Charleston, Charleston aperto, Tom (intonato sulla riga), Rimshot, Shaker, Piatto, Campanaccio.
+Ocarina (synth), Basso, e i medievali Ghironda (con i bordoni all'ottava e alla quinta),
+Cornamusa e Bombarda.
+Percussioni: Percussioni (generiche, dipendono dalla riga), Cassa, Cassa 808, Rullante,
+Battimani, Schiocco di dita, Charleston, Charleston aperto, Tom (intonato sulla riga), Rimshot,
+Shaker, Piatto, Campanaccio: modellati sulle drum machine analogiche (il battimani sono più mani
+non proprio insieme con la coda della stanza, hi-hat e piatti sono le sei onde quadre metalliche).
 **Campione**: qualsiasi suono di Blender (*Carica suono…* o un suono del Sequencer),
 intonato sulla nota base. **Libreria**: un SoundFont (`.sf2`) o uno strumento SFZ (`.sfz`),
 con scelta del preset; librerie libere: GeneralUser GS, FluidR3 (SF2), Versilian VCSL (SFZ,
@@ -619,4 +637,10 @@ di Versilian Studios (Sam Gossner, Simon Dalzell; pianoforte verticale di Simon 
 Audio), in pubblico dominio (CC0 1.0); `tools/build_samples.py` li converte in
 `docs/app/samples/`. La batteria acustica (con le bacchette e con le spazzole jazz) viene da
 [Big Rusty Drums](https://github.com/sfzinstruments/karoryfer.big-rusty-drums) di Karoryfer
-Samples, anch'essa in pubblico dominio (CC0 1.0); la converte `tools/build_drums.py`.
+Samples, anch'essa in pubblico dominio (CC0 1.0); la converte `tools/build_drums.py`. Gli
+strumenti aggiunti nella 0.3.0 vengono dalle stesse due librerie Versilian e da
+[Shinyguitar](https://github.com/sfzinstruments/karoryfer.shinyguitar) ed
+[Emilyguitar](https://github.com/sfzinstruments/karoryfer.emilyguitar) di Karoryfer Samples,
+[Cithara Barbarica](https://github.com/sfzinstruments/cithara-barbarica) (lira medievale) e
+[ganjo](https://github.com/sfzinstruments/ganjo) di itsclipping (banjo), tutte in pubblico
+dominio (CC0 1.0); le converte `tools/build_more_samples.py`, che accorda anche ogni nota.

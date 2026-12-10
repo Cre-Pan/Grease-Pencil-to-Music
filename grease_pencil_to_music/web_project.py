@@ -125,6 +125,25 @@ WEB_TO_ADDON.update({
     "BR_HAT": WEB_TO_ADDON["HAT"], "BR_OHAT": WEB_TO_ADDON["OHAT"],
     "BR_RIDE": WEB_TO_ADDON["CRASH"], "BR_TOM": WEB_TO_ADDON["TOM"],
 })
+# 0.3.0: the synth stand-ins of the new recordings (an add-on without them).
+WEB_TO_ADDON.update({
+    **{web: ("STRINGS",) for web in ("VIOLINS", "VIOLIN_TREM", "VIOLA", "VIOLA_STAC",
+                                     "CONTRABASS", "PSALTERY_BOW")},
+    **{web: ("PLUCK",) for web in ("VIOLA_PIZZ", "PSALTERY", "FOLKHARP", "DULCIMER",
+                                   "DANTRANH", "DANTRANH_TREM", "GUITAR_AC", "GUITAR_EL",
+                                   "GUITAR_JAZZ", "LYRE", "BANJO")},
+    "CONTRABASS_PIZZ": ("BASS", "PLUCK"),
+    **{web: ("BRASS", "SAW") for web in ("TRUMPET_MUTE", "TRUMPET_STAC", "HORN_MUTE",
+                                         "TROMBONE_STAC", "BRASS_ENS")},
+    **{web: ("SINE",) for web in ("RECORDER_SOP", "RECORDER_TEN", "RECORDER_BASS")},
+    "RENORGAN": ("ORGAN", "SINE"),
+    "HANDCHIMES": ("BELL",), "BALAFON": ("MARIMBA",), "MBIRA": ("MARIMBA", "PLUCK"),
+    "TIMPANI": ("TOM",),
+    "CLAPS": ("CLAP",), "WOODBLOCK": ("RIM",), "SLAPSTICK": ("RIM",),
+    "VIBRASLAP": ("SHAKER",), "FLEXATONE": ("COWBELL",), "FINGERCYMB": ("COWBELL",),
+    "MARKTREE": ("SHAKER",), "COWBELL_AC": ("COWBELL",), "ROPESNARE": ("SNARE",),
+    "OCEAN": ("SHAKER",),
+})
 # The web app's own synths that the add-on now has too (0.0.11).
 WEB_TO_ADDON.update({"ORGAN": ("ORGAN", "SINE"), "CHOIR": ("CHOIR", "PAD", "STRINGS"),
                      "BRASS": ("BRASS", "SAW")})
@@ -142,7 +161,16 @@ RECORDED = ('PIANO', 'GRAND', 'HARPSI', 'PIPEORGAN', 'MARIMBA', 'VIBES', 'XYLO',
             'METAL', 'SPOONS', 'CHAIN', 'BRICK', 'BUBBLES', 'GLASS',
             'AC_KICK', 'AC_SNARE', 'AC_RIM', 'AC_STICK', 'AC_HAT', 'AC_OHAT', 'AC_PEDAL',
             'AC_TOM_HI', 'AC_TOM_LO', 'AC_RIDE', 'AC_BELL', 'AC_CRASH',
-            'BR_SNARE', 'BR_STIR', 'BR_HAT', 'BR_OHAT', 'BR_RIDE', 'BR_TOM')
+            'BR_SNARE', 'BR_STIR', 'BR_HAT', 'BR_OHAT', 'BR_RIDE', 'BR_TOM',
+            # 0.3.0
+            'VIOLINS', 'VIOLIN_TREM', 'VIOLA', 'VIOLA_STAC', 'VIOLA_PIZZ', 'CONTRABASS',
+            'CONTRABASS_PIZZ', 'TRUMPET_MUTE', 'TRUMPET_STAC', 'HORN_MUTE', 'TROMBONE_STAC',
+            'BRASS_ENS', 'PSALTERY', 'PSALTERY_BOW', 'RENORGAN', 'RECORDER_SOP',
+            'RECORDER_TEN', 'RECORDER_BASS', 'FOLKHARP', 'DULCIMER', 'DANTRANH',
+            'DANTRANH_TREM', 'GUITAR_AC', 'GUITAR_EL', 'GUITAR_JAZZ', 'LYRE', 'BANJO',
+            'HANDCHIMES', 'BALAFON', 'MBIRA', 'TIMPANI', 'CLAPS', 'WOODBLOCK', 'SLAPSTICK',
+            'VIBRASLAP', 'FLEXATONE', 'FINGERCYMB', 'MARKTREE', 'COWBELL_AC', 'ROPESNARE',
+            'OCEAN')
 for _web in RECORDED:
     WEB_TO_ADDON[_web] = ("S_" + _web,) + WEB_TO_ADDON.get(_web, ())
 ADDON_TO_WEB = {
@@ -153,6 +181,9 @@ ADDON_TO_WEB = {
     "CRASH": "CRASH", "CLAP": "CLAP", "TOM": "TOM", "COWBELL": "COWBELL", "RIM": "RIM",
     "SHAKER": "SHAKER", "ORGAN": "ORGAN", "CHOIR": "CHOIR", "BRASS": "BRASS",
     "VOICE": "VOICE",  # sung by Chimera in the web app too
+    # 0.3.0: the web app plays the closest instrument it has
+    "GHIRONDA": "PSALTERY_BOW", "CORNAMUSA": "OBOE", "BOMBARDA": "OBOE", "BOOM": "KICK",
+    "SNAP": "CLAP",
 }
 ADDON_TO_WEB.update({"S_" + web: web for web in RECORDED})
 ROOMS = {"hall": "HALL", "room": "ROOM", "concert": "CONCERT", "church": "CHURCH"}

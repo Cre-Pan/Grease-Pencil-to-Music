@@ -105,9 +105,11 @@ def test_phrases_and_melismas():
     assert syls[2]["melisma"] and used == 2
 
 
-def test_voice_is_the_last_instrument():
-    """New instruments go last: the enum numbers of saved files do not move."""
-    assert synth.INSTRUMENTS[-1].ident == voice.IDENT
+def test_voice_has_a_number_of_its_own():
+    """New instruments go after it (0.3.0: the later synths): the enum numbers of saved
+    files do not move."""
+    assert synth.INSTRUMENTS.index(synth.INSTRUMENT_BY_ID[voice.IDENT]) == (
+        len(synth.INSTRUMENTS) - len(synth.LATER_SYNTHS) - 1)
     # Its own enum number: the numbers of saved files do not move.
     assert synth.ENUM_NUMBERS[voice.IDENT] == synth.VOICE_ENUM_BASE
 
