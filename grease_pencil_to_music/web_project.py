@@ -144,6 +144,10 @@ WEB_TO_ADDON.update({
     "MARKTREE": ("SHAKER",), "COWBELL_AC": ("COWBELL",), "ROPESNARE": ("SNARE",),
     "OCEAN": ("SHAKER",),
 })
+# The add-on's synths of 0.3.0, in the web app too.
+WEB_TO_ADDON.update({"GHIRONDA": ("GHIRONDA", "STRINGS"), "CORNAMUSA": ("CORNAMUSA", "SAW"),
+                     "BOMBARDA": ("BOMBARDA", "SAW"), "BOOM": ("BOOM", "KICK"),
+                     "SNAP": ("SNAP", "CLAP")})
 # The web app's own synths that the add-on now has too (0.0.11).
 WEB_TO_ADDON.update({"ORGAN": ("ORGAN", "SINE"), "CHOIR": ("CHOIR", "PAD", "STRINGS"),
                      "BRASS": ("BRASS", "SAW")})
@@ -181,9 +185,9 @@ ADDON_TO_WEB = {
     "CRASH": "CRASH", "CLAP": "CLAP", "TOM": "TOM", "COWBELL": "COWBELL", "RIM": "RIM",
     "SHAKER": "SHAKER", "ORGAN": "ORGAN", "CHOIR": "CHOIR", "BRASS": "BRASS",
     "VOICE": "VOICE",  # sung by Chimera in the web app too
-    # 0.3.0: the web app plays the closest instrument it has
-    "GHIRONDA": "PSALTERY_BOW", "CORNAMUSA": "OBOE", "BOMBARDA": "OBOE", "BOOM": "KICK",
-    "SNAP": "CLAP",
+    # 0.3.0: the web app has them too
+    "GHIRONDA": "GHIRONDA", "CORNAMUSA": "CORNAMUSA", "BOMBARDA": "BOMBARDA", "BOOM": "BOOM",
+    "SNAP": "SNAP",
 }
 ADDON_TO_WEB.update({"S_" + web: web for web in RECORDED})
 ROOMS = {"hall": "HALL", "room": "ROOM", "concert": "CONCERT", "church": "CHURCH"}
