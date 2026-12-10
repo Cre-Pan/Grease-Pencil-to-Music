@@ -2,6 +2,55 @@
 
 ## Web app (iPad)
 
+Allineata all'add-on 0.2.0.
+
+- **Effetti del livello** (*Livello → Effetti*), gli stessi 15 dell'add-on, in gruppi
+  richiudibili: *Spazio* (**Eco**), *Colore* (**Lo-fi**, **Intonazione**, **Distorsione**,
+  **Voce**, **Modulazione**), *Nuvole* (**Grani**, **Freeze**), *Ritmo* (**Ripetitore**,
+  **Gate / Tremolo**, **Stop disco**, **Varispeed**) e **Canone**. Stessi parametri e stesso
+  suono dell'add-on (verificati campione per campione), calcolati in un worker per non
+  bloccare la tavola. Valgono per l'ascolto e per tutti gli export.
+- **Voce** (strumento *Voce*, famiglia *Voci e pad*): il motore Chimera dell'add-on canta o
+  parla il **Testo** del livello, una sillaba per nota, con **Lingua**, **Donna**, **Bambino**
+  e **Vibrato**. Le parole compaiono come sottotitoli in fondo alla tavola. Serve la web app
+  installata o aperta dal sito: dove non può cantare (anteprima su claude.ai) le sue note le
+  canta il **Coro**.
+- **Stem MIDI**: l'export delle tracce aggiunge un .mid per livello accanto al suo audio,
+  nella cartella *tracce/*.
+- Effetti e Voce passano all'add-on col file .json del progetto, e ritorno.
+- Add-on: l'italiano non perde più l'ultima vocale di *ci*, *gi*, *sci*, *gli* (*baci* diceva
+  «ba») e la *s* finale di *autobus* non diventa sonora.
+- Non portati: *Dal vivo* e la grandezza del riverbero (il riverbero resta la mandata del livello).
+
+- **Cambi di tonalità** (*Preferenze → Tavola → Cambi di tonalità*, con la sua spunta), come
+  nell'add-on 0.0.62: una lista di cambi, ognuno con **Battuta** (anche 2,5 = metà della seconda),
+  **Tonica** e **Scala**. Da quella battuta il disegno cade sulla nuova scala: la stessa riga
+  suona Do sotto Do maggiore e Do♯ sotto Mi maggiore. Valgono per Quantizzata, Legato, Gesto, le
+  forme piene, l'**Armonia** (la terza sopra è minore sotto un accordo minore) e il suono che
+  senti mentre disegni; l'Ottica resta continua. Sulla tavola il nome di ogni cambio (*Lam*,
+  *Sol7*, *Re dorica*) sta accanto al numero della battuta, con una linea viola dove cambia.
+- **Accordi come scale**: *Accordo maggiore*, *Accordo minore* e *Accordo di settima*, anche come
+  scala di tutta la composizione: una linea diventa un arpeggio.
+- **Giro di accordi…**: *Pop (I–V–vi–IV)*, *Canone*, *Jazz (ii–V–I)*, *Blues in 12 battute*,
+  *Cadenza andalusa* e *Modulazioni per quinte*, sulla tonica della composizione, un accordo
+  ogni mezza battuta, battuta o due battute. Sostituisce i cambi; se il loop è troppo corto te
+  lo dice.
+- I cambi passano all'add-on col file .json del progetto, e ritorno (*Apri progetto web…* /
+  *Salva per la web app*).
+- **Premi per il vibrato** (*Preferenze → Pennello e Pencil*), come *Volume + vibrato premendo*
+  dell'add-on: lo spessore resta il volume, e dove il tratto si allarga rispetto al suo
+  spessore abituale (premi di più la Pencil) la nota prende vibrato, fino alla **Profondità del
+  vibrato** scelta. Vale per l'ascolto e per gli export audio.
+- **Controller MIDI** (*Preferenze → Controller MIDI*, Chrome ed Edge), come nell'add-on: ogni
+  comando ha il suo **Impara**: premilo e muovi una manopola, un fader o un pad. Manopole e
+  fader: **Cutoff**, **Risonanza** e **Mix** del filtro DJ (il pad XY segue), **Volume**, **Pan**
+  e **Riverbero** del livello attivo. Pad e pulsanti: **Play / Stop**, **Registra**, tipo di
+  filtro successivo, livello precedente / successivo. Un controllo fa un solo comando, la ✕ lo
+  dimentica; le note non imparate suonano lo strumento e il pedale resta il pedale. *Ascolta il
+  controller* tiene aperta la porta anche fuori dalla sezione MIDI.
+- Traduzioni: i nomi della batteria acustica e jazz (0.0.58) ora sono tradotti anche in inglese,
+  francese, spagnolo, cinese e russo.
+
 - **Filtro da DJ** in ogni livello (*Livelli → dettagli del livello*), come la modalità DJ (FX) di
   GarageBand: Spento, Passa basso, Passa alto o Passa banda, e un **pad XY** disegnato dove X è il
   Cutoff (da 20 Hz a 20 kHz) e Y la Risonanza. Trascinando sul pad il suono cambia mentre ti
@@ -397,6 +446,37 @@
   l'altro, e una linea separa le famiglie vicine; anche il menu per aggiungere una percussione al
   beat mostra i gruppi. Nomi degli strumenti e dei gruppi tradotti in inglese, francese, spagnolo,
   russo e cinese (anche quelli della batteria acustica, che mancavano).
+
+## Add-on (prossima versione)
+
+- **Tolto l'export video (.mp4)** da *Proprietà → Output → Musica* e da *File → Esporta*:
+  il video si fa a mano, con il render di Blender. Restano WAV, MP3, MIDI e gli stem.
+- **Primo calcolo fino a 2,5 volte più veloce con la Voce**: la Voce di tutti i livelli
+  comincia a cantare subito, su altri thread, mentre gli altri strumenti vengono
+  sintetizzati. Una composizione di 300 tratti passa da 8,4 a 4,3 s, una di 1200 tratti
+  (un minuto) da 23 a 15 s, una scena con 12 composizioni da 52 a 21 s.
+- Ricalcolare una Voce già cantata (cambiando un altro livello, il volume, un effetto) passa
+  da 3,3 s a 0,15 s in un brano di un minuto: le frasi già cantate sono ricordate già
+  convertite a 44,1 kHz, e la curva del volume dallo spessore non costa più 2 s.
+- **File grandi più stabili e reattivi** (provato con l'interfaccia di Blender 5.3 e 5.2 LTS su
+  due composizioni da 16 livelli e 1500 tratti, con la Voce su 4 livelli ciascuna: modifiche,
+  12 undo e 12 redo, play durante gli undo, Shift+D, salva e riapri, senza crash né errori):
+  - le cache del suono si riempivano per numero di voci invece che per memoria, e due
+    composizioni grandi si scacciavano a vicenda: ogni modifica ricantava la Voce e
+    risintetizzava tutti i tratti. Ora un livello nuovo passa da 63 a 3 s, l'eco di un livello
+    da 23 a 1,5 s, nascondere un livello da 16 a 3 s, il suono dopo 12 undo da 81 a 13-17 s. La
+    Voce è tenuta in cache mono (metà memoria) e la stanza del master in float32;
+  - aggiungere un livello, Shift+D, entrare e uscire da Draw o eliminare un oggetto facevano
+    ricalcolare tutte le composizioni della scena, una dopo l'altra (Blender le segnala tutte
+    come cambiate): ora si ricalcola solo quella cambiata, e la composizione modificata non
+    aspetta più in coda dietro alle altre;
+  - dopo qualche undo/redo la clip di un livello nascosto poteva puntare a un file già
+    cancellato e l'add-on la considerava un suono mancante: è muta, ora va bene così (quando
+    il livello torna visibile viene ricalcolato).
+  - Sviluppo: `tools/stress_gui.py` ripete questa prova con l'interfaccia di Blender (Xvfb).
+- Filtri dei synth, percussioni e ambienti più veloci: le FFT hanno lunghezze "comode"
+  (una nota lunga un numero primo di campioni costava fino a 6 volte di più). Il suono è
+  lo stesso, salvo le code dei filtri che non tornano più all'inizio della nota.
 
 ## 0.2.0
 

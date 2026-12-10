@@ -367,10 +367,12 @@ def _lowpass(signal, sample_rate, cutoff):
     """Gentle (4th order magnitude) lowpass in the frequency domain."""
     if cutoff >= sample_rate / 2:
         return signal
-    spectrum = np.fft.rfft(signal)
-    freqs = np.fft.rfftfreq(len(signal), 1.0 / sample_rate)
+    n = len(signal)
+    size = music.fast_length(n)  # padded with silence: a fast FFT length
+    spectrum = np.fft.rfft(signal, size)
+    freqs = np.fft.rfftfreq(size, 1.0 / sample_rate)
     spectrum *= 1.0 / (1.0 + (freqs / max(cutoff, 1.0)) ** 4)
-    return np.fft.irfft(spectrum, n=len(signal))
+    return np.fft.irfft(spectrum, n=size)[:n]
 
 
 def _poly_blep(t, dt):
@@ -420,10 +422,11 @@ def _drum(n, sample_rate, pitch, rng):
     t = np.arange(n) / sample_rate
     center = float(music.midi_to_freq(pitch)) * 2.0
     noise = rng.uniform(-1.0, 1.0, n)
-    spectrum = np.fft.rfft(noise)
-    freqs = np.maximum(np.fft.rfftfreq(n, 1.0 / sample_rate), 1.0)
+    size = music.fast_length(n)
+    spectrum = np.fft.rfft(noise, size)
+    freqs = np.maximum(np.fft.rfftfreq(size, 1.0 / sample_rate), 1.0)
     spectrum *= np.exp(-(np.log2(freqs / center) ** 2) / 2.0)
-    shaped = np.fft.irfft(spectrum, n=n)
+    shaped = np.fft.irfft(spectrum, n=size)[:n]
     shaped /= max(np.max(np.abs(shaped)), 1e-9)
     tau = 0.04 + 0.16 * np.clip((84 - pitch) / 48.0, 0.0, 1.0)
     body = shaped * np.exp(-t / tau)
@@ -439,9 +442,11 @@ def _drum(n, sample_rate, pitch, rng):
 
 def _shape(signal, sample_rate, gain_fn):
     """Multiply the spectrum by ``gain_fn(frequencies)``."""
-    spectrum = np.fft.rfft(signal)
-    freqs = np.maximum(np.fft.rfftfreq(len(signal), 1.0 / sample_rate), 1.0)
-    return np.fft.irfft(spectrum * gain_fn(freqs), n=len(signal))
+    n = len(signal)
+    size = music.fast_length(n)  # padded with silence: a fast FFT length
+    spectrum = np.fft.rfft(signal, size)
+    freqs = np.maximum(np.fft.rfftfreq(size, 1.0 / sample_rate), 1.0)
+    return np.fft.irfft(spectrum * gain_fn(freqs), n=size)[:n]
 
 
 def _highpass(signal, sample_rate, cutoff):

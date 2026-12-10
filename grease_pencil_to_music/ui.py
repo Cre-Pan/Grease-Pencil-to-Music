@@ -1383,7 +1383,6 @@ def draw_export(layout):
     for fmt in ("WAV", "MP3", "MIDI"):
         op = row.operator("gp2m.export", text=f"{fmt} stem", icon="NLA")
         op.format, op.stems = fmt, True
-    layout.operator("gp2m.export_video", text="Video (.mp4)", icon="FILE_MOVIE")
     layout.operator("gp2m.export_web", text="Web app (.json)", icon="URL")
 
 
@@ -1787,8 +1786,6 @@ def draw_export_menu(self, _context):
     op = self.layout.operator("gp2m.export", text="Composizione musicale, un file per livello (stem)",
                               icon="NLA")
     op.format, op.stems = "WAV", True
-    self.layout.operator("gp2m.export_video", text="Composizione musicale, video (.mp4)",
-                         icon="FILE_MOVIE")
 
 
 # --- Sequencer sidebar: the groups (Ctrl+G) ------------------------------------------

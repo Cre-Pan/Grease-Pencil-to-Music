@@ -24,6 +24,7 @@ import contextlib
 import gzip
 import hashlib
 import json
+import math
 import os
 import pathlib
 import re
@@ -33,7 +34,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from . import italian
+from . import italian, music
 
 IDENT = "VOICE"  # the instrument (synth.INSTRUMENTS)
 FOLDER = pathlib.Path(__file__).resolve().parent / "chimera"
@@ -241,6 +242,10 @@ def shutdown():
         _engine, _engine_error = None, None
     with _spares_lock:
         _spares.clear()
+        pools = list(_pool)
+        _pool.clear()
+    for pool in pools:
+        pool.shutdown(wait=False, cancel_futures=True)
     _takes.clear()
 
 
@@ -535,7 +540,9 @@ def lyric_blocks(notes, windows, settings):
 
 PRE_ROLL = 0.25  # s of rest before a take's first gesture (the throat starts from rest)
 WORKERS = min(4, max(1, (os.cpu_count() or 2) - 1))  # takes sung at the same time
-TAKES_MAX = ENGINE_RATE * 240  # samples of takes kept (about 46 MB)
+# Samples of takes kept (about 184 MB): 240 s were less than the Voce of two large
+# compositions (8 layers of 30 s), so a change sang everything again.
+TAKES_MAX = ENGINE_RATE * 960
 _takes = collections.OrderedDict()  # key -> float32 audio at ENGINE_RATE (least recent first)
 _takes_size = [0]
 
@@ -562,26 +569,60 @@ def _shifted(plans, start):
     return [[dict(g, t0=g["t0"] - start, t1=g["t1"] - start) for g in plan] for plan in plans]
 
 
-def _sing_take(plans, seconds, female, child):
-    """One take, its times from 0: cached by what it sings, not by where (a phrase moved in
-    time is not sung again)."""
+def _sing_take(plans, seconds, female, child, sample_rate=ENGINE_RATE):
+    """One take, its times from 0, at ``sample_rate``: cached by what it sings, not by
+    where (a phrase moved in time is not sung again, nor resampled)."""
     digest = hashlib.blake2b(digest_size=16)
     for plan in plans:
         digest.update(encode_gestures(plan))
-    key = (digest.hexdigest(), round(seconds, 6), float(female), float(child))
+    key = (digest.hexdigest(), round(seconds, 6), float(female), float(child), sample_rate)
     with _spares_lock:
         found = _takes.get(key)
         if found is not None:
             _takes.move_to_end(key)
             return found
     with _borrowed() as eng:
-        audio = eng.render(plans, seconds, ENGINE_RATE, female, child)
+        audio = eng.render(plans, _take_seconds(seconds, sample_rate), ENGINE_RATE, female,
+                           child)
+    if sample_rate != ENGINE_RATE:
+        # Each take alone: it starts and ends at rest, and a short FFT is much cheaper
+        # than one over the whole layer (which also had to be done again for every change).
+        audio = _resample(audio, ENGINE_RATE, sample_rate)
     with _spares_lock:
         _takes[key] = audio
         _takes_size[0] += len(audio)
         while _takes_size[0] > TAKES_MAX and len(_takes) > 1:
             _takes_size[0] -= len(_takes.popitem(last=False)[1])
     return audio
+
+
+def _take_seconds(seconds, sample_rate):
+    """``seconds``, a little longer (the voice is at rest by then) so that the take and
+    its resampling to ``sample_rate`` both have a fast FFT length: an FFT as long as a
+    take with a large prime factor took longer than singing it."""
+    if sample_rate == ENGINE_RATE:
+        return seconds
+    common = math.gcd(ENGINE_RATE, int(sample_rate))
+    step_in, step_out = ENGINE_RATE // common, int(sample_rate) // common
+    m = max(1, math.ceil(round(seconds * ENGINE_RATE) / step_in))
+    for _ in range(4096):
+        if music.fast_length(m * step_in) == m * step_in \
+                and music.fast_length(m * step_out) == m * step_out:
+            return m * step_in / ENGINE_RATE
+        m += 1
+    return seconds
+
+
+_pool = []  # the threads that sing the takes, shared by every layer singing at once
+
+
+def _take_pool():
+    """WORKERS threads for the takes, whoever asks (several layers can sing at the same
+    time: they share these threads, so there are never more than WORKERS wasm voices)."""
+    with _spares_lock:
+        if not _pool:
+            _pool.append(concurrent.futures.ThreadPoolExecutor(WORKERS, "Doodle Music take"))
+        return _pool[0]
 
 
 def render(plans, end, settings, sample_rate):
@@ -593,23 +634,21 @@ def render(plans, end, settings, sample_rate):
     throat (the vibrato's jitter, the breath noise) are a different take."""
     seconds = end + TAIL
     engine()  # made once, before the threads
-    count = max(0, int(round(seconds * ENGINE_RATE)))
+    count = max(0, int(round(seconds * sample_rate)))
     audio = np.zeros(count, dtype=np.float32)
     parts = [(start, _shifted([plans[i] for i in indices], start), stop - start)
              for start, stop, indices in takes(plans, seconds)]
-    sing = lambda part: _sing_take(part[1], part[2], settings.female, settings.child)  # noqa
+    sing = lambda part: _sing_take(part[1], part[2], settings.female, settings.child,  # noqa
+                                   sample_rate)
     if len(parts) > 1 and WORKERS > 1:
-        with concurrent.futures.ThreadPoolExecutor(min(WORKERS, len(parts))) as pool:
-            sung = list(pool.map(sing, parts))
+        sung = list(_take_pool().map(sing, parts))
     else:
         sung = [sing(part) for part in parts]
     for (start, _plans, _length), take in zip(parts, sung):
-        at = int(round(start * ENGINE_RATE))
+        at = int(round(start * sample_rate))
         length = min(len(take), count - at)
         if length > 0:
             audio[at:at + length] += take[:length]
-    if sample_rate != ENGINE_RATE:
-        audio = _resample(audio, ENGINE_RATE, sample_rate)
     lead = int(round(LEAD * sample_rate))
     return audio[:lead], audio[lead:]
 
@@ -643,7 +682,18 @@ def velocity_gain(notes, sample_rate, count):
     if not known.any():
         return gain
     index = np.arange(count)
-    level = np.interp(index, index[known], level[known]).astype(np.float32)
-    window = max(1, int(0.03 * sample_rate))
-    kernel = np.ones(window, dtype=np.float32) / window
-    return np.convolve(level, kernel, mode="same").astype(np.float32)
+    level = np.interp(index, index[known], level[known])
+    return moving_average(level, max(1, int(0.03 * sample_rate)))
+
+
+def moving_average(signal, window):
+    """``np.convolve(signal, np.ones(window) / window, mode="same")`` as a running sum:
+    the same curve, in a time that does not grow with the window."""
+    count = len(signal)
+    if window <= 1 or not count:
+        return np.asarray(signal, dtype=np.float32)
+    total = np.concatenate(([0.0], np.cumsum(signal, dtype=np.float64)))
+    half = (window - 1) // 2  # "same" keeps the middle of the full convolution
+    upper = np.minimum(np.arange(count) + half + 1, count)
+    lower = np.maximum(np.arange(count) + half + 1 - window, 0)
+    return ((total[upper] - total[lower]) / window).astype(np.float32)

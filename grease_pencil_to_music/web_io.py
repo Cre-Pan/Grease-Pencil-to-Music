@@ -122,6 +122,11 @@ def import_project(context, path):
     s.root = music.NOTE_NAMES[project.root]
     s.time_grid = project.grid
     s.room = project.room
+    s.key_changes.clear()
+    for bar, scale, root in project.key_changes:
+        item = s.key_changes.add()
+        item.bar, item.scale, item.root = bar, scale, music.NOTE_NAMES[root]
+    s.use_key_changes = project.use_key_changes
     # Place the strokes on the board of this composition (its row height and width).
     project = web_project.parse(text, available, s.row_height, s.seconds_width)
 
@@ -166,7 +171,8 @@ def import_project(context, path):
                 settings.filter_resonance = layer.filter["res"]
                 settings.filter_mix = layer.filter["mix"]
                 settings.use_filter = True
-            for key, value in layer.mods.items():
+            # modifiers, then the effects and the Voce (the add-on's own names)
+            for key, value in {**layer.mods, **layer.fx, **layer.voice}.items():
                 try:
                     setattr(settings, key, value)
                 except (AttributeError, TypeError, ValueError):
@@ -216,7 +222,10 @@ def collect_project(comp, scene):
                           row_height=s.row_height, seconds_width=s.seconds_width)
     project = web_project.Project(name=comp.name, board=b, scale=s.scale,
                                   root=music.NOTE_NAMES.index(s.root), grid=s.time_grid,
-                                  room=s.room)
+                                  room=s.room,
+                                  key_changes=[(c.bar, c.scale, music.NOTE_NAMES.index(c.root))
+                                               for c in s.key_changes],
+                                  use_key_changes=bool(s.use_key_changes))
     gp = comp.data
     materials = list(gp.materials)
     sound_keys = {}

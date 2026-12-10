@@ -356,83 +356,6 @@ def test_stem_paths_are_numbered_and_distinct(addon):
                                                      "03 a b.wav"]
 
 
-def test_video_framing(comp):
-    video = sub("video")
-    box = video.content_box(comp)
-    x0, x1, z0, z1 = box
-    assert x0 < 0.0 < comp.gp2m.length * comp.gp2m.seconds_width <= x1 and z0 < 0.0 < z1
-    assert video.frame_size(box, "16:9", 1080) == (1920, 1080)
-    assert video.frame_size(box, "9:16", 720) == (720, 1280)
-    width, height = video.frame_size(box, "BOARD", 720)
-    assert height == 720 and width % 2 == 0 and width > height
-    # The whole board fits the frame whatever its shape.
-    for aspect in ("16:9", "1:1", "9:16", "BOARD"):
-        pixels = video.frame_size(box, aspect, 720)
-        scale = video.ortho_scale(box, pixels)
-        ratio = pixels[0] / pixels[1]
-        shown = (scale, scale / ratio) if ratio >= 1 else (scale * ratio, scale)
-        assert shown[0] >= x1 - x0 and shown[1] >= z1 - z0
-    scene = bpy.context.scene
-    start, end = video.frame_range(comp, scene)
-    fps = scene.render.fps / scene.render.fps_base
-    assert start == scene.frame_start and end - start + 1 == round(comp.gp2m.length * fps)
-
-
-def test_video_settings_are_put_back(comp, tmp_path):
-    video = sub("video")
-    scene = bpy.context.scene
-    before = (scene.camera, scene.frame_start, scene.frame_end, scene.render.resolution_x,
-              scene.render.use_sequencer, scene.render.image_settings.file_format,
-              scene.render.filepath, scene.render.engine)
-    objects, scenes = set(bpy.data.objects), set(bpy.data.scenes)
-    job = video.VideoJob(comp, scene, str(tmp_path / "v.mp4"), "1:1", "720")
-    job.setup_frames()
-    assert scene.camera.data.type == "ORTHO" and scene.camera is not before[0]
-    assert (scene.render.resolution_x, scene.render.resolution_y) == (720, 720)
-    assert not scene.render.use_sequencer  # else Blender renders the Sequencer
-    job.cleanup()
-    assert (scene.camera, scene.frame_start, scene.frame_end, scene.render.resolution_x,
-            scene.render.use_sequencer, scene.render.image_settings.file_format,
-            scene.render.filepath, scene.render.engine) == before
-    assert set(bpy.data.objects) == objects and set(bpy.data.scenes) == scenes
-    assert not os.path.exists(job.folder)
-
-
-def test_export_video_has_the_moving_playhead_and_the_sound(comp, tmp_path):
-    video, engine = sub("video"), sub("engine")
-    scene = bpy.context.scene
-    comp.gp2m.length = 1.0
-    add_stroke(comp, 0, line(comp, 0.1, 0.9, 60))
-    engine.regenerate(comp, scene)
-    engine.wait_background()
-    frames = []
-    job = video.VideoJob(comp, scene, str(tmp_path / "v.mp4"), "16:9", "120")
-    original = job.end_frames
-
-    def keep_frames():  # look at two frames before they are deleted
-        files = job.frame_files()
-        frames.extend(bpy.data.images.load(os.path.join(job.folder, files[i]))
-                      for i in (0, len(files) - 1))
-        for image in frames:
-            image.pixels[0]  # read now: the files go away
-        return original()
-    job.end_frames = keep_frames
-    job.run_blocking()
-    path = tmp_path / "v.mp4"
-    assert path.stat().st_size > 1000 and path.read_bytes()[4:8] == b"ftyp"
-    fps = scene.render.fps / scene.render.fps_base
-    assert not os.path.exists(job.folder) and job.frames == round(fps)
-    import aud
-    sound = aud.Sound(str(path)).data()
-    assert np.abs(sound).max() > 0.05  # the scene's sound is in the video
-    assert scene.render.use_sequencer and scene.camera is not None
-    assert not any(s.name.startswith("Doodle Music") for s in bpy.data.scenes)
-    first, last = (np.array(image.pixels[:]) for image in frames)
-    if np.ptp(first) < 1e-3:  # bpy with no GPU (e.g. no Vulkan driver) draws nothing
-        pytest.skip("Blender here cannot draw: VK_ICD_FILENAMES=<lavapipe icd.json>")
-    assert np.abs(first - last).max() > 0.2  # the playhead moved
-
-
 def test_board_rebuild_follows_settings(comp):
     board = sub("board")
     add_stroke(comp, 0, line(comp, 1.0, 2.0, 60))
@@ -2898,6 +2821,68 @@ def test_strips_given_back_an_older_file_are_written_again(comp, tmp_path, per_l
     assert bpy.path.abspath(engine.find_strip(scene, comp).sound.filepath) != stale
     comp.gp2m.auto_update = True
 
+
+
+def test_hidden_layer_keeps_the_file_undo_gives_back(comp, tmp_path):
+    """A hidden layer keeps its clip, muted, with the file of its last sound. After a few
+    Ctrl+Z / Ctrl+Shift+Z it is the file of that step, not the last one written, or a
+    file already deleted: muted, it plays nothing either way, and it is rendered again
+    when the layer is heard."""
+    engine, board = sub("engine"), sub("board")
+    scene = bpy.context.scene
+    comp.gp2m.layer_channels = True
+    add_stroke(comp, 0, line(comp, 0.5, 2.0, 60))
+    add_stroke(comp, 1, line(comp, 0.5, 2.0, 64))
+    engine.regenerate(comp, scene, force=True)
+    hidden = board.user_layers(comp.data)[1]
+    hidden.hide = True
+    engine.regenerate(comp, scene)
+    assert hidden.name in engine.silent_layers(comp)
+    strip = engine.layer_strips(scene, comp)[hidden.name]
+    older = str(tmp_path / "older.wav")
+    engine.write_audio(older, np.zeros((100, 2), np.float32), 44100)
+    strip.sound.filepath = older  # what undo / redo does
+    assert engine.sound_files_ok(comp, scene)
+    os.remove(older)  # deleted (the oldest files go)
+    assert engine.sound_files_ok(comp, scene)
+    hidden.hide = False  # heard again: it gets its sound
+    assert not engine.sound_files_ok(comp, scene)
+    engine.regenerate(comp, scene)
+    assert engine.sound_files_ok(comp, scene)
+    strip = engine.layer_strips(scene, comp)[hidden.name]
+    assert not strip.mute and engine._strip_file_ok(strip)
+
+
+def test_a_composition_that_did_not_change_is_not_rendered_again(comp):
+    """Blender reports every drawing as changed when it rebuilds its relations (a layer
+    added to another composition, Shift+D, a mode change): a composition whose strokes
+    and settings are those of its sound is not rendered again."""
+    engine, handlers = sub("engine"), sub("handlers")
+    scene = bpy.context.scene
+    add_stroke(comp, 0, line(comp, 0.5, 2.0, 60))
+    handlers.mark_dirty(comp)
+    handlers.flush()
+    stats = engine.state(comp)["stats"]
+    assert engine.unchanged(comp, scene)
+    handlers.mark_dirty(comp, strokes_only=True)  # what a relations update looks like
+    handlers.flush()
+    assert engine.state(comp)["stats"] is stats  # not rendered
+    add_stroke(comp, 1, line(comp, 1.0, 2.5, 64))  # a real change
+    assert not engine.unchanged(comp, scene)
+    handlers.mark_dirty(comp, strokes_only=True)
+    handlers.flush()
+    assert engine.state(comp)["stats"] is not stats
+    stats = engine.state(comp)["stats"]
+    comp.material_slots[1].material.gp2m_volume = 0.5  # an instrument of the strokes
+    assert not engine.unchanged(comp, scene)
+    comp.material_slots[1].material.gp2m_volume = 1.0
+    assert engine.unchanged(comp, scene)
+    sub("board").user_layers(comp.data)[2].hide = True  # a layer silenced
+    assert not engine.unchanged(comp, scene)
+    sub("board").user_layers(comp.data)[2].hide = False
+    handlers.mark_dirty(comp)  # any other change renders, whatever it is
+    handlers.flush()
+    assert engine.state(comp)["stats"] is not stats
 
 def _only(comp):
     engine = sub("engine")

@@ -11,12 +11,11 @@ import bpy
 from . import (copy_select, dj_pad, draw_sound, fonttext, handlers, help, icons,  # noqa: F401
                keyboard, midi_control, midi_import, midi_input, operators, perform, prefs, props, rig, samples,
                seqsync, table,
-               theme, timeline, ui, video, voice, web_io)
+               theme, timeline, ui, voice, web_io)
 
 _classes = (props.classes + prefs.classes + help.classes + operators.classes + midi_import.classes
             + keyboard.classes + timeline.classes + rig.classes + table.classes + ui.classes
-            + web_io.classes + perform.classes + dj_pad.classes + midi_control.classes
-            + video.classes)
+            + web_io.classes + perform.classes + dj_pad.classes + midi_control.classes)
 
 
 def register():

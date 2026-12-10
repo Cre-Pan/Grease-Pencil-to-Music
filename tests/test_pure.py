@@ -1244,6 +1244,30 @@ def test_cache_is_limited_in_memory():
     assert cache.bytes == 440
 
 
+
+def test_mono_buffers_are_summed_on_both_channels():
+    mono = np.array([1.0, 2.0, 3.0], dtype=np.float32)
+    out = mixer._sum([(-1, mono), (2, np.ones((2, 2), np.float32))], 4, loop=True)
+    assert out.tolist() == [[2.0, 2.0], [3.0, 3.0], [1.0, 1.0], [2.0, 2.0]]
+
+
+def test_caches_are_limited_by_memory_not_by_a_few_entries():
+    """Two compositions of 1500 strokes and 16 layers each: the entries must not run out
+    before the memory does, or each render pushes the other composition out."""
+    assert mixer._stroke_cache.size >= 2 * 1500 and mixer._interp_cache.size >= 2 * 1500
+    for cache in (mixer._layer_cache, mixer._linear_cache):
+        assert cache.size >= 2 * 16
+
+
+def test_master_room_of_a_stem_is_cached_in_float32():
+    mixer.clear_cache()
+    settings = mixer.MasterFx(enabled=True, ambience=0.25, room="HALL")
+    stem = np.random.default_rng(0).normal(0, 0.1, (4096, 2)).astype(np.float32)
+    mixer.finish_stems([stem, stem * 0.5], SR, settings, True, want_stems=True,
+                       keys=["a", "b"])
+    assert mixer._linear_cache.data
+    assert all(value[0].dtype == np.float32 for value, _w in mixer._linear_cache.data.values())
+
 # --- sound while drawing (draw_sound, pure part) -----------------------------------
 
 def test_draw_sound_tracker_follows_the_growing_stroke():
@@ -1388,6 +1412,26 @@ def test_web_beat_follows_swing_and_the_ab_chain():
     # Bar 1 = A (kick), bar 2 = B (snare on the swung second 16th), bar 3 rests, bar 4 = A.
     assert hits == [(0.0, "KICK", 1.0), (4.25 + 0.0625, "SNARE", 0.7), (12.0, "KICK", 1.0)]
     assert web_project.beat_hits({**beat, "on": False}, bars=4) == []
+
+
+def test_web_key_changes_go_both_ways():
+    import json
+    available = set(synth.INSTRUMENT_BY_ID)
+    keys = [{"bar": 1, "scale": "CHORD_MAJOR", "root": 0}, {"bar": 2.5, "scale": "CHORD_MINOR", "root": 9},
+            {"bar": 3, "scale": "PENTA", "root": 7}, {"bar": "x", "scale": "NOPE", "root": 14}, "junk"]
+    project = web_project.parse(_web(keys=keys, keysOn=True), available)
+    assert project.use_key_changes
+    assert project.key_changes == [(1.0, "CHORD_MAJOR", 0), (2.5, "CHORD_MINOR", 9),
+                                   (3.0, "PENTA_MAJOR", 7), (1.0, "MAJOR", 2)]
+    state = json.loads(web_project.dump(project))["state"]
+    assert state["keysOn"] is True
+    assert state["keys"][1] == {"bar": 2.5, "scale": "CHORD_MINOR", "root": 9}
+    assert state["keys"][2]["scale"] == "PENTA"
+    # off in the file, or no changes: off in the add-on, and nothing written back
+    assert not web_project.parse(_web(keys=keys, keysOn=False), available).use_key_changes
+    plain = web_project.parse(_web(), available)
+    assert plain.key_changes == [] and not plain.use_key_changes
+    assert "keys" not in json.loads(web_project.dump(plain))["state"]
 
 
 def test_web_instruments_fall_back_when_the_addon_lacks_them():
@@ -2410,6 +2454,42 @@ def test_web_filter_round_trip():
     assert [layer.filter for layer in again.layers] == [a.filter, None, c.filter]
 
 
+def test_web_effects_and_voice_round_trip():
+    import json
+    available = set(synth.INSTRUMENT_BY_ID)
+    fx = {"use_echo": True, "delay_beats": 0.5, "use_pitch": True, "pitch_shift": 99,
+          "use_modulation": True, "mod_kind": "NOPE", "use_canon": True, "canon_voices": 0,
+          "use_lofi": False, "lofi": 0.9, "use_grain": "yes"}
+    voice = {"text": "Fra Martino", "mode": "SPEAK", "lang": "EN", "female": 2, "vibrato": "x"}
+    text = _web(layers=[{"id": "a", "name": "A", "fx": fx, "voice": voice}, {"id": "b", "name": "B"}],
+                strokes=[{"id": "s", "layer": "a", "inst": "VOICE", "pts": [[0, 60, 1, 0], [1, 60, 1, 9]]}])
+    project = web_project.parse(text, available)
+    a, b = project.layers
+    assert a.fx == {"use_echo": True, "delay_mix": 0.3, "delay_beats": 0.5, "delay_feedback": 0.35,
+                    "use_modulation": True, "mod_kind": "CHORUS", "mod_mix": 0.5, "mod_rate": 0.6,
+                    "mod_depth": 0.6, "mod_feedback": 0.4, "use_pitch": True,
+                    "pitch_shift": 24.0, "pitch_mix": 1.0, "use_canon": True,
+                    "canon_voices": 2, "canon_delay": 4.0, "canon_transpose": 0}
+    assert a.voice == {"voice_text": "Fra Martino", "voice_mode": "SPEAK", "voice_language": "EN",
+                       "voice_female": 1.0, "voice_child": 0.0, "voice_vibrato": 35.0}
+    assert b.fx == {} and b.voice == {}
+    assert a.strokes[0].instrument == "VOICE"  # the Voce is sung by Chimera on both sides
+    state = json.loads(web_project.dump(project))["state"]
+    assert state["layers"][0]["fx"] == a.fx
+    assert state["layers"][0]["voice"] == {"text": "Fra Martino", "mode": "SPEAK", "lang": "EN",
+                                           "female": 1.0, "child": 0.0, "vibrato": 35.0}
+    assert "fx" not in state["layers"][1] and "voice" not in state["layers"][1]
+    assert state["strokes"][0]["inst"] == "VOICE"
+    # from the add-on's own settings (all of them, as props.layer_values gives them)
+    settings = {**{k: v[0] for k, v in web_project.FX_NUMBERS.items()},
+                **{k: v[0] for k, v in web_project.FX_CHOICES.items()},
+                **{k: False for k in web_project.FX_SWITCHES}, "use_gate": True,
+                "gate_shape": "PUMP", "voice_text": "", "voice_mode": "SING"}
+    assert web_project.write_fx(settings) == {"use_gate": True, "gate_depth": 1.0,
+                                              "gate_beats": 0.25, "gate_shape": "PUMP"}
+    assert web_project.write_voice(settings) is None  # a voice left as it is: nothing written
+
+
 # --- Key changes and chord progressions -----------------------------------------------
 
 def test_key_segments_and_key_at():
@@ -2636,3 +2716,20 @@ def test_web_project_with_wrong_types_is_refused_or_read():
                 pass
     project = web_project.parse(json.dumps(base), available)
     assert len(project.layers[0].strokes) == 1
+
+
+def test_fast_fft_lengths():
+    def smooth(n):  # only 2, 3, 5 and 7 as prime factors
+        for prime in (2, 3, 5, 7):
+            while n % prime == 0:
+                n //= prime
+        return n == 1
+
+    for n in (1, 2, 13, 97, 1009, 44101, 100003, 2646001):
+        size = music.fast_length(n)
+        assert size >= n and smooth(size)
+        assert not any(smooth(k) for k in range(n, size))  # the smallest
+    # The filters of the synths pad to it and give back as many samples.
+    signal = np.random.default_rng(0).standard_normal(1009)
+    assert len(synth._lowpass(signal, SR, 2000.0)) == 1009
+    assert len(synth._highpass(signal, SR, 200.0)) == 1009

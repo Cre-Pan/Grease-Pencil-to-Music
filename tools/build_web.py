@@ -62,7 +62,7 @@ self.addEventListener("activate", event => {{
     .then(keys => Promise.all(keys.filter(k => k.startsWith("gp2m-") && k !== CACHE && k !== SAMPLES).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 }});
-// The recorded instruments (~10 MB) are stored when the page asks, not while activating: a worker
+// The recorded instruments (~10 MB) and the Voce (Chimera, 2 MB) are stored when the page asks, not while activating: a worker
 // that is activating holds every request of the page (and the next launch) until it is done.
 // Each time the app starts it asks again, so whatever is missing (a dropped download) is fetched then.
 const cacheSounds = () => caches.open(SAMPLES)
@@ -75,7 +75,7 @@ self.addEventListener("message", event => {{
 self.addEventListener("fetch", event => {{
   if (event.request.method !== "GET" || new URL(event.request.url).origin !== location.origin) return;
   const path = new URL(event.request.url).pathname;
-  if (path.includes("/samples/") || path.includes("/rooms/")) {{
+  if (path.includes("/samples/") || path.includes("/rooms/") || path.includes("/chimera/")) {{
     event.respondWith(caches.open(SAMPLES).then(cache => cache.match(event.request, {{ ignoreSearch: true }})
       .then(hit => hit || fetch(event.request).then(res => {{ if (res.ok) cache.put(event.request, res.clone()); return res; }}))));
     return;
@@ -178,12 +178,17 @@ def build(out=OUT):
     icon(512, maskable=True).save(out / "icon-maskable.png")
     for size in (32, 64):
         small_icon(size).save(out / f"favicon-{size}.png")
+    # The Voce: Chimera's engine and the English dictionary, the add-on's own files (MIT, BSD)
+    chimera = ROOT / "grease_pencil_to_music" / "chimera"
+    (out / "chimera").mkdir(exist_ok=True)
+    for name in ("chimera.wasm", "cmudict.txt.gz", "LICENSE-chimera.txt", "LICENSE-cmudict.txt"):
+        shutil.copyfile(chimera / name, out / "chimera" / name)
     version = hashlib.sha256(page.encode()).hexdigest()[:12]
     # sampled instruments and reverb rooms (written next to the page by tools/build_samples.py
     # and tools/build_rooms.py), cached apart
     sounds, digest = [], hashlib.sha256()
-    for folder in ("samples", "rooms"):
-        for f in sorted((out / folder).rglob("*.mp3")) if (out / folder).exists() else ():
+    for folder, pattern in (("samples", "*.mp3"), ("rooms", "*.mp3"), ("chimera", "*.*[!t]")):
+        for f in sorted((out / folder).rglob(pattern)) if (out / folder).exists() else ():
             rel = f.relative_to(out).as_posix()
             sounds.append("./" + rel)
             digest.update(rel.encode() + f.read_bytes())

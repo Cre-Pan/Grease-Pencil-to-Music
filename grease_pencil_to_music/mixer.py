@@ -4,6 +4,7 @@
 Pure Python + NumPy: no ``bpy`` import.
 """
 
+import concurrent.futures
 import hashlib
 from collections import OrderedDict
 from dataclasses import astuple, dataclass, field, replace
@@ -114,8 +115,10 @@ def finish_stems(stems, sample_rate, settings, loop, want_stems=False, keys=None
                     linear = (linear * (scale / cached_scale) if cached_scale
                               else None)
             if linear is None:
+                # Kept in float32 like every other buffer: in float64 a layer of 30 s took
+                # 20 MB and the cache held 12 layers, fewer than one large composition.
                 linear = effects.master_linear(stem, sample_rate, settings.ambience, loop,
-                                               settings.room)
+                                               settings.room).astype(np.float32)
                 if key is not None and (cached is None or scale):
                     _linear_cache.put(key, (linear, scale))
             linears.append(linear)
@@ -303,12 +306,16 @@ class _LRU:
 
 
 MB = 1024 * 1024
-_interp_cache = _LRU(4096)
-_stroke_cache = _LRU(2048, 512 * MB)
-_layer_cache = _LRU(64, 256 * MB)
-_linear_cache = _LRU(64, 256 * MB)  # layers through the room of the master bus
+# The limits in entries are for many small values; the limits in bytes are the ones that
+# count. Entries alone (2048 strokes, 64 layers) were reached by two compositions of 1500
+# strokes and 16 layers: each render pushed the other composition out, and every change
+# rendered all its strokes again although the memory was far from full.
+_interp_cache = _LRU(32768)
+_stroke_cache = _LRU(16384, 512 * MB)
+_layer_cache = _LRU(512, 384 * MB)
+_linear_cache = _LRU(512, 384 * MB)  # layers through the room of the master bus
 _mix_cache = _LRU(4, 128 * MB)  # finished mixes (and stems) of the last renders
-_voice_cache = _LRU(256, 256 * MB)  # sung phrases of the Voce strokes (Chimera)
+_voice_cache = _LRU(1024, 256 * MB)  # sung phrases of the Voce strokes (Chimera), mono
 
 
 def clear_cache():
@@ -321,15 +328,28 @@ def clear_cache():
 
 
 class _Errors:
-    """Counts what could not be rendered; the first error of a render is printed."""
+    """Counts what could not be rendered; the first error of a render is printed
+    (``quiet``: kept for :meth:`merge` instead)."""
 
-    def __init__(self):
+    def __init__(self, quiet=False):
         self.count = 0
+        self.quiet = quiet
+        self.first = None
 
     def add(self, error, what):
         if not self.count:
-            print(f"[Doodle Music] {what} skipped: {error!r}")
+            self.first = (error, what)
+            if not self.quiet:
+                print(f"[Doodle Music] {what} skipped: {error!r}")
         self.count += 1
+
+    def merge(self, other):
+        """Count the errors of ``other`` (a quiet one) here."""
+        if other.count and not self.count:
+            self.add(*other.first)
+            self.count += other.count - 1
+        else:
+            self.count += other.count
 
 
 def _render_voices(voices, sample_rate, mapping, errors, bpm=120.0):
@@ -616,6 +636,8 @@ def _sum(rendered, length, loop=False):
     end = max([offset + len(buf) for offset, buf in rendered], default=0)
     out = np.zeros((max(end, length), 2), dtype=np.float32)
     for offset, buf in rendered:
+        if buf.ndim == 1:  # mono (the Voce): the same on both channels
+            buf = buf[:, None]
         start = max(offset, 0)
         clip = buf[start - offset:]
         out[start:start + len(clip)] += clip
@@ -670,15 +692,17 @@ def _sing(notes, windows, settings, spec, sample_rate, gain):
         pre = pre * (curve[0] if len(curve) else 1.0)
     level = np.float32(gain * synth.get_instrument(voice.IDENT).gain)
     mono = np.concatenate([pre, audio]).astype(np.float32) * level
-    return [(-len(pre), np.repeat(mono[:, None], 2, axis=1))]
+    # Mono (centred): :func:`_sum` spreads it on both channels. A stereo copy took twice
+    # the memory in the cache of the sung phrases, which then held half as many: with
+    # several large compositions the Voce was sung again at every change.
+    return [(-len(pre), mono)]
 
 
-def _render_voice(strokes, settings, spec, mapping, radius_ref, sample_rate, context_key,
-                  mode, transpose, errors):
-    """The Voce strokes of a layer. Each instrument (chain of effects) is one singer.
-
-    Returns ``(stroke keys, [(fx, rendered)], notes, lyrics)``: ``lyrics`` the
-    ``(start, end, text)`` each singer sings (see :func:`voice.lyric_blocks`)."""
+def _prepare_voice(strokes, settings, spec, mapping, radius_ref, sample_rate, context_key,
+                   mode, transpose, errors):
+    """The Voce strokes of a layer read into notes, one singer per instrument (chain of
+    effects): ``(stroke keys, notes, [(fx, cache key, sung notes, windows, gain)])``.
+    Reads the renderer's caches: Blender's thread only (the singing can go elsewhere)."""
     keys, notes, groups = [], [], {}
     for index, stroke in enumerate(strokes):
         key, interp = _interpret_stroke(stroke, spec, mapping, _voice_mode(mode), "TONAL",
@@ -686,7 +710,7 @@ def _render_voice(strokes, settings, spec, mapping, radius_ref, sample_rate, con
         keys.append(key)
         notes.extend(interp.notes)
         groups.setdefault(stroke.fx, []).append((index, key, stroke, interp))
-    parts, lyrics = [], []
+    singers = []
     for fx, members in groups.items():
         sung = [voice.SungNote(n.start, n.end, n.pitch, n.velocity, index)
                 for index, _key, _stroke, interp in members for n in interp.notes]
@@ -697,18 +721,88 @@ def _render_voice(strokes, settings, spec, mapping, radius_ref, sample_rate, con
         vkey = hashlib.blake2b(repr(([key for _i, key, _s, _n in members], settings,
                                      round(spec.bpm, 6), sample_rate,
                                      round(gain, 4))).encode(), digest_size=16).hexdigest()
+        singers.append((fx, vkey, sung, windows, gain))
+    return keys, notes, singers
+
+
+def _sing_singer(singer, settings, spec, sample_rate):
+    """``(value, error)``: one singer sung, ``value`` = ``(rendered, lyrics)``. Touches
+    no cache of the renderer: it can run on any thread."""
+    _fx, _vkey, sung, windows, gain = singer
+    try:
+        return (_sing(sung, windows, settings, spec, sample_rate, gain),
+                voice.lyric_blocks(sung, windows, settings)), None
+    except Exception as error:  # noqa: BLE001 - the other strokes still play
+        return ([], voice.lyric_blocks(sung, windows, settings)), error
+
+
+def _start_singing(singers, settings, spec, sample_rate, pool):
+    """Each singer not in the cache handed to ``pool`` (or sung now without one):
+    ``[(fx, vkey, cached value or Future or (value, error))]``."""
+    out = []
+    for singer in singers:
+        fx, vkey = singer[0], singer[1]
         value = _voice_cache.get(vkey)
+        if value is not None:
+            out.append((fx, vkey, value, None))
+        elif pool is not None:
+            out.append((fx, vkey, None, pool.submit(_sing_singer, singer, settings, spec,
+                                                    sample_rate)))
+        else:
+            out.append((fx, vkey, None, _sing_singer(singer, settings, spec, sample_rate)))
+    return out
+
+
+def _finish_singing(started, errors):
+    """``([(fx, rendered)], lyrics)`` of :func:`_start_singing`, waiting for the singers
+    still singing; the complete ones go in the cache."""
+    parts, lyrics = [], []
+    for fx, vkey, value, job in started:
         if value is None:
-            try:
-                value = (_sing(sung, windows, settings, spec, sample_rate, gain),
-                         voice.lyric_blocks(sung, windows, settings))
+            value, error = job.result() if hasattr(job, "result") else job
+            if error is None:
                 _voice_cache.put(vkey, value)
-            except Exception as error:  # noqa: BLE001 - the other strokes still play
+            else:
                 errors.add(error, "voice")
-                value = ([], voice.lyric_blocks(sung, windows, settings))
         parts.append((fx, value[0]))
         lyrics.extend(value[1])
+    return parts, lyrics
+
+
+def _render_voice(strokes, settings, spec, mapping, radius_ref, sample_rate, context_key,
+                  mode, transpose, errors):
+    """The Voce strokes of a layer. Each instrument (chain of effects) is one singer.
+
+    Returns ``(stroke keys, [(fx, rendered)], notes, lyrics)``: ``lyrics`` the
+    ``(start, end, text)`` each singer sings (see :func:`voice.lyric_blocks`)."""
+    keys, notes, singers = _prepare_voice(strokes, settings, spec, mapping, radius_ref,
+                                          sample_rate, context_key, mode, transpose, errors)
+    started = _start_singing(singers, settings, spec, sample_rate, None)
+    parts, lyrics = _finish_singing(started, errors)
     return keys, parts, notes, lyrics
+
+
+def _voice_ahead(layers, spec, mapping, radius_ref, sample_rate, context_key, pool):
+    """The Voce of every layer started at once, before any other stroke is synthesized:
+    Chimera sings on other threads (outside the GIL) while Blender's thread renders the
+    other instruments, and the voices of different layers sing at the same time.
+
+    ``{(layer index, copy): (keys, notes, started, errors)}`` for :func:`render_layers`."""
+    ahead = {}
+    for index, layer in enumerate(layers):
+        strokes = [s for s in layer.strokes if is_voice_stroke(s)]
+        if not strokes:
+            continue
+        settings = layer.voice or voice.VoiceSettings()
+        for copy in range(max(1, layer.canon_voices)):
+            errors = _Errors(quiet=True)
+            keys, notes, singers = _prepare_voice(
+                strokes, settings, spec, mapping, radius_ref, sample_rate, context_key,
+                layer.mode, copy * layer.canon_transpose, errors)
+            ahead[index, copy] = (keys, notes,
+                                  _start_singing(singers, settings, spec, sample_rate, pool),
+                                  errors)
+    return ahead
 
 
 def render_layers(layers, spec, mapping, sample_rate=44100, loop=True, master_volume=0.8,
@@ -724,9 +818,25 @@ def render_layers(layers, spec, mapping, sample_rate=44100, loop=True, master_vo
     radius_ref = interpret.full_radius(spec.row_height)
     ctx_key = context_key(spec, mapping, sample_rate)
     errors = _Errors()
+    layers = [with_modifiers(layer, spec) for layer in layers]
+    singing = voice.available() and any(is_voice_stroke(s) for layer in layers
+                                        for s in layer.strokes)
+    pool = (concurrent.futures.ThreadPoolExecutor(voice.WORKERS, "Doodle Music voice")
+            if singing else None)
+    try:
+        ahead = (_voice_ahead(layers, spec, mapping, radius_ref, sample_rate, ctx_key, pool)
+                 if singing else {})
+        return _render_layers(layers, spec, mapping, sample_rate, loop, master_volume, room,
+                              time_offset, loop_n, radius_ref, ctx_key, errors, ahead)
+    finally:
+        if pool is not None:
+            pool.shutdown(wait=True, cancel_futures=True)
+
+
+def _render_layers(layers, spec, mapping, sample_rate, loop, master_volume, room, time_offset,
+                   loop_n, radius_ref, ctx_key, errors, ahead):
     sounds = []
-    for layer in layers:
-        layer = with_modifiers(layer, spec)
+    for layer_index, layer in enumerate(layers):
         # The Voce strokes are sung by Chimera, together (a phrase), not one by one.
         voice_strokes = ([s for s in layer.strokes if is_voice_stroke(s)]
                          if voice.available() else [])
@@ -754,11 +864,16 @@ def render_layers(layers, spec, mapping, sample_rate=44100, loop=True, master_vo
             curves.extend(part_curves)
             voice_count += len(rendered)
 
-        for transpose, shift in copies:
+        for copy, (transpose, shift) in enumerate(copies):
             if voice_strokes:
-                keys, parts, part_notes, sung = _render_voice(
-                    voice_strokes, voice_settings, spec, mapping, radius_ref, sample_rate,
-                    ctx_key, layer.mode, transpose, errors)
+                if (layer_index, copy) in ahead:  # started by _voice_ahead
+                    keys, part_notes, started, early = ahead[layer_index, copy]
+                    errors.merge(early)
+                    parts, sung = _finish_singing(started, errors)
+                else:
+                    keys, parts, part_notes, sung = _render_voice(
+                        voice_strokes, voice_settings, spec, mapping, radius_ref,
+                        sample_rate, ctx_key, layer.mode, transpose, errors)
                 if not shift:  # the words of the voice (a canon repeats them: not shown)
                     lyrics.extend((start, end, text, layer.name) for start, end, text in sung)
                 stroke_keys.extend((key, shift) for key in keys)

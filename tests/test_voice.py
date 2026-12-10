@@ -5,7 +5,7 @@
 import numpy as np
 import pytest
 
-from grease_pencil_to_music import interpret, italian, mixer, synth, voice
+from grease_pencil_to_music import interpret, italian, mixer, music, synth, voice
 
 SR = 44100
 H = 0.12
@@ -48,6 +48,17 @@ def test_italian_spelling_rules():
     assert spoken("inverno") == "iɱ vˈer no"
     assert spoken("panna") == "pˈa nːa"  # a double n stays n
     assert spoken("caro") == "kˈa ro"
+
+
+def test_italian_keeps_the_last_vowel_of_ci_gi_sci_gli():
+    # Past the end of a word there is no vowel: "baci" kept only "ba", "ci" and "gli" were silent
+    # and the last s of "autobus" was voiced (0.2.1)
+    assert spoken("baci") == "bˈa tʃi"
+    assert spoken("ci") == "tʃi"  # a clitic: no stress of its own
+    assert spoken("gli") == "ʎi"  # an article: no stress of its own
+    assert spoken("sci") == "ʃˈi"
+    assert spoken("valigia") == "va lˈi dʒa"  # the i before a vowel still only softens the g
+    assert spoken("autobus") == "aw t̪o bˈus"
 
 
 def test_italian_stress_and_accents():
@@ -187,6 +198,21 @@ def test_mixer_sings_voice_strokes():
 
 
 @needs_engine
+def test_sung_phrases_are_kept_mono():
+    """The Voce is centred: its phrases are kept in the cache once, not as a stereo copy
+    (twice the memory: two large compositions pushed each other out of the cache)."""
+    mixer.clear_cache()
+    spec = interpret.BoardSpec(time_grid="OFF", length=4.0, bpm=120.0)
+    layer = mixer.LayerInput("L1", [stroke((0.0, 0.9), 21), stroke((1.0, 1.9), 24)],
+                             voice=voice.VoiceSettings(text="ciao a te"))
+    result = mixer.render([layer], spec, interpret.Mapping(), SR, loop=False)
+    sung = [value for value, _weight in mixer._voice_cache.data.values()]
+    assert sung and all(buf.ndim == 1 for rendered, _lyrics in sung for _o, buf in rendered)
+    left, right = result.audio[:, 0], result.audio[:, 1]
+    assert np.abs(left).max() > 0.02 and np.array_equal(left, right)  # on both channels
+
+
+@needs_engine
 def test_mixer_speaks():
     spec = interpret.BoardSpec(time_grid="OFF", length=4.0)
     layer = mixer.LayerInput("L1", [stroke((0.0, 2.0), 12)],
@@ -234,3 +260,43 @@ def test_lyric_blocks_never_fail_without_the_engine(monkeypatch):
     blocks = voice.lyric_blocks(notes, [], voice.VoiceSettings(text="hello world",
                                                                 language="EN"))
     assert [text for _a, _b, text in blocks] == ["hello", "world"]
+
+
+def test_velocity_curve_is_a_moving_average():
+    rng = np.random.default_rng(3)
+    for count, window in ((1000, 7), (1000, 8), (5, 3), (44100, 1323)):
+        signal = rng.random(count)
+        expected = np.convolve(signal, np.ones(window) / window, mode="same")
+        assert np.allclose(voice.moving_average(signal, window), expected, atol=1e-6)
+
+
+def test_takes_have_fast_fft_lengths():
+    for seconds in (0.37, 1.0, 2.71828, 13.1):
+        longer = voice._take_seconds(seconds, SR)
+        assert seconds <= longer < seconds * 1.04 + 0.01  # a little rest more
+        n_in = round(longer * voice.ENGINE_RATE)
+        n_out = n_in * SR // voice.ENGINE_RATE
+        assert n_out * voice.ENGINE_RATE == n_in * SR  # the resampling is exact
+        assert music.fast_length(n_in) == n_in and music.fast_length(n_out) == n_out
+    assert voice._take_seconds(1.234, voice.ENGINE_RATE) == 1.234
+
+
+@needs_engine
+def test_layers_sing_at_the_same_time_as_one_by_one(monkeypatch):
+    """The Voce of every layer is started before the other strokes (on other threads):
+    the same sound as singing each layer in turn, and a broken layer stays its own."""
+    spec = interpret.BoardSpec(time_grid="OFF", length=4.0, bpm=120.0)
+    layers = [mixer.LayerInput(name, [stroke((0.0, 0.9), row), stroke((1.0, 1.9), row + 3),
+                                      stroke((0.2, 1.5), row, instrument="SINE")],
+                               voice=voice.VoiceSettings(text=text))
+              for name, row, text in (("L1", 21, "ciao a te"), ("L2", 15, "la la"))]
+    mixer.clear_cache()
+    voice._takes.clear()
+    together = mixer.render(layers, spec, interpret.Mapping(), SR, loop=False)
+    assert together.errors == 0 and len(together.lyrics) == 4
+    mixer.clear_cache()
+    monkeypatch.setattr(mixer, "_voice_ahead", lambda *_args: {})  # each in turn, here
+    alone = [mixer.render([layer], spec, interpret.Mapping(), SR, loop=False)
+             for layer in layers]  # the takes are cached: the same voices
+    for sound, single in zip(together.layers, alone):
+        assert np.allclose(sound.audio, single.layers[0].audio, atol=1e-5)
