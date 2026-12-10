@@ -540,7 +540,9 @@ def lyric_blocks(notes, windows, settings):
 
 PRE_ROLL = 0.25  # s of rest before a take's first gesture (the throat starts from rest)
 WORKERS = min(4, max(1, (os.cpu_count() or 2) - 1))  # takes sung at the same time
-TAKES_MAX = ENGINE_RATE * 240  # samples of takes kept (about 46 MB)
+# Samples of takes kept (about 184 MB): 240 s were less than the Voce of two large
+# compositions (8 layers of 30 s), so a change sang everything again.
+TAKES_MAX = ENGINE_RATE * 960
 _takes = collections.OrderedDict()  # key -> float32 audio at ENGINE_RATE (least recent first)
 _takes_size = [0]
 

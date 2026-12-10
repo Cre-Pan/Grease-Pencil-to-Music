@@ -115,8 +115,10 @@ def finish_stems(stems, sample_rate, settings, loop, want_stems=False, keys=None
                     linear = (linear * (scale / cached_scale) if cached_scale
                               else None)
             if linear is None:
+                # Kept in float32 like every other buffer: in float64 a layer of 30 s took
+                # 20 MB and the cache held 12 layers, fewer than one large composition.
                 linear = effects.master_linear(stem, sample_rate, settings.ambience, loop,
-                                               settings.room)
+                                               settings.room).astype(np.float32)
                 if key is not None and (cached is None or scale):
                     _linear_cache.put(key, (linear, scale))
             linears.append(linear)
@@ -304,12 +306,16 @@ class _LRU:
 
 
 MB = 1024 * 1024
-_interp_cache = _LRU(4096)
-_stroke_cache = _LRU(2048, 512 * MB)
-_layer_cache = _LRU(64, 256 * MB)
-_linear_cache = _LRU(64, 256 * MB)  # layers through the room of the master bus
+# The limits in entries are for many small values; the limits in bytes are the ones that
+# count. Entries alone (2048 strokes, 64 layers) were reached by two compositions of 1500
+# strokes and 16 layers: each render pushed the other composition out, and every change
+# rendered all its strokes again although the memory was far from full.
+_interp_cache = _LRU(32768)
+_stroke_cache = _LRU(16384, 512 * MB)
+_layer_cache = _LRU(512, 384 * MB)
+_linear_cache = _LRU(512, 384 * MB)  # layers through the room of the master bus
 _mix_cache = _LRU(4, 128 * MB)  # finished mixes (and stems) of the last renders
-_voice_cache = _LRU(256, 256 * MB)  # sung phrases of the Voce strokes (Chimera)
+_voice_cache = _LRU(1024, 256 * MB)  # sung phrases of the Voce strokes (Chimera), mono
 
 
 def clear_cache():
@@ -629,6 +635,8 @@ def _sum(rendered, length, loop=False):
     end = max([offset + len(buf) for offset, buf in rendered], default=0)
     out = np.zeros((max(end, length), 2), dtype=np.float32)
     for offset, buf in rendered:
+        if buf.ndim == 1:  # mono (the Voce): the same on both channels
+            buf = buf[:, None]
         start = max(offset, 0)
         clip = buf[start - offset:]
         out[start:start + len(clip)] += clip
@@ -683,7 +691,10 @@ def _sing(notes, windows, settings, spec, sample_rate, gain):
         pre = pre * (curve[0] if len(curve) else 1.0)
     level = np.float32(gain * synth.get_instrument(voice.IDENT).gain)
     mono = np.concatenate([pre, audio]).astype(np.float32) * level
-    return [(-len(pre), np.repeat(mono[:, None], 2, axis=1))]
+    # Mono (centred): :func:`_sum` spreads it on both channels. A stereo copy took twice
+    # the memory in the cache of the sung phrases, which then held half as many: with
+    # several large compositions the Voce was sung again at every change.
+    return [(-len(pre), mono)]
 
 
 def _prepare_voice(strokes, settings, spec, mapping, radius_ref, sample_rate, context_key,

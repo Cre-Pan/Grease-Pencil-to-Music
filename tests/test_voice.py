@@ -185,6 +185,21 @@ def test_mixer_sings_voice_strokes():
 
 
 @needs_engine
+def test_sung_phrases_are_kept_mono():
+    """The Voce is centred: its phrases are kept in the cache once, not as a stereo copy
+    (twice the memory: two large compositions pushed each other out of the cache)."""
+    mixer.clear_cache()
+    spec = interpret.BoardSpec(time_grid="OFF", length=4.0, bpm=120.0)
+    layer = mixer.LayerInput("L1", [stroke((0.0, 0.9), 21), stroke((1.0, 1.9), 24)],
+                             voice=voice.VoiceSettings(text="ciao a te"))
+    result = mixer.render([layer], spec, interpret.Mapping(), SR, loop=False)
+    sung = [value for value, _weight in mixer._voice_cache.data.values()]
+    assert sung and all(buf.ndim == 1 for rendered, _lyrics in sung for _o, buf in rendered)
+    left, right = result.audio[:, 0], result.audio[:, 1]
+    assert np.abs(left).max() > 0.02 and np.array_equal(left, right)  # on both channels
+
+
+@needs_engine
 def test_mixer_speaks():
     spec = interpret.BoardSpec(time_grid="OFF", length=4.0)
     layer = mixer.LayerInput("L1", [stroke((0.0, 2.0), 12)],

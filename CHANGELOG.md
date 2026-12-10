@@ -375,6 +375,22 @@
 - Ricalcolare una Voce già cantata (cambiando un altro livello, il volume, un effetto) passa
   da 3,3 s a 0,15 s in un brano di un minuto: le frasi già cantate sono ricordate già
   convertite a 44,1 kHz, e la curva del volume dallo spessore non costa più 2 s.
+- **File grandi più stabili e reattivi** (provato con l'interfaccia di Blender 5.3 e 5.2 LTS su
+  due composizioni da 16 livelli e 1500 tratti, con la Voce su 4 livelli ciascuna: modifiche,
+  12 undo e 12 redo, play durante gli undo, Shift+D, salva e riapri, senza crash né errori):
+  - le cache del suono si riempivano per numero di voci invece che per memoria, e due
+    composizioni grandi si scacciavano a vicenda: ogni modifica ricantava la Voce e
+    risintetizzava tutti i tratti. Ora un livello nuovo passa da 63 a 3 s, l'eco di un livello
+    da 23 a 1,5 s, nascondere un livello da 16 a 3 s, il suono dopo 12 undo da 81 a 13-17 s. La
+    Voce è tenuta in cache mono (metà memoria) e la stanza del master in float32;
+  - aggiungere un livello, Shift+D, entrare e uscire da Draw o eliminare un oggetto facevano
+    ricalcolare tutte le composizioni della scena, una dopo l'altra (Blender le segnala tutte
+    come cambiate): ora si ricalcola solo quella cambiata, e la composizione modificata non
+    aspetta più in coda dietro alle altre;
+  - dopo qualche undo/redo la clip di un livello nascosto poteva puntare a un file già
+    cancellato e l'add-on la considerava un suono mancante: è muta, ora va bene così (quando
+    il livello torna visibile viene ricalcolato).
+  - Sviluppo: `tools/stress_gui.py` ripete questa prova con l'interfaccia di Blender (Xvfb).
 - Filtri dei synth, percussioni e ambienti più veloci: le FFT hanno lunghezze "comode"
   (una nota lunga un numero primo di campioni costava fino a 6 volte di più). Il suono è
   lo stesso, salvo le code dei filtri che non tornano più all'inizio della nota.

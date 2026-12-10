@@ -582,6 +582,41 @@ def _keep_info(obj, scene):
                                                       obj.gp2m.use_modifiers)}
 
 
+def inputs_signature(obj, scene):
+    """Everything a render reads, in short: the composition's settings, each audible
+    layer's settings and strokes (as digests), the instruments of the material slots.
+    None where it is not known without rendering (keyframe sections, modifiers)."""
+    s = obj.gp2m
+    if s.use_sections or s.use_modifiers:
+        return None
+    timing = fx_timing(obj, scene)
+    materials = tuple(
+        (reader.material_instrument(m), round(reader.material_gain(m), 6),
+         repr(reader.material_fx(m, timing)), reader.material_muted(m))
+        for m in (slot.material for slot in obj.material_slots))
+    layers = reader.audible_layers(obj.data)
+    return (_context_signature(obj, scene), s.layer_channels, s.length,
+            tuple(layer.name for layer in layers),
+            tuple(sorted(_layer_signatures(obj, layers, scene).items())),
+            tuple(sorted(reader.layer_fingerprints(obj, scene.frame_start, False).items())),
+            materials, tuple(sorted(silent_layers(obj))))
+
+
+def unchanged(obj, scene):
+    """True when the composition reads exactly what its sound was made from and its clips
+    still play those files: Blender reports every drawing as changed whenever it rebuilds
+    its relations (a layer added anywhere, Shift+D, a mode change, an object deleted), and
+    each composition of the scene was rendered again, one after the other, for nothing."""
+    st = state(obj)
+    known = st.get("inputs")
+    if known is None or st.get("error"):
+        return False
+    try:
+        return known == inputs_signature(obj, scene) and sound_files_ok(obj, scene)
+    except Exception:  # noqa: BLE001 - when in doubt, render
+        return False
+
+
 def plan_active_layer(obj, scene):
     """Like :func:`plan_composition` for the active layer alone, mixed with the sound
     the other layers had: ``(compute, reads)``, or ``(None, None)`` when everything
@@ -1758,9 +1793,17 @@ def sound_files_ok(obj, scene):
     if not strips:
         return False
     paths = st.get("layer_paths") or {}
+    silent = silent_layers(obj)
     for strip in strips:
         layer = strip.get(LAYER_KEY)
         path = st.get("path") if layer is None else paths.get(layer)
+        # A layer not heard keeps its clip, muted, with the file of its last sound: after
+        # Ctrl+Z / Ctrl+Shift+Z that is the file of that step, not the last one written,
+        # and on a large file it may be gone already (the oldest files are deleted).
+        # Muted, it plays nothing either way, and it is rendered again when it is heard:
+        # rendering the others again for it fixed nothing and took the whole render.
+        if layer in silent:
+            continue
         if not _strip_file_ok(strip) or not _same_file(strip, path):
             return False
     return True
@@ -2080,6 +2123,7 @@ class Job:
         self.generation = 0
         self.epoch = _epoch[0]
         self.done = False
+        self.inputs = None  # inputs_signature() when the strokes were read
 
     def current(self):
         """False when a newer render of the same composition (or a new file) came."""
@@ -2096,12 +2140,15 @@ def invalidate(name):
         _generation[name] = _generation.get(name, 0) + 1
 
 
-def prepare(obj, scene=None, force=False, only_active=False):
+def prepare(obj, scene=None, force=False, only_active=False, skip_unchanged=False):
     """Read what the render needs (Blender's thread). None when nothing must be
-    rendered (a muted composition keeps its muted clips)."""
+    rendered (a muted composition keeps its muted clips; with ``skip_unchanged``, a
+    composition whose strokes and settings are the ones of its sound)."""
     scene = scene or scene_of(obj)
     s = obj.gp2m
     if not s.is_composition:
+        return None
+    if skip_unchanged and not force and unchanged(obj, scene):
         return None
     # A render still running for this composition is old now.
     generation = _generation[obj.name] = _generation.get(obj.name, 0) + 1
@@ -2114,6 +2161,10 @@ def prepare(obj, scene=None, force=False, only_active=False):
     per_layer = s.layer_channels
     job = Job(obj, scene, force, per_layer)
     job.generation = generation
+    try:
+        job.inputs = inputs_signature(obj, scene)
+    except Exception:  # noqa: BLE001 - only the check of unchanged() is lost
+        job.inputs = None
     if only_active and per_layer and not force:
         job.fn, job.reads = plan_active_layer(obj, scene)
         job.partial = job.fn is not None
@@ -2160,7 +2211,8 @@ def apply(job):
         silent = silent_layers(obj)
         files_ok = ({name for name in strips if name not in silent}
                     == {name for name, _audio in result.stems}
-                    and all(_strip_file_ok(strip) and _same_file(strip, paths.get(name))
+                    and all(name in silent or (_strip_file_ok(strip)
+                                               and _same_file(strip, paths.get(name)))
                             for name, strip in strips.items())
                     and len(composition_strips(scene, obj)) == len(strips))
     else:
@@ -2215,10 +2267,11 @@ def apply(job):
         "only_active": job.partial,
     }
     st["error"] = None
+    st["inputs"] = job.inputs
     return result
 
 
-def regenerate(obj, scene=None, force=False, only_active=False):
+def regenerate(obj, scene=None, force=False, only_active=False, skip_unchanged=False):
     """Render the composition and update its sound strip(s).
 
     Writes nothing when the sound did not change, so it is safe to call from
@@ -2226,15 +2279,15 @@ def regenerate(obj, scene=None, force=False, only_active=False):
     only the active layer when the others can keep their sound (with
     'Un canale per livello'; otherwise, or when not possible, everything).
     """
-    job = prepare(obj, scene, force, only_active)
+    job = prepare(obj, scene, force, only_active, skip_unchanged)
     if job is None:
         return None
     return apply(run(job))
 
 
-def regenerate_safe(obj, scene=None, force=False, only_active=False):
+def regenerate_safe(obj, scene=None, force=False, only_active=False, skip_unchanged=False):
     try:
-        return regenerate(obj, scene, force, only_active)
+        return regenerate(obj, scene, force, only_active, skip_unchanged)
     except Exception as error:
         traceback.print_exc()
         state(obj)["error"] = f"{type(error).__name__}: {error}"
@@ -2298,10 +2351,10 @@ def _apply_tick():
     return APPLY_POLL if _pending else None
 
 
-def regenerate_background(obj, only_active=False):
+def regenerate_background(obj, only_active=False, skip_unchanged=False):
     """Like :func:`regenerate_safe`, with the sound computed in the worker thread."""
     try:
-        job = prepare(obj, None, False, only_active)
+        job = prepare(obj, None, False, only_active, skip_unchanged)
     except Exception as error:
         traceback.print_exc()
         state(obj)["error"] = f"{type(error).__name__}: {error}"
