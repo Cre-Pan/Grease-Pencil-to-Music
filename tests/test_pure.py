@@ -1541,7 +1541,7 @@ def test_reverb_impulse_is_computed_once():
 def test_every_web_instrument_has_its_own_addon_instrument():
     from grease_pencil_to_music import web_instruments
     available = set(synth.INSTRUMENT_BY_ID)
-    assert len(web_instruments.INSTRUMENTS) == 148  # 89 + the drum kit of 0.0.58 + 41 (0.3.0)
+    assert len(web_instruments.INSTRUMENTS) == 154  # 89 + the drum kit of 0.0.58 + 41 + Voce + 5 (0.3.0)
     for row in web_instruments.INSTRUMENTS:
         ident = web_project.addon_instrument(row["id"], available)
         if row["zones"]:  # recorded: the same recordings, not a synth stand-in

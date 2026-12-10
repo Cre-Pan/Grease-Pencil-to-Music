@@ -446,6 +446,10 @@ Allineata all'add-on 0.2.0.
   l'altro, e una linea separa le famiglie vicine; anche il menu per aggiungere una percussione al
   beat mostra i gruppi. Nomi degli strumenti e dei gruppi tradotti in inglese, francese, spagnolo,
   russo e cinese (anche quelli della batteria acustica, che mancavano).
+- **Web app**: ora ha anche Ghironda, Cornamusa e Bombarda (nei Medievali, gruppo *Ance e
+  cornamuse* per le ultime due), Cassa 808 e Schiocco di dita (nella Batteria elettronica, gruppi
+  *Cassa e rullante* e *Battimani*). Un progetto dell'add-on che li usa si apre nella web app con
+  gli stessi strumenti, e viceversa.
 
 ## Add-on (prossima versione)
 

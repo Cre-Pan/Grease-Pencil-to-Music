@@ -38,9 +38,15 @@ def _hex_rgba(value):
 
 
 def _families(html, name):
+    """[(family, ids)] of MEL_GROUPS / DRUM_GROUPS: one family a line, its groups flattened."""
     block = re.search(rf"const {name} = \[(.*?)\n\];", html, re.S).group(1)
-    return [(title, ids.replace('"', "").replace(" ", "").split(","))
-            for title, ids in re.findall(r'\["([^"]+)", \[([^\]]*)\]\]', block)]
+    out = []
+    for line in block.splitlines():
+        line = line.strip().rstrip(",")
+        if line.startswith("["):
+            title, groups = json.loads(line)
+            out.append((title, [i for _heading, ids in groups for i in ids]))
+    return out
 
 
 def _hit_length(path):
@@ -58,7 +64,7 @@ def main():
     colours = {k: _hex_rgba(light)
                for k, light in re.findall(r'(\w+): \["(#[0-9A-Fa-f]{6})"', sys_block)}
     block = re.search(r"const INSTRUMENTS = \[(.*?)\n\];", html, re.S).group(1)
-    instruments = [_js_object(line.strip().rstrip(","))
+    instruments = [_js_object(re.sub(r"\s*//.*$", "", line).strip().rstrip(","))
                    for line in block.splitlines() if line.strip().startswith("{")]
     zones = json.loads(re.search(r"const SAMPLE_ZONES = (\{.*?\});", html).group(1))
     rows = []
@@ -90,8 +96,8 @@ def main():
         lines += ["    " + line for line in text.splitlines()]
         lines[-1] += ","
     lines += [")", "", "MELODIC_FAMILIES = ("]
-    for name in ("MEL_FAMILIES", "DRUM_FAMILIES"):
-        if name == "DRUM_FAMILIES":
+    for name in ("MEL_GROUPS", "DRUM_GROUPS"):
+        if name == "DRUM_GROUPS":
             lines += [")", "", "DRUM_FAMILIES = ("]
         for title, ids in _families(html, name):
             text = pprint.pformat((title, tuple(ids)), width=95, compact=True)
