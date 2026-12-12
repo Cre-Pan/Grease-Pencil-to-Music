@@ -7643,7 +7643,7 @@ function liveStroke(layer) {
 }
 function startLive(e, layer) {
   if (ui.tabsMode === "auto") setCompact(true);
-  if (!ui.playing) play();
+  if (!ui.playing && !countInRun) countIn(() => play());  // from stop: one bar counted in; the stroke starts with the time
   liveRec = { pointer: e.pointerId, e, layer: layer.id, t0: performance.now() };
   current = liveStroke(layer.id);
   $("#btnLive").classList.add("rec");
@@ -13404,6 +13404,7 @@ $("#btnEraser").onclick = e => {
 $("#btnLive").onclick = () => {
   closePopovers(); setTool(ui.tool === "live" ? "brush" : "live");
   if (ui.tool === "live") toast("Live: appoggia la Pencil sulla tavola, il tempo scorre da solo");
+  if (ui.tool !== "live" && countInRun) cancelCountIn();
 };
 $("#btnLasso").onclick = () => { closePopovers(); setTool(ui.tool === "lasso" ? "brush" : "lasso"); if (ui.tool === "lasso") toast("Cerchia i tratti dei livelli selezionati, poi trascinali"); };
 $("#btnTransform").onclick = () => {
