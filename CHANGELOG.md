@@ -16,8 +16,10 @@ Allineata all'add-on 0.2.0.
   per la larghezza di sempre.
 - **Grip della tastiera laterale anche in Modifica MIDI**, uguale a Disegna: stessa larghezza
   in tutte e due le viste.
-- **Sopra la tastiera** solo la barretta del grip, vicina al bordo, con la pagina sopra che scende
-  fino a lei; l'ingranaggio delle impostazioni è un tasto tondo fluttuante in alto a destra.
+- **Tasto tastiera**: un tasto tondo fluttuante in basso a destra, sopra la tastiera. Un tocco
+  la fa scendere o salire con un'animazione fluida (la pagina sopra la segue), tenuto premuto (o
+  clic destro) apre le impostazioni. La stessa animazione quando si collega una tastiera MIDI e
+  quando si cambia pagina. Sopra la tastiera resta solo la barretta del grip, vicina al bordo.
 - **Tasto Sostenuto** del colore della griglia (ombra più scura), senza scritta, con i quattro angoli a supercerchio concentrici al
   bordo della tastiera. Nuova icona a calamita a U per l'aggancio.
 - **Tastiera**: i tasti seguono la finestra, con lo stesso margine sopra, sotto, ai lati e negli

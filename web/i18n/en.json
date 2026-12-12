@@ -1326,5 +1326,7 @@
  "Mostra la tastiera": "Show the keyboard",
  "Larghezza della tastiera": "Keyboard width",
  "Trascina per allargare la tastiera, tutto a sinistra per nasconderla": "Drag to widen the keyboard, all the way left to hide it",
- "Trascina a destra per mostrare la tastiera": "Drag right to show the keyboard"
+ "Trascina a destra per mostrare la tastiera": "Drag right to show the keyboard",
+ "Nascondi la tastiera": "Hide the keyboard",
+ "Tocca per mostrare o nascondere la tastiera, tieni premuto per le sue impostazioni": "Tap to show or hide the keyboard, hold for its settings"
 }

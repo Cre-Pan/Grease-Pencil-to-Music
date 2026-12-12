@@ -1326,5 +1326,7 @@
  "Mostra la tastiera": "Показать клавиатуру",
  "Larghezza della tastiera": "Ширина клавиатуры",
  "Trascina per allargare la tastiera, tutto a sinistra per nasconderla": "Перетащите, чтобы расширить клавиатуру; до упора влево, чтобы скрыть её",
- "Trascina a destra per mostrare la tastiera": "Перетащите вправо, чтобы показать клавиатуру"
+ "Trascina a destra per mostrare la tastiera": "Перетащите вправо, чтобы показать клавиатуру",
+ "Nascondi la tastiera": "Скрыть клавиатуру",
+ "Tocca per mostrare o nascondere la tastiera, tieni premuto per le sue impostazioni": "Нажмите, чтобы показать или скрыть клавиатуру; удерживайте для её настроек"
 }

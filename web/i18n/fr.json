@@ -1326,5 +1326,7 @@
  "Mostra la tastiera": "Afficher le clavier",
  "Larghezza della tastiera": "Largeur du clavier",
  "Trascina per allargare la tastiera, tutto a sinistra per nasconderla": "Faites glisser pour élargir le clavier, tout à gauche pour le masquer",
- "Trascina a destra per mostrare la tastiera": "Faites glisser vers la droite pour afficher le clavier"
+ "Trascina a destra per mostrare la tastiera": "Faites glisser vers la droite pour afficher le clavier",
+ "Nascondi la tastiera": "Masquer le clavier",
+ "Tocca per mostrare o nascondere la tastiera, tieni premuto per le sue impostazioni": "Touchez pour afficher ou masquer le clavier, maintenez pour ses réglages"
 }

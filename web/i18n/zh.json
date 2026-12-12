@@ -1326,5 +1326,7 @@
  "Mostra la tastiera": "显示键盘",
  "Larghezza della tastiera": "键盘宽度",
  "Trascina per allargare la tastiera, tutto a sinistra per nasconderla": "拖动以加宽键盘，拖到最左侧可隐藏",
- "Trascina a destra per mostrare la tastiera": "向右拖动以显示键盘"
+ "Trascina a destra per mostrare la tastiera": "向右拖动以显示键盘",
+ "Nascondi la tastiera": "隐藏键盘",
+ "Tocca per mostrare o nascondere la tastiera, tieni premuto per le sue impostazioni": "轻点以显示或隐藏键盘，长按打开其设置"
 }
