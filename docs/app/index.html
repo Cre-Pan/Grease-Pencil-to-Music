@@ -30,6 +30,11 @@ img { max-width: 100%; }
 :root {
   --top: max(12px, env(safe-area-inset-top, 0px));  /* top and bottom edge of the islands, clear of the status bar and home indicator */
   --bot: max(14px, env(safe-area-inset-bottom, 0px));
+  /* where the pages start and end: clear of the islands, with a margin around them */
+  --vt: calc(var(--top) + 76px);
+  --vb: calc(var(--bot) + 82px);
+  --vl: max(24px, env(safe-area-inset-left, 0px));
+  --vr: max(24px, env(safe-area-inset-right, 0px));
   --ground: #f2f2f7;
   --paper: #ffffff;
   --card: #ffffff;
@@ -694,8 +699,7 @@ label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; point
 
 /* Beat view */
 .scroll-view {
-  position: absolute; inset: 0; overflow-y: auto; padding-top: calc(var(--top) + 60px); padding-bottom: calc(var(--bot) + 86px);
-  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  position: absolute; inset: 0; overflow-y: auto; padding: var(--vt) var(--vr) var(--vb) var(--vl);
 }
 .wrap { max-width: 1040px; margin: 0 auto; display: grid; gap: 14px; }
 /* Short pages sit in the middle of the space between the islands; long ones scroll from the top. */
@@ -754,9 +758,11 @@ label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; point
    cell per sixteenth, bars side by side to the right as far as you want. The loop runs to the
    last hit; the bars after it show its repeats, dimmed, and tapping there makes them real. */
 .beat-stage {
-  position: absolute; left: 0; right: 0; top: 72px; bottom: 96px; overflow: auto; overscroll-behavior: contain;
-  padding: 0 max(16px, env(safe-area-inset-right, 0px)) 12px 0; scrollbar-width: thin;
+  position: absolute; left: calc(var(--vl) - 16px); right: 0; top: var(--vt); bottom: var(--vb); overflow: auto; overscroll-behavior: contain;
+  padding: 0 var(--vr) 12px 0; scrollbar-width: thin;
+  display: flex;  /* a short grid sits in the middle, a long one scrolls from its start */
 }
+.beat-stage > .beat-inner { margin: auto; }
 #app.right-stacked .beat-stage, #app.right-stacked .beat-pads-stage { right: 70px; }
 .beat-inner { --cw: 34px; --gap: 3px; --nw: 128px; display: grid; gap: 6px; width: max-content; padding-bottom: 6px; }
 .beat-row, .beat-ruler { display: flex; align-items: center; gap: 10px; position: relative; }
@@ -800,7 +806,7 @@ label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; point
 .beat-row.del .pads { opacity: 0.2; }
 /* Beat, Pad: the pads fill the screen, all of them in sight. */
 .beat-pads-stage {
-  position: absolute; top: 72px; bottom: 96px; left: max(16px, env(safe-area-inset-left, 0px)); right: max(16px, env(safe-area-inset-right, 0px));
+  position: absolute; top: var(--vt); bottom: var(--vb); left: var(--vl); right: var(--vr);
   display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 12px;
 }
 .pads-top { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
@@ -828,8 +834,7 @@ label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; point
 /* Tracce view: a timeline, headers on the left, the lanes on the right */
 .tracks-view {
   position: absolute; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 12px;
-  padding-top: calc(var(--top) + 60px); padding-bottom: calc(var(--bot) + 78px);
-  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding: var(--vt) var(--vr) var(--vb) var(--vl);
 }
 #app.right-stacked .tracks-view { padding-right: 76px; }
 .tracks-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -865,8 +870,7 @@ label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; point
 /* MIDI view */
 .midi-view {
   position: absolute; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 12px;
-  padding-top: calc(var(--top) + 60px); padding-bottom: calc(var(--bot) + 78px);
-  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding: var(--vt) var(--vr) var(--vb) var(--vl);
 }
 .roll-card { position: relative; overflow: hidden; min-height: 120px; }
 #roll { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
@@ -916,7 +920,7 @@ label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; point
 
 /* Export view: summary card (title, duration on the right, In/Out timeline, islands),
    the kind island (Immagine / Audio / Video / MIDI), one panel, the big button at the bottom. */
-.ex-scroll { padding-bottom: calc(var(--bot) + 106px); }
+.ex-scroll { padding-bottom: calc(var(--vb) + 24px); }
 .ex-wrap { max-width: 1000px; }
 .ex-card { padding: 18px; display: grid; gap: 14px; align-content: start; min-width: 0; }
 .ex-card p { font-size: 14px; color: var(--fg-2); line-height: 1.45; }
@@ -1074,8 +1078,7 @@ input.title-input { font-size: 26px !important; font-weight: 700; letter-spacing
 @media (max-width: 760px) { .cap-bl { bottom: calc(var(--bot) + 68px); } }
 /* Narrow screens: the bottom islands take two rows, so the sections leave room for both. */
 @media (max-width: 760px) {
-  .midi-view, .tracks-view { padding-bottom: calc(var(--bot) + 138px); }
-  .scroll-view { padding-bottom: calc(var(--bot) + 150px); }
+  :root { --vb: calc(var(--bot) + 148px); }
 }
 /* iPad mini and iPad in portrait: in Disegna the tools at the bottom left reach the middle,
    so the transport steps a little to the right instead of sitting on them. */
@@ -1087,7 +1090,8 @@ input.title-input { font-size: 26px !important; font-weight: 700; letter-spacing
 @media (max-width: 520px) {
   .cap-transport { left: max(16px, env(safe-area-inset-left, 0px)); transform: none; }
   .cap-time { bottom: var(--bot); }
-  .tracks-view, .scroll-view { padding-bottom: calc(var(--bot) + 78px); }
+  :root { --vb: calc(var(--bot) + 80px); --vl: max(16px, env(safe-area-inset-left, 0px)); --vr: max(16px, env(safe-area-inset-right, 0px)); --vt: calc(var(--top) + 68px); }
+  .midi-view { padding-bottom: calc(var(--bot) + 148px); }
 }
 /* Phones: when the sections still do not fit beside the File island, the logo gives way
    (About is also in Preferences › Info), then the name of the current section. */
@@ -6551,15 +6555,15 @@ function layoutDraw() {
   const narrow = innerWidth <= 760 || $("#topRight").classList.contains("stacked");
   const keyW = narrow ? 34 : 46;
   const left = side.right - r.left + 14 + keyW;
-  let right = W - 16;
+  let right = W - (innerWidth <= 520 ? 16 : 24);
   if (narrow) right = Math.min(right, tools.left - r.left - 10);
   // The grid starts below the islands at the top (with room for the ruler of seconds and bars)
   // and ends above the islands at the bottom, wherever the safe area put them.
   const rects = sel => [...document.querySelectorAll(sel)].map(el => el.getBoundingClientRect()).filter(b => b.width && b.height);
   const tops = [...rects("#topLeft > *"), ...rects(".cap-sections"), ...(narrow ? [] : rects("#topRight > *"))].map(b => b.bottom);
   const bots = rects("#transport, #editCap, #midiCap, #timeCap").map(b => b.top);
-  const top = Math.min(H * 0.35, (tops.length ? Math.max(...tops) - r.top : 58) + 30);
-  const bottom = Math.max(top + H * 0.35, (bots.length ? Math.min(...bots) - r.top : H - 70) - 14);
+  const top = Math.min(H * 0.35, (tops.length ? Math.max(...tops) - r.top : 58) + 34);
+  const bottom = Math.max(top + H * 0.35, (bots.length ? Math.min(...bots) - r.top : H - 70) - 20);
   geo = { keyW, left, right, top, bottom };
   cacheBoard(); renderInk(); syncZoomPill(); requestFrame();
 }
