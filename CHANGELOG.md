@@ -4,6 +4,18 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Tracce e Modifica MIDI, quarta passata**: tutte le tracce (MIDI, Beat, audio) hanno gli stessi
+  controlli: muto, cuffie, volume e pan (anche il beat ora ha il pan), colore, duplica, elimina.
+  Scorrere un'intestazione a destra fa scivolare tutte le tracce e mostra il mixer a sinistra, come
+  in GarageBand (a sinistra lo richiude). In basso a sinistra in *Tracce*: *Selezione*, *Matita*
+  (trascina su una riga per una clip vuota, sotto le tracce per una traccia nuova) e *Taglierino*
+  (tocca per dividere una clip, riquadra per tagliare tutte le clip ai bordi del riquadro). Tre dita
+  ripetono anche se un dito cade sulle intestazioni o sotto le tracce. In *Modifica MIDI*: gomma a
+  riquadro, taglierino per le note, pinch per lo zoom (tempo e note separati, come in *Disegna*;
+  anche rotella e Ctrl/Alt), con *Solo Pencil* le dita spostano la tavola invece di scrivere; aprire
+  una clip la inquadra. Tastiera: tasto impostazioni in alto a sinistra (larghezza dei tasti, righe,
+  nomi, scala evidenziata o solo la scala), la scritta sulle tastiere MIDI compare solo con una
+  tastiera collegata, *Sostenuto* si accende con un tocco o resta acceso solo mentre lo tieni premuto.
 - **Tracce e Modifica MIDI, terza passata**: niente più tasto della tastiera: si trascina la
   maniglia fino a quasi tutto lo schermo (oltre i 240 px va su due righe, ottave intere, le più
   alte sopra) o giù fino a farla sparire. In *Tracce* due dita annullano e tre ripetono. La tavola
