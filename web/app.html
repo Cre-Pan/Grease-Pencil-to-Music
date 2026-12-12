@@ -970,7 +970,7 @@ label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; point
 .keys-card[data-sus="off"] .sus-key { display: none; }
 .sus-key {  /* a grey key with no label, its four corners concentric with the card's (as the corner keys) */
   position: absolute; z-index: 1; top: 10px; bottom: 12px; width: var(--susw); padding: 0; border-radius: var(--kr);
-  background: color-mix(in srgb, var(--key-white) 62%, #000); box-shadow: inset 0 0 0 0.5px var(--key-edge), 0 2px 0 var(--key-edge);
+  background: var(--paper); box-shadow: inset 0 0 0 0.5px var(--frame), 0 2px 0 color-mix(in srgb, var(--paper) 55%, #000);  /* the colour of the grid, its shadow darker */
   font-size: 0; touch-action: none;
 }
 @supports (corner-shape: squircle) { .sus-key { corner-shape: squircle; } }
@@ -997,13 +997,13 @@ label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; point
    brush bar of Disegna against its edge): the grip to make it taller or shorter and the gear of its
    settings, both round buttons as everywhere else. */
 .kbd-island {
-  position: absolute; z-index: 2; bottom: calc(100% - 1px); left: 50%; transform: translateX(-50%);
-  display: flex; align-items: center; gap: 6px; padding: 7px 7px 3px; border-radius: 22px 22px 0 0;
-  background: var(--card); border: 0;  /* no outline: one piece with the keyboard */
+  position: absolute; z-index: 2; bottom: 100%; left: 50%; transform: translateX(-50%); width: 118px; height: 44px; box-sizing: border-box;
+  display: flex; align-items: center; gap: 6px; padding: 4px 7px 0;
 }
-.kbd-island::before, .kbd-island::after { content: ""; position: absolute; bottom: 0; width: 14px; height: 14px; pointer-events: none; }
-.kbd-island::before { left: -14px; background: radial-gradient(circle at 0 0, transparent 13.5px, var(--card) 14px); }
-.kbd-island::after { right: -14px; background: radial-gradient(circle at 100% 0, transparent 13.5px, var(--card) 14px); }
+/* Its shape: squircle corners concentric with the round buttons inside (17 + 7), and curves into the
+   card's top edge, the card's outline following it all the way round (drawn, as CSS cannot). */
+.keys-card .kbd-island > svg.isle { position: absolute; z-index: -1; left: -14px; bottom: 0; top: auto; width: 146px; height: 44px; min-height: 0; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; pointer-events: none; }
+.kbd-island > svg.isle .f { fill: var(--card); } .kbd-island > svg.isle .s { fill: none; stroke: var(--rim); stroke-width: 1; }
 .kb-grip { width: 64px; height: 34px; border-radius: 999px; background: var(--fill); display: grid; place-items: center; cursor: ns-resize; touch-action: none; }
 .kb-grip i { width: 30px; height: 5px; border-radius: 3px; background: var(--fg-2); opacity: 0.6; transition: opacity 0.2s, width 0.2s; }
 .kb-grip:hover i, .kb-grip.on i { opacity: 0.95; width: 38px; }
@@ -10782,6 +10782,8 @@ $("#btnKbdSet").onclick = () => { $("#btnKbdSet").setAttribute("aria-expanded", 
   const card = $(".keys-card"), sus = $("#btnSustain"), gear = $("#btnKbdSet"), status = $("#midiStatus");
   sus.className = "sus-key"; card.append(sus);
   const island = document.createElement("div"); island.className = "kbd-island";
+  const P = "M0,43.5 C11.2,43.5 14.5,41.2 14.5,30 C14.5,8.4 22.9,0.5 44.5,0.5 L101.5,0.5 C123.1,0.5 131.5,8.4 131.5,30 C131.5,41.2 134.8,43.5 146,43.5";
+  island.innerHTML = `<svg class="isle" viewBox="0 0 146 44" aria-hidden="true"><path class="f" d="${P} L146,45 L0,45 Z"/><path class="s" d="${P}"/></svg>`;
   gear.className = "kbd-gear"; gear.querySelector("span")?.remove();
   island.append($("#kbGrip"), gear); card.append(island);
   status.className = "kbd-status"; card.append(status);

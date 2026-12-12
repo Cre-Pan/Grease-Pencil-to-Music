@@ -17,8 +17,9 @@ Allineata all'add-on 0.2.0.
 - **Grip della tastiera laterale anche in Modifica MIDI**, uguale a Disegna: stessa larghezza
   in tutte e due le viste.
 - **Isola della tastiera**: il grip per alzarla e l'ingranaggio delle impostazioni stanno in una
-  piccola isola attaccata al bordo superiore della tastiera, tutti e due tondi come gli altri tasti.
-- **Tasto Sostenuto** grigio scuro, senza scritta, con i quattro angoli a supercerchio concentrici al
+  piccola isola attaccata al bordo superiore della tastiera (angoli a supercerchio, il contorno
+  della tastiera la segue con raccordi stondati), tutti e due tondi come gli altri tasti.
+- **Tasto Sostenuto** del colore della griglia (ombra più scura), senza scritta, con i quattro angoli a supercerchio concentrici al
   bordo della tastiera. Nuova icona a calamita a U per l'aggancio.
 - **Tastiera**: i tasti seguono la finestra, con lo stesso margine sopra, sotto, ai lati e negli
   angoli stondati; la barretta per alzarla e abbassarla è staccata dal bordo. La finestra delle
