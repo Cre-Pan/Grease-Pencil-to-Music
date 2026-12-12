@@ -984,7 +984,7 @@
  "Ascolta il controller": "监听控制器",
  "Porta": "端口",
  "MIDI learn": "MIDI 学习",
- "Premi Impara e muovi una manopola, un fader o un pad del controller: da lì fa quel comando. Le manopole muovono il filtro DJ (il pad XY segue), il volume, il pan e il riverbero del livello attivo; i pad e i pulsanti fanno Play / Stop, Registra, il tipo di filtro successivo e il livello precedente o successivo. Un controllo fa un solo comando, la ✕ lo dimentica. Le note non imparate suonano lo strumento. Serve Chrome o Edge: Safari su iPad non ha il MIDI.": "点按“学习”，然后转动控制器上的旋钮、推子或敲击打击垫：之后它就执行该命令。旋钮控制活动图层的 DJ 滤波器（XY 垫跟随）、音量、声像和混响；打击垫和按钮执行播放 / 停止、录制、下一个滤波器类型以及上一个或下一个图层。一个控件只做一个命令，✕ 可取消。未学习的音符演奏乐器。需要 Chrome 或 Edge：iPad 上的 Safari 不支持 MIDI。",
+ "Premi Impara e muovi una manopola, un fader o un pad del controller: da lì fa quel comando. Le manopole muovono il filtro DJ (il pad XY segue), il volume, il pan e il riverbero del livello attivo; i pad e i pulsanti fanno Play / Stop, Registra, il tipo di filtro successivo, il livello precedente o successivo e il Sostenuto sempre. Un controllo fa un solo comando, la ✕ lo dimentica. Le note non imparate suonano lo strumento. I tasti Play, Stop e Registra del controller funzionano anche senza impararli. Serve Chrome o Edge: Safari su iPad non ha il MIDI.": "点按“学习”，然后转动控制器上的旋钮、推子或敲击打击垫：之后它就执行该命令。旋钮控制活动图层的 DJ 滤波器（XY 垫跟随）、音量、声像和混响；打击垫和按钮执行播放 / 停止、录制、下一个滤波器类型、上一个或下一个图层以及始终延音。一个控件只做一个命令，✕ 可取消。未学习的音符演奏乐器。控制器的播放、停止和录制按钮无需学习也能使用。需要 Chrome 或 Edge：iPad 上的 Safari 不支持 MIDI。",
  "Cassa acustica": "原声底鼓",
  "Rullante acustico": "原声军鼓",
  "Rimshot acustico": "原声边击",
@@ -1190,5 +1190,15 @@
  "Bombarda": "邦巴德管",
  "Cassa 808": "808 底鼓",
  "Schiocco di dita": "响指",
- "Ance e cornamuse": "簧管与风笛"
+ "Ance e cornamuse": "簧管与风笛",
+ "Sostenuto sempre: le note continuano anche dopo aver lasciato il tasto, come col pedale": "始终延音：松开琴键后音符继续发声，就像踩下踏板一样",
+ "Sostenuto": "延音",
+ "Sostenuto sempre": "始终延音",
+ "Sostenuto acceso": "延音已开启",
+ "Sostenuto spento": "延音已关闭",
+ "Tasto": "按钮",
+ "Avanti": "快进",
+ "Indietro": "快退",
+ "Fine registrazione": "结束录制",
+ "Pausa": "暂停"
 }

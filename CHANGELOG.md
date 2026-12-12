@@ -4,6 +4,15 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Semitoni**: una composizione nuova parte con la scala *Cromatica*, come l'add-on, così
+  il disegno legge anche le righe dei tasti neri. Le note suonate sulla tastiera o col
+  controller MIDI restano sul tasto premuto qualunque sia la scala (prima, con *Maggiore*,
+  i tasti neri cadevano sulla nota bianca vicina e si sentiva due volte la stessa nota).
+- **Tasti Play, Stop e Registra del controller**: molte tastiere li mandano come MIDI Machine
+  Control (SysEx) o come Start / Stop, che prima venivano ignorati, così non si potevano
+  imparare. Ora funzionano anche senza impararli e si possono imparare su qualsiasi comando.
+- **Sostenuto** nella barra MIDI (e come comando del controller): le note continuano anche dopo
+  aver lasciato il tasto, come col pedale premuto, per suonare senza pedale.
 - **Effetti del livello** (*Livello → Effetti*), gli stessi 15 dell'add-on, in gruppi
   richiudibili: *Spazio* (**Eco**), *Colore* (**Lo-fi**, **Intonazione**, **Distorsione**,
   **Voce**, **Modulazione**), *Nuvole* (**Grani**, **Freeze**), *Ritmo* (**Ripetitore**,
@@ -412,6 +421,16 @@ Allineata all'add-on 0.2.0.
 - **Lista strumenti per famiglie** richiudibili (con i colori della famiglia in anteprima);
   tenendo premuto uno strumento lo senti suonare di più: un accordo arpeggiato che resta, o un
   piccolo ritmo per le percussioni.
+
+## Non ancora rilasciato
+
+- **Controller MIDI, tasti di trasporto**: Play, Stop, Pausa e Registra che mandano MIDI
+  Machine Control (SysEx) o Start / Stop ora funzionano anche senza impararli, e si possono
+  imparare su qualsiasi comando. Si apre anche la seconda porta dello stesso dispositivo
+  ("DAW", "MIDIIN2"), dove molte tastiere mandano il trasporto.
+- **Sostenuto sempre** (Preferenze → Tastiera MIDI, pannello Controller MIDI, Tab in *Suona con
+  la tastiera*, o un pulsante del controller): le note continuano dopo aver lasciato il tasto,
+  come col pedale premuto.
 
 ## 0.3.0
 

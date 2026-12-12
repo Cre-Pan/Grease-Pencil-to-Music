@@ -236,6 +236,12 @@ def _lane_pitch(comp, from_top):
     return -1 - (count - 1 - from_top)
 
 
+def _sustain_latch():
+    """*Sostenuto sempre*: released keys keep ringing, as with the pedal down."""
+    from . import prefs
+    return bool(getattr(prefs.get_prefs(), "sustain_latch", False))
+
+
 class GP2M_OT_play_keyboard(bpy.types.Operator):
     """Suona lo strumento attivo con la tastiera del PC o una tastiera MIDI (R registra)"""
 
@@ -251,6 +257,8 @@ class GP2M_OT_play_keyboard(bpy.types.Operator):
         from . import music, prefs
         style = prefs.get_prefs().note_naming
         state = "● REGISTRA" if self.recording else "R = registra"
+        latch = getattr(prefs.get_prefs(), "sustain_latch", False)
+        state += " · Tab = sostenuto " + ("●" if latch else "spento")
         midi = f" · MIDI: {self.midi.name}" if self.midi is not None else ""
         comp = bpy.data.objects.get(getattr(self, "comp_name", ""))
         if comp is not None and _rhythm(comp):
@@ -352,10 +360,18 @@ class GP2M_OT_play_keyboard(bpy.types.Operator):
         note = self.held.pop(key, None)
         if note is None:
             return
-        if self.sustain and isinstance(key, int):
+        if (self.sustain and isinstance(key, int)) or _sustain_latch():
             self.sustained[key] = note
+            while len(self.sustained) > 32:  # the oldest stop: no endless pile of voices
+                self._end_note(context, comp, *self.sustained.pop(next(iter(self.sustained))))
             return
         self._end_note(context, comp, *note)
+
+    def _release_sustained(self, context, comp, computer_only=False):
+        for key in list(self.sustained):
+            if computer_only and isinstance(key, int):
+                continue
+            self._end_note(context, comp, *self.sustained.pop(key))
 
     def _end_note(self, context, comp, handle, pitch, start):
         note_off(handle)
@@ -394,15 +410,17 @@ class GP2M_OT_play_keyboard(bpy.types.Operator):
                 self._release(context, comp, note)
             elif kind == "sustain":
                 self.sustain = value >= 64
-                if not self.sustain:
-                    for key in list(self.sustained):
-                        self._end_note(context, comp, *self.sustained.pop(key))
+                if not self.sustain and not _sustain_latch():
+                    self._release_sustained(context, comp)
 
     def modal(self, context, event):
         comp = bpy.data.objects.get(self.comp_name)
         if comp is None or event.type == "ESC":
             self._finish(context)
             return {"FINISHED"}
+        if self.sustained and not _sustain_latch():
+            # Sostenuto sempre was switched off: the pedal, if down, still holds MIDI keys
+            self._release_sustained(context, comp, computer_only=self.sustain)
         if event.type == "TIMER":
             if self.midi is not None:
                 self._poll_midi(context, comp)
@@ -430,6 +448,15 @@ class GP2M_OT_play_keyboard(bpy.types.Operator):
             if self.recording and context.screen is not None \
                     and not context.screen.is_animation_playing:
                 bpy.ops.screen.animation_play()
+            self._header(context)
+            return {"RUNNING_MODAL"}
+        if event.value == "PRESS" and event.type == "TAB" and not event.is_repeat:
+            from . import prefs
+            p = prefs.get_prefs()
+            if hasattr(p, "sustain_latch"):
+                p.sustain_latch = not p.sustain_latch
+                if not p.sustain_latch:
+                    self._release_sustained(context, comp, computer_only=self.sustain)
             self._header(context)
             return {"RUNNING_MODAL"}
         return {"PASS_THROUGH"}
