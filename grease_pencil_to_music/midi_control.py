@@ -56,6 +56,7 @@ TARGETS = (
     ("LAYER_NEXT", "Livello successivo", "Livello", "TRIGGER", None),
     ("PLAY", "Play / Stop", "Trasporto", "TRIGGER", None),
     ("RECORD", "Registra keyframe", "Trasporto", "TRIGGER", None),
+    ("SUSTAIN", "Sostenuto sempre", "Note", "TRIGGER", None),
 )
 TARGET = {t[0]: t for t in TARGETS}
 GROUPS = tuple(dict.fromkeys(t[2] for t in TARGETS))
@@ -76,7 +77,16 @@ DESCRIPTIONS = {
     "PLAY": "Avvia o ferma la riproduzione",
     "RECORD": "Accende o spegne il pulsante Registra della Timeline: in play ogni movimento "
               "diventa keyframe",
+    "SUSTAIN": "Accende o spegne il sostenuto: le note continuano anche dopo aver lasciato "
+               "il tasto, come col pedale premuto",
 }
+# The transport buttons that send MIDI Machine Control (see midi_input.transport) do
+# this even when they are not learned.
+MMC_NAMES = {midi_input.MMC_STOP: "Stop", midi_input.MMC_PLAY: "Play",
+             midi_input.MMC_DEFERRED_PLAY: "Play", midi_input.MMC_FORWARD: "Avanti",
+             midi_input.MMC_REWIND: "Indietro", midi_input.MMC_RECORD: "Registra",
+             midi_input.MMC_RECORD_EXIT: "Fine registrazione", midi_input.MMC_PAUSE: "Pausa"}
+MAX_SUSTAINED = 32  # notes left ringing by the sustain: the oldest stop beyond this
 # The checkbox each amount needs to be heard.
 SWITCHES = {"filter_cutoff": "use_filter", "filter_resonance": "use_filter",
             "filter_mix": "use_filter", "repeat_mix": "use_repeat", "gate_depth": "use_gate",
@@ -92,7 +102,10 @@ def event_of(message):
     value 0), or None for anything else."""
     parsed = midi_input.raw(message)
     if parsed is None:
-        return None
+        command = midi_input.transport(message)
+        if command is None:
+            return None
+        return ("MMC", -1, command, 127)  # a transport button: a press, on no channel
     kind, channel, number, value = parsed
     if kind == CONTROL_CHANGE:
         return ("CC", channel, number, value)
@@ -121,14 +134,30 @@ def scaled(ident, value):
 
 
 def pressed(event):
-    """Down or up for a held command: a note while held, a CC at 64 or more."""
+    """Down or up for a held command: a note while held, a CC at 64 or more (a transport
+    button sends only its press)."""
     return event[3] >= 64 if event[0] == "CC" else event[3] > 0
+
+
+def default_transport(command, playing):
+    """The command an unlearned transport button does: PLAY, STOP, RECORD or None."""
+    if command in (midi_input.MMC_PLAY, midi_input.MMC_DEFERRED_PLAY):
+        return None if playing else "PLAY"
+    if command == midi_input.MMC_STOP:
+        return "PLAY" if playing else None  # PLAY toggles: playing, it stops
+    if command == midi_input.MMC_PAUSE:
+        return "PLAY"
+    if command == midi_input.MMC_RECORD:
+        return "RECORD"
+    return None
 
 
 def describe(binding, naming="EN"):
     """``CC 74 · can. 1`` or ``Nota C3 · can. 10``."""
     if binding is None:
         return "—"
+    if binding.kind == "MMC":
+        return f"Tasto {MMC_NAMES.get(binding.number, binding.number)}"
     if binding.kind == "NOTE":
         from . import music
         text = f"Nota {music.note_name(binding.number, naming)}"
@@ -286,10 +315,19 @@ def _handle(messages):
         if not targets:
             if event[0] == "NOTE":
                 _play_note(event)
+            elif event[0] == "MMC":
+                from . import handlers
+                ident = default_transport(event[2], handlers.is_playing())
+                if ident is not None:
+                    changed |= _trigger(ident)
             elif event[2] == midi_input.SUSTAIN:
                 _sustain(event[3] >= 64)
             continue
         for ident in targets:
+            if event[0] == "MMC":  # only a press arrives: each one is a step
+                if TARGET[ident][3] == "TRIGGER":
+                    changed |= _trigger(ident)
+                continue
             mode = TARGET[ident][3]
             if mode == "RANGE":
                 if event[0] == "CC" or event[3] > 0:  # a pad: its velocity, not the release
@@ -422,6 +460,11 @@ def _trigger(ident):
         tool = context.scene.tool_settings
         tool.use_keyframe_insert_auto = not tool.use_keyframe_insert_auto
         return True
+    if ident == "SUSTAIN":
+        p = _prefs()
+        if hasattr(p, "sustain_latch"):
+            p.sustain_latch = not p.sustain_latch  # its update lets the notes go
+        return True
     comp, item, _layer = _active()
     if ident == "FILTER_TYPE":
         if item is None:
@@ -480,8 +523,8 @@ def _play_note(event):
         held = _state["notes"].pop(note, None)
         if held is None:
             return
-        if _state["sustain"]:
-            _state["sustained"][note] = held
+        if sustaining():
+            _keep_sustained(note, held)
         else:
             keyboard.note_off(held)
         return
@@ -512,12 +555,32 @@ def _play_note(event):
         _state["notes"][note] = handle
 
 
+def sustaining():
+    """The pedal is down or *Sostenuto sempre* is on."""
+    return _state["sustain"] or bool(getattr(_prefs(), "sustain_latch", False))
+
+
+def _keep_sustained(note, held):
+    pool = _state["sustained"]
+    pool[note] = held
+    while len(pool) > MAX_SUSTAINED:
+        from . import keyboard
+        keyboard.note_off(pool.pop(next(iter(pool))))
+
+
 def _sustain(down):
     _state["sustain"] = down
-    if not down:
-        from . import keyboard
-        for note in list(_state["sustained"]):
-            keyboard.note_off(_state["sustained"].pop(note))
+    if not sustaining():
+        release_sustained()
+
+
+def release_sustained():
+    """Stop the notes left ringing by the pedal or the sustain toggle."""
+    if not _state["sustained"]:
+        return
+    from . import keyboard
+    for note in list(_state["sustained"]):
+        keyboard.note_off(_state["sustained"].pop(note))
 
 
 def _all_notes_off():
@@ -636,6 +699,8 @@ def draw_controller(layout, compact=False):
     if not compact:
         col.prop(p, "midi_port")
     col.prop(p, "midi_controller_notes")
+    if hasattr(p, "sustain_latch"):
+        col.prop(p, "sustain_latch")
     if _state["last"] and connected():
         row = col.row()
         row.active = False
@@ -669,6 +734,7 @@ def draw_controller(layout, compact=False):
     hint.label(text="Premi un comando, poi muovi il controllo.")
     hint.label(text="Con Registra acceso e in play: diventa keyframe.")
     hint.label(text="Le note non imparate suonano lo strumento attivo.")
+    hint.label(text="Play, Stop e Registra del controller funzionano anche senza impararli.")
 
 
 class GP2M_PT_midi_controller(bpy.types.Panel):

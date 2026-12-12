@@ -122,6 +122,12 @@ class GP2M_MidiBinding(bpy.types.PropertyGroup):
                         description="Numero del controllo (CC) o della nota")
 
 
+def _sustain_changed(self, _context):
+    if not self.sustain_latch:
+        from . import midi_control
+        midi_control.release_sustained()  # the keyboard mode lets its own go at its next event
+
+
 def _controller_changed(_self, _context):
     from . import midi_control
     midi_control.sync()
@@ -254,6 +260,10 @@ class GP2M_Preferences(bpy.types.AddonPreferences):
         name="Le note suonano", default=True,
         description="I tasti e i pad non imparati suonano lo strumento del livello attivo "
         "(su una tavola ritmica le corsie, da C2)")
+    sustain_latch: BoolProperty(
+        name="Sostenuto sempre", default=False, update=_sustain_changed,
+        description="Le note continuano anche dopo aver lasciato il tasto, come col pedale "
+        "premuto: per suonare senza pedale. Spento, le note che suonano si fermano")
     midi_bindings: CollectionProperty(type=GP2M_MidiBinding)
 
     def draw(self, _context):
@@ -304,6 +314,7 @@ class GP2M_Preferences(bpy.types.AddonPreferences):
         sub = col.column()
         sub.active = self.use_midi_input
         sub.prop(self, "midi_port")
+        col.prop(self, "sustain_latch")
         col.prop(self, "record_thickness", slider=True)
 
         col = self._section(layout, "Controller MIDI", "EVENT_M")
@@ -363,6 +374,7 @@ class _Defaults:
     midi_port = ""
     use_midi_controller = False
     midi_controller_notes = True
+    sustain_latch = False
     midi_bindings = ()
 
 
