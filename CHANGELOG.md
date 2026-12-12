@@ -4,6 +4,12 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Tastiera e Modifica MIDI, round 5**: con il Sostenuto i tasti illuminati tornano normali
+  piano piano; il pulsante *Tastiera* (impostazioni) sta a destra ed è un pulsante normale; in
+  automatico la tastiera va su due righe solo se supera metà dello schermo. Spostando le note su
+  e giù le senti (anche tante insieme, come accordo). Sul telefono una traccia MIDI nuova mostra
+  un'ottava e i primi 3-4 secondi; collegando una tastiera MIDI quella sul vetro scivola giù e la
+  griglia mostra più ottave.
 - **Correzioni e test automatici**: l'aggancio scelto in *Tracce* resta dopo aver chiuso l'app;
   in *Modifica MIDI* le note scritte su una traccia appena eliminata (o tolta con Annulla) non
   finiscono più nel nulla ma nella traccia attiva; un file con un livello vuoto non viene più
