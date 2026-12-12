@@ -980,13 +980,14 @@ label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; point
 /* No bar above the keys: the octave is in the keyboard's settings (the gear on the top right of
    its card, beside the grip), the Sostenuto is a key of its own beside the keys (ui.kbSustain). */
 .kbd-dock .midi-bar { display: none; }
-.keys-card { margin-top: 44px; --susw: 46px; }
+.keys-card { margin-top: 18px; --susw: 46px; }
 .kbd-dock.folded .keys-card { margin-top: 0; }
-.kbd-island > .kbd-gear { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: var(--fg); background: var(--fill); }
-.kbd-island > .kbd-gear svg { width: 18px; height: 18px; }
-.kbd-island > .kbd-gear:hover, .kbd-island > .kbd-gear[aria-expanded="true"] { background: var(--fill-2); }
-.keys-card > .kbd-status { position: absolute; top: -27px; left: 4px; right: calc(50% + 80px); font-size: 12px; color: var(--fg-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.keys-card.folded > .kbd-island, .keys-card.folded > .kbd-status, .keys-card.folded > .sus-key { display: none; }
+.keys-card > .kbd-gear { position: absolute; z-index: 3; right: 12px; bottom: calc(100% + 30px); width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: var(--fg); }
+.keys-card > .kbd-gear svg { width: 20px; height: 20px; }
+.keys-card > .kbd-gear[aria-expanded="true"] { background: var(--fill-2); }
+.keys-card > .kbd-status { position: absolute; z-index: 3; right: 64px; bottom: calc(100% + 34px); max-width: 50%; padding: 6px 12px; border-radius: 999px; font-size: 12px; color: var(--fg-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.keys-card > .kbd-status:empty { display: none; }
+.keys-card.folded > .kbd-gear, .keys-card.folded > .kbd-status, .keys-card.folded > .sus-key { display: none; }
 .keys-card[data-sus="left"] .keys { margin-left: calc(var(--susw) + 12px - 1.5px); }
 .keys-card[data-sus="right"] .keys { margin-right: calc(var(--susw) + 12px - 1.5px); }
 .keys-card[data-sus="off"] .sus-key { display: none; }
@@ -1015,20 +1016,11 @@ label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; point
 .keys-card { position: relative; height: 168px; padding: 10px; }
 .keys-card.sliding { transition: height 0.32s var(--ease), padding 0.32s var(--ease); }
 /* Drag the grip on top of the keyboard up for taller keys, down for shorter. */
-/* A little island on top of the keyboard, joined to it (as the grips of the add-on's panels, or the
-   brush bar of Disegna against its edge): the grip to make it taller or shorter and the gear of its
-   settings, both round buttons as everywhere else. */
-.kbd-island {
-  position: absolute; z-index: 2; bottom: 100%; left: 50%; transform: translateX(-50%); width: 118px; height: 44px; box-sizing: border-box;
-  display: flex; align-items: center; gap: 6px; padding: 4px 7px 0;
-}
-/* Its shape: squircle corners concentric with the round buttons inside (17 + 7), and curves into the
-   card's top edge, the card's outline following it all the way round (drawn, as CSS cannot). */
-.keys-card .kbd-island > svg.isle { position: absolute; z-index: -1; left: -14px; bottom: 0; top: auto; width: 146px; height: 44px; min-height: 0; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; pointer-events: none; }
-.kbd-island > svg.isle .f { fill: var(--card); } .kbd-island > svg.isle .s { fill: none; stroke: var(--rim); stroke-width: 1; }
-.kb-grip { width: 64px; height: 34px; border-radius: 999px; background: none;  /* only a bar, not a button */ display: grid; place-items: center; cursor: ns-resize; touch-action: none; }
-.kb-grip i { width: 30px; height: 5px; border-radius: 3px; background: var(--fg-2); opacity: 0.6; transition: opacity 0.2s, width 0.2s; }
-.kb-grip:hover i, .kb-grip.on i { opacity: 0.95; width: 38px; }
+/* Above the keyboard only the grip, a bar close to its edge (the page above comes down to it), and
+   the gear of its settings, a round floating button on the top right, over the page above. */
+.kb-grip { position: absolute; z-index: 2; top: -18px; left: 50%; transform: translateX(-50%); width: 84px; height: 18px; display: grid; place-items: center; cursor: ns-resize; touch-action: none; }
+.kb-grip i { width: 44px; height: 5px; border-radius: 3px; background: var(--fg-2); opacity: 0.5; transition: opacity 0.2s, width 0.2s; }
+.kb-grip:hover i, .kb-grip.on i { opacity: 0.9; width: 56px; }
 .keys { position: relative; height: calc(100% - 2px); margin: 0 -1.5px; touch-action: none; }  /* the same margin on every side: the keys' gaps and their 2 px edge are inside it */
 /* the keys at the corners follow the card's corner (its radius less the margin) */
 .keys-card { --kr: 18px; }
@@ -10500,7 +10492,7 @@ function applyKbH() {
   const host = dock.parentElement, call = $("#kbdCall");
   if (call.parentElement !== host) host.append(call);
   call.hidden = !folded;
-  host.style.setProperty("--kbdh", folded ? "30px" : (dock.offsetHeight + 12) + "px");  // the page above makes room (for the tab, when folded)
+  host.style.setProperty("--kbdh", folded ? "30px" : (dock.offsetHeight - 12) + "px");  // the page above comes down to the grip  // the page above makes room (for the tab, when folded)
 }
 {  // the tab that calls the keyboard up
   const b = document.createElement("button"); b.id = "kbdCall"; b.className = "kbd-call glass"; b.hidden = true;
@@ -10803,12 +10795,8 @@ $("#btnKbdSet").onclick = () => { $("#btnKbdSet").setAttribute("aria-expanded", 
 {  // the bar above the keys is gone: its pieces move onto the keyboard's card
   const card = $(".keys-card"), sus = $("#btnSustain"), gear = $("#btnKbdSet"), status = $("#midiStatus");
   sus.className = "sus-key"; card.append(sus);
-  const island = document.createElement("div"); island.className = "kbd-island";
-  const P = "M0,43.5 C11.2,43.5 14.5,41.2 14.5,30 C14.5,8.4 22.9,0.5 44.5,0.5 L101.5,0.5 C123.1,0.5 131.5,8.4 131.5,30 C131.5,41.2 134.8,43.5 146,43.5";
-  island.innerHTML = `<svg class="isle" viewBox="0 0 146 44" aria-hidden="true"><path class="f" d="${P} L146,45 L0,45 Z"/><path class="s" d="${P}"/></svg>`;
-  gear.className = "kbd-gear"; gear.querySelector("span")?.remove();
-  island.append($("#kbGrip"), gear); card.append(island);
-  status.className = "kbd-status"; card.append(status);
+  gear.className = "kbd-gear glass"; gear.querySelector("span")?.remove(); card.append(gear);
+  status.className = "kbd-status glass"; card.append(status);
 }
 setTimeout(syncSustain, 0);  // after load()
 $("#swMidiListen").onchange = e => { ui.midiListen = e.target.checked; saveSoon(); if (ui.midiListen) connectMidi(); };
