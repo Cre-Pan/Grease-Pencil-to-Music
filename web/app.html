@@ -112,7 +112,15 @@ h2, h3, p { margin: 0; }
 /* Views */
 .view { position: absolute; inset: 0; }
 .view.enter { animation: view-in 0.34s var(--ease) both; }
-@keyframes view-in { from { opacity: 0; transform: translateY(8px) scale(0.995); } to { opacity: 1; transform: none; } }
+@keyframes view-in { from { opacity: 0; } to { opacity: 1; } }
+.view.leave { animation: view-out 0.2s var(--ease) both; pointer-events: none; z-index: 0; }
+@keyframes view-out { to { opacity: 0; } }
+/* Disegna's bar: in from the left with a little bounce, out to the left at once */
+#viewDraw.enter .sidebar { animation: side-in 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.25) 0.05s both; }
+#viewDraw.leave .sidebar { animation: side-out 0.16s cubic-bezier(0.5, 0, 1, 0.6) both; }
+@keyframes side-in { from { translate: -110% 0; } }
+@keyframes side-out { to { translate: -110% 0; } }
+@media (prefers-reduced-motion: reduce) { .view.enter, .view.leave, #viewDraw.enter .sidebar, #viewDraw.leave .sidebar { animation: none; } }
 canvas { display: block; }
 #board { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 
@@ -1014,6 +1022,9 @@ input.title-input { font-size: 26px !important; font-weight: 700; letter-spacing
 .brush { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 12px; align-items: center; padding: 8px; border-radius: 14px; text-align: left; transition: background 0.2s, transform 0.2s var(--spring); }
 .brush:active { transform: scale(0.98); }
 .brush[aria-pressed="true"] { background: var(--fill); box-shadow: inset 0 0 0 2px var(--blue); }
+.brush.has-opts b::after { content: "•••"; margin-left: 6px; font-size: 10px; letter-spacing: 1px; color: var(--fg-2); }  /* hold for its settings */
+#roughBox { margin: 2px 0 6px !important; }
+#roughBox.opts-in { animation: pop-in 0.3s var(--spring) both; transform-origin: top center; }
 .brush canvas { width: 112px; height: 40px; }
 .brush b { display: block; font-size: 15px; font-weight: 600; }
 .brush small { display: block; font-size: 12.5px; color: var(--fg-2); line-height: 1.35; }
@@ -8266,7 +8277,8 @@ function renderErasers() {
     const nm = document.createElement("b"); nm.textContent = er.name;
     const sm = document.createElement("small"); sm.textContent = er.sound;
     txt.append(nm, sm); btn.append(cv, txt);
-    btn.onclick = () => { ui.eraser = er.id; saveSoon(); renderErasers(); };
+    // picked in place: rebuilding the list made iPad drop the window's shadow for a moment
+    btn.onclick = () => { ui.eraser = er.id; saveSoon(); for (const x of list.children) x.setAttribute("aria-pressed", String(x === btn)); };
     list.append(btn);
   }
 }
@@ -12502,6 +12514,7 @@ function showView(view, instant) {
   closePopovers(); closeWaveSheet();
   if (view === "midi" && !state.layers.some(l => l.id === ui.editLayer)) ui.editLayer = state.active;  // a project saved in Modifica MIDI
   if (view === "midi") state.active = ui.editLayer;  // what is played and recorded goes into the track being edited
+  const prev = ui.view, from = !instant && prev !== view ? stageOf(prev) : null;
   ui.view = view;
   // islands with the same job in two sections (modifiers, layers, instrument) stay in place
   // instead of fading out and in again: only the ones that were not there grow in
@@ -12510,7 +12523,14 @@ function showView(view, instant) {
   for (const el of roles.flat()) if (el.hidden) el.classList.remove("stay");
   for (const [k, sel] of Object.entries(VIEWS)) {
     const el = $(sel), on = k === view;
-    el.hidden = !on;
+    clearTimeout(el.leaveT);
+    if (!on && k === prev && !instant && !el.hidden) {  // the section left fades out over the new one (Disegna's bar slides away)
+      el.classList.remove("enter"); el.classList.add("leave");
+      el.leaveT = setTimeout(() => { el.classList.remove("leave"); if (ui.view !== k) el.hidden = true; }, 200);
+    } else {
+      el.classList.remove("leave");
+      el.hidden = !on;
+    }
     el.classList.toggle("enter", on && !instant);
   }
   $("#tools").hidden = $("#editCap").hidden = view !== "draw"; $("#midiCap").hidden = view !== "midi";
@@ -12534,6 +12554,31 @@ function showView(view, instant) {
   if (view === "export") { drawWave(); syncExportImage(); if (loop.dirty || !loop.buffer) ensureLoop(); }
   if (view === "tracks") { trkDirty = true; drawTracks(true); syncTrackBar(); seg($("#segTrkSnap"), String(ui.trkSnap ?? 1), v => { ui.trkSnap = +v; saveSoon(); }); }
   setMetro(); requestFrame(); saveSoon();
+  if (from) requestAnimationFrame(() => morphStage(from, stageOf(view)));
+}
+/* The grid of each section (the board, the steps, the tracks, the notes, the export card): going
+   from one section to another, the new grid grows out of the old one's place and size. */
+function stageOf(view) {
+  let el = null, rect = null;
+  if (view === "draw" && geo) {
+    el = canvas; const r = canvas.getBoundingClientRect();
+    rect = { left: r.left + geo.left - geo.keyW, top: r.top + geo.top, width: geo.right - geo.left + geo.keyW, height: geo.bottom - geo.top };
+  } else {
+    el = view === "beat" ? (ui.beatMode === "pads" ? $("#livePads") : $("#beatGrid")) : view === "tracks" ? $("#trkScroll")
+      : view === "midi" ? $(".roll-card") : view === "export" ? $(".ex-summary") : null;
+    if (el) { const r = el.getBoundingClientRect(); rect = { left: r.left, top: r.top, width: r.width, height: r.height }; }
+  }
+  return el && rect && rect.width > 20 && rect.height > 20 ? { el, rect } : null;
+}
+function morphStage(from, to) {
+  if (!from || !to || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const a = from.rect, b = to.rect, er = to.el.getBoundingClientRect();
+  const sx = clamp(a.width / b.width, 0.4, 2.5), sy = clamp(a.height / b.height, 0.4, 2.5);
+  const origin = `${b.left - er.left}px ${b.top - er.top}px`;
+  to.el.animate([
+    { transformOrigin: origin, transform: `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${sx}, ${sy})`, opacity: 0.4 },
+    { transformOrigin: origin, transform: "none", opacity: 1 },
+  ], { duration: 460, easing: "cubic-bezier(0.32, 0.72, 0, 1)" });
 }
 /* Islands of more than two choices slide: put a finger on one and drag along, the selection
    follows, and letting go picks where it is (a plain tap still works as before). */
@@ -14716,6 +14761,7 @@ function brushPreview(cv, id) {
 }
 function renderBrushes() {
   const list = $("#brushList");
+  $("#popBrush").append($("#roughBox"));  // out of the list before it is rebuilt
   list.textContent = "";
   for (const b of BRUSHES) {
     const btn = document.createElement("button");
@@ -14725,11 +14771,37 @@ function renderBrushes() {
     const nm = document.createElement("b"); nm.textContent = b.name;
     const sm = document.createElement("small"); sm.textContent = b.sound;
     txt.append(nm, sm); btn.append(cv, txt);
-    btn.onclick = () => { ui.brush = b.id; saveSoon(); renderBrushes(); };
+    btn.dataset.id = b.id;
+    if (b.id === "ink") btn.classList.add("has-opts");  // its settings (Ruvidezza): touch and hold
+    // picked in place: rebuilding the list made iPad drop the window's shadow for a moment
+    btn.onclick = () => {
+      if (btn.held) { btn.held = false; return; }
+      ui.brush = b.id; saveSoon();
+      for (const x of list.querySelectorAll(".brush")) x.setAttribute("aria-pressed", String(x === btn));
+      if (b.id !== "ink") showBrushOpts(null);
+    };
+    btn.addEventListener("pointerdown", () => {
+      clearTimeout(btn.hold);
+      if (b.id !== "ink") return;
+      btn.hold = setTimeout(() => {
+        btn.held = true; ui.brush = b.id; saveSoon();
+        for (const x of list.querySelectorAll(".brush")) x.setAttribute("aria-pressed", String(x === btn));
+        showBrushOpts($("#roughBox").hidden ? btn : null);
+        if (navigator.vibrate) navigator.vibrate(8);
+      }, 450);
+    });
+    for (const ev of ["pointerup", "pointercancel", "pointerleave"]) btn.addEventListener(ev, () => clearTimeout(btn.hold));
     list.append(btn);
   }
-  $("#roughBox").hidden = ui.brush !== "ink";
+  showBrushOpts(null);
   setRange($("#inRough"), ui.rough); $("#valRough").textContent = Math.round(ui.rough * 100) + "%";
+}
+/* A brush's settings open under it on touch and hold, and close on the next tap of another brush. */
+function showBrushOpts(btn) {
+  const box = $("#roughBox");
+  if (!btn) { box.hidden = true; return; }
+  btn.after(box); box.hidden = false;
+  box.classList.remove("opts-in"); void box.offsetWidth; box.classList.add("opts-in");
 }
 $("#inRough").addEventListener("input", e => { ui.rough = +e.target.value; fillRange(e.target); $("#valRough").textContent = Math.round(ui.rough * 100) + "%"; saveSoon(); });
 $("#btnPlay").onclick = () => togglePlay();
