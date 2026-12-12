@@ -371,6 +371,8 @@ canvas { display: block; }
 .pop-head h2 { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
 .label { margin: 14px 6px 6px; font-size: 12px; letter-spacing: 0.02em; text-transform: uppercase; color: var(--fg-2); font-weight: 500; }
 .group { border-radius: 14px; background: var(--group); overflow: hidden; }
+.popover .group, .popover .layer-menu, .popover .brush { border-radius: 16px; }  /* window 32 - padding 16 */
+.float-win .group, .float-win .layer-menu { border-radius: 12px; }  /* window 26 - padding 14 */
 .item { min-height: 46px; padding: 10px 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .item + .item { border-top: 0.5px solid var(--sep); }
 .item.col { display: grid; gap: 8px; }
@@ -1170,6 +1172,9 @@ input.title-input { font-size: 26px !important; font-weight: 700; letter-spacing
 .popover { --sq: 44px; } .card, .help-card { --sq: 40px; }
 .ctx-menu, .video-win, .gal-tile, .gal-slot, .ex-preview, #waveCanvas, .tap-btn, .btn.ex-big { --sq: 26px; }
 .group, .isle, .layer, .layer-row, .swipe, .inst, .layer-menu, .help-item, .wave-help, .seg.ex-seg { --sq: 22px; }
+/* concentric: a surface inside a window keeps the window's corner minus the gap between them */
+.popover .group, .popover .layer-menu, .popover .brush { --sq: 21px; }
+.float-win .group, .float-win .layer-menu { --sq: 18px; }
 .mode-grid, .mode-wheel, .mod, .brush, #wave, #waveScope, #recWave, #pressCurve, .clock { --sq: 20px; }
 .btn, .beat-name { --sq: 22px; }
 .pad, .seg.ex-seg button, .mode-grid button { --sq: 17px; }
@@ -12873,7 +12878,11 @@ function openPopover(btnId, popId = POPS[btnId]) {
   pop.hidden = false;
   const pw = pop.offsetWidth, leftSide = r.left + r.width / 2 < app.left + app.width / 2;
   // Opens downwards unless the button is low, or the panel would not fit below and there is more room above.
-  const below = app.bottom - r.bottom - 22, above = r.top - app.top - 22;
+  // and never over the islands on the other side: they stay readable around it
+  const tops = [...document.querySelectorAll("#topLeft > *, .cap-sections, #topRight > *")].map(el => el.getBoundingClientRect()).filter(q => q.height && q.bottom < r.top);
+  const bots = [...document.querySelectorAll("#transport, #timeCap, #editCap, #midiCap, #beatToolCap")].map(el => el.getBoundingClientRect()).filter(q => q.height && q.top > r.bottom);
+  const topEdge = Math.max(app.top + 12, ...tops.map(q => q.bottom + 12)), botEdge = Math.min(app.bottom - 12, ...bots.map(q => q.top - 12));
+  const below = botEdge - r.bottom - 10, above = r.top - topEdge - 10;
   const fromBottom = r.top - app.top > app.height * 0.55 || (pop.offsetHeight > below && above > below);
   const left = clamp(leftSide ? r.left - app.left : r.right - app.left - pw, 12, app.width - pw - 12);
   pop.style.left = left + "px";
