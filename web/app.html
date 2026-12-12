@@ -6,6 +6,8 @@
    Floating glass capsules: menu (top left), sections (top centre), tools (top right),
    transport (bottom centre). Apple system colours, squircle corners, spring motion. */
 :root {
+  --top: max(12px, env(safe-area-inset-top, 0px));  /* top and bottom edge of the islands, clear of the status bar and home indicator */
+  --bot: max(14px, env(safe-area-inset-bottom, 0px));
   --ground: #f2f2f7;
   --paper: #ffffff;
   --card: #ffffff;
@@ -116,19 +118,19 @@ canvas { display: block; }
 }
 .cap { position: absolute; z-index: 6; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 999px; }
 /* below the window controls when the iPad app runs in a window (the inset is 0 full screen) */
-.top-left, .top-right { position: absolute; z-index: 6; top: max(12px, env(safe-area-inset-top, 0px)); display: flex; gap: 10px; align-items: flex-start; }
+.top-left, .top-right { position: absolute; z-index: 6; top: var(--top); display: flex; gap: 10px; align-items: flex-start; }
 .top-left { left: max(16px, env(safe-area-inset-left, 0px)); }
 .top-right { right: max(16px, env(safe-area-inset-right, 0px)); }
 .top-left .cap, .top-right .cap { position: static; }
 /* No room beside the sections: the right islands stack down the right edge. */
-.top-right.stacked { top: 66px; flex-direction: column; align-items: flex-end; }
+.top-right.stacked { top: calc(var(--top) + 54px); flex-direction: column; align-items: flex-end; }
 .top-right.stacked .cap-tools { flex-direction: column; border-radius: 26px; }
 .top-right.stacked .ib.wide { width: 44px; padding: 0; justify-content: center; }
 .top-right.stacked .ib.wide span { display: none; }
 #app.right-stacked .midi-view { padding-right: 76px; }
 .ib.wide { width: auto; padding: 0 16px 0 12px; gap: 7px; display: inline-flex; border-radius: 999px; font-size: 14px; font-weight: 600; }
 .doc-input { width: 170px; margin: 0 6px 0 2px; padding: 8px 12px; border-radius: 12px; border: 0; background: var(--fill); color: var(--fg); font: 600 14px inherit; }
-.cap-sections { top: max(12px, env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); }
+.cap-sections { top: var(--top); left: 50%; transform: translateX(-50%); }
 /* The islands along the top edge are all one height, their contents centred: the row reads as one line. */
 @media (min-width: 441px) {
   .top-left > .cap, .cap-sections, .top-right > .cap:not(.cap-tools) { height: 52px; }
@@ -147,12 +149,12 @@ canvas { display: block; }
 }
 .count-in b.beat { animation: count-beat 0.42s var(--spring) both; }
 @keyframes count-beat { from { transform: scale(1.25); opacity: 0.4; } to { transform: none; opacity: 1; } }
-.cap-transport { position: absolute; z-index: 6; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; }
+.cap-transport { position: absolute; z-index: 6; bottom: var(--bot); left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; }
 .cap-transport .cap, .cap-bl .cap { position: static; padding: 6px; gap: 4px; }
 .clock { border-radius: 14px; padding: 2px 4px; transition: background 0.2s; }
 .clock:active { background: var(--fill); }
-.cap-time { bottom: 14px; right: max(16px, env(safe-area-inset-right, 0px)); padding: 6px; gap: 4px; }
-@media (max-width: 760px) { .cap-time { bottom: 82px; } }
+.cap-time { bottom: var(--bot); right: max(16px, env(safe-area-inset-right, 0px)); padding: 6px; gap: 4px; }
+@media (max-width: 760px) { .cap-time { bottom: calc(var(--bot) + 68px); } }
 .time-chip { display: inline-flex; align-items: baseline; gap: 3px; height: 44px; padding: 0 14px; border-radius: 22px; background: var(--fill); font-family: var(--font-round); font-variant-numeric: tabular-nums; transition: background 0.2s, transform 0.2s var(--spring); }
 .time-chip b { font-size: 17px; font-weight: 650; line-height: 44px; }
 .time-chip small { font-size: 11px; font-weight: 500; color: var(--fg-2); }
@@ -669,10 +671,13 @@ label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; point
 
 /* Beat view */
 .scroll-view {
-  position: absolute; inset: 0; overflow-y: auto; padding-top: 72px; padding-bottom: 100px;
+  position: absolute; inset: 0; overflow-y: auto; padding-top: calc(var(--top) + 60px); padding-bottom: calc(var(--bot) + 86px);
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
 }
 .wrap { max-width: 1040px; margin: 0 auto; display: grid; gap: 14px; }
+/* Short pages sit in the middle of the space between the islands; long ones scroll from the top. */
+.scroll-view { display: flex; flex-direction: column; }
+.scroll-view > .wrap { margin: auto; width: 100%; }
 .beat-head { padding: 16px 18px; display: grid; gap: 14px; }
 .beat-head-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .beat-head h2 { font-size: 28px; font-weight: 700; letter-spacing: -0.025em; }
@@ -787,7 +792,7 @@ label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; point
 /* Tracce view: a timeline, headers on the left, the lanes on the right */
 .tracks-view {
   position: absolute; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 12px;
-  padding-top: 72px; padding-bottom: 92px;
+  padding-top: calc(var(--top) + 60px); padding-bottom: calc(var(--bot) + 78px);
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
 }
 #app.right-stacked .tracks-view { padding-right: 76px; }
@@ -821,7 +826,7 @@ label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; point
 /* MIDI view */
 .midi-view {
   position: absolute; inset: 0; display: grid; grid-template-rows: 1fr auto auto; gap: 12px;
-  padding-top: 72px; padding-bottom: 92px;
+  padding-top: calc(var(--top) + 60px); padding-bottom: calc(var(--bot) + 78px);
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
 }
 .roll-card { position: relative; overflow: hidden; min-height: 120px; }
@@ -862,7 +867,7 @@ label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; point
 
 /* Export view: summary card (title, duration on the right, In/Out timeline, islands),
    the kind island (Immagine / Audio / Video / MIDI), one panel, the big button at the bottom. */
-.ex-scroll { padding-bottom: 120px; }
+.ex-scroll { padding-bottom: calc(var(--bot) + 106px); }
 .ex-wrap { max-width: 1000px; }
 .ex-card { padding: 18px; display: grid; gap: 14px; align-content: start; min-width: 0; }
 .ex-card p { font-size: 14px; color: var(--fg-2); line-height: 1.45; }
@@ -1014,14 +1019,14 @@ input.title-input { font-size: 26px !important; font-weight: 700; letter-spacing
   .press-item { flex-direction: column; align-items: stretch; }
   #pressCurve { width: 100%; height: 110px; }
 }
-.update-bar { top: 74px; left: 50%; transform: translateX(-50%); padding: 6px 6px 6px 16px; gap: 12px; font-size: 14px; font-weight: 600; z-index: 13; animation: pop-in 0.3s var(--spring) both; }
+.update-bar { top: calc(var(--top) + 62px); left: 50%; transform: translateX(-50%); padding: 6px 6px 6px 16px; gap: 12px; font-size: 14px; font-weight: 600; z-index: 13; animation: pop-in 0.3s var(--spring) both; }
 /* Bottom left: lasso, transform, modifiers (for the free hand). */
-.cap-bl { position: absolute; z-index: 6; bottom: 14px; left: max(16px, env(safe-area-inset-left, 0px)); display: flex; gap: 10px; }
-@media (max-width: 760px) { .cap-bl { bottom: 82px; } }
+.cap-bl { position: absolute; z-index: 6; bottom: var(--bot); left: max(16px, env(safe-area-inset-left, 0px)); display: flex; gap: 10px; }
+@media (max-width: 760px) { .cap-bl { bottom: calc(var(--bot) + 68px); } }
 /* Narrow screens: the bottom islands take two rows, so the sections leave room for both. */
 @media (max-width: 760px) {
-  .midi-view, .tracks-view { padding-bottom: 152px; }
-  .scroll-view { padding-bottom: 164px; }
+  .midi-view, .tracks-view { padding-bottom: calc(var(--bot) + 138px); }
+  .scroll-view { padding-bottom: calc(var(--bot) + 150px); }
 }
 /* iPad mini and iPad in portrait: in Disegna the tools at the bottom left reach the middle,
    so the transport steps a little to the right instead of sitting on them. */
@@ -1032,8 +1037,8 @@ input.title-input { font-size: 26px !important; font-weight: 700; letter-spacing
    so the tools of the free hand (second row) no longer run into the BPM island. */
 @media (max-width: 520px) {
   .cap-transport { left: max(16px, env(safe-area-inset-left, 0px)); transform: none; }
-  .cap-time { bottom: 14px; }
-  .tracks-view, .scroll-view { padding-bottom: 92px; }
+  .cap-time { bottom: var(--bot); }
+  .tracks-view, .scroll-view { padding-bottom: calc(var(--bot) + 78px); }
 }
 /* Phones: when the sections still do not fit beside the File island, the logo gives way
    (About is also in Preferences › Info), then the name of the current section. */
@@ -1043,7 +1048,7 @@ input.title-input { font-size: 26px !important; font-weight: 700; letter-spacing
 /* The floating window of the modifiers: it stays open while you draw. */
 /* It opens right under its star at the top right (placeModsWin), or beside it when the islands are stacked. */
 .float-win {
-  position: absolute; z-index: 8; right: 16px; top: 70px; width: min(360px, calc(100vw - 32px)); max-height: calc(100% - 170px);
+  position: absolute; z-index: 8; right: 16px; top: calc(var(--top) + 58px); width: min(360px, calc(100vw - 32px)); max-height: calc(100% - 170px);
   overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px 16px; border-radius: 26px; background: var(--pop); color: var(--fg);
   box-shadow: var(--shadow-lg); border: 0.5px solid var(--glass-edge); animation: pop-in 0.32s var(--spring) both; transform-origin: var(--origin, top right);
 }
@@ -1064,7 +1069,7 @@ input.title-input { font-size: 26px !important; font-weight: 700; letter-spacing
 .tool-ind.on { opacity: 1; }
 .tool-ind.instant { transition: none; }
 @media (prefers-reduced-motion: reduce) { .tool-ind, .sidebar, .vfill, .vthumb { transition: none !important; } }
-.sel-bar { top: 74px; left: 50%; padding: 6px; gap: 6px; white-space: nowrap; animation: pop-in 0.3s var(--spring) both; transform-origin: top center; }
+.sel-bar { top: calc(var(--top) + 62px); left: 50%; padding: 6px; gap: 6px; white-space: nowrap; animation: pop-in 0.3s var(--spring) both; transform-origin: top center; }
 .sel-color { width: 36px; height: 36px; border-radius: 50%; flex: 0 0 auto; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.55), 0 0 0 1px var(--sep); transition: transform 0.2s var(--spring); }
 .sel-color:active { transform: scale(0.92); }
 .chip.icon { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; }
@@ -6474,8 +6479,14 @@ function layoutDraw() {
   const left = side.right - r.left + 14 + keyW;
   let right = W - 16;
   if (narrow) right = Math.min(right, tools.left - r.left - 10);
-  const top = (innerWidth <= 760 ? 64 : 70) + 18;
-  geo = { keyW, left, right, top, bottom: H - 84 };
+  // The grid starts below the islands at the top (with room for the ruler of seconds and bars)
+  // and ends above the islands at the bottom, wherever the safe area put them.
+  const rects = sel => [...document.querySelectorAll(sel)].map(el => el.getBoundingClientRect()).filter(b => b.width && b.height);
+  const tops = rects("#topLeft > *, .cap-sections" + (narrow ? "" : ", #topRight > *")).map(b => b.bottom);
+  const bots = rects("#transport, #editCap, #midiCap, #timeCap").map(b => b.top);
+  const top = Math.min(H * 0.35, (tops.length ? Math.max(...tops) - r.top : 58) + 30);
+  const bottom = Math.max(top + H * 0.35, (bots.length ? Math.min(...bots) - r.top : H - 70) - 14);
+  geo = { keyW, left, right, top, bottom };
   cacheBoard(); renderInk(); syncZoomPill(); requestFrame();
 }
 
