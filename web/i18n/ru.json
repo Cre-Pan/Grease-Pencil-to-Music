@@ -1274,6 +1274,9 @@
  "«{0}»: scrivi le note col pennello o suona la tastiera": "«{0}»: пишите ноты кистью или играйте на клавиатуре",
  "Incolla": "Вставить",
  "al cursore del tempo": "у курсора времени",
+ "Pennello: tocca un passo per un colpo, di nuovo per l'accento; trascina per dipingerne tanti (B)": "Кисть: коснись шага для удара, ещё раз для акцента; веди, чтобы закрасить много (B)",
+ "Gomma: tocca o passa sui passi per toglierli (E)": "Ластик: коснись или проведи по шагам, чтобы стереть (E)",
+ "Disegna qui per allungare il loop": "Рисуй здесь, чтобы удлинить луп",
  "Tocca il tasto accanto al Play: il Play diventa rosso. Premilo: conta una battuta e il tempo scorre. Con la Pencil disegni dal vivo, muovendo solo in alto e in basso; premi di più per suonare più forte.": "Нажмите кнопку рядом с Play: Play станет красной. Нажмите её: отсчёт такта, и время идёт. Pencil рисует вживую, двигайте только вверх и вниз; нажимайте сильнее — громче.",
  "Registra (R): poi Play conta una battuta e registra": "Запись (R): затем Play отсчитывает такт и записывает"
 }

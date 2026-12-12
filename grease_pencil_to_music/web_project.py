@@ -387,8 +387,15 @@ def beat_hits(beat, bars):
     return hits
 
 
-def _beat_layer(state, board, available, name):
-    beat = state.get("beat")
+def _beats(state):
+    """The web beats: ``state["beats"]`` (one per beat track) or, in older files, ``state["beat"]``."""
+    beats = state.get("beats")
+    if isinstance(beats, list):
+        return [b for b in beats if isinstance(b, dict)]
+    return [state.get("beat")] if isinstance(state.get("beat"), dict) else []
+
+
+def _beat_layer(beat, board, available, name):
     hits = beat_hits(beat, round(board.length / board.seconds_per_beat / 4))
     if not hits:
         return None
@@ -495,9 +502,13 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
         stroke = _stroke_from_web(st, board, inst)
         if stroke is not None:
             by_id[_ident(st["layer"])].strokes.append(stroke)
-    beat = _beat_layer(state, board, available, beat_layer_name)
-    if beat is not None:
-        project.layers.append(beat)
+    beats = _beats(state)
+    for i, b in enumerate(beats):
+        own = b.get("name") if isinstance(b.get("name"), str) and b.get("name").strip() else ""
+        label = beat_layer_name if len(beats) == 1 else own or f"{beat_layer_name} {i + 1}"
+        layer = _beat_layer(b, board, available, label)
+        if layer is not None:
+            project.layers.append(layer)
     return project
 
 

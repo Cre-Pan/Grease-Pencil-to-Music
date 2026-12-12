@@ -1274,6 +1274,9 @@
  "«{0}»: scrivi le note col pennello o suona la tastiera": "«{0}»：用画笔写音符，或弹奏键盘",
  "Incolla": "粘贴",
  "al cursore del tempo": "在播放头处",
+ "Pennello: tocca un passo per un colpo, di nuovo per l'accento; trascina per dipingerne tanti (B)": "画笔：点按一步为一次击打，再点为重音；拖动可画很多 (B)",
+ "Gomma: tocca o passa sui passi per toglierli (E)": "橡皮：点按或划过步以清除 (E)",
+ "Disegna qui per allungare il loop": "在这里绘制以延长循环",
  "Tocca il tasto accanto al Play: il Play diventa rosso. Premilo: conta una battuta e il tempo scorre. Con la Pencil disegni dal vivo, muovendo solo in alto e in basso; premi di più per suonare più forte.": "点按播放旁的按钮：播放键变红。按下播放：预备一小节，时间开始走。用 Pencil 实时绘制，只需上下移动；按得越重声音越响。",
  "Registra (R): poi Play conta una battuta e registra": "录音 (R)：然后按播放预备一小节并录音"
 }

@@ -1274,6 +1274,9 @@
  "«{0}»: scrivi le note col pennello o suona la tastiera": "«{0}»: escribe las notas con el pincel o toca el teclado",
  "Incolla": "Pegar",
  "al cursore del tempo": "en el cursor de tiempo",
+ "Pennello: tocca un passo per un colpo, di nuovo per l'accento; trascina per dipingerne tanti (B)": "Pincel: toca un paso para un golpe, otra vez para el acento; arrastra para pintar muchos (B)",
+ "Gomma: tocca o passa sui passi per toglierli (E)": "Goma: toca o pasa sobre los pasos para quitarlos (E)",
+ "Disegna qui per allungare il loop": "Dibuja aquí para alargar el loop",
  "Tocca il tasto accanto al Play: il Play diventa rosso. Premilo: conta una battuta e il tempo scorre. Con la Pencil disegni dal vivo, muovendo solo in alto e in basso; premi di più per suonare più forte.": "Toca el botón junto a Play: Play se vuelve rojo. Púlsalo: cuenta un compás y el tiempo corre. Con el Pencil dibujas en vivo, moviéndote solo arriba y abajo; presiona más para sonar más fuerte.",
  "Registra (R): poi Play conta una battuta e registra": "Grabar (R): luego Play cuenta un compás y graba"
 }
