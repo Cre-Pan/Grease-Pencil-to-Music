@@ -13,6 +13,16 @@ Allineata all'add-on 0.2.0.
   impostazioni è più larga, una riga per impostazione (nome a sinistra, scelte accanto) senza
   separatori, e si apre sopra il pulsante senza uscire dallo schermo. Gli slider hanno sempre gli
   estremi stondati.
+- **Tastiera laterale come nell'add-on** (*Disegna* e *Modifica MIDI*): un pannello a parte, stondato,
+  con i tasti di un pianoforte vero, i neri dal lato della griglia e un pallino sui Do; in *Modifica
+  MIDI* si suona (anche scorrendo). Le righe delle note che suonano si illuminano, da qualsiasi
+  tastiera (sul vetro, MIDI, del computer).
+- **Tastiera sul vetro senza la riga sopra**: il *Sostenuto* è un tasto a parte (spento, a sinistra o
+  a destra, dalle impostazioni), dove ora si sceglie anche l'ottava da cui parte; le impostazioni si
+  aprono dall'ingranaggio accanto alla barretta. I tasti sono dritti in alto e stondati in basso.
+- **Modifica MIDI, barra in alto**: il pulsante del beat è solo un'icona e resta spento se non c'è
+  un beat; l'aggancio (1/4, 1/8, 1/16, Libero) è un solo pulsante con la calamita che apre le scelte
+  spiegate.
 - **Modifica MIDI**: niente più maniglie sui bordi della griglia; come in *Disegna* il bordo si
   illumina di blu sotto il puntatore e si trascina per aggiungere o togliere ottave e battute.
 - **Altre rifiniture**: in *Disegna* la riga evidenziata sotto il puntatore resta dentro gli

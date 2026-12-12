@@ -1316,5 +1316,11 @@
  "Nessuno": "Нет",
  "Tutti i tasti": "Все клавиши",
  "Evidenzia": "Выделить",
- "Solo la scala": "Только лад"
+ "Solo la scala": "Только лад",
+ "Aggancio: a cosa si allineano le note che scrivi, sposti o allunghi": "Привязка: к чему выравниваются ноты, которые вы пишете, двигаете или растягиваете",
+ "Le note restano dove le lasci": "Ноты остаются там, где вы их оставили",
+ "Le note si allineano agli ottavi": "Ноты выравниваются по восьмым",
+ "Le note si allineano ai quarti": "Ноты выравниваются по четвертям",
+ "Le note si allineano ai sedicesimi": "Ноты выравниваются по шестнадцатым",
+ "Inizia da": "Начинается с"
 }

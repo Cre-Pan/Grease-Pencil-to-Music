@@ -1316,5 +1316,11 @@
  "Nessuno": "无",
  "Tutti i tasti": "全部琴键",
  "Evidenzia": "高亮",
- "Solo la scala": "仅音阶"
+ "Solo la scala": "仅音阶",
+ "Aggancio: a cosa si allineano le note che scrivi, sposti o allunghi": "吸附：你写入、移动或拉长的音符对齐到哪里",
+ "Le note restano dove le lasci": "音符停在你放下的位置",
+ "Le note si allineano agli ottavi": "音符对齐到八分音符",
+ "Le note si allineano ai quarti": "音符对齐到四分音符",
+ "Le note si allineano ai sedicesimi": "音符对齐到十六分音符",
+ "Inizia da": "起始音"
 }

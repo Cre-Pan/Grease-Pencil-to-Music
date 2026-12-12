@@ -1316,5 +1316,11 @@
  "Nessuno": "Ninguno",
  "Tutti i tasti": "Todas las teclas",
  "Evidenzia": "Resaltar",
- "Solo la scala": "Solo la escala"
+ "Solo la scala": "Solo la escala",
+ "Aggancio: a cosa si allineano le note che scrivi, sposti o allunghi": "Ajuste: a qué se alinean las notas que escribes, mueves o alargas",
+ "Le note restano dove le lasci": "Las notas se quedan donde las dejas",
+ "Le note si allineano agli ottavi": "Las notas se alinean a las corcheas",
+ "Le note si allineano ai quarti": "Las notas se alinean a las negras",
+ "Le note si allineano ai sedicesimi": "Las notas se alinean a las semicorcheas",
+ "Inizia da": "Empieza en"
 }

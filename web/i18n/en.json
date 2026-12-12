@@ -1316,5 +1316,11 @@
  "Nessuno": "None",
  "Tutti i tasti": "All keys",
  "Evidenzia": "Highlight",
- "Solo la scala": "Scale only"
+ "Solo la scala": "Scale only",
+ "Aggancio: a cosa si allineano le note che scrivi, sposti o allunghi": "Snap: what the notes you write, move or stretch line up to",
+ "Le note restano dove le lasci": "Notes stay where you leave them",
+ "Le note si allineano agli ottavi": "Notes line up to eighths",
+ "Le note si allineano ai quarti": "Notes line up to quarters",
+ "Le note si allineano ai sedicesimi": "Notes line up to sixteenths",
+ "Inizia da": "Starts at"
 }

@@ -1316,5 +1316,11 @@
  "Nessuno": "Aucun",
  "Tutti i tasti": "Toutes les touches",
  "Evidenzia": "Mettre en évidence",
- "Solo la scala": "Gamme seulement"
+ "Solo la scala": "Gamme seulement",
+ "Aggancio: a cosa si allineano le note che scrivi, sposti o allunghi": "Magnétisme : ce sur quoi s'alignent les notes que vous écrivez, déplacez ou allongez",
+ "Le note restano dove le lasci": "Les notes restent là où vous les laissez",
+ "Le note si allineano agli ottavi": "Les notes s'alignent sur les croches",
+ "Le note si allineano ai quarti": "Les notes s'alignent sur les noires",
+ "Le note si allineano ai sedicesimi": "Les notes s'alignent sur les doubles croches",
+ "Inizia da": "Commence à"
 }
