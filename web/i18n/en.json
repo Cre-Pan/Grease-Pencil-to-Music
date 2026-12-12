@@ -1323,5 +1323,8 @@
  "Le note si allineano ai quarti": "Notes line up to quarters",
  "Le note si allineano ai sedicesimi": "Notes line up to sixteenths",
  "Inizia da": "Starts at",
- "Mostra la tastiera": "Show the keyboard"
+ "Mostra la tastiera": "Show the keyboard",
+ "Larghezza della tastiera": "Keyboard width",
+ "Trascina per allargare la tastiera, tutto a sinistra per nasconderla": "Drag to widen the keyboard, all the way left to hide it",
+ "Trascina a destra per mostrare la tastiera": "Drag right to show the keyboard"
 }

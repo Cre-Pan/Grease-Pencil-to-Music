@@ -1323,5 +1323,8 @@
  "Le note si allineano ai quarti": "Ноты выравниваются по четвертям",
  "Le note si allineano ai sedicesimi": "Ноты выравниваются по шестнадцатым",
  "Inizia da": "Начинается с",
- "Mostra la tastiera": "Показать клавиатуру"
+ "Mostra la tastiera": "Показать клавиатуру",
+ "Larghezza della tastiera": "Ширина клавиатуры",
+ "Trascina per allargare la tastiera, tutto a sinistra per nasconderla": "Перетащите, чтобы расширить клавиатуру; до упора влево, чтобы скрыть её",
+ "Trascina a destra per mostrare la tastiera": "Перетащите вправо, чтобы показать клавиатуру"
 }

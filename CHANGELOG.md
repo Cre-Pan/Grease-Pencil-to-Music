@@ -8,6 +8,14 @@ Allineata all'add-on 0.2.0.
   Blender (fondo #181818 con bordo #252525, griglie #2D2D2D con contorno #323232, righe dei tasti
   neri più scure, linee scure), la tastiera è un pianoforte chiaro come quella dell'add-on e il
   cursore è blu (#407FB7). Angoli della tavola più stondati.
+- **Modifica MIDI come Disegna**: niente più scheda attorno al rullo; tastiera e griglia sono due
+  pannelli stondati sul fondo, con il contorno grigio e le battute sopra la griglia, come la tavola
+  di Disegna.
+- **Tastiera laterale di Disegna regolabile**: un grip tra tastiera e griglia la allarga o la
+  restringe; trascinato tutto a sinistra la nasconde (il grip resta per riaprirla), doppio tocco
+  per la larghezza di sempre.
+- **Tasto Sostenuto** grigio, senza scritta, con i quattro angoli a supercerchio concentrici al
+  bordo della tastiera. Nuova icona a calamita a U per l'aggancio.
 - **Tastiera**: i tasti seguono la finestra, con lo stesso margine sopra, sotto, ai lati e negli
   angoli stondati; la barretta per alzarla e abbassarla è staccata dal bordo. La finestra delle
   impostazioni è più larga, una riga per impostazione (nome a sinistra, scelte accanto) senza

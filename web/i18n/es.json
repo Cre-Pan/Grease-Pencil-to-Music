@@ -1323,5 +1323,8 @@
  "Le note si allineano ai quarti": "Las notas se alinean a las negras",
  "Le note si allineano ai sedicesimi": "Las notas se alinean a las semicorcheas",
  "Inizia da": "Empieza en",
- "Mostra la tastiera": "Mostrar el teclado"
+ "Mostra la tastiera": "Mostrar el teclado",
+ "Larghezza della tastiera": "Ancho del teclado",
+ "Trascina per allargare la tastiera, tutto a sinistra per nasconderla": "Arrastra para ensanchar el teclado, del todo a la izquierda para ocultarlo",
+ "Trascina a destra per mostrare la tastiera": "Arrastra a la derecha para mostrar el teclado"
 }

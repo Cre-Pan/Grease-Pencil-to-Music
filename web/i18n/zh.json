@@ -1323,5 +1323,8 @@
  "Le note si allineano ai quarti": "音符对齐到四分音符",
  "Le note si allineano ai sedicesimi": "音符对齐到十六分音符",
  "Inizia da": "起始音",
- "Mostra la tastiera": "显示键盘"
+ "Mostra la tastiera": "显示键盘",
+ "Larghezza della tastiera": "键盘宽度",
+ "Trascina per allargare la tastiera, tutto a sinistra per nasconderla": "拖动以加宽键盘，拖到最左侧可隐藏",
+ "Trascina a destra per mostrare la tastiera": "向右拖动以显示键盘"
 }
