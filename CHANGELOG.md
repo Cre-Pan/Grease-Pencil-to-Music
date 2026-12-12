@@ -14,7 +14,11 @@ Allineata all'add-on 0.2.0.
 - **Tastiera laterale di Disegna regolabile**: un grip tra tastiera e griglia la allarga o la
   restringe; trascinato tutto a sinistra la nasconde (il grip resta per riaprirla), doppio tocco
   per la larghezza di sempre.
-- **Tasto Sostenuto** grigio, senza scritta, con i quattro angoli a supercerchio concentrici al
+- **Grip della tastiera laterale anche in Modifica MIDI**, uguale a Disegna: stessa larghezza
+  in tutte e due le viste.
+- **Isola della tastiera**: il grip per alzarla e l'ingranaggio delle impostazioni stanno in una
+  piccola isola attaccata al bordo superiore della tastiera, tutti e due tondi come gli altri tasti.
+- **Tasto Sostenuto** grigio scuro, senza scritta, con i quattro angoli a supercerchio concentrici al
   bordo della tastiera. Nuova icona a calamita a U per l'aggancio.
 - **Tastiera**: i tasti seguono la finestra, con lo stesso margine sopra, sotto, ai lati e negli
   angoli stondati; la barretta per alzarla e abbassarla è staccata dal bordo. La finestra delle

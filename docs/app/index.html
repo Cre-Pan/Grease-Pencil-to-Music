@@ -980,19 +980,19 @@ label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; point
 /* No bar above the keys: the octave is in the keyboard's settings (the gear on the top right of
    its card, beside the grip), the Sostenuto is a key of its own beside the keys (ui.kbSustain). */
 .kbd-dock .midi-bar { display: none; }
-.keys-card { margin-top: 18px; --susw: 46px; }
+.keys-card { margin-top: 44px; --susw: 46px; }
 .kbd-dock.folded .keys-card { margin-top: 0; }
-.keys-card > .kbd-gear { position: absolute; z-index: 2; top: -31px; left: calc(50% + 48px); width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: var(--fg-2); }
-.keys-card > .kbd-gear svg { width: 18px; height: 18px; }
-.keys-card > .kbd-gear:hover, .keys-card > .kbd-gear[aria-expanded="true"] { color: var(--fg); background: var(--fill); }
-.keys-card > .kbd-status { position: absolute; top: -27px; left: 4px; right: calc(50% + 56px); font-size: 12px; color: var(--fg-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.keys-card.folded > .kbd-gear, .keys-card.folded > .kbd-status, .keys-card.folded > .sus-key { display: none; }
+.kbd-island > .kbd-gear { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: var(--fg); background: var(--fill); }
+.kbd-island > .kbd-gear svg { width: 18px; height: 18px; }
+.kbd-island > .kbd-gear:hover, .kbd-island > .kbd-gear[aria-expanded="true"] { background: var(--fill-2); }
+.keys-card > .kbd-status { position: absolute; top: -27px; left: 4px; right: calc(50% + 80px); font-size: 12px; color: var(--fg-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.keys-card.folded > .kbd-island, .keys-card.folded > .kbd-status, .keys-card.folded > .sus-key { display: none; }
 .keys-card[data-sus="left"] .keys { margin-left: calc(var(--susw) + 12px - 1.5px); }
 .keys-card[data-sus="right"] .keys { margin-right: calc(var(--susw) + 12px - 1.5px); }
 .keys-card[data-sus="off"] .sus-key { display: none; }
 .sus-key {  /* a grey key with no label, its four corners concentric with the card's (as the corner keys) */
   position: absolute; z-index: 1; top: 10px; bottom: 12px; width: var(--susw); padding: 0; border-radius: var(--kr);
-  background: color-mix(in srgb, var(--key-white) 80%, #000); box-shadow: inset 0 0 0 0.5px var(--key-edge), 0 2px 0 var(--key-edge);
+  background: color-mix(in srgb, var(--key-white) 62%, #000); box-shadow: inset 0 0 0 0.5px var(--key-edge), 0 2px 0 var(--key-edge);
   font-size: 0; touch-action: none;
 }
 @supports (corner-shape: squircle) { .sus-key { corner-shape: squircle; } }
@@ -1015,9 +1015,20 @@ label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; point
 .keys-card { position: relative; height: 168px; padding: 10px; }
 .keys-card.sliding { transition: height 0.32s var(--ease), padding 0.32s var(--ease); }
 /* Drag the grip on top of the keyboard up for taller keys, down for shorter. */
-.kb-grip { position: absolute; z-index: 2; top: -19px; left: 50%; transform: translateX(-50%); width: 84px; height: 24px; display: grid; place-items: center; cursor: ns-resize; touch-action: none; }
-.kb-grip i { width: 44px; height: 5px; border-radius: 3px; background: var(--fg-2); opacity: 0.45; transition: opacity 0.2s, width 0.2s; }
-.kb-grip:hover i, .kb-grip.on i { opacity: 0.85; width: 56px; }
+/* A little island on top of the keyboard, joined to it (as the grips of the add-on's panels, or the
+   brush bar of Disegna against its edge): the grip to make it taller or shorter and the gear of its
+   settings, both round buttons as everywhere else. */
+.kbd-island {
+  position: absolute; z-index: 2; bottom: calc(100% - 1px); left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 6px; padding: 6px 6px 2px; border-radius: 22px 22px 0 0;
+  background: var(--card); border: 1px solid var(--rim); border-bottom: 0;
+}
+.kbd-island::before, .kbd-island::after { content: ""; position: absolute; bottom: 0; width: 14px; height: 14px; pointer-events: none; }
+.kbd-island::before { left: -14px; background: radial-gradient(circle at 0 0, transparent 13.5px, var(--card) 14px); }
+.kbd-island::after { right: -14px; background: radial-gradient(circle at 100% 0, transparent 13.5px, var(--card) 14px); }
+.kb-grip { width: 64px; height: 34px; border-radius: 999px; background: var(--fill); display: grid; place-items: center; cursor: ns-resize; touch-action: none; }
+.kb-grip i { width: 30px; height: 5px; border-radius: 3px; background: var(--fg-2); opacity: 0.6; transition: opacity 0.2s, width 0.2s; }
+.kb-grip:hover i, .kb-grip.on i { opacity: 0.95; width: 38px; }
 .keys { position: relative; height: calc(100% - 2px); margin: 0 -1.5px; touch-action: none; }  /* the same margin on every side: the keys' gaps and their 2 px edge are inside it */
 /* the keys at the corners follow the card's corner (its radius less the margin) */
 .keys-card { --kr: 18px; }
@@ -1486,7 +1497,7 @@ select, input[type="text"], #popInst .inst { --sq: 17px; }
         <button class="chip icon" id="btnRollBeat" aria-pressed="false" title="Mostra il beat sotto le note" aria-label="Mostra il beat sotto le note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg></button>
         <button class="chip snap-chip" id="btnRollSnap" title="Aggancio: a cosa si allineano le note che scrivi, sposti o allunghi" aria-label="Aggancio delle note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h5v9a2 2 0 0 0 4 0V3h5v9a7 7 0 0 1-14 0z"/><path d="M5 7.5h5M14 7.5h5"/></svg><span id="rollSnapVal">1/16</span></button>
       </div>
-      <div class="card roll-card"><canvas id="roll" aria-label="Le note della traccia: disegnale col pennello, sceglile col cursore"></canvas></div>
+      <div class="card roll-card"><canvas id="roll" aria-label="Le note della traccia: disegnale col pennello, sceglile col cursore"></canvas><div class="draw-key-grip" id="rollKeyGrip" role="separator" aria-orientation="vertical" aria-label="Larghezza della tastiera"><i></i></div></div>
       <div class="kbd-dock" id="kbdDock">
       <div class="midi-bar" data-hov>
         <div class="stepper" aria-label="Ottava"><button id="octDown" aria-label="Ottava giù">‹</button><span id="octLabel"></span><button id="octUp" aria-label="Ottava su">›</button></div>
@@ -6791,37 +6802,40 @@ const colors = {};
 const BOARD_R = 22;  // the corners of the board, rounder as the add-on's panels
 const KEY_GAP = 8;  // between the keyboard and the grid
 const DRAW_KEYW_MIN = 36, DRAW_KEYW_MAX = 150;
-/* The grip between the side keyboard and the grid of Disegna: drag it to make the keys wider or
-   narrower; all the way to the left hides them (the grip stays, to pull them out again); a double
-   tap gives back the usual width. */
-function placeDrawKeyGrip() {
-  const el = $("#drawKeyGrip"); if (!el || !geo) return;
-  el.style.left = (geo.keyW ? geo.left - KEY_GAP / 2 : geo.left - 8) + "px";
-  el.style.top = (geo.top + geo.bottom) / 2 + "px";
-  el.classList.toggle("hidden-keys", !geo.keyW);
-  el.title = t(geo.keyW ? "Trascina per allargare la tastiera, tutto a sinistra per nasconderla" : "Trascina a destra per mostrare la tastiera");
+/* The grip between the side keyboard and the grid, in Disegna and in Modifica MIDI (the same
+   width in both, ui.drawKeyW): drag it to make the keys wider or narrower; all the way to the left
+   hides them (the grip stays, to pull them out again); a double tap gives back the usual width. */
+const sideKeyW = narrow => ui.drawKeyW === 0 ? 0 : ui.drawKeyW ? clamp(ui.drawKeyW, DRAW_KEYW_MIN, DRAW_KEYW_MAX) : narrow ? 44 : 60;
+function placeKeyGrip(el, left, keyW, top, bottom) {
+  if (!el) return;
+  el.style.left = (keyW ? left - KEY_GAP / 2 : left - 8) + "px";
+  el.style.top = (top + bottom) / 2 + "px";
+  el.classList.toggle("hidden-keys", !keyW);
+  el.title = t(keyW ? "Trascina per allargare la tastiera, tutto a sinistra per nasconderla" : "Trascina a destra per mostrare la tastiera");
 }
-{
-  const el = $("#drawKeyGrip");
+function placeDrawKeyGrip() { if (geo) placeKeyGrip($("#drawKeyGrip"), geo.left, geo.keyW, geo.top, geo.bottom); }
+function keyGrip(el, width, relayout) {
   let drag = null;
   el.addEventListener("pointerdown", e => {
-    if (e.button > 0 || !geo) return;
+    if (e.button > 0 || width() == null) return;
     e.preventDefault(); e.stopPropagation();
-    drag = { id: e.pointerId, x: e.clientX, w: geo.keyW || 0 };
+    drag = { id: e.pointerId, x: e.clientX, w: width() };
     try { el.setPointerCapture(e.pointerId); } catch (err) { /* gone */ }
     el.classList.add("on");
   });
   el.addEventListener("pointermove", e => {
     if (!drag || e.pointerId !== drag.id) return;
+    e.stopPropagation();
     const w = drag.w + e.clientX - drag.x;
     ui.drawKeyW = w < DRAW_KEYW_MIN - 12 ? 0 : clamp(w, DRAW_KEYW_MIN, DRAW_KEYW_MAX);
-    layoutDraw();
+    relayout();
   });
   const end = e => { if (!drag || e.pointerId !== drag.id) return; drag = null; el.classList.remove("on"); saveSoon(); };
   el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end);
-  el.addEventListener("dblclick", () => { ui.drawKeyW = null; layoutDraw(); saveSoon(); });
+  el.addEventListener("dblclick", () => { ui.drawKeyW = null; relayout(); saveSoon(); });
   el.addEventListener("contextmenu", e => e.preventDefault());
 }
+keyGrip($("#drawKeyGrip"), () => geo ? geo.keyW : null, () => layoutDraw());
 const WHITE_SPLIT = [0, 5 / 3, 10 / 3, 5, 6.75, 8.5, 10.25];  // where the white keys of a real piano meet, in semitones from C
 
 function readColors() {
@@ -6841,7 +6855,7 @@ function layoutDraw() {
   const side = $("#sidebar").getBoundingClientRect(), tools = $("#topRight").getBoundingClientRect();
   const narrow = innerWidth <= 760 || $("#topRight").classList.contains("stacked");
   /* the keyboard and the gap after it: its grip makes it wider or narrower, and hides it when pulled all the way left (ui.drawKeyW 0) */
-  const keyW = ui.drawKeyW === 0 ? 0 : ui.drawKeyW ? clamp(ui.drawKeyW, DRAW_KEYW_MIN, DRAW_KEYW_MAX) : narrow ? 44 : 60;
+  const keyW = sideKeyW(narrow);
   // the bar's resting place (offsets ignore its slide-in animation, which starts off screen)
   const bar = $("#sidebar"), barRight = bar.offsetWidth ? bar.offsetLeft + bar.offsetWidth - canvas.offsetLeft : side.right - r.left;
   const left = barRight + 14 + keyW;
@@ -9418,6 +9432,7 @@ $("#beatClear").onclick = () => {
 /* ---------- MIDI view ---------- */
 
 const roll = $("#roll"), rollBg = document.createElement("canvas");
+keyGrip($("#rollKeyGrip"), () => rollGeo ? rollGeo.keyW : null, () => drawRoll(true));
 let rollGeo = null;
 function drawRoll(rebuild) {
   const r = roll.getBoundingClientRect();
@@ -9439,7 +9454,7 @@ function drawRoll(rebuild) {
     V.zx = clamp(V.zx, 1, 16); V.zy = clamp(V.zy, 1, 8);
     const visB = B / V.zx, visN = N / V.zy;
     V.ob = clamp(V.ob, 0, B - visB); V.om = clamp(V.om, 0, N - visN);
-    const vl = ROLL_KX + 60, vr = r.width - 2, ppb = (vr - vl) / visB;  // on the left the keyboard (ROLL_KX..vl - KEY_GAP), as in Disegna
+    const rkW = sideKeyW(innerWidth <= 760), vl = ROLL_KX + (rkW || 14), vr = r.width - 2, ppb = (vr - vl) / visB;  // on the left the keyboard (ROLL_KX..vl - KEY_GAP), as in Disegna
     const lo = state.low + V.om, hi = Math.min(state.low + N - 1, Math.ceil(lo + visN));
     const L = loopSec(), left = vl - V.ob * ppb, right = left + B * ppb, top = 30, lanes = Math.max(8, beatIds().length);
     const laneH = clamp((r.height * 0.24 - 10) / lanes, 2.5, 9), drumH = hits.length && ui.rollBeat ? lanes * laneH + 10 : 0;
@@ -9493,7 +9508,7 @@ function drawRoll(rebuild) {
     c.strokeStyle = colors.frame; c.lineWidth = 2;
     roundRect(c, vl + 1, top + 1, vr - vl - 2, PB - top - 2, BOARD_R - 1); c.stroke();
     /* the keyboard on the left, outside the zoomed part */
-    drawPiano(c, ROLL_KX, vl - KEY_GAP, top, bottom, p => y(p - 1), yy => lo + (bottom - yy) / rowH, rowH, state.low, state.low + N - 1, BOARD_R);  // playable, as in Disegna
+    if (rkW > KEY_GAP + 12) drawPiano(c, ROLL_KX, vl - KEY_GAP, top, bottom, p => y(p - 1), yy => lo + (bottom - yy) / rowH, rowH, state.low, state.low + N - 1, BOARD_R);  // playable, as in Disegna
     c.fillStyle = colors["fg-2"]; c.font = `600 11px ${font}`; c.textBaseline = "middle";
     if (drumH) { c.font = `600 10px ${font}`; c.fillText(t("Beat"), ROLL_KX + 8, bottom + 10 + lanes * laneH / 2); }
     if (!mine.length) {
@@ -9503,7 +9518,8 @@ function drawRoll(rebuild) {
       lines.forEach((l, i) => c.fillText(l, (vl + vr) / 2, (top + bottom) / 2 + (i - (lines.length - 1) / 2) * 20));
       c.textAlign = "start";
     }
-    rollGeo = { w: r.width, h: r.height, dark: darkMode, d, left, right, vl, vr, ppb, visB, visN, top, bottom: PB, lo, rowH, L, melBottom: bottom, dTop: bottom + 10, laneH };
+    placeKeyGrip($("#rollKeyGrip"), vl, rkW, top, bottom);
+    rollGeo = { w: r.width, h: r.height, dark: darkMode, d, keyW: rkW, left, right, vl, vr, ppb, visB, visN, top, bottom: PB, lo, rowH, L, melBottom: bottom, dTop: bottom + 10, laneH };
   }
   const c = roll.getContext("2d"), g = rollGeo;
   c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(rollBg, 0, 0);
@@ -9578,9 +9594,11 @@ function drawRoll(rebuild) {
   for (const h of soundingNotes()) {  // the notes sounding now: their row lights up, on the keys and across the grid
     const y0 = Math.max(g.top, g.melBottom - (h.midi - g.lo + 1) * g.rowH), y1 = Math.min(g.melBottom, y0 + g.rowH);
     if (y1 <= y0) continue;
-    c.save(); c.fillStyle = colorOf(h.inst);
-    roundRect(c, ROLL_KX, g.top, g.vl - KEY_GAP - ROLL_KX, g.melBottom - g.top, BOARD_R); c.clip();
-    c.globalAlpha = 0.55; c.fillRect(ROLL_KX, y0, g.vl - KEY_GAP - ROLL_KX, y1 - y0); c.restore();
+    if (g.keyW > KEY_GAP) {
+      c.save(); c.fillStyle = colorOf(h.inst);
+      roundRect(c, ROLL_KX, g.top, g.vl - KEY_GAP - ROLL_KX, g.melBottom - g.top, BOARD_R); c.clip();
+      c.globalAlpha = 0.55; c.fillRect(ROLL_KX, y0, g.vl - KEY_GAP - ROLL_KX, y1 - y0); c.restore();
+    }
     c.save(); c.fillStyle = colorOf(h.inst); roundRect(c, g.vl, g.top, g.vr - g.vl, g.bottom - g.top, BOARD_R); c.clip();
     c.globalAlpha = 0.16; c.fillRect(g.vl, y0, g.vr - g.vl, y1 - y0); c.restore();
   }
@@ -9742,7 +9760,7 @@ function rollMenu(x, y) {
 }
 let rollEdge = null;
 const ROLL_KX = 0;  // the left edge of the keyboard beside the notes
-const onRollKeys = (x, y) => !!rollGeo && x >= ROLL_KX - 6 && x < rollGeo.vl - 6 && y >= rollGeo.top && y <= rollGeo.melBottom;
+const onRollKeys = (x, y) => !!rollGeo && rollGeo.keyW > 0 && x >= ROLL_KX - 6 && x < rollGeo.vl - 6 && y >= rollGeo.top && y <= rollGeo.melBottom;
 let rollKey = null;  // the pointer playing the keys: { id, m }
 function rollKeyPlay(m) {
   if (rollKey.m === m) return;
@@ -10785,7 +10803,9 @@ $("#btnKbdSet").onclick = () => { $("#btnKbdSet").setAttribute("aria-expanded", 
 {  // the bar above the keys is gone: its pieces move onto the keyboard's card
   const card = $(".keys-card"), sus = $("#btnSustain"), gear = $("#btnKbdSet"), status = $("#midiStatus");
   sus.className = "sus-key"; card.append(sus);
-  gear.className = "kbd-gear"; gear.querySelector("span")?.remove(); card.append(gear);
+  const island = document.createElement("div"); island.className = "kbd-island";
+  gear.className = "kbd-gear"; gear.querySelector("span")?.remove();
+  island.append($("#kbGrip"), gear); card.append(island);
   status.className = "kbd-status"; card.append(status);
 }
 setTimeout(syncSustain, 0);  // after load()
