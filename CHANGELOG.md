@@ -4,6 +4,13 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Beat, seconda passata**: i *Livelli* del Beat sono ora beat diversi (ognuno una traccia anche
+  in *Tracce*, con nome, volume, swing, rinomina con doppio tocco, duplica, elimina, + per
+  aggiungerne). La griglia mostra il loop e 8 celle che sfumano: disegnandoci sopra si allunga.
+  Sull'etichetta di una riga: doppio tocco cambia strumento, trascinandola a destra compare
+  *Elimina*. *Pennello* e *Gomma* in basso a sinistra come in *Disegna*. L'anteprima degli
+  strumenti del beat aspetta il campione vero invece del suono di riserva. L'add-on importa ogni
+  beat come un livello.
 - **Modifica MIDI, più strumenti**: *Aggancio* delle note a 1/4, 1/8, 1/16 o *Libero*;
   col *Pennello* si scrive trascinando: andando a destra la nota si allunga, passando su un'altra
   riga ne parte una nuova (le righe solo attraversate non fanno note). *Copia*, *Taglia* e

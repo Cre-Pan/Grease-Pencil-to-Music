@@ -1273,5 +1273,8 @@
  "+ Nuova traccia MIDI": "+ 新建 MIDI 音轨",
  "«{0}»: scrivi le note col pennello o suona la tastiera": "«{0}»：用画笔写音符，或弹奏键盘",
  "Incolla": "粘贴",
- "al cursore del tempo": "在播放头处"
+ "al cursore del tempo": "在播放头处",
+ "Pennello: tocca un passo per un colpo, di nuovo per l'accento; trascina per dipingerne tanti (B)": "画笔：点按一步为一次击打，再点为重音；拖动可画很多 (B)",
+ "Gomma: tocca o passa sui passi per toglierli (E)": "橡皮：点按或划过步以清除 (E)",
+ "Disegna qui per allungare il loop": "在这里绘制以延长循环"
 }
