@@ -984,7 +984,7 @@
  "Ascolta il controller": "Listen to the controller",
  "Porta": "Port",
  "MIDI learn": "MIDI learn",
- "Premi Impara e muovi una manopola, un fader o un pad del controller: da lì fa quel comando. Le manopole muovono il filtro DJ (il pad XY segue), il volume, il pan e il riverbero del livello attivo; i pad e i pulsanti fanno Play / Stop, Registra, il tipo di filtro successivo e il livello precedente o successivo. Un controllo fa un solo comando, la ✕ lo dimentica. Le note non imparate suonano lo strumento. Serve Chrome o Edge: Safari su iPad non ha il MIDI.": "Tap Learn and move a knob, a fader or a pad on the controller: from then on it does that command. Knobs move the DJ filter (the XY pad follows), the volume, pan and reverb of the active layer; pads and buttons do Play / Stop, Record, the next filter type and the previous or next layer. One control does one command, ✕ forgets it. Notes that aren't learned play the instrument. Needs Chrome or Edge: Safari on iPad has no MIDI.",
+ "Premi Impara e muovi una manopola, un fader o un pad del controller: da lì fa quel comando. Le manopole muovono il filtro DJ (il pad XY segue), il volume, il pan e il riverbero del livello attivo; i pad e i pulsanti fanno Play / Stop, Registra, il tipo di filtro successivo, il livello precedente o successivo e il Sostenuto sempre. Un controllo fa un solo comando, la ✕ lo dimentica. Le note non imparate suonano lo strumento. I tasti Play, Stop e Registra del controller funzionano anche senza impararli. Serve Chrome o Edge: Safari su iPad non ha il MIDI.": "Tap Learn and move a knob, a fader or a pad on the controller: from then on it does that command. Knobs move the DJ filter (the XY pad follows), the volume, pan and reverb of the active layer; pads and buttons do Play / Stop, Record, the next filter type, the previous or next layer and Sustain always. One control does one command, ✕ forgets it. Notes that aren't learned play the instrument. The controller's Play, Stop and Record buttons work even without learning them. Needs Chrome or Edge: Safari on iPad has no MIDI.",
  "Cassa acustica": "Acoustic kick",
  "Rullante acustico": "Acoustic snare",
  "Rimshot acustico": "Acoustic rimshot",
@@ -1190,5 +1190,15 @@
  "Bombarda": "Bombard",
  "Cassa 808": "808 kick",
  "Schiocco di dita": "Finger snap",
- "Ance e cornamuse": "Reeds and bagpipes"
+ "Ance e cornamuse": "Reeds and bagpipes",
+ "Sostenuto sempre: le note continuano anche dopo aver lasciato il tasto, come col pedale": "Sustain always: notes keep ringing after you let go of the key, as with the pedal down",
+ "Sostenuto": "Sustain",
+ "Sostenuto sempre": "Sustain always",
+ "Sostenuto acceso": "Sustain on",
+ "Sostenuto spento": "Sustain off",
+ "Tasto": "Button",
+ "Avanti": "Forward",
+ "Indietro": "Rewind",
+ "Fine registrazione": "Record off",
+ "Pausa": "Pause"
 }

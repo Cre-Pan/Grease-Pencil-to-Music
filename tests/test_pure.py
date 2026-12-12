@@ -998,6 +998,31 @@ def test_midi_input_raw_messages():
     assert midi_input.raw([0xF8]) is None and midi_input.raw([]) is None
 
 
+def test_midi_transport_buttons():
+    """Play, stop, record: MIDI Machine Control or the real-time Start / Stop bytes."""
+    from grease_pencil_to_music import midi_input
+    assert midi_input.transport([0xF0, 0x7F, 0x7F, 0x06, 0x02, 0xF7]) == midi_input.MMC_PLAY
+    assert midi_input.transport([0xF0, 0x7F, 0x00, 0x06, 0x01, 0xF7]) == midi_input.MMC_STOP
+    assert midi_input.transport([0xF0, 0x7F, 0x7F, 0x06, 0x09, 0xF7]) == midi_input.MMC_PAUSE
+    assert midi_input.transport([0xFA]) == midi_input.MMC_PLAY
+    assert midi_input.transport([0xFC]) == midi_input.MMC_STOP
+    assert midi_input.transport([0xF8]) is None and midi_input.transport([0xB0, 7, 1]) is None
+    assert midi_input.transport([0xF0, 0x43, 0x10, 0x4C, 0x00, 0xF7]) is None  # other SysEx
+
+
+def test_midi_sibling_ports_of_one_device():
+    """The transport often comes on the device's second port: it is opened too."""
+    from grease_pencil_to_music import midi_input
+    for name in ("Launchkey Mini MK3 MIDI Port", "Launchkey Mini MK3 DAW Port",
+                 "MIDIIN2 (Launchkey Mini MK3)",
+                 "Launchkey Mini MK3:Launchkey Mini MK3 DAW 20:1"):
+        assert midi_input.device_stem(name) == "Launchkey Mini MK3"
+    ports = ["Launchkey Mini MK3", "MIDIIN2 (Launchkey Mini MK3)", "nanoKONTROL2"]
+    assert midi_input.sibling_ports("Launchkey Mini MK3", ports) == \
+        ["MIDIIN2 (Launchkey Mini MK3)"]
+    assert midi_input.sibling_ports("nanoKONTROL2", ports) == []
+
+
 def test_midi_port_shared_between_readers(monkeypatch):
     """The keyboard mode and the controller read the same open port, each its own
     queue; the last one to leave closes it (Windows opens a port only once)."""

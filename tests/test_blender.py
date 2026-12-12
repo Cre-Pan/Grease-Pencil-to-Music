@@ -1480,7 +1480,8 @@ def test_midi_keyboard_plays_and_records(comp):
 
     methods = keyboard.GP2M_OT_play_keyboard.__dict__
     Fake = type("Fake", (), {k: methods[k] for k in
-                             ("_press", "_release", "_end_note", "_poll_midi")})
+                             ("_press", "_release", "_end_note", "_poll_midi",
+                              "_release_sustained")})
     op = Fake()
     op.held, op.sustained, op.sustain, op.recording, op.midi = {}, {}, False, True, None
     context = SimpleNamespace(scene=scene, screen=SimpleNamespace(is_animation_playing=True))
@@ -1500,6 +1501,15 @@ def test_midi_keyboard_plays_and_records(comp):
     notes = sorted((n.pitch, round(n.start, 2), round(n.end, 1))
                    for n in result.notes)
     assert notes == [(60, 1.0, 1.5), (64, 2.0, 3.0)]
+    # Sostenuto sempre: no pedal, a key let go keeps sounding until it is switched off.
+    p = bpy.context.preferences.addons[MODULE].preferences
+    p.sustain_latch = True
+    at(4.0, [0x90, 67, 90])
+    at(4.2, [0x80, 67, 0])
+    assert 67 in op.sustained
+    p.sustain_latch = False
+    op._release_sustained(context, comp)
+    assert not op.sustained
     assert keyboard.velocity_volume(127) == pytest.approx(1.0)
     assert 0.15 < keyboard.velocity_volume(1) < keyboard.velocity_volume(64) < 1.0
 
@@ -5332,6 +5342,41 @@ def test_midi_controller_learn_knobs_pads_and_buttons(comp):
 
     # A note that is not learned plays (no audio device here: nothing to hear).
     mc._handle([(0x90, 60, 100), (0x80, 60, 0)])
+
+    # Transport buttons that send MIDI Machine Control: learned like any button...
+    mmc_record = (0xF0, 0x7F, 0x7F, 0x06, 0x06, 0xF7)
+    assert mc.event_of(mmc_record) == ("MMC", -1, 6, 127)
+    mc._state["learning"] = "LAYER_NEXT"
+    mc._handle([mmc_record])
+    binding = mc.binding_of("LAYER_NEXT")
+    assert (binding.kind, binding.channel, binding.number) == ("MMC", -1, 6)
+    assert mc.describe(binding) == "Tasto Registra"
+    if len(layers) > 1:
+        mc._handle([mmc_record])  # a press is a step, with no release
+        first = comp.data.layers.active
+        assert first != layers[0]
+        mc._handle([mmc_record])  # and the next press is another step
+        assert comp.data.layers.active != first
+        comp.data.layers.active = layers[0]
+    # ...and without learning, Registra toggles the record button.
+    bpy.ops.gp2m.midi_unbind(target="LAYER_NEXT")
+    auto = scene.tool_settings.use_keyframe_insert_auto
+    mc._handle([mmc_record])
+    assert scene.tool_settings.use_keyframe_insert_auto != auto
+    scene.tool_settings.use_keyframe_insert_auto = False
+    assert mc.default_transport(2, playing=False) == "PLAY"
+    assert mc.default_transport(2, playing=True) is None
+    assert mc.default_transport(1, playing=True) == "PLAY"  # stop: PLAY toggles it off
+    assert mc.default_transport(1, playing=False) is None
+
+    # Sostenuto sempre: learned on a button, each press switches it.
+    assert not p.sustain_latch and not mc.sustaining()
+    mc._state["learning"] = "SUSTAIN"
+    mc._handle([(0xB0, 33, 127), (0xB0, 33, 0)])
+    mc._handle([(0xB0, 33, 127), (0xB0, 33, 0)])
+    assert p.sustain_latch and mc.sustaining()
+    mc._handle([(0xB0, 33, 127), (0xB0, 33, 0)])
+    assert not p.sustain_latch
 
     # The listening timer reads the shared port (a fake one here).
     midi_input = sub("midi_input")
