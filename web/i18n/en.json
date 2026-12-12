@@ -1277,6 +1277,8 @@
  "Pennello: tocca un passo per un colpo, di nuovo per l'accento; trascina per dipingerne tanti (B)": "Brush: tap a step for a hit, again for an accent; drag to paint many (B)",
  "Gomma: tocca o passa sui passi per toglierli (E)": "Eraser: tap or swipe over steps to clear them (E)",
  "Disegna qui per allungare il loop": "Draw here to make the loop longer",
+ "Tocca il tasto accanto al Play: il Play diventa rosso. Premilo: conta una battuta e il tempo scorre. Con la Pencil disegni dal vivo, muovendo solo in alto e in basso; premi di più per suonare più forte.": "Tap the button next to Play: Play turns red. Press it: it counts a bar in and time runs. With the Pencil you draw live, moving only up and down; press harder to play louder.",
+ "Registra (R): poi Play conta una battuta e registra": "Record (R): then Play counts a bar in and records",
  "Mostra il beat sotto le note": "Show the beat under the notes",
  "Vol": "Vol",
  "Tocca: la tastiera suona qui · doppio tocco: rinomina · tieni premuto: opzioni · scorri a destra: volume e pan": "Tap: the keyboard plays here · double tap: rename · hold: options · swipe right: volume and pan",
