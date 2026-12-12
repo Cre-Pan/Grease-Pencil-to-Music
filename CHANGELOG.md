@@ -4,6 +4,20 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Finestre come nell'add-on**: in tema scuro le finestre hanno i colori della tavola di
+  Blender (fondo #181818 con bordo #252525, griglie #2D2D2D con contorno #323232, righe dei tasti
+  neri più scure, linee scure), la tastiera è un pianoforte chiaro come quella dell'add-on e il
+  cursore è blu (#407FB7). Angoli della tavola più stondati.
+- **Tastiera**: i tasti seguono la finestra, con lo stesso margine sopra, sotto, ai lati e negli
+  angoli stondati; la barretta per alzarla e abbassarla è staccata dal bordo. La finestra delle
+  impostazioni è più larga, una riga per impostazione (nome a sinistra, scelte accanto) senza
+  separatori, e si apre sopra il pulsante senza uscire dallo schermo. Gli slider hanno sempre gli
+  estremi stondati.
+- **Modifica MIDI**: niente più maniglie sui bordi della griglia; come in *Disegna* il bordo si
+  illumina di blu sotto il puntatore e si trascina per aggiungere o togliere ottave e battute.
+- **Altre rifiniture**: in *Disegna* la riga evidenziata sotto il puntatore resta dentro gli
+  angoli stondati; in *Beat* le celle oltre il bordo destro sfumano invece di essere tagliate; sul
+  telefono il metronomo non finisce più sotto BPM e battute.
 - **Tastiera e Modifica MIDI, round 5**: con il Sostenuto i tasti illuminati tornano normali
   piano piano; il pulsante *Tastiera* (impostazioni) sta a destra ed è un pulsante normale; in
   automatico la tastiera va su due righe solo se supera metà dello schermo. Spostando le note su
