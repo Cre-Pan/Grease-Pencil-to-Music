@@ -4,6 +4,10 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Semitoni**: una composizione nuova parte con la scala *Cromatica*, come l'add-on, così
+  il disegno legge anche le righe dei tasti neri. Le note suonate sulla tastiera o col
+  controller MIDI restano sul tasto premuto qualunque sia la scala (prima, con *Maggiore*,
+  i tasti neri cadevano sulla nota bianca vicina e si sentiva due volte la stessa nota).
 - **Tasti Play, Stop e Registra del controller**: molte tastiere li mandano come MIDI Machine
   Control (SysEx) o come Start / Stop, che prima venivano ignorati, così non si potevano
   imparare. Ora funzionano anche senza impararli e si possono imparare su qualsiasi comando.

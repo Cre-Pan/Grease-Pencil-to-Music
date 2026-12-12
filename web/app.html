@@ -2350,7 +2350,7 @@ function applyPreset(beat, key) {
 
 function blankState() {
   const layer = newLayer(t("Livello 1"));
-  return { name: t("Senza titolo"), example: false, bpm: 100, bars: 4, low: 48, octaves: 3, scale: "MAJOR", root: 0, grid: 0.25,
+  return { name: t("Senza titolo"), example: false, bpm: 100, bars: 4, low: 48, octaves: 3, scale: "CHROMATIC", root: 0, grid: 0.25,
     keysOn: false, keys: [], layers: [layer], active: layer.id, strokes: [], beat: blankBeat(), samples: [], waves: [], mods: [], audio: [] };
 }
 
@@ -2430,7 +2430,7 @@ function sanitize(s) {
   out.bpm = clamp(Math.round(+out.bpm || 100), 40, 220);
   out.octaves = clamp(Math.round(out.octaves || 3), 1, 5);
   out.low = clamp(Math.round(out.low ?? 48), 12, 96);
-  if (!SCALES[out.scale]) out.scale = "MAJOR";
+  if (!SCALES[out.scale]) out.scale = "CHROMATIC";
   out.root = ((Math.round(+out.root || 0) % 12) + 12) % 12;
   out.keys = sanitizeKeys(s.keys);
   out.keysOn = !!s.keysOn && out.keys.length > 0;
@@ -3092,13 +3092,15 @@ function readRunVoices(run, st, layer, mode, step, voices, notes) {
   const base = { inst: st.inst, bright: st.op * (st.brush === "pencil" ? 0.65 : 1), layer: layer.id, soft: st.brush === "air" };
   const mean = a => a.reduce((s, v) => s + v, 0) / a.length;
   const note = (start, end, midi, amp) => notes.push({ start, end, midi: Math.round(midi), vel: Math.round(clamp(20 + 107 * amp, 1, 127)), inst: st.inst, layer: layer.id, sid: st.id });
+  // a note played on the keyboard or a MIDI controller keeps its key, black keys too: the scale never moves it
+  const onRow = st.exact ? (m => m) : snapScale;
 
   if (t1 - t0 < MIN_NOTE) {  // a dot: one short note
     const start = snap(Math.max(t0, 0));
     if (start >= L) return;
     const dur = step || 0.15;
     const pm = p.slice().sort((a, b) => a - b)[p.length >> 1];
-    const midi = mode === "OPTICAL" ? pm - 0.5 : snapScale(Math.floor(pm), start);
+    const midi = mode === "OPTICAL" ? pm - 0.5 : onRow(Math.floor(pm), start);
     const amp = ampOf(mean(w));
     voices.push({ ...base, start, dur, midi, amp: Float32Array.of(amp, amp) });
     note(start, start + dur, midi, amp);
@@ -3119,7 +3121,7 @@ function readRunVoices(run, st, layer, mode, step, voices, notes) {
     for (const [i0, i1, m] of segments(Array.from(curve, Math.round), minLen)) note(tc[i0], i1 < n ? tc[i1] : b, m, mean(amp.slice(i0, i1)));
     return;
   }
-  const rows = Array.from(pc, (v, i) => snapScale(Math.floor(v), tc[i]));
+  const rows = Array.from(pc, (v, i) => onRow(Math.floor(v), tc[i]));
   const pieces = [];
   for (const [i0, i1, m] of segments(rows, minLen)) {
     let start = tc[i0], end = i1 < n ? tc[i1] : b;
@@ -7139,7 +7141,7 @@ function eyedrop(cur) {
   ui.inst = hit.inst; ui.opacity = hit.op; ui.brush = hit.brush || "smooth";
   paintOpSlider(); syncChrome(); syncMidiChip(); saveSoon();
   toast(`${INST[hit.inst].name} · ${BRUSH[ui.brush].name} · opacità ${Math.round(hit.op * 100)}%`);
-  previewNote(hit.inst, snapScale(Math.floor(hit.pts[0][1]), hit.pts[0][0] * spb()), 0.7, hit.op);
+  previewNote(hit.inst, hit.exact ? Math.floor(hit.pts[0][1]) : snapScale(Math.floor(hit.pts[0][1]), hit.pts[0][0] * spb()), 0.7, hit.op);
   requestFrame();
 }
 const touches = new Map();
@@ -8575,7 +8577,9 @@ function recordNote(n) {
   if (b1 - b0 < 0.1) b1 = Math.min(b0 + 0.25, L);
   if (n.midi < state.low || n.midi > state.low + state.octaves * 12) { toast(noteName(n.midi) + " è fuori dalla tavola: cambia la nota più bassa in Tavola."); return; }
   remember();
-  state.strokes.push(makeStroke(activeLayer().id, n.inst, [[b0, n.midi + 0.5], [b1, n.midi + 0.5]], 0.2 + 0.7 * n.vel, +ui.opacity.toFixed(3), state.bpm));
+  const st = makeStroke(activeLayer().id, n.inst, [[b0, n.midi + 0.5], [b1, n.midi + 0.5]], 0.2 + 0.7 * n.vel, +ui.opacity.toFixed(3), state.bpm);
+  st.exact = true;  // the key that was played, whatever the scale
+  state.strokes.push(st);
   changed({ ink: true }); refreshPanels();
 }
 function setRecording(on) {
