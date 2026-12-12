@@ -329,7 +329,7 @@
  "Colore = strumento": "颜色 = 乐器",
  "Il pallino in alto a destra sceglie lo strumento. Tienilo premuto su un tuo suono per modificarlo o eliminarlo.": "右上角的圆点用于选择乐器。按住你自己的声音可编辑或删除。",
  "Dita": "手指",
- "Due dita: annulla. Tre: ripeti. Quattro: play/stop. Pinch per ingrandire. Tieni premuto un tratto: contagocce.": "双指：撤销。三指：重做。四指：播放/停止。双指张合可缩放。按住笔画：吸管。",
+ "Due dita: annulla. Tre: ripeti. Quattro: play/stop. Pinch in orizzontale allunga il tempo, in verticale le note. Con mouse: rotella = tempo, Alt o Ctrl + rotella = note. Tieni premuto un tratto: contagocce.": "双指：撤销。三指：重做。四指：播放/停止。横向捏合拉伸时间，纵向捏合放大音符。鼠标：滚轮 = 时间，Alt 或 Ctrl + 滚轮 = 音符。按住笔画：取色。",
  "Barra a sinistra": "左侧栏",
  "Spessore (volume) e opacità (brillantezza) del pennello, annulla e ripeti.": "画笔的粗细（音量）和不透明度（明亮度），撤销和重做。",
  "Play e tempo": "播放和速度",

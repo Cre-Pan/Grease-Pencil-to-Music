@@ -329,7 +329,7 @@
  "Colore = strumento": "Color = instrument",
  "Il pallino in alto a destra sceglie lo strumento. Tienilo premuto su un tuo suono per modificarlo o eliminarlo.": "The dot at the top right picks the instrument. Hold it on one of your sounds to edit or delete it.",
  "Dita": "Fingers",
- "Due dita: annulla. Tre: ripeti. Quattro: play/stop. Pinch per ingrandire. Tieni premuto un tratto: contagocce.": "Two fingers: undo. Three: redo. Four: play/stop. Pinch to zoom. Hold a stroke: eyedropper.",
+ "Due dita: annulla. Tre: ripeti. Quattro: play/stop. Pinch in orizzontale allunga il tempo, in verticale le note. Con mouse: rotella = tempo, Alt o Ctrl + rotella = note. Tieni premuto un tratto: contagocce.": "Two fingers: undo. Three: redo. Four: play/stop. Pinch sideways to stretch time, upright to zoom the notes. With a mouse: wheel = time, Alt or Ctrl + wheel = notes. Hold a stroke: eyedropper.",
  "Barra a sinistra": "Left sidebar",
  "Spessore (volume) e opacità (brillantezza) del pennello, annulla e ripeti.": "Brush thickness (volume) and opacity (brightness), undo and redo.",
  "Play e tempo": "Play and tempo",
