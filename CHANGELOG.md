@@ -4,11 +4,20 @@
 
 Allineata all'add-on 0.2.0.
 
-- **Rifiniture grafiche**: in *Disegna* la riga evidenziata sotto il puntatore resta dentro gli
-  angoli stondati della tastiera; la finestra *Tastiera* (impostazioni) non esce più dallo schermo
-  (si apre allineata al pulsante e si adatta alla larghezza); in *Beat* le celle che continuano
-  oltre il bordo destro sfumano invece di essere tagliate; sul telefono il metronomo non finisce
-  più sotto BPM e battute (sale a destra della seconda fila).
+- **Finestre come nell'add-on**: in tema scuro le finestre hanno i colori della tavola di
+  Blender (fondo #181818 con bordo #252525, griglie #2D2D2D con contorno #323232, righe dei tasti
+  neri più scure, linee scure), la tastiera è un pianoforte chiaro come quella dell'add-on e il
+  cursore è blu (#407FB7). Angoli della tavola più stondati.
+- **Tastiera**: i tasti seguono la finestra, con lo stesso margine sopra, sotto, ai lati e negli
+  angoli stondati; la barretta per alzarla e abbassarla è staccata dal bordo. La finestra delle
+  impostazioni è più larga, una riga per impostazione (nome a sinistra, scelte accanto) senza
+  separatori, e si apre sopra il pulsante senza uscire dallo schermo. Gli slider hanno sempre gli
+  estremi stondati.
+- **Modifica MIDI**: niente più maniglie sui bordi della griglia; come in *Disegna* il bordo si
+  illumina di blu sotto il puntatore e si trascina per aggiungere o togliere ottave e battute.
+- **Altre rifiniture**: in *Disegna* la riga evidenziata sotto il puntatore resta dentro gli
+  angoli stondati; in *Beat* le celle oltre il bordo destro sfumano invece di essere tagliate; sul
+  telefono il metronomo non finisce più sotto BPM e battute.
 - **Tastiera e Modifica MIDI, round 5**: con il Sostenuto i tasti illuminati tornano normali
   piano piano; il pulsante *Tastiera* (impostazioni) sta a destra ed è un pulsante normale; in
   automatico la tastiera va su due righe solo se supera metà dello schermo. Spostando le note su
@@ -536,10 +545,6 @@ Allineata all'add-on 0.2.0.
 
 ## Non ancora rilasciato
 
-- **La tavola ha i colori della web app**: finestra nera, tastiera e griglia grigio scuro
-  (#1C1C1E) con gli angoli stondati come sull'iPad, tasti scuri, righe dei tasti neri appena più
-  chiare, linee bianche leggere e cursore blu della web app (#0091FF). Anche il pad del filtro DJ
-  è una scheda stondata come i pannelli della web app.
 - **Controller MIDI, tasti di trasporto**: Play, Stop, Pausa e Registra che mandano MIDI
   Machine Control (SysEx) o Start / Stop ora funzionano anche senza impararli, e si possono
   imparare su qualsiasi comando. Si apre anche la seconda porta dello stesso dispositivo

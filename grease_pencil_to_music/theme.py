@@ -81,53 +81,48 @@ def hex_srgb(code):
     return tuple(int(code[i:i + 2], 16) / 255.0 for i in (0, 2, 4))
 
 
-# The board, sRGB: the dark colors of the web app (Disegna and Modifica MIDI), so a
-# composition looks the same in Blender and in the browser. The window is the web's
-# black ground, keyboard and grid its #1C1C1E cards, the keys those of its keyboard.
-# (Earlier versions had the grey colors of the Figma design "Tavola".)
+# The board of the Figma design ("Tavola"), sRGB.
 DESIGN = {
-    "window": hex_srgb("000000"), "window_rim": hex_srgb("1F1F21"),
-    "tab": hex_srgb("000000"),
-    "white_key": hex_srgb("363638"), "white_key_rim": hex_srgb("1C1C1E"),
-    "black_key": hex_srgb("0C0C0E"), "black_key_rim": hex_srgb("0C0C0E"),
-    "dot": hex_srgb("8E8E93"), "key_text": hex_srgb("8E8E93"),
-    "white_row": hex_srgb("1C1C1E"), "black_row": hex_srgb("242426"),
-    "frame": hex_srgb("2C2C2E"),
-    "playhead": hex_srgb("0091FF"),
+    "window": hex_srgb("181818"), "window_rim": hex_srgb("252525"),
+    "tab": hex_srgb("1B1B1B"),
+    "white_key": hex_srgb("DBDBDB"), "white_key_rim": hex_srgb("C0C0C0"),
+    "black_key": hex_srgb("1B1B1B"), "black_key_rim": hex_srgb("323232"),
+    "dot": hex_srgb("BFBFBF"),
+    "white_row": hex_srgb("2D2D2D"), "black_row": hex_srgb("262626"),
+    "frame": hex_srgb("323232"),
+    "second": hex_srgb("0D0D0D"), "beat": hex_srgb("202020"),
+    "playhead": hex_srgb("407FB7"),
     "grip_dot": hex_srgb("D9D9D9"),
     # Composizione Bit
-    "lane": hex_srgb("242426"), "lane_alt": hex_srgb("1C1C1E"),
-    "lane_rim": hex_srgb("2A2A2C"), "panel": hex_srgb("1C1C1E"),
-    "mask_rim": hex_srgb("2C2C2E"), "lane_text": hex_srgb("8E8E93"),
+    "lane": hex_srgb("272727"), "lane_alt": hex_srgb("242424"),
+    "lane_rim": hex_srgb("1C1C1C"), "panel": hex_srgb("1B1B1B"),
+    "mask_rim": hex_srgb("353535"), "lane_text": hex_srgb("6A6A6A"),
 }
-WHITE = (1.0, 1.0, 1.0)
-# The lines of the grid, white over the rows as in the web app (--grid-c, --grid-bar, --grid-beat)
-OCTAVE_ALPHA, SECOND_ALPHA, BEAT_ALPHA = 0.12, 0.16, 0.06
 
 
 def board_palette(context=None):
     """name: (stroke RGBA or None, fill RGBA or None) of the board materials, linear.
 
-    The dark colors of the web app (whatever the Blender theme)."""
+    The colors of the Figma design of the board (dark, whatever the Blender theme)."""
     d = DESIGN
     return {
         "GP2M Finestra": (rgba(d["window_rim"]), rgba(d["window"])),
         "GP2M Riga bianca": (None, rgba(d["white_row"])),
         "GP2M Banda tasti neri": (None, rgba(d["black_row"])),
-        "GP2M Linea ottava": (rgba(WHITE, OCTAVE_ALPHA), None),
+        "GP2M Linea ottava": (rgba(d["black_row"], 0.65), None),
         "GP2M Bordo": (rgba(d["frame"]), None),
-        "GP2M Linea secondo": (rgba(WHITE, SECOND_ALPHA), None),
-        "GP2M Linea battito": (rgba(WHITE, BEAT_ALPHA), None),
+        "GP2M Linea secondo": (rgba(d["second"], 0.25), None),
+        "GP2M Linea battito": (rgba(d["beat"], 0.25), None),
         "GP2M Tasto bianco": (rgba(d["white_key_rim"]), rgba(d["white_key"])),
         "GP2M Tasto nero": (rgba(d["black_key_rim"]), rgba(d["black_key"])),
-        "GP2M Pallino Do": (rgba(d["dot"]), rgba(d["dot"])),
-        "GP2M Etichetta tasti": (None, rgba(d["key_text"])),
-        "GP2M Etichetta tasti neri": (None, rgba(d["key_text"])),
+        "GP2M Pallino Do": (rgba((1.0, 1.0, 1.0), 0.35), rgba(d["dot"])),
+        "GP2M Etichetta tasti": (None, rgba(mix(d["white_key"], (0.0, 0.0, 0.0), 0.55))),
+        "GP2M Etichetta tasti neri": (None, rgba(mix(d["black_key"], (1.0, 1.0, 1.0), 0.55))),
         "GP2M Testina": (rgba(d["playhead"]), None),
         "GP2M Fuori anteprima": (None, (0.0, 0.0, 0.0, 0.65)),
         "GP2M Presa": (None, (0.0, 0.0, 0.0, 0.0)),
         "GP2M Linguetta": (rgba(d["window_rim"]), rgba(d["tab"])),
-        "GP2M Puntino grip": (None, rgba(mix(d["tab"], d["grip_dot"], 0.3))),
+        "GP2M Puntino grip": (None, rgba(mix(d["tab"], d["grip_dot"], 0.14))),
         # Composizione Bit
         "GP2M Fondo corsie": (rgba(d["mask_rim"]), rgba(d["panel"])),
         "GP2M Corsia": (None, rgba(d["lane"])),
@@ -138,7 +133,7 @@ def board_palette(context=None):
         "GP2M Linea cambio": (rgba((1.0, 1.0, 1.0), 0.3), None),
         "GP2M Etichetta cambio": (None, rgba((1.0, 1.0, 1.0), 0.6)),
         # Texts and playhead box of the board (filled strokes of the grid object)
-        "GP2M Nome composizione": (None, rgba((0.922, 0.922, 0.961), 0.6)),
+        "GP2M Nome composizione": (None, rgba((1.0, 1.0, 1.0), 0.5)),
         "GP2M Cursore": (rgba(d["playhead"]), rgba(d["playhead"])),
         "GP2M Numero cursore": (None, rgba((1.0, 1.0, 1.0), 0.9)),
     }

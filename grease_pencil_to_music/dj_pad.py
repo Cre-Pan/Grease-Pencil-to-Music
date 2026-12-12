@@ -19,8 +19,6 @@ PAD_ASPECT = 0.5  # height / width, like the pad of GarageBand
 PAD_MARGIN = 24
 PAD_BOTTOM = 70  # above the bottom of the viewport (the Timeline header, the hints)
 GRID = (4, 3)  # cells of the grid drawn on the pad
-PAD_RADIUS = 18  # pixels (before the interface scale): the corners of the web app's cards
-ACCENT = (0.0, 0.569, 1.0, 1.0)  # the web app's blue (#0091FF)
 
 TYPE_NAMES = {ident: name for ident, name, _d in props.FILTER_TYPE_ITEMS}
 
@@ -33,18 +31,6 @@ def pad_rect(width, height, scale=1.0):
     w = max(w, 1.0)
     h = max(h, 1.0)
     return (width - w) / 2.0, PAD_BOTTOM * scale, w, h
-
-
-def rounded_outline(x0, y0, x1, y1, radius, steps=6):
-    """The points around a rectangle with round corners, counter-clockwise."""
-    radius = max(0.0, min(radius, (x1 - x0) / 2.0, (y1 - y0) / 2.0))
-    points = []
-    for cx, cy, a0 in ((x1 - radius, y0 + radius, -0.5 * math.pi), (x1 - radius, y1 - radius, 0.0),
-                       (x0 + radius, y1 - radius, 0.5 * math.pi), (x0 + radius, y0 + radius, math.pi)):
-        for i in range(steps + 1):
-            a = a0 + 0.5 * math.pi * i / steps
-            points.append((cx + radius * math.cos(a), cy + radius * math.sin(a)))
-    return points
 
 
 def pad_value(rect, mx, my):
@@ -191,31 +177,10 @@ def draw_pad(width, height, settings, dragging=False, recording=False):
             fill.uniform_float("color", rgba)
             batch.draw(fill)
 
-        def rounded(x0, y0, x1, y1, r, rgba, outline=False):
-            points = rounded_outline(x0, y0, x1, y1, r)
-            if outline:
-                batch = batch_for_shader(fill, "LINE_LOOP", {"pos": points})
-            else:
-                cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
-                tris = []
-                for a, b in zip(points, points[1:] + points[:1]):
-                    tris += [(cx, cy), a, b]
-                batch = batch_for_shader(fill, "TRIS", {"pos": tris})
-            fill.uniform_float("color", rgba)
-            batch.draw(fill)
-
-        # A card of the web app: #1C1C1E, round corners, a faint light rim and a soft shadow;
-        # the title in a band of #2C2C2E on top (as its menus).
         header = 28 * scale
-        radius = PAD_RADIUS * scale
-        top = y + h + header
-        for k, alpha in ((6, 0.08), (3, 0.14), (1, 0.22)):
-            rounded(x - k * scale, y - k * scale - 2 * scale, x + w + k * scale,
-                    top + k * scale - 2 * scale, radius + k * scale, (0.0, 0.0, 0.0, alpha))
-        rounded(x, y, x + w, top, radius, (0.173, 0.173, 0.18, 1.0))  # the band (#2C2C2E)
-        rounded(x, y, x + w, y + h, radius, (0.11, 0.11, 0.118, 1.0))  # the pad (#1C1C1E)
-        rect(x, y + h - radius, x + w, y + h, (0.11, 0.11, 0.118, 1.0))  # square under the band
-        rounded(x, y, x + w, top, radius, (1.0, 1.0, 1.0, 0.08), outline=True)
+        rect(x - 1, y - 1, x + w + 1, y + h + header + 1, (0.0, 0.0, 0.0, 0.35))
+        rect(x, y, x + w, y + h, (0.11, 0.11, 0.12, 0.92))
+        rect(x, y + h, x + w, y + h + header, (0.15, 0.15, 0.16, 0.95))
         grid = []
         for i in range(1, GRID[0]):
             gx = x + w * i / GRID[0]
@@ -227,7 +192,7 @@ def draw_pad(width, height, settings, dragging=False, recording=False):
         px = x + w * settings.filter_cutoff
         py = y + h * settings.filter_resonance
         on = settings.use_filter and settings.filter_mix > 0
-        accent = ACCENT if on else (0.56, 0.56, 0.58, 0.8)
+        accent = (0.36, 0.78, 1.0, 1.0) if on else (0.6, 0.6, 0.6, 0.8)
         lines([(px, y), (px, y + h), (x, py), (x + w, py)], (*accent[:3], 0.25))
         dot = (10 if dragging else 7) * scale
         steps = 24
@@ -241,7 +206,7 @@ def draw_pad(width, height, settings, dragging=False, recording=False):
         batch.draw(fill)
         if recording:
             rect(x + w - 22 * scale, y + h + 9 * scale, x + w - 12 * scale, y + h + 19 * scale,
-                 (1.0, 0.26, 0.27, 1.0))
+                 (0.95, 0.25, 0.25, 1.0))
 
         font = 0
         blf.size(font, 13 * scale)
