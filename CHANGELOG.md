@@ -4,6 +4,10 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Semitoni**: una composizione nuova parte con la scala *Cromatica*, come l'add-on, così
+  il disegno legge anche le righe dei tasti neri. Le note suonate sulla tastiera o col
+  controller MIDI restano sul tasto premuto qualunque sia la scala (prima, con *Maggiore*,
+  i tasti neri cadevano sulla nota bianca vicina e si sentiva due volte la stessa nota).
 - **Effetti del livello** (*Livello → Effetti*), gli stessi 15 dell'add-on, in gruppi
   richiudibili: *Spazio* (**Eco**), *Colore* (**Lo-fi**, **Intonazione**, **Distorsione**,
   **Voce**, **Modulazione**), *Nuvole* (**Grani**, **Freeze**), *Ritmo* (**Ripetitore**,
