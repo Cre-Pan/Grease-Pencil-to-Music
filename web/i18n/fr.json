@@ -324,7 +324,7 @@
  "Toccala di nuovo per i modi: tratto intero, punti, fino agli incroci.": "Touche-la à nouveau pour les modes : trait entier, points, jusqu'aux croisements.",
  "Fai un giro sopra i tratti, poi trascinali: si agganciano a battiti e semitoni. Duplica, cambia strumento o elimina.": "Entoure les traits, puis fais-les glisser : ils se calent sur les temps et les demi-tons. Duplique, change d'instrument ou supprime.",
  "Live": "Live",
- "Appoggia la Pencil: il tempo scorre da solo, tu muovi solo in alto e in basso. Premi di più per suonare più forte.": "Pose la Pencil : le temps défile tout seul, tu bouges seulement vers le haut et vers le bas. Appuie plus fort pour jouer plus fort.",
+ "Tocca il tasto accanto al Play: il Play diventa rosso. Premilo: conta una battuta e il tempo scorre. Con la Pencil disegni dal vivo, muovendo solo in alto e in basso; premi di più per suonare più forte.": "Touche le bouton à côté de Lecture : Lecture devient rouge. Appuie dessus : il compte une mesure et le temps défile. Avec la Pencil, tu dessines en direct en bougeant seulement vers le haut et le bas ; appuie plus fort pour jouer plus fort.",
  "Ogni livello ha la sua lettura (quantizzata, ottica, legato, gesto), volume e riverbero. Tienilo premuto per il menu.": "Chaque calque a son interprétation (quantifiée, optique, legato, geste), son volume et sa réverbération. Maintiens-le pour le menu.",
  "Colore = strumento": "Couleur = instrument",
  "Il pallino in alto a destra sceglie lo strumento. Tienilo premuto su un tuo suono per modificarlo o eliminarlo.": "La pastille en haut à droite choisit l'instrument. Maintiens-la sur un de tes sons pour le modifier ou le supprimer.",
@@ -1260,5 +1260,6 @@
  "subito dopo": "juste après",
  "dove c'è il cursore del tempo": "à la tête de lecture",
  "Colore della traccia": "Couleur de la piste",
- "Tocca una clip per sceglierla, trascinala per spostarla, tienila premuta per il menu.": "Touchez un clip pour le choisir, faites-le glisser pour le déplacer, maintenez-le pour le menu."
+ "Tocca una clip per sceglierla, trascinala per spostarla, tienila premuta per il menu.": "Touchez un clip pour le choisir, faites-le glisser pour le déplacer, maintenez-le pour le menu.",
+ "Registra (R): poi Play conta una battuta e registra": "Enregistrer (R) : puis Lecture compte une mesure et enregistre"
 }

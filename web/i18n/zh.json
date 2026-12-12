@@ -324,7 +324,7 @@
  "Toccala di nuovo per i modi: tratto intero, punti, fino agli incroci.": "再次轻点可选择模式：整个笔画、点、擦到交叉点。",
  "Fai un giro sopra i tratti, poi trascinali: si agganciano a battiti e semitoni. Duplica, cambia strumento o elimina.": "在笔画上画一圈，然后拖移：会吸附到拍和半音。可复制、更换乐器或删除。",
  "Live": "Live",
- "Appoggia la Pencil: il tempo scorre da solo, tu muovi solo in alto e in basso. Premi di più per suonare più forte.": "放下 Pencil：时间自动前进，你只需上下移动。按得越重，声音越响。",
+ "Tocca il tasto accanto al Play: il Play diventa rosso. Premilo: conta una battuta e il tempo scorre. Con la Pencil disegni dal vivo, muovendo solo in alto e in basso; premi di più per suonare più forte.": "点按播放旁的按钮：播放键变红。按下播放：预备一小节，时间开始走。用 Pencil 实时绘制，只需上下移动；按得越重声音越响。",
  "Ogni livello ha la sua lettura (quantizzata, ottica, legato, gesto), volume e riverbero. Tienilo premuto per il menu.": "每个图层都有自己的读取方式（量化、光学、连奏、手势）、音量和混响。按住图层可打开菜单。",
  "Colore = strumento": "颜色 = 乐器",
  "Il pallino in alto a destra sceglie lo strumento. Tienilo premuto su un tuo suono per modificarlo o eliminarlo.": "右上角的圆点用于选择乐器。按住你自己的声音可编辑或删除。",
@@ -1260,5 +1260,6 @@
  "subito dopo": "紧接其后",
  "dove c'è il cursore del tempo": "在播放头处",
  "Colore della traccia": "音轨颜色",
- "Tocca una clip per sceglierla, trascinala per spostarla, tienila premuta per il menu.": "轻点片段选择，拖动移动，按住打开菜单。"
+ "Tocca una clip per sceglierla, trascinala per spostarla, tienila premuta per il menu.": "轻点片段选择，拖动移动，按住打开菜单。",
+ "Registra (R): poi Play conta una battuta e registra": "录音 (R)：然后按播放预备一小节并录音"
 }

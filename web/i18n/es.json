@@ -324,7 +324,7 @@
  "Toccala di nuovo per i modi: tratto intero, punti, fino agli incroci.": "Tócalo otra vez para ver los modos: trazo entero, puntos, hasta los cruces.",
  "Fai un giro sopra i tratti, poi trascinali: si agganciano a battiti e semitoni. Duplica, cambia strumento o elimina.": "Rodea los trazos con un círculo y luego arrástralos: se ajustan a tiempos y semitonos. Duplica, cambia de instrumento o elimina.",
  "Live": "Live",
- "Appoggia la Pencil: il tempo scorre da solo, tu muovi solo in alto e in basso. Premi di più per suonare più forte.": "Apoya el Pencil: el tiempo avanza solo y tú solo te mueves arriba y abajo. Presiona más para que suene más fuerte.",
+ "Tocca il tasto accanto al Play: il Play diventa rosso. Premilo: conta una battuta e il tempo scorre. Con la Pencil disegni dal vivo, muovendo solo in alto e in basso; premi di più per suonare più forte.": "Toca el botón junto a Play: Play se vuelve rojo. Púlsalo: cuenta un compás y el tiempo corre. Con el Pencil dibujas en vivo, moviéndote solo arriba y abajo; presiona más para sonar más fuerte.",
  "Ogni livello ha la sua lettura (quantizzata, ottica, legato, gesto), volume e riverbero. Tienilo premuto per il menu.": "Cada capa tiene su lectura (cuantizada, óptica, legato, gesto), su volumen y su reverberación. Mantenla pulsada para ver el menú.",
  "Colore = strumento": "Color = instrumento",
  "Il pallino in alto a destra sceglie lo strumento. Tienilo premuto su un tuo suono per modificarlo o eliminarlo.": "El círculo de arriba a la derecha elige el instrumento. Mantén pulsado uno de tus sonidos para editarlo o eliminarlo.",
@@ -1260,5 +1260,6 @@
  "subito dopo": "justo después",
  "dove c'è il cursore del tempo": "en el cursor de tiempo",
  "Colore della traccia": "Color de la pista",
- "Tocca una clip per sceglierla, trascinala per spostarla, tienila premuta per il menu.": "Toca un clip para elegirlo, arrástralo para moverlo, mantenlo para el menú."
+ "Tocca una clip per sceglierla, trascinala per spostarla, tienila premuta per il menu.": "Toca un clip para elegirlo, arrástralo para moverlo, mantenlo para el menú.",
+ "Registra (R): poi Play conta una battuta e registra": "Grabar (R): luego Play cuenta un compás y graba"
 }
