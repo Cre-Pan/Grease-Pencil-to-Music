@@ -10,8 +10,10 @@ Allineata all'add-on 0.2.0.
   sentiva il suono di riserva (uguale per molti strumenti); ora l'anteprima aspetta i campioni
   e suona solo l'ultimo strumento toccato.
 - **Livelli più snelli**: nome, lettura e volume sempre visibili; *Suono* (pan, riverbero,
-  armonia), *Voce* e *Filtro* in tendine con un riassunto. L'interruttore del filtro e quelli
-  di tutti gli effetti sono in primo piano, gli effetti in una griglia compatta.
+  armonia), *Voce* e *Filtro* in tendine con un riassunto; l'interruttore del filtro sta sulla
+  testata. Gli **effetti** sono nella finestra *Modificatori*, sotto i modificatori di ogni livello
+  selezionato, con tutti gli interruttori in primo piano in una griglia compatta; nei Livelli la
+  riga *Effetti* dice quali sono accesi e apre i Modificatori.
 - Interfaccia: barre in alto e in basso su iPhone e iPad mini, pannelli che non escono dallo
   schermo, griglia del beat che si adatta alla larghezza.
 - **Semitoni**: una composizione nuova parte con la scala *Cromatica*, come l'add-on, così
