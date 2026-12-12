@@ -4,6 +4,18 @@
 
 Allineata all'add-on 0.2.0.
 
+- **MIDI dentro Tracce, come GarageBand**: il tab MIDI non c'è più. Ogni livello di Disegna è
+  una traccia e i suoi gruppi di note sono clip MIDI. Tieni premuta una clip (o doppio tocco)
+  per **Modifica MIDI**: le note di quella traccia, le altre sbiadite dietro, con gli strumenti
+  di Disegna in basso a sinistra: *Cursore* (tocca o riquadra le note, trascinale, allungale dalle
+  maniglie ai bordi, tieni premuto per Duplica / Specchia / Elimina), *Pennello* (tocca o
+  trascina per una nota) e *Gomma*. *‹ Tracce* torna alla linea del tempo.
+- **Tastiera**: un pulsante accanto a *Registra* la mostra o la nasconde, in Tracce e in
+  Modifica MIDI; in Tracce suona e registra nella traccia toccata (in blu).
+- **Tracce**: colore per traccia, cuffia per sentire solo quella traccia, *+ Traccia*, menu
+  tenendo premuta una traccia (Modifica MIDI, Rinomina, Colore, Duplica, Elimina) o una clip;
+  le maniglie ai bordi delle clip compaiono avvicinandosi e allungano o accorciano anche le
+  clip disegnate.
 - **Beat rifatto**: a tutto schermo come *Disegna*. In alto a destra Griglia/Pad, i
   *Modificatori* del beat (acceso, volume, swing, template, *Cancella tutti i colpi*), i *Livelli*
   (uno per strumento, con volume, swing e intonazione propri, muto, + per aggiungerne) e il colore
