@@ -329,7 +329,7 @@
  "Colore = strumento": "Color = instrumento",
  "Il pallino in alto a destra sceglie lo strumento. Tienilo premuto su un tuo suono per modificarlo o eliminarlo.": "El círculo de arriba a la derecha elige el instrumento. Mantén pulsado uno de tus sonidos para editarlo o eliminarlo.",
  "Dita": "Dedos",
- "Due dita: annulla. Tre: ripeti. Quattro: play/stop. Pinch per ingrandire. Tieni premuto un tratto: contagocce.": "Dos dedos: deshacer. Tres: rehacer. Cuatro: reproducir/detener. Pellizca para ampliar. Mantén pulsado un trazo: cuentagotas.",
+ "Due dita: annulla. Tre: ripeti. Quattro: play/stop. Pinch in orizzontale allunga il tempo, in verticale le note. Con mouse: rotella = tempo, Alt o Ctrl + rotella = note. Tieni premuto un tratto: contagocce.": "Dos dedos: deshacer. Tres: rehacer. Cuatro: reproducir/parar. Pellizca en horizontal para estirar el tiempo, en vertical las notas. Con ratón: rueda = tiempo, Alt o Ctrl + rueda = notas. Mantén pulsado un trazo: cuentagotas.",
  "Barra a sinistra": "Barra de la izquierda",
  "Spessore (volume) e opacità (brillantezza) del pennello, annulla e ripeti.": "Grosor (volumen) y opacidad (brillo) del pincel, deshacer y rehacer.",
  "Play e tempo": "Reproducción y tempo",
