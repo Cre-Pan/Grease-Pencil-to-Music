@@ -1026,7 +1026,7 @@ label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; point
    card's top edge, the card's outline following it all the way round (drawn, as CSS cannot). */
 .keys-card .kbd-island > svg.isle { position: absolute; z-index: -1; left: -14px; bottom: 0; top: auto; width: 146px; height: 44px; min-height: 0; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; pointer-events: none; }
 .kbd-island > svg.isle .f { fill: var(--card); } .kbd-island > svg.isle .s { fill: none; stroke: var(--rim); stroke-width: 1; }
-.kb-grip { width: 64px; height: 34px; border-radius: 999px; background: var(--fill); display: grid; place-items: center; cursor: ns-resize; touch-action: none; }
+.kb-grip { width: 64px; height: 34px; border-radius: 999px; background: none;  /* only a bar, not a button */ display: grid; place-items: center; cursor: ns-resize; touch-action: none; }
 .kb-grip i { width: 30px; height: 5px; border-radius: 3px; background: var(--fg-2); opacity: 0.6; transition: opacity 0.2s, width 0.2s; }
 .kb-grip:hover i, .kb-grip.on i { opacity: 0.95; width: 38px; }
 .keys { position: relative; height: calc(100% - 2px); margin: 0 -1.5px; touch-action: none; }  /* the same margin on every side: the keys' gaps and their 2 px edge are inside it */
