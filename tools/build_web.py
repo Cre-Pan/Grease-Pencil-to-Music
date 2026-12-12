@@ -40,7 +40,7 @@ HEAD = """<!doctype html>
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="icon" type="image/png" sizes="64x64" href="favicon-64.png">
 <style>
-:root {{ color-scheme: light; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }}
+:root {{ color-scheme: light; }}
 body {{ margin: 0; font: 14px system-ui, -apple-system, sans-serif; }}
 img {{ max-width: 100%; }}
 [hidden] {{ display: none !important; }}

@@ -16,6 +16,17 @@ Allineata all'add-on 0.2.0.
   tenendo premuta una traccia (Modifica MIDI, Rinomina, Colore, Duplica, Elimina) o una clip;
   le maniglie ai bordi delle clip compaiono avvicinandosi e allungano o accorciano anche le
   clip disegnate.
+- **Beat rifatto**: a tutto schermo come *Disegna*. In alto a destra Griglia/Pad, i
+  *Modificatori* del beat (acceso, volume, swing, template, *Cancella tutti i colpi*), i *Livelli*
+  (uno per strumento, con volume, swing e intonazione propri, muto, + per aggiungerne) e il colore
+  dello strumento scelto. La griglia è lunga quanto vuoi: il loop arriva alla battuta dell'ultimo
+  colpo e le battute dopo mostrano le ripetizioni (disegnandoci sopra diventano vere, anche oltre
+  la fine, che si allunga). Celle sempre della stessa misura; due dita (o Ctrl/Alt e rotella) le
+  allargano e scorrono. Trascinando un nome o un pad gli altri fanno posto; trascinato fuori a
+  destra o a sinistra viene tolto. In *Pad* i pad stanno tutti nello schermo e *+ Strumento*
+  funziona anche su iPad. Pattern A/B e la sequenza dei progetti vecchi diventano un unico
+  pattern lungo. Il beat si ricalcola anche quando arrivano i campioni o si ricarica l'audio
+  (prima poteva restare muto). L'add-on legge i loop più lunghi e lo swing per traccia.
 - **Il suono si aggiorna mentre suona**: dopo *Play* le modifiche (note registrate, tratti,
   livelli) restavano mute e invisibili nel MIDI fino a un tocco su ↻; ora si sentono e si
   vedono subito. Registrando dalla tastiera la nota tenuta cresce sul piano roll.
