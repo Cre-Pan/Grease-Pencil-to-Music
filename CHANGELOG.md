@@ -4,6 +4,16 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Conto alla rovescia**: *Registra* (MIDI e pad del beat) a trasporto fermo conta una battuta
+  (4 3 2 1, con i clic) prima di partire. Un secondo tocco su *Registra*, o *Stop*, lo annulla.
+- **Anteprima degli strumenti**: toccando uno strumento campionato non ancora scaricato si
+  sentiva il suono di riserva (uguale per molti strumenti); ora l'anteprima aspetta i campioni
+  e suona solo l'ultimo strumento toccato.
+- **Livelli più snelli**: nome, lettura e volume sempre visibili; *Suono* (pan, riverbero,
+  armonia), *Voce* e *Filtro* in tendine con un riassunto. L'interruttore del filtro e quelli
+  di tutti gli effetti sono in primo piano, gli effetti in una griglia compatta.
+- Interfaccia: barre in alto e in basso su iPhone e iPad mini, pannelli che non escono dallo
+  schermo, griglia del beat che si adatta alla larghezza.
 - **Semitoni**: una composizione nuova parte con la scala *Cromatica*, come l'add-on, così
   il disegno legge anche le righe dei tasti neri. Le note suonate sulla tastiera o col
   controller MIDI restano sul tasto premuto qualunque sia la scala (prima, con *Maggiore*,
