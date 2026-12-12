@@ -4,6 +4,11 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Rifiniture grafiche**: in *Disegna* la riga evidenziata sotto il puntatore resta dentro gli
+  angoli stondati della tastiera; la finestra *Tastiera* (impostazioni) non esce più dallo schermo
+  (si apre allineata al pulsante e si adatta alla larghezza); in *Beat* le celle che continuano
+  oltre il bordo destro sfumano invece di essere tagliate; sul telefono il metronomo non finisce
+  più sotto BPM e battute (sale a destra della seconda fila).
 - **Tastiera e Modifica MIDI, round 5**: con il Sostenuto i tasti illuminati tornano normali
   piano piano; il pulsante *Tastiera* (impostazioni) sta a destra ed è un pulsante normale; in
   automatico la tastiera va su due righe solo se supera metà dello schermo. Spostando le note su
@@ -531,6 +536,10 @@ Allineata all'add-on 0.2.0.
 
 ## Non ancora rilasciato
 
+- **La tavola ha i colori della web app**: finestra nera, tastiera e griglia grigio scuro
+  (#1C1C1E) con gli angoli stondati come sull'iPad, tasti scuri, righe dei tasti neri appena più
+  chiare, linee bianche leggere e cursore blu della web app (#0091FF). Anche il pad del filtro DJ
+  è una scheda stondata come i pannelli della web app.
 - **Controller MIDI, tasti di trasporto**: Play, Stop, Pausa e Registra che mandano MIDI
   Machine Control (SysEx) o Start / Stop ora funzionano anche senza impararli, e si possono
   imparare su qualsiasi comando. Si apre anche la seconda porta dello stesso dispositivo

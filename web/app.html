@@ -501,7 +501,7 @@ input[type="range"]:active::-webkit-slider-thumb {
 .swatch-grid { display: grid; grid-template-columns: repeat(7, 34px); gap: 8px; padding: 6px; }
 .swatch-sq { width: 34px; height: 34px; border-radius: 9px; box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.15); }
 .swatch-sq.on { box-shadow: 0 0 0 2.5px var(--paper), 0 0 0 4.5px var(--fg); }
-.ctx-menu { position: absolute; z-index: 30; min-width: 220px; max-width: min(300px, calc(100% - 24px)); padding: 6px; border-radius: 18px; display: grid; box-shadow: var(--shadow-lg); border: 0.5px solid var(--glass-edge); animation: pop-in 0.26s var(--spring) both; }
+.ctx-menu { position: absolute; z-index: 30; min-width: 220px; max-width: min(300px, calc(100% - 24px)); padding: 6px; border-radius: 18px; display: grid; box-shadow: var(--shadow-lg); border: 0.5px solid var(--glass-edge); overflow-y: auto; overscroll-behavior: contain; animation: pop-in 0.26s var(--spring) both; }
 .ctx-group { padding: 10px 12px 3px; font-size: 11px; font-weight: 600; color: var(--fg-2); text-transform: uppercase; letter-spacing: 0.04em; border-top: 0.5px solid var(--sep); }
 .ctx-title + .ctx-group { border-top: 0; padding-top: 4px; }
 .ctx-group + .menu-item { border-top: 0; }
@@ -770,6 +770,8 @@ label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; point
   position: absolute; left: calc(var(--vl) - 16px); right: 0; top: var(--vt); bottom: var(--vb); overflow: auto; overscroll-behavior: contain;
   padding: 0 var(--vr) 12px 0; scrollbar-width: thin;
   display: flex;  /* a short grid sits in the middle, a long one scrolls from its start */
+  /* the cells that go on past the right edge fade out there instead of being cut */
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--vr)), transparent); mask-image: linear-gradient(to right, #000 calc(100% - var(--vr)), transparent);
 }
 .beat-stage > .beat-inner { margin: auto; }
 #app.right-stacked .beat-stage, #app.right-stacked .beat-pads-stage { right: 70px; }
@@ -959,7 +961,7 @@ label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; point
 #btnSustain.holding { background: var(--blue); color: var(--on-tint); }
 .kbd-set-btn { display: inline-flex; align-items: center; gap: 6px; }
 .kbd-set-btn svg { width: 18px; height: 18px; }
-.ctx-menu.kbd-set { min-width: 270px; gap: 4px; padding: 10px 12px 12px; }
+.ctx-menu.kbd-set { width: min(320px, calc(100% - 24px)); max-width: none; min-width: 0; gap: 4px; padding: 10px 12px 12px; }
 .kbd-set .seg { width: 100%; }
 .key b { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-size: 11px; font-weight: 600; color: var(--key-label); }
 
@@ -1136,6 +1138,10 @@ input.title-input { font-size: 26px !important; font-weight: 700; letter-spacing
    so the tools of the free hand (second row) no longer run into the BPM island. */
 @media (max-width: 520px) {
   .cap-transport { left: max(16px, env(safe-area-inset-left, 0px)); transform: none; }
+  /* the metronome would sit under tempo and length: it goes up to the right of the second row */
+  .cap-transport { right: max(16px, env(safe-area-inset-right, 0px)); pointer-events: none; }
+  .cap-transport > .cap { pointer-events: auto; }
+  #metroCap { position: absolute; right: 0; bottom: 68px; }
   .cap-time { bottom: var(--bot); }
   :root { --vb: calc(var(--bot) + 80px); --vl: max(16px, env(safe-area-inset-left, 0px)); --vr: max(16px, env(safe-area-inset-right, 0px)); --vt: calc(var(--top) + 68px); }
   .midi-view, .tracks-view { padding-bottom: calc(var(--bot) + 148px); }
@@ -8140,9 +8146,11 @@ function paintKeyLight(c) {
   if (m == null) return;
   const y0 = Math.max(geo.top, yOf(m + 1)), y1 = Math.min(geo.bottom, yOf(m));
   if (y1 <= y0) return;
-  c.save(); c.fillStyle = played ? colorOf(ui.inst) : colors.fg;
+  c.save();
+  roundRect(c, geo.left - geo.keyW, geo.top, geo.right - geo.left + geo.keyW, geo.bottom - geo.top, 18); c.clip();  // inside the rounded corners of the board
+  c.fillStyle = played ? colorOf(ui.inst) : colors.fg;
   c.globalAlpha = (played ? 0.55 : 0.22) * a;
-  c.fillRect(geo.left - geo.keyW - 2, y0, geo.keyW + 2, y1 - y0);
+  c.fillRect(geo.left - geo.keyW, y0, geo.keyW - 2, y1 - y0);  // the key itself, as drawn
   c.globalAlpha = (played ? 0.18 : 0.07) * a;  // the whole row across the board: where that note is drawn
   c.fillRect(geo.left, y0, geo.right - geo.left, y1 - y0);
   if (played) { c.globalAlpha = 0.5 * a; c.fillRect(geo.left, y0, geo.right - geo.left, 1); c.fillRect(geo.left, y1 - 1, geo.right - geo.left, 1); }
@@ -9965,8 +9973,7 @@ function kbdSettings(anchor) {
   segRow("Righe", "kbRows", [["auto", "Automatico"], ["1", "Una"], ["2", "Due"]], "auto");
   segRow("Nomi dei tasti", "kbNames", [["c", "Solo Do"], ["all", "Tutti"], ["none", "Nessuno"]], "c");
   segRow("Scala", "kbScale", [["off", "Tutti i tasti"], ["mark", "Evidenzia"], ["only", "Solo la scala"]], "off");
-  const app = $("#app").getBoundingClientRect(), mr = m.getBoundingClientRect();  // placed again: the content came after
-  if (mr.bottom > app.bottom - 12) m.style.top = Math.max(12, anchor.getBoundingClientRect().top - app.top - mr.height - 6) + "px";
+  placeMenu(m, anchor);  // placed again: the content came after, and made it wider and taller
 }
 const keyEl = m => document.querySelector(`#keys .key[data-m="${m}"]`);
 function noteOn(source, midi, vel) {
@@ -13583,12 +13590,20 @@ function contextMenu(anchor, title, items) {
     m.append(b);
   }
   $("#app").append(m);
+  placeMenu(m, anchor);
+  ctxMenu = m;
+}
+/* A menu beside its anchor, whole on the screen: below it, or above when there is no room;
+   from the anchor's left edge, or its right edge when the anchor is on the right half. */
+function placeMenu(m, anchor) {
   const app = $("#app").getBoundingClientRect(), r = anchor.getBoundingClientRect(), mw = m.offsetWidth, mh = m.offsetHeight;
   let top = r.bottom - app.top + 6;
   if (top + mh > app.height - 12) top = Math.max(12, r.top - app.top - mh - 6);
-  m.style.left = clamp(r.left - app.left + Math.min(24, r.width / 3), 12, app.width - mw - 12) + "px";
+  const right = r.left + r.width / 2 > app.left + app.width / 2;
+  const x = right ? r.right - app.left - mw : r.left - app.left + Math.min(24, r.width / 3);
+  m.style.left = clamp(x, 12, Math.max(12, app.width - mw - 12)) + "px";
   m.style.top = top + "px";
-  ctxMenu = m;
+  m.style.maxHeight = (app.height - 24) + "px";
 }
 function closeContextMenu() { if (ctxMenu) { ctxMenu.remove(); ctxMenu = null; } }
 document.addEventListener("pointerdown", e => { if (ctxMenu && !e.target.closest(".ctx-menu")) closeContextMenu(); }, true);

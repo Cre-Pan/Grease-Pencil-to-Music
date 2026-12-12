@@ -3144,7 +3144,7 @@ def test_rig_handles_are_gizmos_with_the_design_colors(comp):
     colors = sub("theme").handle_colors(bpy.context)
     active = tuple(bpy.context.preferences.themes[0].view_3d.object_active)
     assert np.allclose(colors["active"], active)
-    assert np.allclose(colors["playhead"], sub("theme").hex_srgb("407FB7"))
+    assert np.allclose(colors["playhead"], sub("theme").hex_srgb("0091FF"))
 
 
 def test_rig_of_0_0_22_is_removed(comp):
@@ -3161,16 +3161,16 @@ def test_rig_of_0_0_22_is_removed(comp):
     assert sub("board").has_board(comp)
 
 
-def test_board_has_the_colors_of_the_design(comp):
+def test_board_has_the_colors_of_the_web_app(comp):
     theme, board = sub("theme"), sub("board")
     def fill(name):
         return tuple(bpy.data.materials[name].grease_pencil.fill_color)[:3]
-    for name, code in (("GP2M Finestra", "181818"), ("GP2M Riga bianca", "2D2D2D"),
-                       ("GP2M Banda tasti neri", "262626"), ("GP2M Tasto bianco", "DBDBDB"),
-                       ("GP2M Tasto nero", "1B1B1B")):
+    for name, code in (("GP2M Finestra", "000000"), ("GP2M Riga bianca", "1C1C1E"),
+                       ("GP2M Banda tasti neri", "242426"), ("GP2M Tasto bianco", "363638"),
+                       ("GP2M Tasto nero", "0C0C0E")):
         assert np.allclose(fill(name), theme.to_linear(theme.hex_srgb(code)), atol=1e-4)
     head = bpy.data.materials["GP2M Testina"].grease_pencil
-    assert np.allclose(tuple(head.color)[:3], theme.to_linear(theme.hex_srgb("407FB7")),
+    assert np.allclose(tuple(head.color)[:3], theme.to_linear(theme.hex_srgb("0091FF")),
                        atol=1e-4)
     # The window wraps keyboard and grid with the margins of the design.
     s = comp.gp2m
@@ -3183,7 +3183,7 @@ def test_board_has_the_colors_of_the_design(comp):
     material = bpy.data.materials["GP2M Testina"].grease_pencil
     material.color = (1.0, 0.0, 0.0, 1.0)
     assert theme.apply_to_materials(force=True)
-    assert np.allclose(tuple(material.color)[:3], theme.to_linear(theme.hex_srgb("407FB7")),
+    assert np.allclose(tuple(material.color)[:3], theme.to_linear(theme.hex_srgb("0091FF")),
                        atol=1e-4)
 
 
