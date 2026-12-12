@@ -57,7 +57,7 @@
     --blue: #0091ff; --red: #ff4245; --green: #30d158; --orange: #ff9230;
     --row-black: rgba(255, 255, 255, 0.035); --grid-beat: rgba(255, 255, 255, 0.06);
     --grid-bar: rgba(255, 255, 255, 0.18); --grid-c: rgba(255, 255, 255, 0.12);
-    --key-white: #2c2c2e; --key-black: #0c0c0e; --key-edge: rgba(255, 255, 255, 0.06);
+    --key-white: #363638; --key-black: #0c0c0e; --key-edge: rgba(255, 255, 255, 0.08);
     --key-label: rgba(235, 235, 245, 0.5); --playhead: #ff4245;
     --pad-off: rgba(120, 120, 128, 0.2); --pad-beat: rgba(120, 120, 128, 0.32);
     --shadow: 0 8px 28px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.4);
@@ -74,7 +74,7 @@
   --blue: #0091ff; --red: #ff4245; --green: #30d158; --orange: #ff9230;
   --row-black: rgba(255, 255, 255, 0.035); --grid-beat: rgba(255, 255, 255, 0.06);
   --grid-bar: rgba(255, 255, 255, 0.18); --grid-c: rgba(255, 255, 255, 0.12);
-  --key-white: #2c2c2e; --key-black: #0c0c0e; --key-edge: rgba(255, 255, 255, 0.06);
+  --key-white: #363638; --key-black: #0c0c0e; --key-edge: rgba(255, 255, 255, 0.08);
   --key-label: rgba(235, 235, 245, 0.5); --playhead: #ff4245;
   --pad-off: rgba(120, 120, 128, 0.2); --pad-beat: rgba(120, 120, 128, 0.32);
   --shadow: 0 8px 28px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.4);
@@ -209,7 +209,8 @@ canvas { display: block; }
 }
 .doc-name small { font-weight: 400; color: var(--fg-2); }
 /* The title of the piece: beside the File island, not inside it. */
-.doc-title { display: flex; align-items: center; height: 52px; min-width: 0; }
+.doc-title { display: flex; align-items: center; height: 52px; min-width: 0; pointer-events: none; }
+.doc-title > * { pointer-events: auto; }  /* the empty part of the row must not catch strokes meant for the board */
 .doc-title .doc-name { padding: 8px 12px; font-size: 15px; max-width: 220px; }
 @media (hover: hover) { .doc-title .doc-name:hover { background: var(--fill); } }
 .color-dot {
@@ -285,7 +286,7 @@ canvas { display: block; }
 /* Each slider is a well with a pill handle, inset by --in all round; --pad: the handle's centre
    stops there, so at either end it sits concentric in the well, clear of the CTRL button */
 .vslider {
-  --pad: calc(var(--in) + var(--r-thumb)); position: relative; flex: 0 0 auto; width: 46px; height: min(180px, 21vh); border-radius: var(--r-well);
+  --pad: calc(var(--in) + var(--r-thumb)); position: relative; flex: 0 0 auto; width: 46px; height: min(180px, 21vh, max(48px, 50vh - 120px)); border-radius: var(--r-well);  /* short screens (phone sideways): clear of the islands */
   background: var(--fill); box-shadow: inset 0 0 0 0.5px var(--glass-edge), inset 0 1px 2px rgba(0, 0, 0, 0.08), var(--glass-rim);
   touch-action: none; cursor: ns-resize;
 }
@@ -713,8 +714,8 @@ label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; point
 .slot:active { transform: scale(0.92); }
 .ctl-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; }
 .beat-grid { padding: 14px; overflow-x: auto; }
-.beat-inner { display: grid; gap: 8px; min-width: max-content; }
-.beat-row { display: grid; grid-template-columns: 132px 36px auto; align-items: center; gap: 8px; position: relative; }
+.beat-inner { display: grid; gap: 8px; min-width: min-content; }
+.beat-row { display: grid; grid-template-columns: 132px 36px minmax(0, 1fr); align-items: center; gap: 8px; position: relative; }
 .beat-row.lifted, .live-pad.lifted { z-index: 5; transition: none; }
 .beat-row.lifted .beat-name { box-shadow: var(--shadow-lg); background: var(--pop); }
 .live-pad.lifted { box-shadow: var(--shadow-lg); opacity: 0.92; }
@@ -729,9 +730,10 @@ label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; point
 .mute { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; color: var(--fg-2); background: var(--fill); }
 .mute[aria-pressed="true"] { background: var(--red); color: var(--on-tint); }
 .pads { display: flex; gap: 5px; touch-action: none; }
+/* The pads share the width of the card (up to 52 px each); below 26 px the grid scrolls sideways. */
 .pad {
-  --c: var(--blue); width: 38px; height: 38px; border-radius: 11px; background: var(--pad-off);
-  transition: background 0.12s, transform 0.18s var(--spring), box-shadow 0.18s; flex: 0 0 auto;
+  --c: var(--blue); flex: 1 1 0; min-width: 26px; max-width: 52px; height: auto; aspect-ratio: 1; border-radius: 11px; background: var(--pad-off);
+  transition: background 0.12s, transform 0.18s var(--spring), box-shadow 0.18s;
 }
 .pad.q { margin-left: 7px; }
 .pad.beat { background: var(--pad-beat); }
@@ -980,6 +982,28 @@ input.title-input { font-size: 26px !important; font-weight: 700; letter-spacing
 /* Bottom left: lasso, transform, modifiers (for the free hand). */
 .cap-bl { position: absolute; z-index: 6; bottom: 14px; left: max(16px, env(safe-area-inset-left, 0px)); display: flex; gap: 10px; }
 @media (max-width: 760px) { .cap-bl { bottom: 82px; } }
+/* Narrow screens: the bottom islands take two rows, so the sections leave room for both. */
+@media (max-width: 760px) {
+  .midi-view, .tracks-view { padding-bottom: 152px; }
+  .scroll-view { padding-bottom: 164px; }
+}
+/* iPad mini and iPad in portrait: in Disegna the tools at the bottom left reach the middle,
+   so the transport steps a little to the right instead of sitting on them. */
+@media (min-width: 761px) and (max-width: 880px) {
+  #app:has(#editCap:not([hidden])) .cap-transport { margin-left: 40px; }
+}
+/* Phones: the transport moves to the left of the bottom row and tempo/length sit beside it,
+   so the tools of the free hand (second row) no longer run into the BPM island. */
+@media (max-width: 520px) {
+  .cap-transport { left: max(16px, env(safe-area-inset-left, 0px)); transform: none; }
+  .cap-time { bottom: 14px; }
+  .tracks-view, .scroll-view { padding-bottom: 92px; }
+}
+/* Phones: when the sections still do not fit beside the File island, the logo gives way
+   (About is also in Preferences › Info), then the name of the current section. */
+#app.tight .brand-btn { display: none; }
+.tabs.icons .tab, .tabs.icons .tab[aria-selected="true"] { padding-left: 9px; padding-right: 9px; gap: 0; }
+.tabs.icons .tl, .tabs.icons .tab[aria-selected="true"] .tl { max-width: 0; opacity: 0; }
 /* The floating window of the modifiers: it stays open while you draw. */
 /* It opens right under its star at the top right (placeModsWin), or beside it when the islands are stacked. */
 .float-win {
@@ -1080,9 +1104,9 @@ select, input[type="text"], #popInst .inst { --sq: 17px; }
   .ex-split { grid-template-columns: minmax(0, 1fr); }
   .ex-preview { position: static; }
   #wave { height: 112px; }
-  .beat-row { grid-template-columns: 96px 32px auto; }
+  .beat-row { grid-template-columns: 96px 32px minmax(0, 1fr); }
   .beat-name { font-size: 13px; padding: 7px 6px; }
-  .pad { width: 30px; height: 30px; --sq: 13px; border-radius: var(--sq); }
+  .pad { min-width: 24px; max-width: 34px; --sq: 13px; border-radius: var(--sq); }
   .keys-card { height: 140px; }
   .tempo span { min-width: 54px; }
   .clock { min-width: 52px; }
@@ -1124,10 +1148,10 @@ select, input[type="text"], #popInst .inst { --sq: 17px; }
 .gal-actions > .chip.icon.primary svg { width: 22px; height: 22px; }
 .gal-actions .chip.icon.primary svg { width: 20px; height: 20px; }
 .gal-tools { display: flex; align-items: center; gap: 10px; padding: 0 max(20px, env(safe-area-inset-right, 0px)) 10px max(20px, env(safe-area-inset-left, 0px)); }
-.gal-search { flex: 1 1 auto; max-width: 360px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 12px; background: var(--fill); color: var(--fg-2); }
+.gal-search { flex: 1 1 140px; min-width: 0; max-width: 360px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 12px; background: var(--fill); color: var(--fg-2); }
 .gal-search svg { width: 16px; height: 16px; flex: 0 0 auto; }
 .gal-search input { flex: 1; min-width: 0; padding: 9px 0; border: 0; background: none; color: var(--fg); font: inherit; font-size: 15px; outline: none; }
-.gal-tools .seg { margin-left: auto; }
+.gal-tools .seg { margin-left: auto; flex: 0 0 auto; }
 .gal-scroll { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 6px max(20px, env(safe-area-inset-right, 0px)) 110px max(20px, env(safe-area-inset-left, 0px)); }
 .gal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 26px 22px; }
 .gal-empty { padding: 70px 20px; text-align: center; color: var(--fg-2); font-size: 15px; line-height: 1.5; }
@@ -11175,7 +11199,8 @@ for (const [k, sel] of Object.entries(TAB)) $(sel).onclick = () => {
 /* When the islands left and right leave no room, the names give way (except the current one). */
 function fitTabs() {
   const tabs = $("#tabs"), nested = tabs.classList.contains("measure");
-  tabs.classList.add("measure"); tabs.classList.remove("squeeze");
+  tabs.classList.add("measure"); tabs.classList.remove("squeeze", "icons");
+  $("#app").classList.remove("tight");
   void tabs.offsetWidth;
   const right = $("#topRight"), wasStacked = right.classList.contains("stacked");
   right.classList.remove("stacked");
@@ -11191,6 +11216,10 @@ function fitTabs() {
     const l = $("#topLeft").getBoundingClientRect();
     if (innerWidth > 760 && sec.getBoundingClientRect().left < l.right + 8) { sec.style.left = (l.right - app.left + 10) + "px"; sec.style.transform = "none"; }
     if (clash()) right.classList.add("stacked");
+    /* Phones: still over the File island? The logo goes, then the current section's name. */
+    const leftClash = () => sec.getBoundingClientRect().left < $("#topLeft").getBoundingClientRect().right + 8;
+    if (innerWidth <= 760 && leftClash()) { $("#app").classList.add("tight"); void tabs.offsetWidth; }
+    if (innerWidth <= 760 && leftClash()) { tabs.classList.add("icons"); void tabs.offsetWidth; }
   }
   $("#app").classList.toggle("right-stacked", right.classList.contains("stacked") && rightOn);
   if (!nested) { void tabs.offsetWidth; tabs.classList.remove("measure"); }
@@ -11369,10 +11398,12 @@ function openPopover(btnId, popId = POPS[btnId]) {
   if (popId === "popEraser") renderErasers();
   pop.hidden = false;
   const pw = pop.offsetWidth, leftSide = r.left + r.width / 2 < app.left + app.width / 2;
-  const fromBottom = r.top - app.top > app.height * 0.55;
+  // Opens downwards unless the button is low, or the panel would not fit below and there is more room above.
+  const below = app.bottom - r.bottom - 22, above = r.top - app.top - 22;
+  const fromBottom = r.top - app.top > app.height * 0.55 || (pop.offsetHeight > below && above > below);
   const left = clamp(leftSide ? r.left - app.left : r.right - app.left - pw, 12, app.width - pw - 12);
   pop.style.left = left + "px";
-  pop.style.maxHeight = fromBottom ? (r.top - app.top - 22) + "px" : "";  // never past the top of the screen
+  pop.style.maxHeight = Math.max(160, fromBottom ? above : below) + "px";  // never past the top or the bottom of the screen
   if (fromBottom) { pop.style.top = ""; pop.style.bottom = (app.bottom - r.top + 10) + "px"; pop.style.setProperty("--origin", "bottom center"); }
   else { pop.style.bottom = ""; pop.style.top = (r.bottom - app.top + 10) + "px"; pop.style.setProperty("--origin", leftSide ? "top left" : "top right"); }
   btn.setAttribute("aria-expanded", "true");
