@@ -4,6 +4,18 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Tracce e Modifica MIDI, terza passata**: niente più tasto della tastiera: si trascina la
+  maniglia fino a quasi tutto lo schermo (oltre i 240 px va su due righe, ottave intere, le più
+  alte sopra) o giù fino a farla sparire. In *Tracce* due dita annullano e tre ripetono. La tavola
+  di *Modifica MIDI* ha la misura della composizione, con le maniglie sui bordi per allargarla come
+  in *Disegna*; il beat è nascosto (chip *Beat* per vederlo); le note registrate non spariscono più
+  quando lasci il tasto. Intestazioni delle tracce: doppio tocco rinomina, tenere premuto apre un
+  menu a icone (MIDI, colore, Disegna, incolla, duplica, cestino), scorrere a destra mostra volume
+  e pan, trascinarle su e giù (o subito dal pallino) le riordina, anche i beat. Il colore si sceglie
+  da quadratini vicino al dito. Ogni traccia, beat compresi, ha le cuffie per sentirla da sola; i
+  beat si eliminano dal menu. *+ Traccia* chiede MIDI, Disegna, Beat, Importa MIDI o audio. Via la
+  riga Importa audio / Dividi / Duplica / Elimina (sono nel menu della clip) e i testi d'aiuto;
+  l'aggancio è sopra le intestazioni.
 - **Beat, seconda passata**: i *Livelli* del Beat sono ora beat diversi (ognuno una traccia anche
   in *Tracce*, con nome, volume, swing, rinomina con doppio tocco, duplica, elimina, + per
   aggiungerne). La griglia mostra il loop e 8 celle che sfumano: disegnandoci sopra si allunga.

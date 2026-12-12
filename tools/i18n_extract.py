@@ -75,7 +75,7 @@ DROP = {"use strict", ').join(", ")})', ')}") 5 4, default', "transform 0.22s va
         "Ora suonano:", "» è nascosto: rendilo visibile per disegnare.", "è fuori dalla tavola: cambia la nota più bassa in Tavola.",
         "Tastiera MIDI:", "MIDI non leggibile:", "Progetto aperto:", "Progetto non leggibile:", "Come funziona:",
         "· due dita per annullare", "· vuoto", "Fai suonare", "(tieni premuto: solo questo)", "s · tocca per fermare",
-        "· {0} tratti ora suonano Piano elettrico", "Strumento:", "Battuta", "Registrazione", "Nascondi", "Mostra", "Silenzia",
+        "· {0} tratti ora suonano Piano elettrico", "Strumento:", "Registrazione", "Nascondi", "Mostra", "Silenzia",
         "Spazio · B · E · S · L", "input, textarea, [contenteditable]", "Do Re Mi", "Italiano", "English", "Français", "Español", "script, style, [data-notr]", "Livelli eliminati · due dita per annullare",
         "CHORD_7", "item key-row", "item midi-learn-row",
         "Voce:", "tracce/{0} {1}", "mods voice-panel", "mods fx-panel", "mini-range wide"}

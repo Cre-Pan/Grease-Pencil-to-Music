@@ -1278,5 +1278,21 @@
  "Gomma: tocca o passa sui passi per toglierli (E)": "Goma: toca o pasa sobre los pasos para quitarlos (E)",
  "Disegna qui per allungare il loop": "Dibuja aquí para alargar el loop",
  "Tocca il tasto accanto al Play: il Play diventa rosso. Premilo: conta una battuta e il tempo scorre. Con la Pencil disegni dal vivo, muovendo solo in alto e in basso; premi di più per suonare più forte.": "Toca el botón junto a Play: Play se vuelve rojo. Púlsalo: cuenta un compás y el tiempo corre. Con el Pencil dibujas en vivo, moviéndote solo arriba y abajo; presiona más para sonar más fuerte.",
- "Registra (R): poi Play conta una battuta e registra": "Grabar (R): luego Play cuenta un compás y graba"
+ "Registra (R): poi Play conta una battuta e registra": "Grabar (R): luego Play cuenta un compás y graba",
+ "Mostra il beat sotto le note": "Mostrar el beat bajo las notas",
+ "Vol": "Vol",
+ "Tocca: la tastiera suona qui · doppio tocco: rinomina · tieni premuto: opzioni · scorri a destra: volume e pan": "Toca: el teclado suena aquí · doble toque: renombrar · mantén pulsado: opciones · desliza a la derecha: volumen y panorama",
+ "Doppio tocco: rinomina · tieni premuto: opzioni · scorri a destra: volume e pan": "Doble toque: renombrar · mantén pulsado: opciones · desliza a la derecha: volumen y panorama",
+ "Una traccia nuova: MIDI, Disegna, Beat, o importa un file": "Una pista nueva: MIDI, Dibujar, Beat, o importa un archivo",
+ "Nuova traccia": "Nueva pista",
+ "scrivi o suona le note": "escribe o toca las notas",
+ "un livello nuovo da disegnare": "una capa nueva para dibujar",
+ "batteria a passi": "caja de ritmos por pasos",
+ "MIDI…": "MIDI…",
+ "un file .mid": "un archivo .mid",
+ "Audio…": "Audio…",
+ "WAV, MP3, M4A": "WAV, MP3, M4A",
+ "Incolla al cursore del tempo": "Pegar en el cursor de tiempo",
+ "Trascina per spostare la traccia": "Arrastra para mover la pista",
+ "Apri il Beat": "Abrir el Beat"
 }
