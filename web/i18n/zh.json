@@ -1274,6 +1274,9 @@
  "«{0}»: scrivi le note col pennello o suona la tastiera": "«{0}»：用画笔写音符，或弹奏键盘",
  "Incolla": "粘贴",
  "al cursore del tempo": "在播放头处",
+ "Pennello: tocca un passo per un colpo, di nuovo per l'accento; trascina per dipingerne tanti (B)": "画笔：点按一步为一次击打，再点为重音；拖动可画很多 (B)",
+ "Gomma: tocca o passa sui passi per toglierli (E)": "橡皮：点按或划过步以清除 (E)",
+ "Disegna qui per allungare il loop": "在这里绘制以延长循环",
  "Mostra il beat sotto le note": "在音符下方显示节拍",
  "Vol": "音量",
  "Tocca: la tastiera suona qui · doppio tocco: rinomina · tieni premuto: opzioni · scorri a destra: volume e pan": "轻点：键盘在此演奏 · 双击：重命名 · 按住：选项 · 向右滑：音量和声像",
@@ -1287,5 +1290,7 @@
  "un file .mid": "一个 .mid 文件",
  "Audio…": "音频…",
  "WAV, MP3, M4A": "WAV、MP3、M4A",
- "Incolla al cursore del tempo": "粘贴到播放头处"
+ "Incolla al cursore del tempo": "粘贴到播放头处",
+ "Trascina per spostare la traccia": "拖动以移动音轨",
+ "Apri il Beat": "打开节拍"
 }

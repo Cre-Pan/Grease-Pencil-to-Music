@@ -1274,6 +1274,9 @@
  "«{0}»: scrivi le note col pennello o suona la tastiera": "«{0}»: escribe las notas con el pincel o toca el teclado",
  "Incolla": "Pegar",
  "al cursore del tempo": "en el cursor de tiempo",
+ "Pennello: tocca un passo per un colpo, di nuovo per l'accento; trascina per dipingerne tanti (B)": "Pincel: toca un paso para un golpe, otra vez para el acento; arrastra para pintar muchos (B)",
+ "Gomma: tocca o passa sui passi per toglierli (E)": "Goma: toca o pasa sobre los pasos para quitarlos (E)",
+ "Disegna qui per allungare il loop": "Dibuja aquí para alargar el loop",
  "Mostra il beat sotto le note": "Mostrar el beat bajo las notas",
  "Vol": "Vol",
  "Tocca: la tastiera suona qui · doppio tocco: rinomina · tieni premuto: opzioni · scorri a destra: volume e pan": "Toca: el teclado suena aquí · doble toque: renombrar · mantén pulsado: opciones · desliza a la derecha: volumen y panorama",
@@ -1287,5 +1290,7 @@
  "un file .mid": "un archivo .mid",
  "Audio…": "Audio…",
  "WAV, MP3, M4A": "WAV, MP3, M4A",
- "Incolla al cursore del tempo": "Pegar en el cursor de tiempo"
+ "Incolla al cursore del tempo": "Pegar en el cursor de tiempo",
+ "Trascina per spostare la traccia": "Arrastra para mover la pista",
+ "Apri il Beat": "Abrir el Beat"
 }

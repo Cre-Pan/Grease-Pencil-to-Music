@@ -1453,6 +1453,17 @@ def test_web_beat_long_loop_and_track_swing():
     beat = {"on": True, "steps": 48, "tracks": {"KICK": {"p": [0] * 40 + [1]}}}
     assert web_project.beat_hits(beat, bars=3) == [(10.0, "KICK", 0.7)]
 
+
+def test_web_several_beats_become_several_layers():
+    import json
+    available = set(synth.INSTRUMENT_BY_ID)
+    one = {"on": True, "steps": 16, "tracks": {"KICK": {"p": [2] + [0] * 15}}, "name": "Groove"}
+    two = {"on": True, "steps": 16, "tracks": {"SNARE": {"p": [0, 0, 0, 0, 1] + [0] * 11}}, "name": "Fill"}
+    off = {"on": False, "steps": 16, "tracks": {"KICK": {"p": [1] * 16}}, "name": "Spento"}
+    project = web_project.parse(_web(beats=[one, two, off]), available)
+    names = [layer.name for layer in project.layers]
+    assert "Groove" in names and "Fill" in names and "Spento" not in names
+
 def test_web_key_changes_go_both_ways():
     import json
     available = set(synth.INSTRUMENT_BY_ID)

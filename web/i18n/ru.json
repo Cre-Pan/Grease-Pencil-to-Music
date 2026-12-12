@@ -1274,6 +1274,9 @@
  "«{0}»: scrivi le note col pennello o suona la tastiera": "«{0}»: пишите ноты кистью или играйте на клавиатуре",
  "Incolla": "Вставить",
  "al cursore del tempo": "у курсора времени",
+ "Pennello: tocca un passo per un colpo, di nuovo per l'accento; trascina per dipingerne tanti (B)": "Кисть: коснись шага для удара, ещё раз для акцента; веди, чтобы закрасить много (B)",
+ "Gomma: tocca o passa sui passi per toglierli (E)": "Ластик: коснись или проведи по шагам, чтобы стереть (E)",
+ "Disegna qui per allungare il loop": "Рисуй здесь, чтобы удлинить луп",
  "Mostra il beat sotto le note": "Показывать бит под нотами",
  "Vol": "Гр.",
  "Tocca: la tastiera suona qui · doppio tocco: rinomina · tieni premuto: opzioni · scorri a destra: volume e pan": "Касание: клавиатура играет здесь · двойное касание: переименовать · удержание: опции · свайп вправо: громкость и панорама",
@@ -1287,5 +1290,7 @@
  "un file .mid": "файл .mid",
  "Audio…": "Аудио…",
  "WAV, MP3, M4A": "WAV, MP3, M4A",
- "Incolla al cursore del tempo": "Вставить у курсора времени"
+ "Incolla al cursore del tempo": "Вставить у курсора времени",
+ "Trascina per spostare la traccia": "Перетащите, чтобы переместить дорожку",
+ "Apri il Beat": "Открыть бит"
 }
