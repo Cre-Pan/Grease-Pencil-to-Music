@@ -354,11 +354,15 @@ def _stroke_from_web(st, board, instrument):
 
 
 def beat_hits(beat, bars):
-    """``[(beat position, web drum id, velocity 0..1)]`` of the web Beat section."""
+    """``[(beat position, web drum id, velocity 0..1)]`` of the web Beat section.
+
+    ``steps`` is the loop's length: 16 or 32 in older projects (with patterns A and B in a
+    chain), any number of bars since the long grid, where each track may have its own swing.
+    """
     if not isinstance(beat, dict) or not beat.get("on", True):
         return []
     tracks = beat.get("tracks") if isinstance(beat.get("tracks"), dict) else {}
-    steps = int(_clamp(_num(beat.get("steps"), 16), 1, 32))
+    steps = int(_clamp(_num(beat.get("steps"), 16), 1, 32 * 16))
     swing = _clamp(_num(beat.get("swing"), 0.0), 0.0, 1.0)
     ab = bool(beat.get("ab"))
     chain = _list(beat.get("chain"))
@@ -376,7 +380,8 @@ def beat_hits(beat, bars):
             v = int(_num(pattern[i], 0)) if i < len(pattern) else 0
             if not v:
                 continue
-            pos = s * 0.25 + (swing * 0.125 if s % 2 else 0.0)
+            own = _clamp(_num(tr.get("swing"), swing), 0.0, 1.0)
+            pos = s * 0.25 + (own * 0.125 if s % 2 else 0.0)
             vel = (1.0 if v == 2 else 0.7) * _clamp(_num(tr.get("vol"), 1.0), 0.0, 1.0)
             hits.append((pos, ident, vel))
     return hits
