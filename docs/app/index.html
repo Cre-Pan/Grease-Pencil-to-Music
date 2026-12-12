@@ -504,6 +504,14 @@ input[type="range"]:active::-webkit-slider-thumb {
 .lbtn:active { transform: scale(0.86); }
 .lbtn svg { width: 21px; height: 21px; }
 .lbtn[aria-pressed="false"] { opacity: 0.45; }
+/* The tooltip of hover (mouse or Apple Pencil above the screen): name, then the shortcut. */
+#hoverTip { position: fixed; z-index: 90; left: 0; top: 0; max-width: 260px; padding: 6px 10px; border-radius: 10px; background: var(--menu); color: var(--fg);
+  font-size: 12.5px; line-height: 1.3; box-shadow: var(--shadow-lg); border: 0.5px solid var(--glass-edge); pointer-events: none; opacity: 0; transform: translateY(2px);
+  transition: opacity 0.14s var(--ease), transform 0.14s var(--ease); }
+#hoverTip.on { opacity: 1; transform: none; }
+#hoverTip b { font-weight: 650; }
+#hoverTip small { display: block; color: var(--fg-2); font-size: 11.5px; margin-top: 2px; }
+#hoverTip kbd { font: 600 11px/1 inherit; font-family: inherit; margin-left: 8px; padding: 2px 5px; border-radius: 5px; background: var(--fill-2); color: var(--fg-2); }
 .ctx-menu.glass { background: var(--menu); -webkit-backdrop-filter: none; backdrop-filter: none; }
 .ctx-menu.icon-menu, .ctx-menu.swatch-menu { min-width: 0; }
 .icon-row { display: flex; gap: 4px; }
@@ -7469,10 +7477,40 @@ function paintBrushRing(c) {
   if (ring.a <= 0) return;
   if (ring.a < 1 || !want) requestFrame();  // still fading
   const r = ui.tool === "eraser" ? eraserRadius() : Math.max(2, ui.size * rowPx() / 2);
+  const brush = ui.tool === "brush" && INST[ui.inst], tint = brush ? colorOf(ui.inst) : colors.fg;
   c.save(); clipBoard(c);
-  c.strokeStyle = colors.fg; c.globalAlpha = 0.45 * ring.a; c.lineWidth = 1;
+  if (brush && want && !isDrum(ui.inst)) {  // the ghost note: the row the brush would play, faint across the board
+    const m = ghostPitch(ring.x, ring.y), y0 = Math.max(geo.top, yOf(m + 1)), y1 = Math.min(geo.bottom, yOf(m));
+    if (y1 > y0) { c.fillStyle = tint; c.globalAlpha = 0.08; c.fillRect(geo.left, y0, geo.right - geo.left, y1 - y0); }
+  }
+  if (brush) { c.fillStyle = tint; c.globalAlpha = 0.16 * ring.a; c.beginPath(); c.arc(ring.x, ring.y, r, 0, Math.PI * 2); c.fill(); }
+  c.strokeStyle = tint; c.globalAlpha = (brush ? 0.75 : 0.45) * ring.a; c.lineWidth = brush ? 1.5 : 1;
   c.beginPath(); c.arc(ring.x, ring.y, r, 0, Math.PI * 2); c.stroke();
+  if (brush && want && !isDrum(ui.inst)) {  // and its name, beside the ring
+    const label = noteName(ghostPitch(ring.x, ring.y));
+    c.font = `700 11px ${getComputedStyle(document.body).fontFamily}`; c.textBaseline = "middle";
+    const w = c.measureText(label).width + 12, lx = Math.min(ring.x + r + 8, geo.right - w - 4), ly = ring.y - r - 6 < geo.top + 12 ? ring.y + r + 12 : ring.y - r - 6;
+    c.globalAlpha = 0.92; c.fillStyle = tint; roundRect(c, lx, ly - 9, w, 18, 9); c.fill();
+    c.fillStyle = "#fff"; c.fillText(label, lx + 6, ly + 0.5);
+  }
   c.restore();
+}
+/* The note under the hovering brush, as a stroke there would play it (on the scale, if there is one). */
+function ghostPitch(x, y) {
+  return clamp(snapScale(Math.floor(pOf(y)), bOf(x) * spb()), state.low, state.low + rowsCount() - 1);
+}
+/* Rest the hovering Pencil (or the mouse) on the board with the brush: the ghost note plays once. */
+let ghostWait = 0, ghostAt = null;
+function ghostHover(e, pos) {
+  const idle = (e.pointerType === "mouse" || e.pointerType === "pen") && !e.buttons && ui.tool === "brush" && !current && inBoard(pos.x, pos.y) && INST[ui.inst];
+  if (!idle) { clearTimeout(ghostWait); ghostAt = null; return; }
+  if (ghostAt && Math.hypot(pos.x - ghostAt.x, pos.y - ghostAt.y) < 6) return;
+  ghostAt = { x: pos.x, y: pos.y }; clearTimeout(ghostWait);
+  ghostWait = setTimeout(() => {
+    if (!ghostAt || current || ui.tool !== "brush") return;
+    if (isDrum(ui.inst)) previewPick(ui.inst, 60, 0.6, ui.opacity);
+    else previewPick(ui.inst, ghostPitch(ghostAt.x, ghostAt.y), 0.55, ui.opacity);
+  }, 550);
 }
 
 /* ---------- Disegna: pen input ---------- */
@@ -7534,6 +7572,17 @@ function eyedrop(cur) {
   const hit = strokeAt(cur.x0, cur.y0);
   if (!hit) return;
   current = null; thereminStop();
+  takeFromStroke(hit);
+}
+/* The right button on a stroke: its instrument, brush and opacity, as a touch and hold. */
+canvas.addEventListener("contextmenu", e => {
+  e.preventDefault();
+  const { x, y } = pointerXY(e);
+  if (current || !inBoard(x, y)) return;
+  const hit = strokeAt(x, y);
+  if (hit) takeFromStroke(hit);
+});
+function takeFromStroke(hit) {
   ui.inst = hit.inst; ui.opacity = hit.op; ui.brush = hit.brush || "smooth";
   paintOpSlider(); syncChrome(); syncMidiChip(); saveSoon();
   toast(`${INST[hit.inst].name} · ${BRUSH[ui.brush].name} · opacità ${Math.round(hit.op * 100)}%`);
@@ -7884,6 +7933,7 @@ canvas.addEventListener("pointermove", e => {
   hover = e.pointerType === "touch" ? null : pos; hoverType = e.pointerType;
   if (hover && !e.buttons) { const z = edgeZone(pos.x, pos.y); edgeHover = z ? { zone: z, type: e.pointerType, t: performance.now() } : null; }
   if (e.pointerType !== "touch" && !e.buttons) canvas.style.cursor = toolCursor(pos.x, pos.y);
+  ghostHover(e, pos);
   if (edgeSwipe && edgeSwipe.pointer === e.pointerId && edgeSwipeMove(pos)) return;
   if (keyPress && keyPress.pointer === e.pointerId) { keyPressMove(pos.y, e); return; }
   if (scrub && scrub.pointer === e.pointerId) { scrubTo(clamp(bOf(pos.x), 0, loopBeats()) / loopBeats()); return; }
@@ -8186,7 +8236,7 @@ function commitStroke(st) {
 fingerTaps(canvas, fingerTapAction, () => !!(current && !current.finger) || (erasing && erasePen));
 canvas.addEventListener("pointerup", finish);
 canvas.addEventListener("pointercancel", finish);
-canvas.addEventListener("pointerleave", () => { hover = null; if (!current) requestFrame(); });
+canvas.addEventListener("pointerleave", () => { hover = null; clearTimeout(ghostWait); ghostAt = null; if (!current) requestFrame(); });
 /* Hover, with the mouse or an Apple Pencil held just above the screen (iPad Pro, iPad Air):
    explanations (.tip) appear where you rest, the section names come back, File, Livelli and
    the instrument open on their own after a short pause and close when you move away. Touch
@@ -8221,6 +8271,58 @@ document.addEventListener("pointerover", e => {
   }
   for (const b of document.querySelectorAll(".hov-btn")) if (b !== btn) b.classList.remove("hov-btn");
 }, true);
+/* Tooltips: resting on a button with a name (its title) shows the name, the shortcut as a key and
+   the explanation, after a short pause (at once when another one was just showing). The title
+   is held aside while the pointer is there, so the browser does not show its own as well. */
+const hoverTipEl = document.createElement("div"); hoverTipEl.id = "hoverTip"; hoverTipEl.setAttribute("aria-hidden", "true");
+let tipFor = null, tipWait = 0, tipShownAt = 0;
+function tipText(el) { return el.dataset.tipTitle || el.getAttribute("title") || ""; }
+function tipHide() {
+  clearTimeout(tipWait);
+  if (hoverTipEl.classList.contains("on")) tipShownAt = performance.now();
+  hoverTipEl.classList.remove("on");
+  if (tipFor && tipFor.dataset.tipTitle != null) {
+    if (!tipFor.hasAttribute("title")) tipFor.setAttribute("title", tipFor.dataset.tipTitle);
+    delete tipFor.dataset.tipTitle;
+  }
+  tipFor = null;
+}
+function tipShow(el) {
+  const text = tipText(el).trim();
+  if (!text || !el.isConnected || el.closest("[hidden]") || (ui.openBtn && el.id === ui.openBtn && ui.open)) return;
+  const KEY = /\s*\(([^()]{1,14})\)\s*$/;  // the shortcut, in brackets: at the end of the name or of the whole
+  let key = "", body = text, m = body.match(KEY);
+  if (m) { key = m[1]; body = body.slice(0, m.index); }
+  const i = body.indexOf(": ");
+  let name = i > 0 && i < 40 ? body.slice(0, i) : body;
+  const more = i > 0 && i < 40 ? body.slice(i + 2) : "";
+  if (!key && (m = name.match(KEY))) { key = m[1]; name = name.slice(0, m.index); }
+  hoverTipEl.textContent = "";
+  const b = document.createElement("b"); b.textContent = name; hoverTipEl.append(b);
+  if (key) { const k = document.createElement("kbd"); k.textContent = key; hoverTipEl.append(k); }
+  if (more) { const sm = document.createElement("small"); sm.textContent = more.charAt(0).toUpperCase() + more.slice(1); hoverTipEl.append(sm); }
+  if (!hoverTipEl.isConnected) document.body.append(hoverTipEl);
+  const r = el.getBoundingClientRect(), w = hoverTipEl.offsetWidth, h = hoverTipEl.offsetHeight, vw = innerWidth, vh = innerHeight;
+  const below = r.bottom + 8 + h < vh - 8;
+  hoverTipEl.style.left = clamp(r.left + r.width / 2 - w / 2, 8, vw - w - 8) + "px";
+  hoverTipEl.style.top = (below ? r.bottom + 8 : Math.max(8, r.top - h - 8)) + "px";
+  hoverTipEl.classList.add("on");
+}
+document.addEventListener("pointerover", e => {
+  if (!hoverPointer(e) || e.buttons || !(e.target instanceof Element)) return;
+  const el = e.target.closest(["[title]", "[data-tip-title]"].join());
+  if (el === tipFor) return;
+  tipHide();
+  if (!el || el.matches("canvas") || el.closest(".ctx-menu:not(.icon-menu)")) return;
+  tipFor = el;
+  if (el.hasAttribute("title")) { el.dataset.tipTitle = el.getAttribute("title"); el.removeAttribute("title"); }
+  tipWait = setTimeout(() => { if (tipFor === el) tipShow(el); }, performance.now() - tipShownAt < 700 ? 0 : 550);
+}, true);
+document.addEventListener("pointerout", e => {
+  if (tipFor && (!e.relatedTarget || !(e.relatedTarget instanceof Node) || !tipFor.contains(e.relatedTarget))) tipHide();
+}, true);
+for (const t of ["pointerdown", "keydown", "wheel"]) document.addEventListener(t, () => { if (tipFor) { tipHide(); tipShownAt = 0; } }, { capture: true, passive: true });
+document.addEventListener("scroll", () => { if (tipFor) tipHide(); }, { capture: true, passive: true });
 document.addEventListener("pointerdown", e => {  // touching a menu opened by hover keeps it open
   clearTimeout(hoverTimer);
   if (ui.hoverOpened && e.target.closest && e.target.closest("#" + ui.hoverOpened)) ui.hoverOpened = null;
@@ -8444,7 +8546,8 @@ function buildBeatGrid() {
       if (dbl) { pickDrum(name, "Cambia strumento", nid => swapTrack(id, nid), id); return; }
       selectBeatTrack(id); previewDrum(id);
     }, () => { if (!beatDrag || !beatDrag.on) openTrack(id, name); });
-    name.addEventListener("pointerdown", e => beatDragStart(e, id, row, "row"));
+    name.addEventListener("pointerdown", e => { if (e.button > 0) return; beatDragStart(e, id, row, "row"); });
+    hoverHear(name, () => previewDrum(id));
     const del = document.createElement("button"); del.className = "beat-del"; del.innerHTML = ICON_TRASH; del.setAttribute("aria-label", translate("Elimina") + " " + INST[id].name);
     del.onclick = e => { e.stopPropagation(); beatSwiped = null; removeBeatTrack(id); };
     row.append(del);
@@ -8771,7 +8874,7 @@ function beatLayerDrag(wrap, row, bt) {
   let g = null;
   const box = () => row.closest(".layer");
   row.addEventListener("pointerdown", e => {
-    if (e.target.closest(".lbtn, input")) return;
+    if (e.target.closest(".lbtn, input") || e.button > 0) return;
     g = { x: e.clientX, y: e.clientY, id: e.pointerId, dx: 0, on: false, base: beatSwipeOpen === bt.id ? -SWIPE_OPEN : 0 };
     const mine = g;
     g.hold = setTimeout(() => { if (g === mine && !g.on) lift(mine); }, 420);
@@ -8911,7 +9014,7 @@ function pickDrum(anchor, title, onPick) {
     const items = [];
     for (const [heading, gids] of FAMILY_GROUPS[fam] || [[fam, ids]]) {
       const mine = gids.filter(id => free.includes(id));
-      mine.forEach((id, k) => items.push({ label: INST[id].name, fn: () => onPick(id), group: k ? "" : heading }));
+      mine.forEach((id, k) => items.push({ label: INST[id].name, fn: () => onPick(id), hear: () => previewDrum(id), group: k ? "" : heading }));
     }
     const titled = new Set(items.map(i => i.group).filter(Boolean)).size > 1;
     if (!titled) for (const i of items) delete i.group;
@@ -9274,6 +9377,29 @@ function drawRoll(rebuild) {
   if (rollErase && !rollErase.cut && rollErase.ids.size) {
     for (const n of rollNotes()) if (rollErase.ids.has(n.sid)) { const q = noteRect(n); c.fillStyle = colors.paper; c.globalAlpha = 0.75; c.fillRect(q.x - 1, q.y - 1, q.w + 2, q.h + 2); c.globalAlpha = 1; c.strokeStyle = SYS.red[darkMode ? 1 : 0]; c.lineWidth = 1; c.strokeRect(q.x, q.y, q.w, q.h); }
   }
+  if (rollHoverNote && !(sel && sel.ids.has(rollHoverNote.n.sid)) && rollNotes().includes(rollHoverNote.n)) {
+    const q = noteRect(rollHoverNote.n), e = rollHoverNote.edge;
+    c.strokeStyle = colors.fg; c.globalAlpha = 0.35; c.lineWidth = 1; roundRect(c, q.x - 0.5, q.y - 0.5, q.w + 1, q.h + 1, 3); c.stroke();
+    if (q.w > 14) {
+      const hh = Math.max(4, q.h - 6), hy = q.y + (q.h - hh) / 2;
+      c.fillStyle = colors.paper;
+      for (const [side, hx] of [["L", q.x + 2], ["R", q.x + q.w - 5]]) { c.globalAlpha = e === side ? 1 : 0.6; roundRect(c, hx, hy, 3, hh, 1.5); c.fill(); }
+    }
+    c.globalAlpha = 1;
+  }
+  if (rollGhost && !rollPaint) {
+    const X = b => g.left + b / loopBeats() * (g.right - g.left), q = rollGhost, y = g.melBottom - (q.m - g.lo + 1) * g.rowH;
+    const x0 = X(q.b0), w = Math.max(3, X(q.b0 + rollUnit()) - x0 - 1), tint = colorOf(ui.inst);
+    c.fillStyle = tint; c.globalAlpha = 0.35;
+    roundRect(c, x0 + 0.5, y + 1, w, Math.max(2, g.rowH - 2), Math.min(5, g.rowH / 2)); c.fill();
+    c.globalAlpha = 0.9; c.strokeStyle = tint; c.lineWidth = 1; c.setLineDash([3, 3]); c.stroke(); c.setLineDash([]);
+    const label = noteName(q.m);
+    c.font = `700 11px ${getComputedStyle(document.body).fontFamily}`; c.textBaseline = "middle";
+    const lw = c.measureText(label).width + 12, lx = Math.min(x0 + w + 6, g.right - lw), ly = clamp(y + g.rowH / 2, g.top + 9, g.melBottom - 9);
+    roundRect(c, lx, ly - 9, lw, 18, 9); c.fill();
+    c.fillStyle = "#fff"; c.fillText(label, lx + 6, ly + 0.5);
+    c.globalAlpha = 1;
+  }
   if (rollPaint) {
     const X = b => g.left + b / loopBeats() * (g.right - g.left);
     c.fillStyle = colorOf(ui.inst); c.globalAlpha = 0.85;
@@ -9322,6 +9448,10 @@ const rollView = () => ui.rollView || (ui.rollView = { zx: 1, zy: 1, ob: 0, om: 
    the menu), brush (a tap or a drag makes a note), eraser (tap or wipe). The bar numbers on top
    move the time cursor. */
 let rollLasso = null, rollDrag = null, rollHover = null, rollPaint = null, rollErase = null, rollHold = null;
+/* Hover (mouse or Pencil above the screen): the note under the pointer shows its handles, the
+   end that a drag would stretch lit up; with the brush, a ghost note shows where a tap writes
+   one, and plays it when the pointer rests there. */
+let rollHoverNote = null, rollGhost = null, rollGhostWait = 0;
 const ROLL_EDGE = 10;
 const strokeById = id => state.strokes.find(st => st.id === id);
 const rollNotes = () => (loop.notes || []).filter(n => n.sid && n.layer === ui.editLayer && !isDrum(n.inst));
@@ -9450,6 +9580,7 @@ function rollGrips() {
   return out;
 }
 roll.addEventListener("pointerdown", e => {
+  rollHoverNote = null; rollGhost = null; clearTimeout(rollGhostWait);
   if (!rollGeo || (e.pointerType === "mouse" && e.button !== 0)) return;
   const [x, y] = rollXY(e);
   const grip = rollGrips().find(z => Math.abs(x - z.x) < z.w / 2 + 14 && Math.abs(y - z.y) < z.h / 2 + 14);
@@ -9506,11 +9637,24 @@ roll.addEventListener("pointerdown", e => {
   rollHold = { timer: setTimeout(() => {  // held still on an empty spot: paste here, select all
     if (!rollLasso || Math.hypot(rollLasso.pts[2] ? rollLasso.pts[2][0] - x : 0, rollLasso.pts[2] ? rollLasso.pts[2][1] - y : 0) > 6) return;
     rollLasso = null; drawRoll(false);
-    rollMenuAt(x, y, "", [
-      { label: "Incolla qui", note: noteCopy ? `${noteCopy.strokes.length} ${t(noteCopy.strokes.length === 1 ? "tratto" : "tratti")}` : t("niente da incollare"), disabled: !noteCopy, fn: () => pasteNotes(rollSnap(rollBeat(x)), rollPitch(y)) },
-      { label: "Seleziona tutto", fn: () => selectNotes(new Set(rollNotes().map(n => n.sid))) },
-    ]);
+    rollSpotMenu(x, y);
   }, 480) };
+});
+function rollSpotMenu(x, y) {
+  rollMenuAt(x, y, "", [
+    { label: "Incolla qui", note: noteCopy ? `${noteCopy.strokes.length} ${t(noteCopy.strokes.length === 1 ? "tratto" : "tratti")}` : t("niente da incollare"), disabled: !noteCopy, fn: () => pasteNotes(rollSnap(rollBeat(x)), rollPitch(y)) },
+    { label: "Seleziona tutto", fn: () => selectNotes(new Set(rollNotes().map(n => n.sid))) },
+  ]);
+}
+/* The right button: the menus of touch and hold (on a note: its actions; elsewhere: paste, select all). */
+roll.addEventListener("contextmenu", e => {
+  e.preventDefault();
+  if (!rollGeo || rollDrag || rollLasso || rollPaint || rollErase) return;
+  const [x, y] = rollXY(e);
+  if (y < rollGeo.top || x < rollGeo.left) return;
+  const hit = rollNoteAt(x, y);
+  if (hit) { if (!sel || !sel.ids.has(hit.n.sid)) selectNotes(new Set([hit.n.sid])); rollMenu(x, y); }
+  else rollSpotMenu(x, y);
 });
 roll.addEventListener("pointermove", e => {
   if (!rollGeo) return;
@@ -9533,6 +9677,15 @@ roll.addEventListener("pointermove", e => {
       const h = y >= g.top && !["eraser", "cutter"].includes(ui.rollTool || "cursor") && rollNoteAt(x, y);
       const gr = rollGrips().find(z => Math.abs(x - z.x) < z.w / 2 + 14 && Math.abs(y - z.y) < z.h / 2 + 14);
       roll.style.cursor = gr ? (gr.zone === "right" ? "ew-resize" : "ns-resize") : h ? (h.edge ? "ew-resize" : "grab") : y < g.top ? "col-resize" : (ui.rollTool === "brush" ? "crosshair" : "");
+      rollHoverNote = !e.buttons && h && !gr ? h : null;
+      const m = rollPitch(y), ghost = !e.buttons && !h && !gr && ui.rollTool === "brush" && x >= g.left && x <= g.right && y >= g.top && y <= g.melBottom
+        && m >= state.low && m <= state.low + state.octaves * 12 && INST[ui.inst] && !isDrum(ui.inst)
+        ? { m, b0: Math.max(0, rollStep() ? Math.floor(rollBeat(x) / rollStep()) * rollStep() : +rollBeat(x).toFixed(3)) } : null;
+      if (!ghost || !rollGhost || ghost.m !== rollGhost.m || ghost.b0 !== rollGhost.b0) {  // a new spot: wait again
+        clearTimeout(rollGhostWait);
+        if (ghost) rollGhostWait = setTimeout(() => { if (rollGhost === ghost && !rollPaint) previewPick(ui.inst, ghost.m, 0.55, 1); }, 550);
+        rollGhost = ghost;
+      }
     }
     requestFrame(); return;
   }
@@ -9576,7 +9729,7 @@ roll.addEventListener("pointermove", e => {
     drawRoll(false);
   }
 });
-roll.addEventListener("pointerleave", () => { rollHover = null; requestFrame(); });
+roll.addEventListener("pointerleave", () => { rollHover = null; rollHoverNote = null; rollGhost = null; clearTimeout(rollGhostWait); requestFrame(); });
 const rollEnd = e => {
   rollTouches.delete(e.pointerId); rollPts.delete(e.pointerId);
   if (rollPts.size < 2) rollPinch = null;
@@ -10714,7 +10867,7 @@ let holdLast = { key: null, at: 0 };
 function holdable(el, o) {
   let timer = 0, fired = false, at = null, swiped = false, dragging = false;
   el.addEventListener("pointerdown", e => {
-    if (e.target.closest("button, input")) return;
+    if (e.target.closest("button, input") || e.button > 0) return;
     fired = swiped = dragging = false; at = [e.clientX, e.clientY];
     const p = at;
     if (o.hold) timer = setTimeout(() => {
@@ -11043,12 +11196,22 @@ function clipAt(x, y) {
 }
 /* The ends of a clip: within TRK_EDGE of one (a clip wide enough), drag to change its length. */
 let trkHold = 0, trkHoverEdge = null;
+trkCv.addEventListener("pointerleave", () => { if (trkHoverEdge) { trkHoverEdge = null; requestFrame(); } });
 function clipEdge(k, x) {
   const g = trkGeo;
   if (!k || k.kind === "beat" || g.x(k.b) - g.x(k.a) <= TRK_EDGE * 3) return null;
   return x - g.x(k.a) < TRK_EDGE ? "L" : g.x(k.b) - x < TRK_EDGE ? "R" : null;
 }
-trkCv.addEventListener("contextmenu", e => e.preventDefault());
+/* The right button on a clip: its menu, as a touch and hold. */
+trkCv.addEventListener("contextmenu", e => {
+  e.preventDefault();
+  if (!trkGeo || trkDrag) return;
+  const [x, y] = trkXY(e), k = y >= TRK_RULER && clipAt(x, y);
+  if (!k || k.kind === "beat") return;
+  selectClip(k); trkDirty = true; requestFrame();
+  const r = trkCv.getBoundingClientRect();
+  clipMenu(k, { getBoundingClientRect: () => ({ left: r.left + x, top: r.top + y, right: r.left + x + 1, bottom: r.top + y + 1, width: 1, height: 1 }) });
+});
 const trkTouches = new Set();
 let trkScrubFrom = null;
 trkCv.addEventListener("pointerdown", e => {
@@ -11063,7 +11226,7 @@ trkCv.addEventListener("pointerdown", e => {
     }
   }
   trkScrubFrom = ui.startFrac;
-  if (!trkGeo || trkDrag) return;
+  if (!trkGeo || trkDrag || (e.pointerType === "mouse" && e.button > 0)) return;
   const [x, y] = trkXY(e), g = trkGeo;
   if (y < TRK_RULER) { scrubStart(trkCv, e, clamp(g.beatOf(x) / loopBeats(), 0, 0.999)); return; }
   const k = clipAt(x, y), tool = ui.trkTool || "cursor";
@@ -11109,7 +11272,7 @@ trkCv.addEventListener("pointermove", e => {
   }
   if (e.pointerType === "mouse" && !trkDrag && (ui.trkTool || "cursor") !== "cursor") { trkCv.style.cursor = "crosshair"; return; }
   if (!trkDrag) {  // the cursor says what a drag will do
-    if (e.pointerType === "mouse" && trkGeo) {
+    if (e.pointerType !== "touch" && !e.buttons && trkGeo) {  // the mouse, or the Pencil hovering
       const k = y >= TRK_RULER && clipAt(x, y), g = trkGeo;
       const edge = k ? clipEdge(k, x) : null, key = edge ? k.key + edge : null;
       trkCv.style.cursor = !k || k.kind === "beat" ? "" : edge ? "ew-resize" : "grab";
@@ -13356,13 +13519,25 @@ const ICON_SPK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
 const ICON_SPK_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>';
 const ICON_CHEV = '<svg class="chev" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5l4 4 4-4"/></svg>';
 
-/* A button with a tap action and a long-press action (like Procreate's checkbox). */
+/* A button with a tap action and a long-press action (like Procreate's checkbox). The right
+   button of a mouse does what the long press does. */
 function pressable(el, onTap, onLong) {
   let timer = 0, fired = false;
-  el.addEventListener("pointerdown", e => { e.stopPropagation(); fired = false; timer = setTimeout(() => { fired = true; onLong(); }, 450); });
+  el.addEventListener("pointerdown", e => { e.stopPropagation(); fired = false; if (e.button > 0) return; timer = setTimeout(() => { fired = true; onLong(); }, 450); });
   for (const t of ["pointerup", "pointerleave", "pointercancel"]) el.addEventListener(t, () => clearTimeout(timer));
   el.addEventListener("click", e => { e.stopPropagation(); if (!fired) onTap(); fired = false; });
-  el.addEventListener("contextmenu", e => e.preventDefault());
+  el.addEventListener("contextmenu", e => { e.preventDefault(); e.stopPropagation(); clearTimeout(timer); fired = false; onLong(); });
+}
+/* Hover to hear: the mouse or an Apple Pencil held just above the screen, resting on a sound,
+   plays it after a short pause (passing over a list stays quiet). */
+function hoverHear(el, play, wait = 420) {
+  let timer = 0;
+  el.addEventListener("pointerenter", e => {
+    clearTimeout(timer);
+    if ((e.pointerType !== "mouse" && e.pointerType !== "pen") || e.buttons) return;
+    timer = setTimeout(() => { if (el.isConnected) play(); }, wait);
+  });
+  for (const t of ["pointerleave", "pointerdown", "pointercancel"]) el.addEventListener(t, () => clearTimeout(timer));
 }
 
 /* Touch and hold anything with options (a layer, a sound, a wave): a small menu right by the finger. */
@@ -13380,6 +13555,7 @@ function contextMenu(anchor, title, items) {
     b.firstChild.textContent = it.label; if (note) b.lastChild.textContent = note;
     if (it.checked) b.classList.add("checked");
     b.onclick = ev => { ev.stopPropagation(); closeContextMenu(); it.fn(); };
+    if (it.hear) hoverHear(b, it.hear);
     m.append(b);
   }
   $("#app").append(m);
@@ -13400,7 +13576,7 @@ function toggleStrip(root, selector, api) {
   noLoupe(root, selector);
   root.addEventListener("pointerdown", e => {
     const el = e.target.closest(selector);
-    if (!el || !root.contains(el)) return;
+    if (!el || !root.contains(el) || e.button > 0) return;
     e.stopPropagation(); e.preventDefault();
     g = { el, id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, held: false, value: !api.get(el), touched: new Set([el]) };
     const mine = g;
@@ -13425,7 +13601,12 @@ function toggleStrip(root, selector, api) {
   document.addEventListener("pointerup", end);
   document.addEventListener("pointercancel", end);
   root.addEventListener("click", e => { if (e.target.closest(selector)) e.stopPropagation(); }, true);
-  root.addEventListener("contextmenu", e => { if (e.target.closest(selector)) e.preventDefault(); });
+  root.addEventListener("contextmenu", e => {  // the right button: only this one, as a touch and hold
+    const el = e.target.closest(selector);
+    if (!el || !root.contains(el)) return;
+    e.preventDefault(); e.stopPropagation();
+    if (!g) api.solo(el);
+  });
 }
 
 /* Long press: only this layer (seen or heard); again: all of them. */
@@ -13513,7 +13694,7 @@ function attachSwipe(wrap, row, layer) {
   let g = null;
   const box = () => row.closest(".layer");
   row.addEventListener("pointerdown", e => {
-    if (e.target.closest(".lbtn, .thumb-eye, .layer-name input")) return;
+    if (e.target.closest(".lbtn, .thumb-eye, .layer-name input") || e.button > 0) return;
     g = { x: e.clientX, y: e.clientY, id: e.pointerId, dx: 0, on: false, base: ui.swipeOpen === layer.id ? -SWIPE_OPEN : 0 };
     const mine = g;
     g.hold = setTimeout(() => { if (g === mine && !g.on) lift(mine); }, 420);  // touch and hold: pick the layer up and move it
@@ -13524,6 +13705,11 @@ function attachSwipe(wrap, row, layer) {
     box().classList.add("lifted"); box().style.transform = "scale(1.03)";
     mine.prev = reorderPreview([...$("#layerList").querySelectorAll(".layer")], box());
   };
+  row.addEventListener("contextmenu", e => {  // the right button: the layer menu, as a touch and hold
+    if (e.target.closest(".lbtn, .thumb-eye, .layer-name input")) return;  // those: only this one (toggleStrip)
+    e.preventDefault();
+    if (!g) showLayerMenu(layer, row);
+  });
   row.addEventListener("pointermove", e => {
     if (!g || e.pointerId !== g.id) return;
     const dx = e.clientX - g.x, dy = e.clientY - g.y;
@@ -14577,6 +14763,7 @@ function renderWaves(box) {
         { label: "Modifica", note: "disegna l'onda", fn: () => openWaveSheet(w.id) },
         { label: "Elimina", danger: true, fn: () => deleteWave(w.id) },
       ]));
+    hoverHear(b, () => previewNote(w.id, 60, 0.7, 1));
     box.append(b);
   }
   const add = document.createElement("button");
@@ -14593,9 +14780,11 @@ function instButton(inst) {
   b.append(sw, nm);
   let timer = 0, held = null;
   const stop = () => { clearTimeout(timer); if (held) { held(); held = null; b.classList.remove("playing"); } };
-  b.addEventListener("pointerdown", () => { stop(); if (inst.smp) zoneFor(inst.id); timer = setTimeout(() => { held = longPreview(inst.id); b.classList.add("playing"); }, 320); });
-  for (const t of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(t, stop);
-  b.addEventListener("contextmenu", e => e.preventDefault());
+  b.addEventListener("pointerdown", e => { stop(); if (inst.smp) zoneFor(inst.id); if (e.button > 0) return; timer = setTimeout(() => { held = longPreview(inst.id); b.classList.add("playing"); }, 320); });
+  for (const t of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(t, e => { if (!(t === "pointerup" && e.button > 0)) stop(); });
+  // the right button: the long preview, as a touch and hold (it stops when the pointer leaves or after a while)
+  b.addEventListener("contextmenu", e => { e.preventDefault(); stop(); held = longPreview(inst.id); b.classList.add("playing"); timer = setTimeout(stop, 2600); });
+  hoverHear(b, () => { if (!held) { if (inst.smp) zoneFor(inst.id); previewPick(inst.id, 67, 0.6, ui.opacity); } });
   b.onclick = () => {
     const wasHeld = b.classList.contains("playing") || held;
     stop();
@@ -14645,6 +14834,7 @@ function renderSamples(box) {
       { label: "Modifica", note: "nome, nota base", fn: () => editSample(m.id) },
       { label: "Elimina", danger: true, fn: () => deleteSample(m.id) },
     ]));
+    hoverHear(b, () => previewNote(m.id, m.root, 0.7, 1));
     box.append(b);
   }
   const rec = document.createElement("button");

@@ -4,6 +4,15 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Hover (mouse e Apple Pencil Pro) e tasto destro**: appoggiando il puntatore su uno strumento
+  (anche suoni registrati, onde disegnate, strumenti del beat) lo senti dopo un attimo, senza
+  toccarlo. Col pennello sulla tavola il cerchio prende il colore dello strumento, la riga della
+  nota si illumina con il suo nome accanto, e se resti fermo la nota suona; in *Modifica MIDI* una
+  nota fantasma mostra dove la scrive un tocco. Passando su una nota o su una clip compaiono le
+  maniglie, con quella che allungheresti più accesa. Sulle icone appare un'etichetta col nome, la
+  scorciatoia e la spiegazione. Sul PC il tasto destro fa quello che su iPad fa tenere premuto:
+  menu di livelli, tracce, clip e note, *solo* su occhio e altoparlante, impostazioni dei suoni
+  del beat, ascolto lungo di uno strumento, contagocce su un tratto.
 - **Tracce e Modifica MIDI, quarta passata**: tutte le tracce (MIDI, Beat, audio) hanno gli stessi
   controlli: muto, cuffie, volume e pan (anche il beat ora ha il pan), colore, duplica, elimina.
   Scorrere un'intestazione a destra fa scivolare tutte le tracce e mostra il mixer a sinistra, come
