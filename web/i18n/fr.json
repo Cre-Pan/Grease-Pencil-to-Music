@@ -1273,5 +1273,8 @@
  "+ Nuova traccia MIDI": "+ Nouvelle piste MIDI",
  "«{0}»: scrivi le note col pennello o suona la tastiera": "« {0} » : écrivez les notes au pinceau ou jouez au clavier",
  "Incolla": "Coller",
- "al cursore del tempo": "à la tête de lecture"
+ "al cursore del tempo": "à la tête de lecture",
+ "Pennello: tocca un passo per un colpo, di nuovo per l'accento; trascina per dipingerne tanti (B)": "Pinceau : touche un pas pour un coup, encore pour l'accent ; glisse pour en peindre plusieurs (B)",
+ "Gomma: tocca o passa sui passi per toglierli (E)": "Gomme : touche ou passe sur les pas pour les effacer (E)",
+ "Disegna qui per allungare il loop": "Dessine ici pour allonger la boucle"
 }

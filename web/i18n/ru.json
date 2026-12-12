@@ -1273,5 +1273,8 @@
  "+ Nuova traccia MIDI": "+ Новая MIDI-дорожка",
  "«{0}»: scrivi le note col pennello o suona la tastiera": "«{0}»: пишите ноты кистью или играйте на клавиатуре",
  "Incolla": "Вставить",
- "al cursore del tempo": "у курсора времени"
+ "al cursore del tempo": "у курсора времени",
+ "Pennello: tocca un passo per un colpo, di nuovo per l'accento; trascina per dipingerne tanti (B)": "Кисть: коснись шага для удара, ещё раз для акцента; веди, чтобы закрасить много (B)",
+ "Gomma: tocca o passa sui passi per toglierli (E)": "Ластик: коснись или проведи по шагам, чтобы стереть (E)",
+ "Disegna qui per allungare il loop": "Рисуй здесь, чтобы удлинить луп"
 }
