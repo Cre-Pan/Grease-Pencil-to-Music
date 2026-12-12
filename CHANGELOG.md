@@ -4,6 +4,15 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Modifica MIDI, più strumenti**: *Aggancio* delle note a 1/4, 1/8, 1/16 o *Libero*;
+  col *Pennello* si scrive trascinando: andando a destra la nota si allunga, passando su un'altra
+  riga ne parte una nuova (le righe solo attraversate non fanno note). *Copia*, *Taglia* e
+  *Incolla* (tenendo premuto una nota o uno spazio vuoto: *Incolla qui*, *Seleziona tutto*;
+  con la tastiera ⌘/Ctrl C X V A e Canc). In Tracce si copia una clip e si incolla su una
+  traccia al cursore del tempo. *+ Traccia* (anche dal nome della traccia in Modifica MIDI)
+  apre subito la traccia nuova col pennello.
+- Il piano roll non resta più senza suono se è molto basso (iPhone): un errore di disegno
+  faceva credere a un suono non riuscito. Il beat occupa al massimo un quarto del roll.
 - **MIDI dentro Tracce, come GarageBand**: il tab MIDI non c'è più. Ogni livello di Disegna è
   una traccia e i suoi gruppi di note sono clip MIDI. Tieni premuta una clip (o doppio tocco)
   per **Modifica MIDI**: le note di quella traccia, le altre sbiadite dietro, con gli strumenti

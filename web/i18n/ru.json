@@ -1260,5 +1260,18 @@
  "subito dopo": "сразу после",
  "dove c'è il cursore del tempo": "у курсора времени",
  "Colore della traccia": "Цвет дорожки",
- "Tocca una clip per sceglierla, trascinala per spostarla, tienila premuta per il menu.": "Коснитесь клипа, чтобы выбрать, перетащите, чтобы переместить, удерживайте для меню."
+ "Tocca una clip per sceglierla, trascinala per spostarla, tienila premuta per il menu.": "Коснитесь клипа, чтобы выбрать, перетащите, чтобы переместить, удерживайте для меню.",
+ "Aggancio delle note": "Привязка нот",
+ "Tagliato: {0} {1}": "Вырезано: {0} {1}",
+ "Copiato: {0} {1}": "Скопировано: {0} {1}",
+ "Niente da incollare: prima Copia": "Нечего вставить: сначала скопируйте",
+ "Incollato: trascinalo dove vuoi": "Вставлено: перетащите куда нужно",
+ "Taglia": "Вырезать",
+ "Incolla qui": "Вставить сюда",
+ "niente da incollare": "нечего вставить",
+ "Seleziona tutto": "Выбрать всё",
+ "+ Nuova traccia MIDI": "+ Новая MIDI-дорожка",
+ "«{0}»: scrivi le note col pennello o suona la tastiera": "«{0}»: пишите ноты кистью или играйте на клавиатуре",
+ "Incolla": "Вставить",
+ "al cursore del tempo": "у курсора времени"
 }
