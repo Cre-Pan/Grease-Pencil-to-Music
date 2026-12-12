@@ -4,6 +4,17 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Beat rifatto**: a tutto schermo come *Disegna*. In alto a destra Griglia/Pad, i
+  *Modificatori* del beat (acceso, volume, swing, template, *Cancella tutti i colpi*), i *Livelli*
+  (uno per strumento, con volume, swing e intonazione propri, muto, + per aggiungerne) e il colore
+  dello strumento scelto. La griglia è lunga quanto vuoi: il loop arriva alla battuta dell'ultimo
+  colpo e le battute dopo mostrano le ripetizioni (disegnandoci sopra diventano vere, anche oltre
+  la fine, che si allunga). Celle sempre della stessa misura; due dita (o Ctrl/Alt e rotella) le
+  allargano e scorrono. Trascinando un nome o un pad gli altri fanno posto; trascinato fuori a
+  destra o a sinistra viene tolto. In *Pad* i pad stanno tutti nello schermo e *+ Strumento*
+  funziona anche su iPad. Pattern A/B e la sequenza dei progetti vecchi diventano un unico
+  pattern lungo. Il beat si ricalcola anche quando arrivano i campioni o si ricarica l'audio
+  (prima poteva restare muto). L'add-on legge i loop più lunghi e lo swing per traccia.
 - **Conto alla rovescia**: *Registra* (MIDI e pad del beat) a trasporto fermo conta una battuta
   (4 3 2 1, con i clic) prima di partire. Un secondo tocco su *Registra*, o *Stop*, lo annulla.
 - **Anteprima degli strumenti**: toccando uno strumento campionato non ancora scaricato si

@@ -1439,6 +1439,20 @@ def test_web_beat_follows_swing_and_the_ab_chain():
     assert web_project.beat_hits({**beat, "on": False}, bars=4) == []
 
 
+
+def test_web_beat_long_loop_and_track_swing():
+    # The long grid: a 2-bar loop over 4 bars, the hi-hat with its own swing.
+    kick = [2] + [0] * 31
+    hat = [0, 1] + [0] * 30
+    beat = {"on": True, "steps": 32, "swing": 0.0, "ab": False,
+            "tracks": {"KICK": {"p": kick}, "HAT": {"p": hat, "swing": 0.5}}}
+    hits = web_project.beat_hits(beat, bars=4)
+    assert [h for h in hits if h[1] == "KICK"] == [(0.0, "KICK", 1.0), (8.0, "KICK", 1.0)]
+    assert [h[0] for h in hits if h[1] == "HAT"] == [0.25 + 0.0625, 8.25 + 0.0625]
+    # longer than 32 steps: a 3-bar loop is read whole
+    beat = {"on": True, "steps": 48, "tracks": {"KICK": {"p": [0] * 40 + [1]}}}
+    assert web_project.beat_hits(beat, bars=3) == [(10.0, "KICK", 0.7)]
+
 def test_web_key_changes_go_both_ways():
     import json
     available = set(synth.INSTRUMENT_BY_ID)
