@@ -45,7 +45,7 @@ function invariants(page) {
       if (!st.pts.length || st.pts.some(q => !q.slice(0, 3).every(Number.isFinite))) { out.push(`stroke ${st.id} has bad points`); break; }
     }
     if (!Number.isFinite(state.bpm) || !Number.isFinite(state.bars)) out.push("tempo or length is not a number");
-    const shown = Object.entries(VIEWS).filter(([, s]) => !document.querySelector(s).hidden).map(([k]) => k);
+    const shown = Object.entries(VIEWS).filter(([, s]) => { const el = document.querySelector(s); return !el.hidden && !el.classList.contains("leave"); }).map(([k]) => k);  // the section left fades out for 0.2 s
     if (shown.length !== 1 || shown[0] !== ui.view) out.push(`sections shown: ${shown} (ui.view ${ui.view})`);
     const tabs = [...document.querySelectorAll(".tab[aria-selected=true]")].map(e => e.id);
     if (tabs.length !== 1 || tabs[0] !== TAB[tabOf(ui.view)].slice(1)) out.push(`selected tab ${tabs} (ui.view ${ui.view})`);
