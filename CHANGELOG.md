@@ -4,6 +4,46 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Finestre come nell'add-on**: in tema scuro le finestre hanno i colori della tavola di
+  Blender (fondo #181818 con bordo #252525, griglie #2D2D2D con contorno #323232, righe dei tasti
+  neri più scure, linee scure), la tastiera è un pianoforte chiaro come quella dell'add-on e il
+  cursore è blu (#407FB7). Angoli della tavola più stondati.
+- **Modifica MIDI come Disegna**: niente più scheda attorno al rullo; tastiera e griglia sono due
+  pannelli stondati sul fondo, con il contorno grigio e le battute sopra la griglia, come la tavola
+  di Disegna.
+- **Tastiera laterale di Disegna regolabile**: un grip tra tastiera e griglia la allarga o la
+  restringe; trascinato tutto a sinistra la nasconde (il grip resta per riaprirla), doppio tocco
+  per la larghezza di sempre.
+- **Grip della tastiera laterale anche in Modifica MIDI**, uguale a Disegna: stessa larghezza
+  in tutte e due le viste.
+- **Tasto tastiera**: un tasto tondo fluttuante in basso a destra, sopra la tastiera. Un tocco
+  la fa scendere o salire con un'animazione fluida (la pagina sopra la segue), tenuto premuto (o
+  clic destro) apre le impostazioni. La stessa animazione quando si collega una tastiera MIDI e
+  quando si cambia pagina. Sopra la tastiera resta solo la barretta del grip, vicina al bordo.
+- **Tasto Sostenuto** del colore della griglia (ombra più scura), senza scritta, con i quattro angoli a supercerchio concentrici al
+  bordo della tastiera. Nuova icona a calamita a U per l'aggancio.
+- **Tastiera**: i tasti seguono la finestra, con lo stesso margine sopra, sotto, ai lati e negli
+  angoli stondati; la barretta per alzarla e abbassarla è staccata dal bordo. La finestra delle
+  impostazioni è più larga, una riga per impostazione (nome a sinistra, scelte accanto) senza
+  separatori, e si apre sopra il pulsante senza uscire dallo schermo. Gli slider hanno sempre gli
+  estremi stondati.
+- **Tastiera laterale come nell'add-on** (*Disegna* e *Modifica MIDI*): un pannello a parte, stondato,
+  con i tasti di un pianoforte vero, i neri dal lato della griglia e un pallino sui Do; in *Modifica
+  MIDI* si suona (anche scorrendo). Le righe delle note che suonano si illuminano, da qualsiasi
+  tastiera (sul vetro, MIDI, del computer).
+- **Tastiera sul vetro senza la riga sopra**: il *Sostenuto* è un tasto a parte (spento, a sinistra o
+  a destra, dalle impostazioni), dove ora si sceglie anche l'ottava da cui parte; le impostazioni si
+  aprono dall'ingranaggio subito a destra della barretta. I tasti sono dritti in alto e stondati in basso.
+  La tastiera è un pannello che sale da sotto: tirando giù la barretta sparisce, il pulsante
+  *Tastiera* in basso la richiama.
+- **Modifica MIDI, barra in alto**: il pulsante del beat è solo un'icona e resta spento se non c'è
+  un beat; l'aggancio (1/4, 1/8, 1/16, Libero) è un solo pulsante con la calamita che apre le scelte
+  spiegate.
+- **Modifica MIDI**: niente più maniglie sui bordi della griglia; come in *Disegna* il bordo si
+  illumina di blu sotto il puntatore e si trascina per aggiungere o togliere ottave e battute.
+- **Altre rifiniture**: in *Disegna* la riga evidenziata sotto il puntatore resta dentro gli
+  angoli stondati; in *Beat* le celle oltre il bordo destro sfumano invece di essere tagliate; sul
+  telefono il metronomo non finisce più sotto BPM e battute.
 - **Tastiera e Modifica MIDI, round 5**: con il Sostenuto i tasti illuminati tornano normali
   piano piano; il pulsante *Tastiera* (impostazioni) sta a destra ed è un pulsante normale; in
   automatico la tastiera va su due righe solo se supera metà dello schermo. Spostando le note su

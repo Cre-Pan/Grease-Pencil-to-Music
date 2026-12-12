@@ -1316,5 +1316,17 @@
  "Nessuno": "Ninguno",
  "Tutti i tasti": "Todas las teclas",
  "Evidenzia": "Resaltar",
- "Solo la scala": "Solo la escala"
+ "Solo la scala": "Solo la escala",
+ "Aggancio: a cosa si allineano le note che scrivi, sposti o allunghi": "Ajuste: a qué se alinean las notas que escribes, mueves o alargas",
+ "Le note restano dove le lasci": "Las notas se quedan donde las dejas",
+ "Le note si allineano agli ottavi": "Las notas se alinean a las corcheas",
+ "Le note si allineano ai quarti": "Las notas se alinean a las negras",
+ "Le note si allineano ai sedicesimi": "Las notas se alinean a las semicorcheas",
+ "Inizia da": "Empieza en",
+ "Mostra la tastiera": "Mostrar el teclado",
+ "Larghezza della tastiera": "Ancho del teclado",
+ "Trascina per allargare la tastiera, tutto a sinistra per nasconderla": "Arrastra para ensanchar el teclado, del todo a la izquierda para ocultarlo",
+ "Trascina a destra per mostrare la tastiera": "Arrastra a la derecha para mostrar el teclado",
+ "Nascondi la tastiera": "Ocultar el teclado",
+ "Tocca per mostrare o nascondere la tastiera, tieni premuto per le sue impostazioni": "Toca para mostrar u ocultar el teclado, mantén pulsado para sus ajustes"
 }

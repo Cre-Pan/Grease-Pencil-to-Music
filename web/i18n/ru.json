@@ -1316,5 +1316,17 @@
  "Nessuno": "Нет",
  "Tutti i tasti": "Все клавиши",
  "Evidenzia": "Выделить",
- "Solo la scala": "Только лад"
+ "Solo la scala": "Только лад",
+ "Aggancio: a cosa si allineano le note che scrivi, sposti o allunghi": "Привязка: к чему выравниваются ноты, которые вы пишете, двигаете или растягиваете",
+ "Le note restano dove le lasci": "Ноты остаются там, где вы их оставили",
+ "Le note si allineano agli ottavi": "Ноты выравниваются по восьмым",
+ "Le note si allineano ai quarti": "Ноты выравниваются по четвертям",
+ "Le note si allineano ai sedicesimi": "Ноты выравниваются по шестнадцатым",
+ "Inizia da": "Начинается с",
+ "Mostra la tastiera": "Показать клавиатуру",
+ "Larghezza della tastiera": "Ширина клавиатуры",
+ "Trascina per allargare la tastiera, tutto a sinistra per nasconderla": "Перетащите, чтобы расширить клавиатуру; до упора влево, чтобы скрыть её",
+ "Trascina a destra per mostrare la tastiera": "Перетащите вправо, чтобы показать клавиатуру",
+ "Nascondi la tastiera": "Скрыть клавиатуру",
+ "Tocca per mostrare o nascondere la tastiera, tieni premuto per le sue impostazioni": "Нажмите, чтобы показать или скрыть клавиатуру; удерживайте для её настроек"
 }
