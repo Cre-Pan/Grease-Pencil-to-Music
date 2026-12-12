@@ -4,6 +4,13 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Correzioni e test automatici**: l'aggancio scelto in *Tracce* resta dopo aver chiuso l'app;
+  in *Modifica MIDI* le note scritte su una traccia appena eliminata (o tolta con Annulla) non
+  finiscono più nel nulla ma nella traccia attiva; un file con un livello vuoto non viene più
+  rifiutato del tutto. Nuovi test nel browser (tests/web, Playwright, iPad 11" orizzontale e
+  verticale): sezioni, disegno, Annulla/Ripeti, gesti con le dita, Play, registrazione dalla
+  tastiera, salvataggio, file rovinati, export WAV/PNG/MP4 e centinaia di tocchi a caso; girano su
+  GitHub a ogni PR, che controlla anche che docs/app sia stato ricostruito.
 - **Tracce e Modifica MIDI, terza passata**: niente più tasto della tastiera: si trascina la
   maniglia fino a quasi tutto lo schermo (oltre i 240 px va su due righe, ottave intere, le più
   alte sopra) o giù fino a farla sparire. In *Tracce* due dita annullano e tre ripetono. La tavola

@@ -2555,7 +2555,7 @@ function makeStroke(layer, inst, path, w, op, bpm) {
 
 function save() {
   try {
-    localStorage.setItem(STORE_KEY, JSON.stringify({ state, ui: { kbH: ui.kbH, sideY: ui.sideY, clockUnit: ui.clockUnit, timeUnit: ui.timeUnit, lang: ui.lang, pngBg: ui.pngBg, pngLayers: ui.pngLayers, pngScale: ui.pngScale, vidRes: ui.vidRes, vidFormat: ui.vidFormat, vidFrame: ui.vidFrame, vidDots: ui.vidDots, vidTitle: ui.vidTitle, media: ui.media, bgMedia: ui.bgMedia, projectId: ui.projectId, galSort: ui.galSort, bgOpacity: ui.bgOpacity, bgFit: ui.bgFit, videoName: ui.videoName, videoRect: ui.videoRect, beatMode: ui.beatMode, beatCell: ui.beatCell, beatTool: ui.beatTool, rollBeat: ui.rollBeat, master: ui.master, metroVol: ui.metroVol, drawSound: ui.drawSound, countIn: ui.countIn, pencilMode: ui.pencilMode, hand: ui.hand, tabsMode: ui.tabsMode, sideUndo: ui.sideUndo, eraser: ui.eraser, eraserSize: ui.eraserSize, minWidth: ui.minWidth, pressCurve: ui.pressCurve, brush: ui.brush, rough: ui.rough, inst: ui.inst, size: ui.size, opacity: ui.opacity, naming: ui.naming, stabilize: ui.stabilize, kbBase: ui.kbBase, view: ui.view, exKind: ui.exKind, audioFmt: ui.audioFmt, mp3Rate: ui.mp3Rate, vidCodec: ui.vidCodec, vidGround: ui.vidGround, vidBoard: ui.vidBoard, vidCursor: ui.vidCursor, vidProgress: ui.vidProgress, vidCredits: ui.vidCredits, vidAuthor: ui.vidAuthor, pressVibrato: ui.pressVibrato, vibDepth: ui.vibDepth, progEvery: ui.progEvery, midiMap: ui.midiMap, midiListen: ui.midiListen, sustainLatch: ui.sustainLatch, editLayer: ui.editLayer, rollTool: ui.rollTool, rollSnap: ui.rollSnap } }));
+    localStorage.setItem(STORE_KEY, JSON.stringify({ state, ui: { kbH: ui.kbH, sideY: ui.sideY, clockUnit: ui.clockUnit, timeUnit: ui.timeUnit, lang: ui.lang, pngBg: ui.pngBg, pngLayers: ui.pngLayers, pngScale: ui.pngScale, vidRes: ui.vidRes, vidFormat: ui.vidFormat, vidFrame: ui.vidFrame, vidDots: ui.vidDots, vidTitle: ui.vidTitle, media: ui.media, bgMedia: ui.bgMedia, projectId: ui.projectId, galSort: ui.galSort, bgOpacity: ui.bgOpacity, bgFit: ui.bgFit, videoName: ui.videoName, videoRect: ui.videoRect, beatMode: ui.beatMode, beatCell: ui.beatCell, beatTool: ui.beatTool, rollBeat: ui.rollBeat, master: ui.master, metroVol: ui.metroVol, drawSound: ui.drawSound, countIn: ui.countIn, pencilMode: ui.pencilMode, hand: ui.hand, tabsMode: ui.tabsMode, sideUndo: ui.sideUndo, eraser: ui.eraser, eraserSize: ui.eraserSize, minWidth: ui.minWidth, pressCurve: ui.pressCurve, brush: ui.brush, rough: ui.rough, inst: ui.inst, size: ui.size, opacity: ui.opacity, naming: ui.naming, stabilize: ui.stabilize, kbBase: ui.kbBase, view: ui.view, exKind: ui.exKind, audioFmt: ui.audioFmt, mp3Rate: ui.mp3Rate, vidCodec: ui.vidCodec, vidGround: ui.vidGround, vidBoard: ui.vidBoard, vidCursor: ui.vidCursor, vidProgress: ui.vidProgress, vidCredits: ui.vidCredits, vidAuthor: ui.vidAuthor, pressVibrato: ui.pressVibrato, vibDepth: ui.vibDepth, progEvery: ui.progEvery, midiMap: ui.midiMap, midiListen: ui.midiListen, sustainLatch: ui.sustainLatch, editLayer: ui.editLayer, rollTool: ui.rollTool, rollSnap: ui.rollSnap, trkSnap: ui.trkSnap } }));
   } catch (e) {
     if (!save.warned) { save.warned = true; toast("Non riesco a salvare sul dispositivo (spazio pieno?): salva la composizione dal menu File."); }
   }
@@ -2602,7 +2602,7 @@ function sanitizeBeat(sb, bars) {
   return beat;
 }
 function sanitize(s) {
-  if (!s || !Array.isArray(s.layers) || !s.layers.length) return null;
+  if (!s || !Array.isArray(s.layers) || !s.layers.some(l => l && typeof l === "object")) return null;
   const out = { ...blankState(), ...s };
   out.trackOrder = Array.isArray(s.trackOrder) ? s.trackOrder.filter(x => typeof x === "string") : [];
   out.samples = (Array.isArray(s.samples) ? s.samples : []).filter(m => m && typeof m.id === "string" && m.id.startsWith("SMP:"))
@@ -2615,7 +2615,7 @@ function sanitize(s) {
         .map(t => ({ pts: t.pts.map(q => [clamp(+q[0] || 0, 0, 1), clamp(+q[1] || 0, -1, 1)]) })) }));
   for (const w of out.waves) registerWave(w);
   // "muted" is the sound, "visible" the drawing; older projects hid both with the eye.
-  out.layers = s.layers.map(l => ({ ...newLayer(l.name || translate("Livello")), ...l, mode: MODE[l.mode] ? l.mode : "QUANTIZED",
+  out.layers = s.layers.filter(l => l && typeof l === "object").map(l => ({ ...newLayer(l.name || translate("Livello")), ...l, mode: MODE[l.mode] ? l.mode : "QUANTIZED",
     muted: "muted" in l ? !!l.muted : l.visible === false, mods: sanitizeMods(l.mods) }));
   out.mods = sanitizeMods(s.mods);
   out.audio = sanitizeAudio(s.audio);
@@ -6016,6 +6016,7 @@ function changed(opts = {}) {
   if (opts.board) cacheBoard();
   if (opts.board || opts.ink) renderInk();
   trkDirty = true;
+  if (!state.layers.some(l => l.id === ui.editLayer)) ui.editLayer = state.active;  // its track was deleted, undone or belongs to another project: new notes went nowhere
   if (ui.view === "midi") syncEditBar();
   requestFrame();
   saveSoon();

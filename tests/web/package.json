@@ -1,0 +1,11 @@
+{
+  "name": "doodle-music-web-tests",
+  "private": true,
+  "description": "Browser tests of the web app (docs/app), run with Playwright on iPad sizes.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
+  }
+}
