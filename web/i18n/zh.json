@@ -1273,5 +1273,19 @@
  "+ Nuova traccia MIDI": "+ 新建 MIDI 音轨",
  "«{0}»: scrivi le note col pennello o suona la tastiera": "«{0}»：用画笔写音符，或弹奏键盘",
  "Incolla": "粘贴",
- "al cursore del tempo": "在播放头处"
+ "al cursore del tempo": "在播放头处",
+ "Mostra il beat sotto le note": "在音符下方显示节拍",
+ "Vol": "音量",
+ "Tocca: la tastiera suona qui · doppio tocco: rinomina · tieni premuto: opzioni · scorri a destra: volume e pan": "轻点：键盘在此演奏 · 双击：重命名 · 按住：选项 · 向右滑：音量和声像",
+ "Doppio tocco: rinomina · tieni premuto: opzioni · scorri a destra: volume e pan": "双击：重命名 · 按住：选项 · 向右滑：音量和声像",
+ "Una traccia nuova: MIDI, Disegna, Beat, o importa un file": "新音轨：MIDI、绘制、节拍，或导入文件",
+ "Nuova traccia": "新建音轨",
+ "scrivi o suona le note": "写入或弹奏音符",
+ "un livello nuovo da disegnare": "一个新的绘制图层",
+ "batteria a passi": "步进鼓机",
+ "MIDI…": "MIDI…",
+ "un file .mid": "一个 .mid 文件",
+ "Audio…": "音频…",
+ "WAV, MP3, M4A": "WAV、MP3、M4A",
+ "Incolla al cursore del tempo": "粘贴到播放头处"
 }

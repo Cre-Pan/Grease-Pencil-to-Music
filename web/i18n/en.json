@@ -1273,5 +1273,19 @@
  "+ Nuova traccia MIDI": "+ New MIDI track",
  "«{0}»: scrivi le note col pennello o suona la tastiera": "«{0}»: write the notes with the brush or play the keyboard",
  "Incolla": "Paste",
- "al cursore del tempo": "at the playhead"
+ "al cursore del tempo": "at the playhead",
+ "Mostra il beat sotto le note": "Show the beat under the notes",
+ "Vol": "Vol",
+ "Tocca: la tastiera suona qui · doppio tocco: rinomina · tieni premuto: opzioni · scorri a destra: volume e pan": "Tap: the keyboard plays here · double tap: rename · hold: options · swipe right: volume and pan",
+ "Doppio tocco: rinomina · tieni premuto: opzioni · scorri a destra: volume e pan": "Double tap: rename · hold: options · swipe right: volume and pan",
+ "Una traccia nuova: MIDI, Disegna, Beat, o importa un file": "A new track: MIDI, Draw, Beat, or import a file",
+ "Nuova traccia": "New track",
+ "scrivi o suona le note": "write or play the notes",
+ "un livello nuovo da disegnare": "a new layer to draw",
+ "batteria a passi": "step drum machine",
+ "MIDI…": "MIDI…",
+ "un file .mid": "a .mid file",
+ "Audio…": "Audio…",
+ "WAV, MP3, M4A": "WAV, MP3, M4A",
+ "Incolla al cursore del tempo": "Paste at the playhead"
 }

@@ -1273,5 +1273,19 @@
  "+ Nuova traccia MIDI": "+ Новая MIDI-дорожка",
  "«{0}»: scrivi le note col pennello o suona la tastiera": "«{0}»: пишите ноты кистью или играйте на клавиатуре",
  "Incolla": "Вставить",
- "al cursore del tempo": "у курсора времени"
+ "al cursore del tempo": "у курсора времени",
+ "Mostra il beat sotto le note": "Показывать бит под нотами",
+ "Vol": "Гр.",
+ "Tocca: la tastiera suona qui · doppio tocco: rinomina · tieni premuto: opzioni · scorri a destra: volume e pan": "Касание: клавиатура играет здесь · двойное касание: переименовать · удержание: опции · свайп вправо: громкость и панорама",
+ "Doppio tocco: rinomina · tieni premuto: opzioni · scorri a destra: volume e pan": "Двойное касание: переименовать · удержание: опции · свайп вправо: громкость и панорама",
+ "Una traccia nuova: MIDI, Disegna, Beat, o importa un file": "Новая дорожка: MIDI, Рисование, Бит или импорт файла",
+ "Nuova traccia": "Новая дорожка",
+ "scrivi o suona le note": "пишите или играйте ноты",
+ "un livello nuovo da disegnare": "новый слой для рисования",
+ "batteria a passi": "пошаговая драм-машина",
+ "MIDI…": "MIDI…",
+ "un file .mid": "файл .mid",
+ "Audio…": "Аудио…",
+ "WAV, MP3, M4A": "WAV, MP3, M4A",
+ "Incolla al cursore del tempo": "Вставить у курсора времени"
 }

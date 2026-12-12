@@ -1273,5 +1273,19 @@
  "+ Nuova traccia MIDI": "+ Nouvelle piste MIDI",
  "«{0}»: scrivi le note col pennello o suona la tastiera": "« {0} » : écrivez les notes au pinceau ou jouez au clavier",
  "Incolla": "Coller",
- "al cursore del tempo": "à la tête de lecture"
+ "al cursore del tempo": "à la tête de lecture",
+ "Mostra il beat sotto le note": "Afficher le beat sous les notes",
+ "Vol": "Vol",
+ "Tocca: la tastiera suona qui · doppio tocco: rinomina · tieni premuto: opzioni · scorri a destra: volume e pan": "Toucher : le clavier joue ici · double toucher : renommer · maintenir : options · glisser à droite : volume et pan",
+ "Doppio tocco: rinomina · tieni premuto: opzioni · scorri a destra: volume e pan": "Double toucher : renommer · maintenir : options · glisser à droite : volume et pan",
+ "Una traccia nuova: MIDI, Disegna, Beat, o importa un file": "Une nouvelle piste : MIDI, Dessin, Beat, ou importer un fichier",
+ "Nuova traccia": "Nouvelle piste",
+ "scrivi o suona le note": "écrivez ou jouez les notes",
+ "un livello nuovo da disegnare": "un nouveau calque à dessiner",
+ "batteria a passi": "boîte à rythmes pas à pas",
+ "MIDI…": "MIDI…",
+ "un file .mid": "un fichier .mid",
+ "Audio…": "Audio…",
+ "WAV, MP3, M4A": "WAV, MP3, M4A",
+ "Incolla al cursore del tempo": "Coller à la tête de lecture"
 }
