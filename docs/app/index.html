@@ -1035,6 +1035,8 @@ label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; point
 .kbd-set .ctx-title { padding: 0 0 2px; }
 .kbd-set-row { display: grid; grid-template-columns: 150px minmax(0, 1fr); align-items: center; gap: 12px; font-size: 14px; font-weight: 500; }
 .kbd-set-row .seg button { flex: 1; }
+.kbd-set-row .kbd-oct { display: grid; grid-template-columns: 44px 1fr 44px; justify-items: center; align-items: center; height: 34px; }
+.kbd-oct span { font-weight: 650; text-align: center; } .kbd-oct button { width: 44px; height: 28px; border-radius: 999px; font-size: 17px; }
 @media (max-width: 520px) { .kbd-set-row { grid-template-columns: minmax(0, 1fr); gap: 6px; } }
 .kbd-set .seg { width: 100%; }
 .key b { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-size: 11px; font-weight: 600; color: var(--key-label); }
@@ -10150,14 +10152,14 @@ function kbdSettings(anchor) {
     seg(sg, String(ui[key] ?? def), v => { ui[key] = v; buildKeys(); saveSoon(); });
     line(title, sg);
   };
-  const r = document.createElement("input"); r.type = "range"; r.min = 28; r.max = 110; r.step = 1; r.value = ui.kbKeyW || 46; r.setAttribute("aria-label", t("Larghezza dei tasti")); fillRange(r);
-  r.addEventListener("input", () => { ui.kbKeyW = +r.value; fillRange(r); buildKeys(); saveSoon(); });
-  line("Larghezza dei tasti", r);
-  const st = document.createElement("div"); st.className = "stepper";
+  const st = document.createElement("div"); st.className = "stepper kbd-oct";
   st.innerHTML = `<button aria-label="${t("Ottava giù")}">‹</button><span></span><button aria-label="${t("Ottava su")}">›</button>`;
   const stLab = st.querySelector("span"), stSync = () => { stLab.textContent = noteName(ui.kbBase); };
   st.firstChild.onclick = () => { $("#octDown").click(); stSync(); }; st.lastChild.onclick = () => { $("#octUp").click(); stSync(); };
   stSync(); line("Inizia da", st);
+  const r = document.createElement("input"); r.type = "range"; r.min = 28; r.max = 110; r.step = 1; r.value = ui.kbKeyW || 46; r.setAttribute("aria-label", t("Larghezza dei tasti")); fillRange(r);
+  r.addEventListener("input", () => { ui.kbKeyW = +r.value; fillRange(r); buildKeys(); saveSoon(); });
+  line("Larghezza dei tasti", r);
   segRow("Sostenuto", "kbSustain", [["off", "Spento"], ["left", "Sinistra"], ["right", "Destra"]], "left");
   segRow("Righe", "kbRows", [["auto", "Automatico"], ["1", "Una"], ["2", "Due"]], "auto");
   segRow("Nomi dei tasti", "kbNames", [["c", "Solo Do"], ["all", "Tutti"], ["none", "Nessuno"]], "c");
