@@ -4,6 +4,14 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Correzioni e test automatici**: l'aggancio scelto in *Tracce* resta dopo aver chiuso l'app;
+  in *Modifica MIDI* le note scritte su una traccia appena eliminata (o tolta con Annulla) non
+  finiscono più nel nulla ma nella traccia attiva; un file con un livello vuoto non viene più
+  rifiutato del tutto. Nuovi test nel browser (tests/web, Playwright, iPad 11" orizzontale e
+  verticale): sezioni, disegno, Annulla/Ripeti, gesti con le dita, Play, registrazione dalla
+  tastiera, salvataggio, file rovinati, export WAV/PNG/MP4 e centinaia di tocchi a caso; girano su
+  GitHub a ogni PR, che controlla anche che docs/app sia stato ricostruito.
+  Una registrazione (tastiera o tratti dal vivo) si annulla tutta in un colpo e Ripeti la rimette.
 - **Hover (mouse e Apple Pencil Pro) e tasto destro**: appoggiando il puntatore su uno strumento
   (anche suoni registrati, onde disegnate, strumenti del beat) lo senti dopo un attimo, senza
   toccarlo. Col pennello sulla tavola il cerchio prende il colore dello strumento, la riga della

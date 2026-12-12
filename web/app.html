@@ -2605,7 +2605,7 @@ function makeStroke(layer, inst, path, w, op, bpm) {
 
 function save() {
   try {
-    localStorage.setItem(STORE_KEY, JSON.stringify({ state, ui: { kbH: ui.kbH, sideY: ui.sideY, clockUnit: ui.clockUnit, timeUnit: ui.timeUnit, lang: ui.lang, pngBg: ui.pngBg, pngLayers: ui.pngLayers, pngScale: ui.pngScale, vidRes: ui.vidRes, vidFormat: ui.vidFormat, vidFrame: ui.vidFrame, vidDots: ui.vidDots, vidTitle: ui.vidTitle, media: ui.media, bgMedia: ui.bgMedia, projectId: ui.projectId, galSort: ui.galSort, bgOpacity: ui.bgOpacity, bgFit: ui.bgFit, videoName: ui.videoName, videoRect: ui.videoRect, beatMode: ui.beatMode, beatCell: ui.beatCell, beatTool: ui.beatTool, rollBeat: ui.rollBeat, kbKeyW: ui.kbKeyW, kbRows: ui.kbRows, kbNames: ui.kbNames, kbScale: ui.kbScale, master: ui.master, metroVol: ui.metroVol, drawSound: ui.drawSound, countIn: ui.countIn, pencilMode: ui.pencilMode, hand: ui.hand, tabsMode: ui.tabsMode, sideUndo: ui.sideUndo, eraser: ui.eraser, eraserSize: ui.eraserSize, minWidth: ui.minWidth, pressCurve: ui.pressCurve, brush: ui.brush, rough: ui.rough, inst: ui.inst, size: ui.size, opacity: ui.opacity, naming: ui.naming, stabilize: ui.stabilize, kbBase: ui.kbBase, view: ui.view, exKind: ui.exKind, audioFmt: ui.audioFmt, mp3Rate: ui.mp3Rate, vidCodec: ui.vidCodec, vidGround: ui.vidGround, vidBoard: ui.vidBoard, vidCursor: ui.vidCursor, vidProgress: ui.vidProgress, vidCredits: ui.vidCredits, vidAuthor: ui.vidAuthor, pressVibrato: ui.pressVibrato, vibDepth: ui.vibDepth, progEvery: ui.progEvery, midiMap: ui.midiMap, midiListen: ui.midiListen, sustainLatch: ui.sustainLatch, editLayer: ui.editLayer, rollTool: ui.rollTool, rollSnap: ui.rollSnap } }));
+    localStorage.setItem(STORE_KEY, JSON.stringify({ state, ui: { kbH: ui.kbH, sideY: ui.sideY, clockUnit: ui.clockUnit, timeUnit: ui.timeUnit, lang: ui.lang, pngBg: ui.pngBg, pngLayers: ui.pngLayers, pngScale: ui.pngScale, vidRes: ui.vidRes, vidFormat: ui.vidFormat, vidFrame: ui.vidFrame, vidDots: ui.vidDots, vidTitle: ui.vidTitle, media: ui.media, bgMedia: ui.bgMedia, projectId: ui.projectId, galSort: ui.galSort, bgOpacity: ui.bgOpacity, bgFit: ui.bgFit, videoName: ui.videoName, videoRect: ui.videoRect, beatMode: ui.beatMode, beatCell: ui.beatCell, beatTool: ui.beatTool, rollBeat: ui.rollBeat, kbKeyW: ui.kbKeyW, kbRows: ui.kbRows, kbNames: ui.kbNames, kbScale: ui.kbScale, master: ui.master, metroVol: ui.metroVol, drawSound: ui.drawSound, countIn: ui.countIn, pencilMode: ui.pencilMode, hand: ui.hand, tabsMode: ui.tabsMode, sideUndo: ui.sideUndo, eraser: ui.eraser, eraserSize: ui.eraserSize, minWidth: ui.minWidth, pressCurve: ui.pressCurve, brush: ui.brush, rough: ui.rough, inst: ui.inst, size: ui.size, opacity: ui.opacity, naming: ui.naming, stabilize: ui.stabilize, kbBase: ui.kbBase, view: ui.view, exKind: ui.exKind, audioFmt: ui.audioFmt, mp3Rate: ui.mp3Rate, vidCodec: ui.vidCodec, vidGround: ui.vidGround, vidBoard: ui.vidBoard, vidCursor: ui.vidCursor, vidProgress: ui.vidProgress, vidCredits: ui.vidCredits, vidAuthor: ui.vidAuthor, pressVibrato: ui.pressVibrato, vibDepth: ui.vibDepth, progEvery: ui.progEvery, midiMap: ui.midiMap, midiListen: ui.midiListen, sustainLatch: ui.sustainLatch, editLayer: ui.editLayer, rollTool: ui.rollTool, rollSnap: ui.rollSnap, trkSnap: ui.trkSnap } }));
   } catch (e) {
     if (!save.warned) { save.warned = true; toast("Non riesco a salvare sul dispositivo (spazio pieno?): salva la composizione dal menu File."); }
   }
@@ -2654,7 +2654,7 @@ function sanitizeBeat(sb, bars) {
   return beat;
 }
 function sanitize(s) {
-  if (!s || !Array.isArray(s.layers) || !s.layers.length) return null;
+  if (!s || !Array.isArray(s.layers) || !s.layers.some(l => l && typeof l === "object")) return null;
   const out = { ...blankState(), ...s };
   out.trackOrder = Array.isArray(s.trackOrder) ? s.trackOrder.filter(x => typeof x === "string") : [];
   out.samples = (Array.isArray(s.samples) ? s.samples : []).filter(m => m && typeof m.id === "string" && m.id.startsWith("SMP:"))
@@ -2667,7 +2667,7 @@ function sanitize(s) {
         .map(t => ({ pts: t.pts.map(q => [clamp(+q[0] || 0, 0, 1), clamp(+q[1] || 0, -1, 1)]) })) }));
   for (const w of out.waves) registerWave(w);
   // "muted" is the sound, "visible" the drawing; older projects hid both with the eye.
-  out.layers = s.layers.map(l => ({ ...newLayer(l.name || translate("Livello")), ...l, mode: MODE[l.mode] ? l.mode : "QUANTIZED",
+  out.layers = s.layers.filter(l => l && typeof l === "object").map(l => ({ ...newLayer(l.name || translate("Livello")), ...l, mode: MODE[l.mode] ? l.mode : "QUANTIZED",
     muted: "muted" in l ? !!l.muted : l.visible === false, mods: sanitizeMods(l.mods) }));
   out.mods = sanitizeMods(s.mods);
   out.audio = sanitizeAudio(s.audio);
@@ -2805,7 +2805,15 @@ function afterUndo() {
   if (ui.open === "popBoard") syncBoardForm();
   viewChanged();  // the tempo, the length or the range may have changed back
 }
-function updateUndo() {}  // undo and redo: two and three fingers, ⌘Z (the buttons are gone)
+function updateUndo() {}
+/* A recording take is one undo step (and redo puts it all back): its first note or live stroke
+   remembers, the next ones join that step, unless another step was made or undone in between. */
+let takeStep = null;
+function rememberTake() {
+  if (ui.recording && takeStep && history[history.length - 1] === takeStep && !future.length) return;
+  remember();
+  takeStep = ui.recording ? history[history.length - 1] : null;
+}  // undo and redo: two and three fingers, ⌘Z (the buttons are gone)
 
 /* Settings kept in the snapshot (tempo, length, scale, range, the beat's swing and volume, a
    layer's volume...): one undo step for a run of changes to the same setting (holding + on the
@@ -6117,6 +6125,7 @@ function changed(opts = {}) {
   if (opts.board) cacheBoard();
   if (opts.board || opts.ink) renderInk();
   trkDirty = true;
+  if (!state.layers.some(l => l.id === ui.editLayer)) ui.editLayer = state.active;  // its track was deleted, undone or belongs to another project: new notes went nowhere
   if (ui.view === "midi") syncEditBar();
   requestFrame();
   saveSoon();
@@ -7972,7 +7981,7 @@ function liveTick() {
 }
 function endLiveStroke(st) {
   for (const k of ["pointer", "live", "len", "seed", "cell"]) delete st[k];
-  if (st.pts.length >= 2) commitStroke(st);
+  if (st.pts.length >= 2) commitStroke(st, true);
 }
 /* The keyboard on the left of the board plays: tap a key to hear it with the current
    instrument, slide along the keys for a glissando. Nothing is drawn. */
@@ -8196,14 +8205,15 @@ function finish(e) {
   }
   commitStroke(st);
 }
-function commitStroke(st) {
+function commitStroke(st, take) {
   let made = [st];
   if (st.brush === "dots") {  // every dot is its own short note
     made = (st.dots.length ? st.dots : st.pts.slice(0, 1)).map(q => ({ id: newId("s"), layer: st.layer, inst: st.inst, op: st.op, brush: "dots", pts: [q] }));
   } else if (st.brush === "fill" && st.pts.length < 4) st.brush = "smooth";
   delete st.dots;
   if (st.brush === "smooth") delete st.brush;
-  remember(); state.strokes.push(...made);
+  if (take) rememberTake(); else remember();
+  state.strokes.push(...made);
   if (inkStale || inkDirty) renderInk();  // the sheet is for another view: drawn again whole
   else {
     const c = inkCanvas.getContext("2d");
@@ -9961,7 +9971,7 @@ function recordNote(n) {
   if (b1 < b0) b1 = L;
   if (b1 - b0 < 0.1) b1 = Math.min(b0 + 0.25, L);
   if (n.midi < state.low || n.midi > state.low + state.octaves * 12) { toast(noteName(n.midi) + " è fuori dalla tavola: cambia la nota più bassa in Tavola."); return; }
-  remember();
+  rememberTake();
   const st = makeStroke(activeLayer().id, n.inst, [[b0, n.midi + 0.5], [b1, n.midi + 0.5]], 0.2 + 0.7 * n.vel, +ui.opacity.toFixed(3), state.bpm);
   st.exact = true;  // the key that was played, whatever the scale
   state.strokes.push(st);
@@ -9981,7 +9991,7 @@ function setRecording(on) {
   syncRec();
 }
 function beginRec() {
-  ui.recording = true;
+  ui.recording = true; takeStep = null;
   if (ui.view === "beat" && ui.beatMode === "pads" && !padRecording) $("#padRec").click();
   if (ui.view === "draw") liveMetro(true);
   syncRec();
