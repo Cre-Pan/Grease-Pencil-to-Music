@@ -6686,7 +6686,9 @@ function layoutDraw() {
   const side = $("#sidebar").getBoundingClientRect(), tools = $("#topRight").getBoundingClientRect();
   const narrow = innerWidth <= 760 || $("#topRight").classList.contains("stacked");
   const keyW = narrow ? 34 : 46;
-  const left = side.right - r.left + 14 + keyW;
+  // the bar's resting place (offsets ignore its slide-in animation, which starts off screen)
+  const bar = $("#sidebar"), barRight = bar.offsetWidth ? bar.offsetLeft + bar.offsetWidth - canvas.offsetLeft : side.right - r.left;
+  const left = barRight + 14 + keyW;
   let right = W - (innerWidth <= 520 ? 16 : 24);
   if (narrow) right = Math.min(right, tools.left - r.left - 10);
   // The grid starts below the islands at the top (with room for the ruler of seconds and bars)
