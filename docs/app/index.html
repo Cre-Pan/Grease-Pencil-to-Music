@@ -202,7 +202,8 @@ canvas { display: block; }
 @media (hover: hover) { .ib:hover, .sbtn:hover, .inst:hover { background: var(--fill); } }
 .ib:active { transform: scale(1.1); background: var(--fill-2); }
 .ib[aria-pressed="true"] { color: var(--blue); background: var(--fill); }
-#btnLive[aria-pressed="true"] { color: var(--red); }
+#btnLive[aria-pressed="true"], #btnRollRec[aria-pressed="true"] { color: var(--red); }
+#btnRollRec[aria-pressed="true"] svg circle:last-child { animation: rec-blink 1s steps(2) infinite; }
 #btnLive.rec svg circle:last-child { animation: rec-blink 1s steps(2) infinite; }
 @keyframes rec-blink { 50% { opacity: 0.25; } }
 .ib[aria-expanded="true"] { background: var(--fill); }
@@ -1328,12 +1329,9 @@ select, input[type="text"], #popInst .inst { --sq: 17px; }
     <div class="midi-view">
       <div class="card roll-card"><canvas id="roll" aria-label="Note lette dal disegno e dal beat"></canvas></div>
       <div class="midi-bar" data-hov>
-        <button class="inst-chip" id="midiInst" aria-expanded="false" aria-controls="popInst"><i></i><span></span></button>
         <div class="stepper" aria-label="Ottava"><button id="octDown" aria-label="Ottava giù">‹</button><span id="octLabel"></span><button id="octUp" aria-label="Ottava su">›</button></div>
-        <button class="rec" id="btnRec" aria-pressed="false"><i></i>Registra</button>
         <button class="chip" id="btnSustain" aria-pressed="false" title="Sostenuto sempre: le note continuano anche dopo aver lasciato il tasto, come col pedale">Sostenuto</button>
         <span class="status grow" id="midiStatus"></span>
-        <label class="btn" for="fileMidi">Importa MIDI<input type="file" id="fileMidi" accept=".mid,.midi,audio/midi"></label>
       </div>
       <div class="card keys-card"><div class="kb-grip" id="kbGrip" title="Trascina per una tastiera più alta o più bassa (giù fino in fondo la nasconde, un tocco la riporta)" aria-label="Altezza della tastiera"><i></i></div><div class="keys" id="keys"></div></div>
     </div>
@@ -1498,6 +1496,9 @@ select, input[type="text"], #popInst .inst { --sq: 17px; }
       <svg id="icoStop" viewBox="0 0 16 16" fill="currentColor" hidden><rect x="3.5" y="3.5" width="9" height="9" rx="2"/></svg>
     </button>
     <button class="clock" id="btnClock" title="Battute o secondi" aria-label="Posizione: battute o secondi"><b id="clockNow">1.1</b><small id="clockSub"></small></button>
+    <button class="ib" id="btnRollRec" hidden title="Registra dalla tastiera" aria-label="Registra" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.6" fill="currentColor" stroke="none"/></svg>
+    </button>
    </div>
    <div class="cap glass" id="metroCap">
     <button class="ib" id="btnMetro" title="Metronomo" aria-label="Metronomo" aria-pressed="false">
@@ -1511,9 +1512,6 @@ select, input[type="text"], #popInst .inst { --sq: 17px; }
     <div class="cap glass" id="midiTools">
       <button class="ib" id="btnRollLasso" title="Seleziona e sposta le note" aria-label="Seleziona note" aria-pressed="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><ellipse cx="12" cy="10" rx="8" ry="5.5" stroke-dasharray="3.2 3"/><path d="M8.5 15c-1.2 1.8-.8 4 1.6 5"/></svg>
-      </button>
-      <button class="ib" id="btnRollRec" title="Registra dalla tastiera" aria-label="Registra" aria-pressed="false">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.6" fill="currentColor" stroke="none"/></svg>
       </button>
       <button class="ib" id="btnRefresh" title="Ricarica l'audio (se non senti più niente)" aria-label="Ricarica l'audio">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/></svg>
@@ -5725,7 +5723,12 @@ function audioFault(err, what) {
 let rendering = null, renderingSince = 0, renderFailures = 0;
 function ensureLoop() {
   if (rendering && performance.now() - renderingSince > 45000) { rendering = null; renderSerial++; }  // a render that never came back: give up on it
+  /* Nothing to render: no promise is kept. (The function below runs to its finally before the
+     assignment, so a render with nothing to do used to leave rendering set, and every change
+     after Play waited 45 s or a tap on the refresh button before it was heard and shown.) */
+  if (!rendering && !loop.dirty && loop.buffer) return Promise.resolve(loop);
   if (!rendering) renderingSince = performance.now(), rendering = (async () => {
+    await null;  // the finally below always runs after the assignment
     try {
       for (let tries = 0; (loop.dirty || !loop.buffer) && tries < 3; tries++) {
         const serial = ++renderSerial;
@@ -8573,6 +8576,18 @@ function drawRoll(rebuild) {
     if (rollLasso && rollLasso.pts.length > 1) { c.save(); paintLassoShape(c, rollLasso.pts, false); c.restore(); }
   }
   if (sel) placeSelBar();
+  if (ui.recording && ui.playing && heldNotes.size) {  // the keys held while recording grow on the roll until they are let go
+    c.setTransform(rollGeo.d, 0, 0, rollGeo.d, 0, 0);
+    const g = rollGeo, L = loopBeats(), now = fraction() * L, bx = b => g.left + b / L * (g.right - g.left);
+    for (const h of heldNotes.values()) {
+      const y = g.melBottom - (h.midi - g.lo + 1) * g.rowH;
+      if (y < g.top - g.rowH || y > g.melBottom) continue;
+      const x0 = bx(h.beat), x1 = bx(now >= h.beat ? now : L);
+      c.fillStyle = colorOf(h.inst); c.globalAlpha = 0.85;
+      roundRect(c, x0 + 0.5, y + 1, Math.max(3, x1 - x0 - 1), Math.max(2, g.rowH - 2), Math.min(5, g.rowH / 2)); c.fill();
+      c.globalAlpha = 1;
+    }
+  }
   if (rollHover != null && rollHover >= rollGeo.left && rollHover <= rollGeo.right) {
     c.setTransform(rollGeo.d, 0, 0, rollGeo.d, 0, 0);
     c.fillStyle = colors.fg; c.globalAlpha = 0.1;
@@ -8611,8 +8626,19 @@ roll.addEventListener("pointerdown", e => {
     rollLasso = { pts: [[x, y]], id: e.pointerId };
     return;
   }
-  if (x >= rollGeo.left) scrubStart(roll, e, (x - rollGeo.left) / (rollGeo.right - rollGeo.left));
+  if (e.pointerType === "touch") {
+    rollTouches.add(e.pointerId);
+    if (rollTouches.size > 1) {  // two or three fingers: undo or redo (fingerTaps), not a jump of the time cursor
+      if (scrub && rollScrubFrom != null) { ui.startFrac = rollScrubFrom; scrub = null; requestFrame(); }
+      return;
+    }
+  }
+  if (x >= rollGeo.left) { rollScrubFrom = ui.startFrac; scrubStart(roll, e, (x - rollGeo.left) / (rollGeo.right - rollGeo.left)); }
 });
+const rollTouches = new Set();
+let rollScrubFrom = null;
+for (const t of ["pointerup", "pointercancel"]) roll.addEventListener(t, e => rollTouches.delete(e.pointerId));
+fingerTaps(roll, fingerTapAction);
 roll.addEventListener("pointermove", e => {
   const [x, y] = rollXY(e);
   rollHover = e.pointerType === "touch" ? null : x;  // the faint line that follows the mouse or the hovering Pencil
@@ -8719,7 +8745,7 @@ function recordNote(n) {
   changed({ ink: true }); refreshPanels();
 }
 function setRecording(on) {
-  const show = v => { $("#btnRec").setAttribute("aria-pressed", String(v)); $("#btnRollRec").setAttribute("aria-pressed", String(v)); };
+  const show = v => $("#btnRollRec").setAttribute("aria-pressed", String(v));
   if (countInRun) { cancelCountIn(); return; }  // a second tap during the count-in calls it off
   if (on && !ui.playing) {  // from stop: one bar counted in, then playback and recording together
     show(true);
@@ -8925,8 +8951,6 @@ function applyKbH() {
 }
 $("#octDown").onclick = () => { ui.kbBase = clamp(ui.kbBase - 12, 24, 96); buildKeys(); saveSoon(); };
 $("#octUp").onclick = () => { ui.kbBase = clamp(ui.kbBase + 12, 24, 96); buildKeys(); saveSoon(); };
-$("#btnRec").onclick = () => setRecording(!ui.recording);
-$("#midiInst").addEventListener("click", e => { e.stopPropagation(); openPopover("midiInst", "popInst"); });
 
 let midiAccessTried = false, midiText = "";
 /* A message from a MIDI keyboard. The sustain pedal (CC 64) holds the notes let go while it is
@@ -9165,7 +9189,7 @@ setTimeout(syncSustain, 0);  // after load()
 $("#swMidiListen").onchange = e => { ui.midiListen = e.target.checked; saveSoon(); if (ui.midiListen) connectMidi(); };
 setTimeout(() => { if (ui.midiListen) connectMidi(); }, 0);  // after load(): the controller is heard from the start
 
-for (const id of ["#fileMidi", "#fileMidi2"]) $(id).addEventListener("change", e => {
+for (const id of ["#fileMidi2"]) $(id).addEventListener("change", e => {
   const f = e.target.files && e.target.files[0];
   e.target.value = ""; closePopovers();
   midiFromFile(f);
@@ -11281,8 +11305,10 @@ function showView(view, instant) {
     el.hidden = !on;
     el.classList.toggle("enter", on && !instant);
   }
-  $("#tools").hidden = $("#liveCap").hidden = $("#editCap").hidden = $("#modsCap").hidden = view !== "draw"; $("#midiCap").hidden = view !== "midi";
-  if (view !== "draw") showMods(false);
+  $("#tools").hidden = $("#liveCap").hidden = $("#editCap").hidden = view !== "draw"; $("#midiCap").hidden = view !== "midi";
+  $("#modsCap").hidden = view !== "draw" && view !== "midi";
+  $("#btnRollRec").hidden = view !== "midi";  // Registra next to Play  // the modifiers change the notes too: also next to Livelli in MIDI
+  if (view !== "draw" && view !== "midi") showMods(false);
   $(".cap-transport").hidden = view === "export";
   $("#timeCap").hidden = view === "export";  // Esporta has its own play (In to Out) and the big button at the bottom
   if (view !== "export") exPreviewStop();
@@ -11570,7 +11596,7 @@ function openPopover(btnId, popId = POPS[btnId]) {
     const bg = !!bgMedia();
     $("#actBgRemove").hidden = !bg; $("#fileBgLabel").textContent = translate(bg ? "Cambia lo sfondo…" : "Sfondo della tavola…");
   }
-  if (popId === "popInst") { pop.classList.toggle("wide", btnId === "midiInst"); if (btnId === "selColor") ui.openBtn = btnId; instFam = null; renderInstruments(); }  // in MIDI: wide and low, over the keys
+  if (popId === "popInst") { if (btnId === "selColor") ui.openBtn = btnId; instFam = null; renderInstruments(); }  // in MIDI: wide and low, over the keys
   if (popId === "popBrush") renderBrushes();
   if (popId === "popEraser") renderErasers();
   pop.hidden = false;
@@ -11595,7 +11621,7 @@ function closePopovers() {
   $("#popEraser").hidden = true; $("#btnEraser").setAttribute("aria-expanded", "false");
   if (!$("#popTrack").hidden) { $("#popTrack").hidden = true; if (ui.view === "beat") buildBeatGrid(); }
   for (const popId of Object.values(POPS)) $("#" + popId).hidden = true;
-  for (const btnId of Object.keys(POPS).concat(["midiInst"])) $("#" + btnId).setAttribute("aria-expanded", "false");
+  for (const btnId of Object.keys(POPS)) $("#" + btnId).setAttribute("aria-expanded", "false");
   ui.open = null; ui.openBtn = null; ui.hoverOpened = null;
 }
 for (const btnId of Object.keys(POPS)) $("#" + btnId).addEventListener("click", e => {
@@ -13338,11 +13364,7 @@ function deleteWave(id) {
 };
 addEventListener("resize", () => { if (waveOpen()) { drawWaveEditor(); drawScope(); } });
 
-function syncMidiChip() {
-  const chip = $("#midiInst");
-  chip.querySelector("i").style.background = colorOf(ui.inst);
-  chip.querySelector("span").textContent = INST[ui.inst].name;
-}
+function syncMidiChip() {}  // the instrument is the colour dot at the top right, as in Disegna
 
 /* The light behind the chosen tool in each island slides to it (CTRL included) instead of jumping. */
 function syncToolInd() {

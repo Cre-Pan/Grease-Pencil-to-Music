@@ -4,6 +4,12 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Il suono si aggiorna mentre suona**: dopo *Play* le modifiche (note registrate, tratti,
+  livelli) restavano mute e invisibili nel MIDI fino a un tocco su ↻; ora si sentono e si
+  vedono subito. Registrando dalla tastiera la nota tenuta cresce sul piano roll.
+- **MIDI**: doppio tocco con due dita annulla, con tre ripristina, anche sul piano roll; il
+  pulsante dei *Modificatori* c'è anche qui; *Registra* sta accanto a *Play*; lo strumento si
+  sceglie dal pallino in alto a destra; *Importa MIDI* resta solo nel menu File.
 - **Conto alla rovescia**: *Registra* (MIDI e pad del beat) a trasporto fermo conta una battuta
   (4 3 2 1, con i clic) prima di partire. Un secondo tocco su *Registra*, o *Stop*, lo annulla.
 - **Anteprima degli strumenti**: toccando uno strumento campionato non ancora scaricato si
