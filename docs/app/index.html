@@ -8729,6 +8729,12 @@ function beatLayerDrag(wrap, row, bt) {
       if (to !== from) {
         remember();
         state.beats.splice(state.beats.indexOf(bt), 1); state.beats.splice(to, 0, bt);
+        if ((state.trackOrder || []).length) {  // Tracce keeps its own order: the beats swap places there too
+          const ids = trackRows().map(r => r.id), slots = [], set = new Set(state.beats.map(b => b.id));
+          ids.forEach((id, i) => { if (set.has(id)) slots.push(i); });
+          state.beats.forEach((b, k) => { ids[slots[k]] = b.id; });
+          state.trackOrder = ids;
+        }
         changed();
       }
       renderBeatLayers();
