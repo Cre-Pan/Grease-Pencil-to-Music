@@ -11,6 +11,7 @@ Allineata all'add-on 0.2.0.
   verticale): sezioni, disegno, Annulla/Ripeti, gesti con le dita, Play, registrazione dalla
   tastiera, salvataggio, file rovinati, export WAV/PNG/MP4 e centinaia di tocchi a caso; girano su
   GitHub a ogni PR, che controlla anche che docs/app sia stato ricostruito.
+  Una registrazione (tastiera o tratti dal vivo) si annulla tutta in un colpo e Ripeti la rimette.
 - **Tracce e Modifica MIDI, quarta passata**: tutte le tracce (MIDI, Beat, audio) hanno gli stessi
   controlli: muto, cuffie, volume e pan (anche il beat ora ha il pan), colore, duplica, elimina.
   Scorrere un'intestazione a destra fa scivolare tutte le tracce e mostra il mixer a sinistra, come

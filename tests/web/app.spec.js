@@ -144,6 +144,11 @@ test("recording from the keyboard in Tracce", async ({ page }) => {
   await expect.poll(() => page.evaluate(() => ui.playing)).toBe(false);
   expect(await page.evaluate(() => state.strokes.length)).toBe(n + 3);
   expect(await page.evaluate(() => ui.recording)).toBe(false);
+  // the whole take is one undo step, and redo puts it all back
+  await page.keyboard.press("Meta+z");
+  expect(await page.evaluate(() => state.strokes.length)).toBe(n);
+  await page.keyboard.press("Meta+Shift+z");
+  expect(await page.evaluate(() => state.strokes.length)).toBe(n + 3);
   expect(await invariants(page)).toEqual([]);
   expect(errors).toEqual([]);
 });
