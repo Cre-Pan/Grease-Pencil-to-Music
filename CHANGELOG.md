@@ -19,7 +19,9 @@ Allineata all'add-on 0.2.0.
   tastiera (sul vetro, MIDI, del computer).
 - **Tastiera sul vetro senza la riga sopra**: il *Sostenuto* è un tasto a parte (spento, a sinistra o
   a destra, dalle impostazioni), dove ora si sceglie anche l'ottava da cui parte; le impostazioni si
-  aprono dall'ingranaggio accanto alla barretta. I tasti sono dritti in alto e stondati in basso.
+  aprono dall'ingranaggio subito a destra della barretta. I tasti sono dritti in alto e stondati in basso.
+  La tastiera è un pannello che sale da sotto: tirando giù la barretta sparisce, il pulsante
+  *Tastiera* in basso la richiama.
 - **Modifica MIDI, barra in alto**: il pulsante del beat è solo un'icona e resta spento se non c'è
   un beat; l'aggancio (1/4, 1/8, 1/16, Libero) è un solo pulsante con la calamita che apre le scelte
   spiegate.
