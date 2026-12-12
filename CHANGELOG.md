@@ -11,6 +11,9 @@ Allineata all'add-on 0.2.0.
   verticale): sezioni, disegno, Annulla/Ripeti, gesti con le dita, Play, registrazione dalla
   tastiera, salvataggio, file rovinati, export WAV/PNG/MP4 e centinaia di tocchi a caso; girano su
   GitHub a ogni PR, che controlla anche che docs/app sia stato ricostruito.
+- **Livelli del Beat, gesti**: come i livelli di *Disegna*, scorri un beat verso sinistra per
+  mostrare *Elimina* (fino in fondo lo elimina subito, due dita annullano); tieni premuto e
+  trascina su o giù per cambiarne l'ordine (anche in *Tracce*).
 - **Tracce e Modifica MIDI, terza passata**: niente più tasto della tastiera: si trascina la
   maniglia fino a quasi tutto lo schermo (oltre i 240 px va su due righe, ottave intere, le più
   alte sopra) o giù fino a farla sparire. In *Tracce* due dita annullano e tre ripetono. La tavola
