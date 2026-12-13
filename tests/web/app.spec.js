@@ -365,6 +365,18 @@ test("Scrivania: effect nodes, signal colours, Rec writes volume moves into the 
   expect(await page.evaluate(id => sanitize(JSON.parse(JSON.stringify(state))).desk.auto["lv:" + id].length, row)).toBe(pts.length);
   await page.keyboard.press("Control+z");
   expect(await page.evaluate(id => !(state.desk.auto || {})["lv:" + id], row)).toBe(true);  // one take, one undo
+  // the Filtro: its frequency recorded the same way, and drawn inside the number
+  const flt = await page.evaluate(() => { const d = deskGraph(); deskAdd("fx:filter", [d.nodes.mixer.x, d.nodes.mixer.y + 420]); const id = d.extra[d.extra.length - 1].id; d.links.push({ id: "wflt", from: state.beats[0].id, out: "o", to: id }); d.links.push({ id: "wflt2", from: id, out: "o", to: "speaker" }); d.links = d.links.filter(l => !(l.from === state.beats[0].id && l.to === "mixer")); changed(); renderDesk(); deskFit(deskNodes, true); return id; });
+  await page.evaluate(() => { play(); setRecording(true); });
+  const fs = await page.locator(`.dnode[data-id="${flt}"] .num`).first().boundingBox();
+  await page.mouse.move(fs.x + fs.width / 2, fs.y + 10); await page.mouse.down();
+  for (let k = 1; k <= 10; k++) { await page.mouse.move(fs.x + fs.width / 2 - k * 8, fs.y + 10); await page.waitForTimeout(60); }
+  await page.mouse.up();
+  await page.evaluate(() => { setRecording(false); stop(); });
+  expect(await page.evaluate(id => ((state.desk.auto || {})["f:" + id + ":cutoff"] || []).length, flt)).toBeGreaterThan(3);
+  expect(await page.locator(`.dnode[data-id="${flt}"] .num-curve`).count()).toBe(1);
+  expect(await page.evaluate(async () => (await collectParts(true)).find(p => p.id === state.beats[0].id).buf.length > 0)).toBe(true);
+  expect(await page.evaluate(id => Object.keys(sanitize(JSON.parse(JSON.stringify(state))).desk.auto).includes("f:" + id + ":cutoff"), flt)).toBe(true);
   expect(await invariants(page)).toEqual([]);
   expect(errors).toEqual([]);
 });

@@ -217,6 +217,8 @@ canvas { display: block; }
 .num i { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--nc, var(--blue)) 42%, transparent); pointer-events: none; }
 .num.center::before { content: ""; position: absolute; left: 50%; top: 5px; bottom: 5px; width: 1px; background: var(--fg-2); opacity: 0.5; }
 .num span, .num b { position: relative; }
+.num-curve { position: absolute; inset: 2px 0; width: 100%; height: calc(100% - 4px); pointer-events: none; }
+.num-curve polyline { fill: none; stroke: var(--orange); stroke-width: 1.2; vector-effect: non-scaling-stroke; opacity: 0.75; }
 .num span { color: var(--fg-2); }
 .num b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .num.dragging { box-shadow: inset 0 0 0 1px var(--fg-2); }
@@ -2952,8 +2954,8 @@ function sanitizeDesk(d, tracks) {
     out.seen = [...new Set((Array.isArray(d.seen) ? d.seen : []).filter(id => tracks.has(id)))];
     const auto = {};
     for (const [k, pts] of Object.entries(d.auto && typeof d.auto === "object" ? d.auto : {})) {
-      const m = /^(v|p|lv|lp):(.{1,40})$/.exec(k);
-      if (!m || !(m[1].length === 1 ? tracks.has(m[2]) : lids.has(m[2])) || !Array.isArray(pts)) continue;
+      const m = /^(v|p|lv|lp|f):([^:]{1,40})(:[a-z_]{1,30})?$/.exec(k);
+      if (!m || !Array.isArray(pts) || !(m[1] === "f" ? m[3] && out.extra.some(x => x.id === m[2] && x.kind === "fx") : !m[3] && (m[1].length === 1 ? tracks.has(m[2]) : lids.has(m[2])))) continue;
       const q = pts.filter(x => Array.isArray(x) && num(x[0]) && num(x[1])).slice(0, 4000).map(x => [clamp(+x[0], 0, 1), clamp(+x[1], -1, 1.5)]).sort((a, b) => a[0] - b[0]);
       if (q.length) auto[k] = q;
     }
@@ -6153,25 +6155,52 @@ async function deskFxPart(part) {
   const chain = nodes.filter(x => x.effect !== "reverb");
   const out = { id: part.id, name: part.name, vol: part.vol, pan: part.pan, send, auto: part.auto };
   const src = part.pieces ? part.pieces.slice() : [part.buf];
-  const key = JSON.stringify([chain.map(x => [x.effect, x.set || {}]), state.bpm]);
+  const A = (state.desk && state.desk.auto) || {}, curvesOf = x => Object.keys(A).filter(k => k.startsWith("f:" + x.id + ":")).map(k => [k, A[k]]);
+  const key = JSON.stringify([chain.map(x => [x.effect, x.set || {}, curvesOf(x)]), state.bpm, loopSec()]);
   const hit = deskFxMemo.get(part.id);
   if (hit && hit.key === key && hit.src.length === src.length && hit.src.every((v, i) => v === src[i])) { out.buf = await hit.out; return out; }
   const run = (async () => {
     let buf = part.buf;
     for (const x of chain) {
+      const loopN = Math.max(1, Math.round(loopSec() * SR));
+      // a recorded curve as values along the buffer (the loop again in the tail), for an AudioParam
+      const along = (k, base, map = v => v) => {
+        const c = A["f:" + x.id + ":" + k];
+        if (!c || !c.length) return null;
+        const n = Math.max(2, Math.ceil(buf.length / 256)), out = new Float32Array(n);
+        for (let i = 0; i < n; i++) out[i] = map(autoAt(c, ((i * 256) % loopN) / loopN));
+        return out;
+      };
       if (x.effect === "filter") {
         const f = { type: fxValue(x, "type"), cutoff: fxValue(x, "cutoff"), res: fxValue(x, "res"), mix: fxValue(x, "mix") };
         const ctx = new OfflineAudioContext(2, buf.length, buf.sampleRate), sn = ctx.createBufferSource(); sn.buffer = buf;
         const bq = filterNode(ctx, f), wet = ctx.createGain(), dry = ctx.createGain();
         wet.gain.value = clamp(f.mix, 0, 1); dry.gain.value = 1 - wet.gain.value;
+        const dur = buf.length / buf.sampleRate, band = bq.type === "bandpass";
+        const fc = along("cutoff", f.cutoff, v => Math.min(filterHz(v), buf.sampleRate * 0.49)), q = along("res", f.res, v => (band ? filterQ(v) : 20 * Math.log10(filterQ(v))));
+        const mx = along("mix", f.mix, v => clamp(v, 0, 1));
+        if (fc) bq.frequency.setValueCurveAtTime(fc, 0, dur);
+        if (q) bq.Q.setValueCurveAtTime(q, 0, dur);
+        if (mx) { wet.gain.setValueCurveAtTime(mx, 0, dur); dry.gain.setValueCurveAtTime(mx.map(v => 1 - v), 0, dur); }
         sn.connect(bq); bq.connect(wet); wet.connect(ctx.destination); sn.connect(dry); dry.connect(ctx.destination);
         sn.start(0); buf = await ctx.startRendering();
         continue;
       }
       const L = buf.getChannelData(0), R = buf.numberOfChannels > 1 ? buf.getChannelData(1) : L;
-      const [a, b] = await runFx(L, R, { ...(x.set || {}), [x.effect]: true });
-      buf = new AudioBuffer({ length: Math.max(1, a.length), numberOfChannels: 2, sampleRate: SR });
-      buf.copyToChannel(a, 0); buf.copyToChannel(b, 1);
+      const wk = Object.keys(A).find(k => k.startsWith("f:" + x.id + ":") && A[k].length), mk = wk && wk.split(":")[2];
+      const m0 = mk ? fxValue(x, mk) : 0, ref = m0 > 0.05 ? m0 : 1;  // rendered at a mix, then dry to it along the curve
+      let [a, b] = await runFx(L, R, { ...(x.set || {}), [x.effect]: true, ...(mk ? { [mk]: ref } : {}) });
+      if (a === L || a === R) a = a.slice();  // never write into the sound it came from
+      if (b === L || b === R) b = b.slice();
+      const nb = new AudioBuffer({ length: Math.max(1, a.length), numberOfChannels: 2, sampleRate: SR });
+      if (mk) {
+        const c = A[wk];
+        for (let i0 = 0; i0 < a.length; i0 += 128) {
+          const r = autoAt(c, (i0 % loopN) / loopN) / ref;
+          for (let i = i0, e = Math.min(a.length, i0 + 128); i < e; i++) { const dl = i < L.length ? L[i] : 0, dr = i < R.length ? R[i] : 0; a[i] = dl + (a[i] - dl) * r; b[i] = dr + (b[i] - dr) * r; }
+        }
+      }
+      nb.copyToChannel(a, 0); nb.copyToChannel(b, 1); buf = nb;
     }
     return buf;
   })();
@@ -13997,6 +14026,9 @@ function deskNodeEl(n, idx) {
   }
   return el;
 }
+/* What Rec can write in an effect: the Filtro, and the mix of the others (the sound between dry and
+   that effect at its setting is a straight line in it). */
+const deskFxAutoable = (x, k) => (x.effect === "filter" ? ["cutoff", "res", "mix"].includes(k) : x.effect !== "reverb" && /(^|_)mix$/.test(k));
 /* The settings of an effect node: numbers as in Blender, lists as menus. */
 function deskFxControls(n) {
   const x = n.x, def = deskFxDef(x), out = [];
@@ -14019,7 +14051,8 @@ function deskFxControls(n) {
     const [, , min, max, , fmt, when] = c;
     if (when && !when(now)) continue;
     const show = fmt === "cut" ? v => hzText(filterHz(v)) : FX_FMT[fmt] || (v => String(Math.round(v * 100) / 100));
-    out.push(numSlider({ label, key: "fx" + x.id + k, min, max, get: () => fxValue(x, k), set: v => set(k, v), fmt: show, scale: fmt === "pct" || fmt === "signed" ? 100 : fmt === "sec" ? 1000 : 1 }));
+    const auto = deskFxAutoable(x, k) ? "f:" + x.id + ":" + k : undefined;
+    out.push(numSlider({ label, key: "fx" + x.id + k, auto, min, max, get: () => fxValue(x, k), set: v => set(k, v), fmt: show, scale: fmt === "pct" || fmt === "signed" ? 100 : fmt === "sec" ? 1000 : 1 }));
   }
   return out;
 }
@@ -14117,12 +14150,23 @@ function numSlider(o) {
   el.innerHTML = '<i></i><span></span><b></b>';
   el.children[1].textContent = t(o.label);
   const span = o.max - o.min, curve = () => o.auto && autoCurve(o.auto);
+  let drawn = null;
+  const drawCurve = c => {  // the recorded curve, faint across the number (the loop from left to right)
+    if (c === drawn) return;
+    drawn = c;
+    let svg = el.querySelector(".num-curve");
+    if (!c) { if (svg) svg.remove(); return; }
+    if (!svg) { svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); svg.setAttribute("class", "num-curve"); svg.setAttribute("viewBox", "0 0 100 10"); svg.setAttribute("preserveAspectRatio", "none"); svg.innerHTML = "<polyline/>"; el.insertBefore(svg, el.children[1]); }
+    const y = v => (10 - (v - o.min) / span * 9 - 0.5).toFixed(2);
+    svg.firstChild.setAttribute("points", [[0, c[0][1]], ...c, [1, c[c.length - 1][1]]].map(([f, v]) => (f * 100).toFixed(2) + "," + y(v)).join(" "));
+  };
   const value = () => { const c = curve(); return c ? autoAt(c, headFrac()) : o.get(); };
   const show = () => {
     const v = value(), f = (v - o.min) / span;
     el.firstChild.style.cssText = o.center ? `left:${Math.min(f, 0.5) * 100}%;width:${Math.abs(f - 0.5) * 100}%` : `left:0;width:${f * 100}%`;
     el.lastChild.textContent = o.fmt(v);
     el.classList.toggle("auto", !!curve());
+    drawCurve(curve());
   };
   el._show = show;
   if (o.auto) deskAutoSliders.add(el);
