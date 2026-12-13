@@ -90,6 +90,13 @@ Allineata all'add-on 0.2.0.
     l'ingresso a sinistra e l'uscita a destra. Un cavo indaco porta le sue note in un'altra traccia
     (anche passando da Arpeggiatore, Accordi, Quantizza), che le suona con il suo Strumento; anche
     nell'export MIDI. I nodi delle tracce che crescono fanno spazio a quelli sotto.
+  - **Timeline e tastiera, una o l'altra:** la Timeline ha il suo pulsante accanto a quello della
+    tastiera; aprendo l'una si chiude l'altra. Sulla Scrivania stanno in fondo e le isole in basso
+    salgono sopra di loro.
+  - **Rifinitura:** raggi concentrici nei nodi (e angoli a super cerchio dove il browser li
+    disegna), bordi e ombre più fini, etichette più staccate dai pallini. La Scrivania si inquadra
+    bene anche mentre la vista entra. Con tanti cavi intrecciati (anche ad anello) la Scrivania non
+    si blocca più: ogni strada si percorre una volta sola.
   - L'Oscillatore ha più aria tra i cursori; in tutti i nodi quello che si modifica (numeri,
     tendine) è più chiaro di quello che si guarda soltanto (anteprime, misuratori).
   - Ritocchi: lo Speaker ha un'icona da cassa (non si confonde più con il muto), gli ingressi

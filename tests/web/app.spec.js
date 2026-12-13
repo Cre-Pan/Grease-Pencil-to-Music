@@ -436,6 +436,7 @@ test("Scrivania: Oscillatore and Numero drive numbers, Teletrasporto carries wir
 
 test("Scrivania: Cornice, Mix A/B, Inviluppo and Spettro", async ({ page }) => {
   const errors = await openApp(page, true);
+  await page.evaluate(() => { ui.kbH = -1; applyKbH(); });  // the keyboard down: the whole Scrivania free
   // Mix A/B: the first track on A, the second on B, Fattore 0.25 = 75% A and 25% B
   const mix = await page.evaluate(() => {
     const d = deskGraph(), rows = trackRows(), mixer = d.extra.find(x => x.kind === "mixer").id, [a, b] = [rows[0].id, rows[1].id];
@@ -451,7 +452,7 @@ test("Scrivania: Cornice, Mix A/B, Inviluppo and Spettro", async ({ page }) => {
   expect(await page.locator(`.dnode[data-id="${mix.mx}"] .dn-ab`).count()).toBe(2);
   // Ctrl+J: a Cornice around the Mixer; a tie let go near its edge clings to it, and moves with it
   await page.evaluate(() => { renderDesk(); deskFit(deskNodes, true); deskSelect(["mixer"]); });
-  await page.locator("#viewDesk").hover({ position: { x: 600, y: 600 } });
+  await page.locator("#viewDesk").hover({ position: { x: 600, y: 300 } });
   await page.keyboard.press("Control+j");
   const fr = await page.evaluate(() => {
     const d = deskGraph(), fr = d.extra.find(x => x.kind === "frame").id, q = deskPos(fr), l = d.links.find(x => x.from === "mixer");
@@ -494,7 +495,10 @@ test("Scrivania: Cornice, Mix A/B, Inviluppo and Spettro", async ({ page }) => {
 
 test("Scrivania: timeline dock draws curves and moves the cursor; notes go from track to track", async ({ page }) => {
   const errors = await openApp(page, true);
+  await page.click("#deskTimeBtn");  // the timeline takes the place of the keyboard, the islands rise above it
+  expect(await page.evaluate(() => [keysFolded(), ui.deskTimeline])).toEqual([true, true]);
   const l = await page.evaluate(() => { const l = state.layers[0].id; deskSelect([l]); return l; });
+  await expect.poll(async () => (await page.locator("#transport").boundingBox()).y + 60).toBeLessThan((await page.locator("#deskDock").boundingBox()).y + 4);
   await expect.poll(async () => (await page.locator("#deskDock").boundingBox()).height).toBeGreaterThan(80);
   const dock = await page.locator("#deskDock").boundingBox();  // the ruler and the Volume and Pan lanes of the chosen track
   // a finger across the Volume lane writes a curve
@@ -530,6 +534,46 @@ test("Scrivania: timeline dock draws curves and moves the cursor; notes go from 
   expect(got.saved).toBe(2);
   expect(await page.locator(`.dnode[data-id="${ids.b}"] .dn-opt select`).count()).toBe(1);  // its Strumento
   expect(await invariants(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("Scrivania: every node wired to every other renders, saves and comes back", async ({ page }) => {
+  test.setTimeout(240000);
+  const errors = await openApp(page, true);
+  const out = await page.evaluate(async () => {
+    const kinds = ["mixer", "speaker", "export", "fx:filter", "fx:reverb", "fx:use_echo", "lfo", "num", "tele", "meter", "frame", "mix", "spectrum", "env", "arp", "chord", "quant"];
+    const d = deskGraph(), made = {};
+    for (const k of kinds) { deskAdd(k, [Math.random() * 2000, Math.random() * 2000]); made[k] = d.extra.at(-1).id; }
+    const track = state.layers[0].id, beat = (state.beats[0] || {}).id;
+    const audioFrom = [track, beat, ...["mixer", "fx:filter", "fx:use_echo", "tele", "mix", "arp", "chord", "quant", "frame", "speaker"].map(k => made[k])].filter(Boolean);
+    const audioTo = ["mixer", "speaker", "export", "fx:filter", "fx:reverb", "fx:use_echo", "tele", "meter", "mix", "spectrum", "env", "arp", "chord", "quant"].map(k => made[k]);
+    const problems = [];
+    let n = 0;
+    for (const from of audioFrom) for (const to of audioTo) {
+      if (from === to) continue;
+      d.links.push({ id: "w" + n++, from, out: "o", to, ...(n % 2 ? { port: "b" } : {}) });
+    }
+    for (const v of [made.lfo, made.num, made.env]) for (const key of ["v:" + track, "p:" + track, "f:" + made["fx:filter"] + ":cutoff", "f:" + made.mix + ":fac", "f:" + made.num + ":value"])
+      d.links.push({ id: "w" + n++, from: v, out: "o", to: key.startsWith("f:") ? key.split(":")[1] : track, param: key });
+    d.links.push({ id: "n1", from: track, out: "n", to: made.arp }, { id: "n2", from: made.arp, out: "n", to: made.chord }, { id: "n3", from: made.chord, out: "n", to: state.layers[1].id }, { id: "n4", from: state.layers[1].id, out: "n", to: track });  // a loop of notes too
+    changed();
+    try { renderDesk(); } catch (e) { problems.push("render " + e.message); }
+    for (const target of [null, made.export, made.meter, made.spectrum, made.env, made.tele]) {
+      try { deskRoutes(target); } catch (e) { problems.push("routes " + e.message); }
+    }
+    try { await collectParts(true); await collectParts(true, made.export); } catch (e) { problems.push("parts " + e.message); }
+    try { allNotes(true, deskRoutes(made.export)); } catch (e) { problems.push("notes " + e.message); }
+    try { deskLiveSet(); deskWirePaths(); deskDockLayout(); } catch (e) { problems.push("draw " + e.message); }
+    const saved = sanitize(JSON.parse(JSON.stringify(state)));
+    const kept = saved.desk.extra.length;
+    state = saved; renderDesk();
+    // each kind alone, deleted, undone
+    for (const k of Object.keys(made)) { deskDelete([made[k]]); undo(); }
+    return { problems, kept, links: saved.desk.links.length };
+  });
+  expect(out.problems).toEqual([]);
+  expect(out.kept).toBeGreaterThanOrEqual(17);
+  expect(out.links).toBeGreaterThan(50);
   expect(errors).toEqual([]);
 });
 

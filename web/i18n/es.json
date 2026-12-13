@@ -1422,5 +1422,6 @@
  "raccoglie dei nodi (Ctrl+J)": "agrupa nodos (Ctrl+J)",
  "Inquadra": "Encuadrar",
  "1/8 terzina": "1/8 tresillo",
- "Timeline": "Línea de tiempo"
+ "Timeline": "Línea de tiempo",
+ "Timeline: le battute e le curve registrate del nodo scelto": "Línea de tiempo: los compases y las curvas grabadas del nodo elegido"
 }

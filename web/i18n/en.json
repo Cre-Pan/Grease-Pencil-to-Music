@@ -1422,5 +1422,6 @@
  "raccoglie dei nodi (Ctrl+J)": "gathers nodes (Ctrl+J)",
  "Inquadra": "Frame view",
  "1/8 terzina": "1/8 triplet",
- "Timeline": "Timeline"
+ "Timeline": "Timeline",
+ "Timeline: le battute e le curve registrate del nodo scelto": "Timeline: the bars and the recorded curves of the chosen node"
 }
