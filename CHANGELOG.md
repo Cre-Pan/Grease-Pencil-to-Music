@@ -4,6 +4,107 @@
 
 Allineata all'add-on 0.2.0.
 
+- **La Scrivania: il progetto diventa un insieme di nodi** su uno sfondo nero, come il Node
+  Editor di Blender. Ogni traccia (livello di Disegna, beat, audio) è un nodo con l'anteprima viva
+  (disegno, passi, forma d'onda) e un cavo verso il Mixer, il Mixer va a Esporta. Durante il Play
+  una luce corre lungo i cavi che suonano. In alto, al posto delle schede, c'è il percorso
+  «Scrivania › nome del nodo»: dal nome si passa a un altro nodo, o da Disegno a Note (MIDI).
+  - **Entrare e uscire:** doppio tocco su un nodo (o pizzico allargando sopra il nodo) apre il suo
+    editor, che cresce dal nodo; «Scrivania» o Tab riportano fuori. Un progetto si apre sulla
+    sua Scrivania.
+  - **Dita e Pencil:** un dito sposta la vista, due dita ingrandiscono (tocco a due e tre dita:
+    annulla e ripeti, come sulla tavola). La testata di un nodo si trascina; la Pencil sul vuoto
+    fa un riquadro di selezione. Tenendo premuto: menu del nodo, o Aggiungi sul vuoto.
+  - **Mouse e tastiera, come Blender:** rotellina = zoom (Ctrl: in orizzontale, Maiusc: in
+    verticale), tasto centrale o Spazio tenuto + mouse = sposta, Ctrl+Spazio + mouse = zoom
+    (un tocco di Spazio, o Invio, fa ancora Play). Home inquadra tutto, il punto del tastierino
+    i selezionati; A, Alt+A, Ctrl+I selezionano; trascinare sul vuoto fa un riquadro (Maiusc
+    aggiunge, Ctrl toglie); G sposta, Maiusc+D duplica, X o Canc elimina, M muto, H comprimi,
+    F2 rinomina, Maiusc+A o clic destro sul vuoto aggiunge un nodo, Tab entra ed esce.
+  - Le posizioni dei nodi si salvano nel progetto (e si annullano); i progetti vecchi si
+    dispongono da soli. L'add-on di Blender non cambia.
+- **Cavi veri tra i nodi.** Ogni nodo ha le sue prese: a destra le uscite, a sinistra gli
+  ingressi. Si trascina da una presa all'altra per collegare; tirando un ingresso il cavo si
+  stacca; lasciando il cavo sul vuoto si apre Aggiungi, e il nodo nuovo nasce già collegato. Il
+  colore di prese, cavi e testate segue quello che passa: il colore della traccia, rosso dopo il
+  Mixer, verde acqua dopo uno Speaker.
+  - **Speaker (verde acqua) ed Esporta (verde):** si sente quello che arriva a uno Speaker non
+    muto; ogni Esporta esporta quello che arriva a lui, con una tendina per scegliere Audio,
+    Video, Immagine o MIDI. Si possono avere più Speaker ed Esporta (Maiusc+D). Uno Speaker ha
+    ingressi senza limite e un'uscita verso Esporta o altri nodi; mettendolo in muto si spengono i
+    cavi e i nodi che lo alimentano e quelli che ne escono (comodo dal vivo).
+  - **Mixer (rosso):** una riga per ingresso con muto, volume e pan sotto una tendina, e
+    un'uscita per ogni riga oltre al Mix. Tutto quello che non arriva a uno Speaker o a un
+    Esporta resta in grigio.
+  - **Le tracce** (anche il Beat) non hanno più l'etichetta del tipo; volume e pan stanno sotto
+    una tendina nel nodo.
+  - **Numeri come in Blender:** si trascina a destra o a sinistra per cambiarli (Maiusc: fine),
+    un tocco apre un tastierino per scriverli.
+  - **Strumenti in basso a sinistra:** Seleziona (V), Selezione a riquadro (B, anche con le
+    dita), Taglia i cavi (K, o Ctrl + tasto destro trascinato) e Fascetta (J, o Maiusc + tasto
+    destro): una linea sopra più cavi li lega, e da lì corrono paralleli. La fascetta si sposta
+    come un nodo.
+  - Nuova icona della Scrivania (due nodi che si uniscono in uno) e il pulsante della tastiera
+    anche qui. Sulla Scrivania i tasti del computer restano ai comandi di Blender.
+  - **Colori per tipo di segnale:** un cavo con una traccia sola è verde, con più tracce (dopo
+    un Mixer) è rosso; le prese hanno il colore del cavo che ne esce.
+  - **Effetti come nodi (viola):** Filtro, Riverbero e tutti gli effetti dei livelli (Eco,
+    Lo-fi, Distorsione, Modulazione, Grani, Freeze, Gate, Ripetitore...) si aggiungono da
+    Aggiungi › Effetti e si mettono su un cavo: ogni traccia che passa ne esce trattata. Le
+    impostazioni stanno nel nodo; doppio tocco lo comprime.
+  - **Rec registra i movimenti:** con Rec e Play, volume e pan di tracce e righe del Mixer mossi
+    a mano si scrivono nel loop e si risentono a ogni giro (anche nell'export). Un numero
+    automatizzato ha un pallino arancione e segue il Play; trascinato senza Rec sposta tutta la
+    curva; tenuto premuto (o clic destro): Cancella automazione. Una ripresa = un annulla.
+    Si registrano anche il Filtro (frequenza, risonanza, mix) e il mix degli altri effetti.
+  - **Il nodo Filtro ha la griglia XY** del pannello del livello (X = frequenza, Y = risonanza),
+    il tipo e i preset: registrata, la pallina si muove da sola durante il Play.
+  - **Nodi di valore (grigi):** Oscillatore (cicli a battuta, ampiezza, caso, da liscio a
+    zigzag, con l'anteprima dell'onda) e Numero (un valore per tanti numeri). Ogni numero dei
+    nodi ha un pallino grigio a sinistra: un cavo grigio da un nodo di valore lo muove (il pan
+    che oscilla da sinistra a destra, il filtro che si apre...). Anche nell'export.
+  - **Teletrasporto (oro):** quello che entra in uno esce da tutti i Teletrasporti dello stesso
+    canale (1-8), per portare i cavi lontano senza attraversare la scrivania.
+  - **Visualizzatore:** due barre a tacche (L e R), come accanto alla timeline di un montaggio
+    video: salgono e scendono con quello che suona, verdi, gialle da -6 dB, rosse sopra 0 dB, con
+    la tacca più alta che resta un momento; sotto, il picco del loop in rosso se satura.
+  - **Spettro:** le frequenze di quello che arriva, a tacche, dal grave all'acuto, mentre suona.
+  - **Cornice:** un riquadro dietro i nodi con titolo e colore (Rinomina, Colore), si allarga
+    dall'angolo e si porta dietro i nodi che contiene. Ctrl+J la crea attorno ai nodi scelti. Le
+    fascette lasciate sul suo bordo ci si agganciano e la seguono: i cavi entrano ed escono in
+    ordine.
+  - **Mix A/B (arancio):** come il nodo Mix di Blender, due ingressi A e B e il Fattore tra i due;
+    il Fattore si registra con Rec (la dissolvenza fatta a mano) e un nodo di valore può muoverlo.
+  - **Inviluppo (grigio):** il volume di quello che gli arriva diventa un valore per i pallini
+    grigi. Con Quantità sotto lo zero abbassa: il beat nell'Inviluppo e l'Inviluppo sul volume del
+    basso fanno il sidechain. Rilascio regola quanto in fretta torna su.
+  - **Nodi delle note (indaco):** tra una traccia disegnata e la sua uscita cambiano le note prima
+    che suonino, anche nell'export MIDI. Arpeggiatore (ordine su, giù, su e giù, caso; passo;
+    ottave; durata), Accordi (nella scala del progetto, maggiore, minore, sospeso, settima, quinta,
+    ottava), Quantizza (griglia e forza).
+  - **Timeline agganciata in basso** sulla Scrivania: le battute e il cursore del tempo (un tocco o
+    un trascinamento lo spostano, anche mentre suona). Scegliendo un nodo, sotto compaiono le sue
+    curve registrate (volume e pan di una traccia, i numeri di effetti, Mix A/B e Numero, i volumi
+    del Mixer): col dito o la Pencil si ridisegnano, tenendo premuto si cancellano.
+  - **Note da una traccia all'altra:** ogni traccia disegnata ha una riga Note (indaco), con
+    l'ingresso a sinistra e l'uscita a destra. Un cavo indaco porta le sue note in un'altra traccia
+    (anche passando da Arpeggiatore, Accordi, Quantizza), che le suona con il suo Strumento; anche
+    nell'export MIDI. I nodi delle tracce che crescono fanno spazio a quelli sotto.
+  - **Timeline e tastiera, una o l'altra:** la Timeline ha il suo pulsante accanto a quello della
+    tastiera; aprendo l'una si chiude l'altra. Sulla Scrivania stanno in fondo e le isole in basso
+    salgono sopra di loro.
+  - **Rifinitura:** raggi concentrici nei nodi (e angoli a super cerchio dove il browser li
+    disegna), bordi e ombre più fini, etichette più staccate dai pallini. La Scrivania si inquadra
+    bene anche mentre la vista entra. Con tanti cavi intrecciati (anche ad anello) la Scrivania non
+    si blocca più: ogni strada si percorre una volta sola.
+  - L'Oscillatore ha più aria tra i cursori; in tutti i nodi quello che si modifica (numeri,
+    tendine) è più chiaro di quello che si guarda soltanto (anteprime, misuratori).
+  - Ritocchi: lo Speaker ha un'icona da cassa (non si confonde più con il muto), gli ingressi
+    liberi hanno il pallino grigio pieno, il Mixer non ripete il pallino prima del nome, il
+    Filtro ha Tipo e Preset in due tendine, Esporta non si mette in muto.
+  - Le tracce nuove entrano da sole nel primo Mixer. I progetti vecchi ricevono Mixer › Speaker
+    › Esporta con tutte le tracce collegate, quindi suonano come prima.
+
 - **La tastiera sale dal basso a ogni cambio di scheda** (anche tornando su Tracce, dove prima
   compariva già ferma) e scende insieme alla pagina quando passi a Disegna, Beat o Esporta.
 - **Tirata fino in cima, la tastiera lascia sempre il righello e almeno una traccia** (in Modifica

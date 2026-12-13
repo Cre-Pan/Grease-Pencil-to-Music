@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 const { test, expect } = require("@playwright/test");
-const { openApp, drag, invariants } = require("./helpers");
+const { openApp, section, drag, invariants } = require("./helpers");
 
 test("opens and every section shows without errors", async ({ page }) => {
   const errors = await openApp(page);
-  for (const [tab, view] of [["#tabBeat", "beat"], ["#tabTracks", "tracks"], ["#tabExport", "export"], ["#tabDraw", "draw"]]) {
-    await page.click(tab);
-    await expect.poll(() => page.evaluate(() => ui.view)).toBe(view);
+  for (const view of ["beat", "tracks", "export", "draw", "desk"]) {
+    await section(page, view);
     await page.waitForTimeout(400);
     expect(await invariants(page)).toEqual([]);
   }
@@ -33,8 +32,8 @@ test("drawing, undo and redo", async ({ page }) => {
 
 test("play and stop in every section", async ({ page }) => {
   const errors = await openApp(page);
-  for (const tab of ["#tabDraw", "#tabBeat", "#tabTracks"]) {
-    await page.click(tab);
+  for (const view of ["draw", "beat", "tracks", "desk"]) {
+    await section(page, view);
     await page.click("#btnPlay");
     await expect.poll(() => page.evaluate(() => ui.playing)).toBe(true);
     await page.waitForTimeout(600);
@@ -43,7 +42,7 @@ test("play and stop in every section", async ({ page }) => {
   }
   // switching section while playing keeps playing, and the state stays whole
   await page.click("#btnPlay");
-  await page.click("#tabBeat"); await page.click("#tabDraw");
+  await section(page, "beat"); await section(page, "draw");
   expect(await page.evaluate(() => ui.playing)).toBe(true);
   await page.click("#btnPlay");
   expect(await invariants(page)).toEqual([]);
@@ -82,6 +81,7 @@ test("the composition and the settings survive a reload", async ({ page }) => {
   const before = await page.evaluate(() => { ui.trkSnap = 0.25; ui.rollSnap = 0.5; save(); return state.strokes.map(s => s.id); });
   await page.reload();
   await page.locator(".gal-item:not(.folder) .gal-tile").first().click();
+  await expect.poll(() => page.evaluate(() => ui.view)).toBe("desk");
   const after = await page.evaluate(() => ({ ids: state.strokes.map(s => s.id), trkSnap: ui.trkSnap, rollSnap: ui.rollSnap }));
   expect(after.ids).toEqual(before);
   expect(after.trkSnap).toBe(0.25);
@@ -156,7 +156,7 @@ test("finger gestures: draw, two fingers undo, three redo, pinch zooms time", as
 
 test("recording from the keyboard in Tracce", async ({ page }) => {
   const errors = await openApp(page);
-  await page.click("#tabTracks");
+  await section(page, "tracks");
   const n = await page.evaluate(() => state.strokes.length);
   await page.click("#btnRollRec");
   await page.click("#btnPlay");
@@ -181,7 +181,7 @@ test("recording from the keyboard in Tracce", async ({ page }) => {
 
 test("the keyboard grip: never out of the window, one track always left above", async ({ page }) => {
   const errors = await openApp(page);
-  await page.click("#tabTracks");
+  await section(page, "tracks");
   await page.waitForTimeout(500);
   const g = await page.locator("#kbGrip").boundingBox();
   await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
@@ -208,7 +208,7 @@ for (const [kind, ext] of [["audio", ".wav"], ["png", ".png"], ["video", ".mp4"]
   test(`export ${kind}`, async ({ page }) => {
     test.setTimeout(120_000);
     const errors = await openApp(page);
-    await page.click("#tabExport");
+    await section(page, "export");
     await page.click(`#segExKind button[data-v=${kind}]`);
     if (kind === "audio") await page.click("#segAudioFmt button[data-v=wav]").catch(() => {});
     const download = page.waitForEvent("download", { timeout: 90_000 });
@@ -222,3 +222,381 @@ for (const [kind, ext] of [["audio", ".wav"], ["png", ".png"], ["video", ".mp4"]
     expect(errors).toEqual([]);
   });
 }
+
+test("Scrivania: nodes move, open, mute, collapse, duplicate and delete with Blender's keys", async ({ page }) => {
+  const errors = await openApp(page, true);
+  const ids = await page.evaluate(() => deskNodes.map(n => n.id));
+  expect(ids).toContain("mixer"); expect(ids).toContain("export");
+  expect(ids.length).toBe(await page.evaluate(() => state.layers.length + state.beats.length + state.audio.length + 3));  // + Mixer, Speaker, Esporta
+  // drag a node by its head: it moves, and Ctrl+Z puts it back
+  const id = await page.evaluate(() => state.layers[0].id), head = page.locator(`.dnode[data-id="${id}"] .dn-head`);
+  const p0 = await page.evaluate(id => ({ ...state.desk.nodes[id] }), id), b = await head.boundingBox();
+  await page.mouse.move(b.x + 30, b.y + 12); await page.mouse.down(); await page.mouse.move(b.x + 90, b.y + 52, { steps: 6 }); await page.mouse.up();
+  const p1 = await page.evaluate(id => ({ ...state.desk.nodes[id] }), id);
+  expect(p1.x).toBeGreaterThan(p0.x + 20);
+  await page.keyboard.press("Control+z");
+  expect(await page.evaluate(id => state.desk.nodes[id].x, id)).toBe(p0.x);
+  // M mutes the selected track, H collapses it, Shift+D duplicates it (G follows the mouse, a click puts it down), X deletes the copy
+  await head.click();
+  await page.keyboard.press("m");
+  expect(await page.evaluate(id => state.layers.find(l => l.id === id).muted, id)).toBe(true);
+  await page.keyboard.press("h");
+  expect(await page.evaluate(id => !!state.desk.nodes[id].c, id)).toBe(true);
+  const n = await page.evaluate(() => state.layers.length);
+  await page.keyboard.press("Shift+d"); await page.mouse.move(700, 500); await page.mouse.click(700, 500);
+  expect(await page.evaluate(() => state.layers.length)).toBe(n + 1);
+  await page.keyboard.press("x");
+  expect(await page.evaluate(() => state.layers.length)).toBe(n);
+  // A selects all, a box on the desk selects what it touches, Home frames everything
+  await page.keyboard.press("a");
+  expect(await page.evaluate(() => deskSel.size)).toBe(ids.length);
+  await page.keyboard.press("Alt+a");
+  expect(await page.evaluate(() => deskSel.size)).toBe(0);
+  // Tab opens the active node, Tab again comes back to the desk
+  await page.waitForTimeout(400);  // not a double click with the click above
+  await head.click(); await page.keyboard.press("Tab");
+  await expect.poll(() => page.evaluate(() => ui.view)).toBe("draw");
+  await page.keyboard.press("Tab");
+  await expect.poll(() => page.evaluate(() => ui.view)).toBe("desk");
+  // the wheel zooms, Space held with the mouse pans
+  const z0 = await page.evaluate(() => state.desk.view.z);
+  await page.mouse.move(600, 400); await page.mouse.wheel(0, -400);
+  expect(await page.evaluate(() => state.desk.view.z)).toBeGreaterThan(z0);
+  const x0 = await page.evaluate(() => state.desk.view.x);
+  await page.keyboard.down("Space"); await page.mouse.move(700, 420, { steps: 4 }); await page.keyboard.up("Space");
+  expect(await page.evaluate(() => state.desk.view.x)).toBeCloseTo(x0 + 100, 0);
+  expect(await page.evaluate(() => ui.playing)).toBe(false);  // a held Space pans, a tap plays
+  expect(await invariants(page)).toEqual([]);
+  // the places are saved with the project
+  const s = await page.evaluate(() => sanitize(JSON.parse(JSON.stringify(state))).desk.nodes);
+  expect(Object.keys(s)).toEqual(expect.arrayContaining(ids));
+  expect(errors).toEqual([]);
+});
+
+test("Scrivania wires: Speakers are heard, Esporta exports what reaches it, sliders, cut and tie", async ({ page }) => {
+  const errors = await openApp(page, true);
+  const tracks = await page.evaluate(() => trackRows().map(r => r.id));
+  expect(await page.evaluate(() => [...deskRoutes(null).keys()].sort())).toEqual([...tracks].sort());
+  // a muted Speaker: nothing is heard, and what it fed (Esporta) gets nothing either
+  await page.click(".dnode[data-id=speaker] .dn-head .dn-mute");
+  expect(await page.evaluate(() => deskRoutes(null).size)).toBe(0);
+  expect(await page.evaluate(() => deskRoutes(deskExportTarget()).size)).toBe(0);
+  expect(await page.locator(".dnode[data-id=export].dead").count()).toBe(1);
+  await page.click(".dnode[data-id=speaker] .dn-head .dn-mute");
+  expect(await page.evaluate(() => deskRoutes(null).size)).toBe(tracks.length);
+  // a second Esporta, and the beat wired into it from its socket: it exports the beat alone
+  const beat = await page.evaluate(() => state.beats[0].id);
+  const ex2 = await page.evaluate(() => { deskAdd("export", [1400, 700]); deskFit(deskNodes, true); return state.desk.extra[state.desk.extra.length - 1].id; });
+  const mid = async sel => { const r = await page.locator(sel).boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2]; };
+  const a = await mid(`.dnode[data-id="${beat}"] [data-sock="out:o"]`), t = await mid(`.dnode[data-id="${ex2}"] [data-sock="in:new"]`);
+  await page.mouse.move(...a); await page.mouse.down(); await page.mouse.move(t[0] - 20, t[1], { steps: 8 }); await page.mouse.move(...t); await page.mouse.up();
+  expect(await page.evaluate(id => [...deskRoutes(id).keys()], ex2)).toEqual([beat]);
+  expect(await page.evaluate(id => { state.desk.last = id; return deskExportTarget(); }, ex2)).toBe(ex2);
+  expect(await page.evaluate(id => allNotes(true, deskRoutes(id)).every(n => n.layer === state.beats[0].id), ex2)).toBe(true);
+  // a Mixer row: its volume dragged as in Blender, its pan typed on the keypad
+  const row = await page.evaluate(() => state.desk.links.find(l => l.to === "mixer").id);
+  await page.locator(".dnode[data-id=mixer] .dn-port.in .dn-chev").first().click();
+  const sl = await page.locator(".dnode[data-id=mixer] .num").first().boundingBox();
+  await page.mouse.move(sl.x + sl.width - 10, sl.y + 10); await page.mouse.down(); await page.mouse.move(sl.x + sl.width / 2, sl.y + 10, { steps: 6 }); await page.mouse.up();
+  const vol = await page.evaluate(id => state.desk.links.find(l => l.id === id).vol, row);
+  expect(vol).toBeGreaterThan(0.15); expect(vol).toBeLessThan(0.6);  // half the slider: half of 0..150%
+  await page.locator(".dnode[data-id=mixer] .num").nth(1).click();
+  await expect(page.locator(".num-pad")).toBeVisible();
+  await page.keyboard.type("-25"); await page.keyboard.press("Enter");
+  expect(await page.evaluate(id => state.desk.links.find(l => l.id === id).pan, row)).toBeCloseTo(-0.25, 5);
+  // Ctrl + right drag cuts the wire into the Speaker; Ctrl+Z puts it back
+  const sp = await mid(".dnode[data-id=speaker] .dn-port.in:not(.empty)"), sx = (await page.locator(".dnode[data-id=speaker]").boundingBox()).x - 18;
+  await page.keyboard.down("Control");
+  await page.mouse.move(sx, sp[1] - 20); await page.mouse.down({ button: "right" }); await page.mouse.move(sx, sp[1] + 20, { steps: 6 }); await page.mouse.up({ button: "right" });
+  await page.keyboard.up("Control");
+  expect(await page.evaluate(() => state.desk.links.filter(l => l.to === "speaker").length)).toBe(0);
+  expect(await page.evaluate(() => deskRoutes(null).size)).toBe(0);
+  await page.keyboard.press("Control+z");
+  expect(await page.evaluate(() => state.desk.links.filter(l => l.to === "speaker").length)).toBe(1);
+  // the tie tool: a line across the wires into the Mixer gathers them
+  await page.click("#deskCap [data-dtool=tie]");
+  const mx = await page.locator(".dnode[data-id=mixer]").boundingBox(), rows = page.locator(".dnode[data-id=mixer] .dn-port.in:not(.empty)");
+  const y0 = (await rows.first().boundingBox()).y - 6, y1 = (await rows.last().boundingBox()).y + 30;
+  await page.mouse.move(mx.x - 16, y0); await page.mouse.down(); await page.mouse.move(mx.x - 16, y1, { steps: 8 }); await page.mouse.up();
+  await page.click("#deskCap [data-dtool=select]");
+  expect(await page.evaluate(() => state.desk.ties.length)).toBe(1);
+  expect(await page.evaluate(() => state.desk.links.filter(l => (l.via || []).length).length)).toBeGreaterThan(1);
+  expect(await page.evaluate(() => deskRoutes(null).size)).toBe(tracks.length);  // a tie changes nothing you hear
+  // all of it is saved with the project
+  const saved = await page.evaluate(() => sanitize(JSON.parse(JSON.stringify(state))).desk);
+  expect(saved.links.length).toBe(await page.evaluate(() => state.desk.links.length));
+  expect(saved.ties.length).toBe(1);
+  expect(await invariants(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("Scrivania: effect nodes, signal colours, Rec writes volume moves into the loop", async ({ page }) => {
+  const errors = await openApp(page, true);
+  // an Eco between the Mixer and the Speaker: every track goes through it; wires say what they carry
+  const fx = await page.evaluate(() => {
+    const d = deskGraph(), l = d.links.find(x => x.from === "mixer" && x.to === "speaker");
+    deskAdd("fx:use_echo", [d.nodes.speaker.x, d.nodes.speaker.y - 260]);
+    const id = d.extra[d.extra.length - 1].id;
+    l.to = id; d.links.push({ id: "wfx", from: id, out: "o", to: "speaker" });
+    changed(); renderDesk(); deskFit(deskNodes, true);
+    return id;
+  });
+  expect(await page.evaluate(id => [...deskRoutes(null).values()].every(r => r.fx.join() === id), fx)).toBe(true);
+  const colors = await page.evaluate(() => { const idx = deskIndex(); return { one: wireColor(idx, idx.links.find(l => l.to === "mixer")), mix: wireColor(idx, idx.links.find(l => l.from === "mixer")) }; });
+  expect(colors.one).not.toBe(colors.mix);
+  expect(await page.locator(`.dnode[data-id="${fx}"] .num`).count()).toBeGreaterThan(1);
+  expect(await page.evaluate(async () => (await collectParts(true)).every(p => p.buf && p.buf.length > 0))).toBe(true);
+  // Rec while playing: a Mixer row volume moved is written along the loop
+  const row = await page.evaluate(() => state.desk.links.find(l => l.to === "mixer").id);
+  await page.locator(".dnode[data-id=mixer] .dn-port.in .dn-chev").first().click();
+  await page.evaluate(() => { play(); setRecording(true); });
+  expect(await page.evaluate(() => ui.recording)).toBe(true);
+  const sl = await page.locator(".dnode[data-id=mixer] .num").first().boundingBox();
+  await page.mouse.move(sl.x + sl.width - 10, sl.y + 10); await page.mouse.down();
+  for (let k = 1; k <= 10; k++) { await page.mouse.move(sl.x + sl.width - 10 - k * 12, sl.y + 10); await page.waitForTimeout(60); }
+  await page.mouse.up();
+  await page.evaluate(() => { setRecording(false); stop(); });
+  const pts = await page.evaluate(id => (state.desk.auto || {})["lv:" + id] || [], row);
+  expect(pts.length).toBeGreaterThan(3);
+  expect(await page.locator(".dnode[data-id=mixer] .num.auto").count()).toBe(1);
+  // the sound is baked with the curve, and the curve is saved with the project
+  const baked = await page.evaluate(async () => (await collectParts(true)).find(p => p.id === state.desk.links.find(l => l.to === "mixer").from));
+  expect(baked.vol).toBe(1);
+  expect(await page.evaluate(id => sanitize(JSON.parse(JSON.stringify(state))).desk.auto["lv:" + id].length, row)).toBe(pts.length);
+  await page.keyboard.press("Control+z");
+  expect(await page.evaluate(id => !(state.desk.auto || {})["lv:" + id], row)).toBe(true);  // one take, one undo
+  // the Filtro: its frequency recorded the same way, and drawn inside the number
+  const flt = await page.evaluate(() => { const d = deskGraph(); deskAdd("fx:filter", [d.nodes.mixer.x, d.nodes.mixer.y + 420]); const id = d.extra[d.extra.length - 1].id; d.links.push({ id: "wflt", from: state.beats[0].id, out: "o", to: id }); d.links.push({ id: "wflt2", from: id, out: "o", to: "speaker" }); d.links = d.links.filter(l => !(l.from === state.beats[0].id && l.to === "mixer")); changed(); renderDesk(); deskFit(deskNodes, true); return id; });
+  await page.evaluate(() => { play(); setRecording(true); });
+  const fs = await page.locator(`.dnode[data-id="${flt}"] .dn-pad`).boundingBox();
+  await page.mouse.move(fs.x + fs.width / 2, fs.y + fs.height / 2); await page.mouse.down();
+  for (let k = 1; k <= 10; k++) { await page.mouse.move(fs.x + fs.width / 2 - k * 8, fs.y + fs.height / 2 - k * 2); await page.waitForTimeout(60); }
+  await page.mouse.up();
+  await page.evaluate(() => { setRecording(false); stop(); });
+  expect(await page.evaluate(id => ((state.desk.auto || {})["f:" + id + ":cutoff"] || []).length, flt)).toBeGreaterThan(3);
+  expect(await page.evaluate(id => ((state.desk.auto || {})["f:" + id + ":res"] || []).length, flt)).toBeGreaterThan(3);
+  expect(await page.locator(`.dnode[data-id="${flt}"] .dn-pad.auto`).count()).toBe(1);
+  expect(await page.evaluate(async () => (await collectParts(true)).find(p => p.id === state.beats[0].id).buf.length > 0)).toBe(true);
+  expect(await page.evaluate(id => Object.keys(sanitize(JSON.parse(JSON.stringify(state))).desk.auto).includes("f:" + id + ":cutoff"), flt)).toBe(true);
+  expect(await invariants(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("Scrivania: Oscillatore and Numero drive numbers, Teletrasporto carries wires, Visualizzatore", async ({ page }) => {
+  const errors = await openApp(page, true);
+  // a Numero wired to the pan of a track by its grey socket: the pan follows the Numero
+  const ids = await page.evaluate(() => {
+    const d = deskGraph(), l = state.layers[0].id;
+    d.nodes[l].o = ["o"];
+    deskAdd("num", [d.nodes[l].x - 320, d.nodes[l].y]);
+    const num = d.extra[d.extra.length - 1].id;
+    renderDesk(); deskFit(deskNodes, true);
+    return { l, num };
+  });
+  const mid = async sel => { const r = await page.locator(sel).boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2]; };
+  const a = await mid(`.dnode[data-id="${ids.num}"] [data-sock="out:o"]`), b = await mid(`.dnode[data-id="${ids.l}"] [data-sock="pin:p:${ids.l}"]`);
+  await page.mouse.move(...a); await page.mouse.down(); await page.mouse.move(b[0] + 20, b[1], { steps: 8 }); await page.mouse.move(...b); await page.mouse.up();
+  expect(await page.evaluate(ids => state.desk.links.filter(l => l.param === "p:" + ids.l && l.from === ids.num).length, ids)).toBe(1);
+  expect(await page.evaluate(ids => { state.desk.extra.find(x => x.id === ids.num).set.value = 1; return paramFn("p:" + ids.l, 0)(0.3); }, ids)).toBeCloseTo(1, 5);
+  expect(await page.locator(`.dnode[data-id="${ids.l}"] .num.driven`).count()).toBe(1);
+  expect(await page.evaluate(ids => deskRoutes(null).has(ids.l), ids)).toBe(true);  // a value is no sound: it changes no route
+  // an Oscillatore on the same pan: it swings around it
+  const swing = await page.evaluate(ids => {
+    const d = deskGraph(); deskAdd("lfo", [0, 0]); const lfo = d.extra[d.extra.length - 1].id;
+    d.links = d.links.filter(l => l.from !== ids.num); d.links.push({ id: "wlfo", from: lfo, out: "o", to: ids.l, param: "p:" + ids.l });
+    const fn = paramFn("p:" + ids.l, 0), vals = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7].map(fn);
+    return [Math.min(...vals), Math.max(...vals)];
+  }, ids);
+  expect(swing[0]).toBeLessThan(-0.2); expect(swing[1]).toBeGreaterThan(0.2);
+  expect(await page.evaluate(async ids => (await collectParts(true)).find(p => p.id === ids.l).vol, ids)).toBe(1);  // baked with the swing
+  // Teletrasporto: what enters one comes out of the other on the same channel; a Visualizzatore after it
+  const tele = await page.evaluate(() => {
+    const d = deskGraph(), l = d.links.find(x => x.from === "speaker" && x.to === "export");
+    deskAdd("tele", [0, 900]); const t1 = d.extra[d.extra.length - 1].id;
+    deskAdd("tele", [900, 900]); const t2 = d.extra[d.extra.length - 1].id;
+    deskAdd("meter", [1300, 900]); const m = d.extra[d.extra.length - 1].id;
+    l.to = t1; d.links.push({ id: "wt2", from: t2, out: "o", to: "export" }, { id: "wt3", from: t2, out: "o", to: m });
+    changed(); renderDesk();
+    const exp = deskRoutes("export").size, meter = deskRoutes(m).size;
+    d.extra.find(x => x.id === t2).ch = 2;
+    return { exp, meter, apart: deskRoutes("export").size, m };
+  });
+  expect(tele.exp).toBe(await page.evaluate(() => trackRows().length));
+  expect(tele.meter).toBe(tele.exp);
+  expect(tele.apart).toBe(0);  // another channel: nothing comes through
+  expect(await page.locator(`.dnode[data-id="${tele.m}"] canvas`).count()).toBe(1);
+  // Esporta has no mute
+  expect(await page.locator(".dnode[data-id=export] .dn-head .dn-mute").count()).toBe(0);
+  const saved = await page.evaluate(() => sanitize(JSON.parse(JSON.stringify(state))).desk);
+  expect(saved.links.some(l => l.param)).toBe(true);
+  expect(saved.extra.filter(x => x.kind === "tele").map(x => x.ch).sort()).toEqual([1, 2]);
+  expect(await invariants(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("Scrivania: Cornice, Mix A/B, Inviluppo and Spettro", async ({ page }) => {
+  const errors = await openApp(page, true);
+  await page.evaluate(() => { ui.kbH = -1; applyKbH(); });  // the keyboard down: the whole Scrivania free
+  // Mix A/B: the first track on A, the second on B, Fattore 0.25 = 75% A and 25% B
+  const mix = await page.evaluate(() => {
+    const d = deskGraph(), rows = trackRows(), mixer = d.extra.find(x => x.kind === "mixer").id, [a, b] = [rows[0].id, rows[1].id];
+    deskAdd("mix", [0, -400]); const mx = d.extra[d.extra.length - 1].id;
+    d.links = d.links.filter(l => !(l.to === mixer && (l.from === a || l.from === b)));
+    d.links.push({ id: "wa", from: a, out: "o", to: mx }, { id: "wb", from: b, out: "o", to: mx, port: "b" }, { id: "wm", from: mx, out: "o", to: mixer });
+    d.extra.find(x => x.id === mx).set.fac = 0.25;
+    changed(); renderDesk();
+    const r = deskRoutes(null);
+    return { a: r.get(a).vol, b: r.get(b).vol, mx };
+  });
+  expect(mix.a).toBeCloseTo(0.75, 5); expect(mix.b).toBeCloseTo(0.25, 5);
+  expect(await page.locator(`.dnode[data-id="${mix.mx}"] .dn-ab`).count()).toBe(2);
+  // Ctrl+J: a Cornice around the Mixer; a tie let go near its edge clings to it, and moves with it
+  await page.evaluate(() => { renderDesk(); deskFit(deskNodes, true); deskSelect(["mixer"]); });
+  await page.locator("#viewDesk").hover({ position: { x: 600, y: 300 } });
+  await page.keyboard.press("Control+j");
+  const fr = await page.evaluate(() => {
+    const d = deskGraph(), fr = d.extra.find(x => x.kind === "frame").id, q = deskPos(fr), l = d.links.find(x => x.from === "mixer");
+    d.ties.push("tz1"); d.nodes.tz1 = { x: q.x + d.extra.find(x => x.id === fr).w + 6, y: q.y + 120 }; l.via = ["tz1"];
+    renderDesk(); deskSnapTies(["tz1"]);
+    return { fr, framed: deskFramed(fr), at: deskPos("tz1").at, dx: deskPos("tz1").x - q.x - d.extra.find(x => x.id === fr).w };
+  });
+  expect(fr.framed.sort()).toEqual(["mixer", "tz1"]);
+  expect(fr.at).toEqual([fr.fr, "r"]); expect(fr.dx).toBe(0);
+  expect(await page.locator(`.dnode[data-id="${fr.fr}"] .dn-sock`).count()).toBe(0);  // no sockets on a Cornice
+  // moving the Cornice by its title moves the Mixer and the tie
+  const before = await page.evaluate(() => [deskPos("mixer").x, deskPos("tz1").x]);
+  const head = await page.locator(`.dnode[data-id="${fr.fr}"] .dn-head`).boundingBox();
+  await page.mouse.move(head.x + 40, head.y + 15); await page.mouse.down(); await page.mouse.move(head.x + 140, head.y + 15, { steps: 6 }); await page.mouse.up();
+  const after = await page.evaluate(() => [deskPos("mixer").x, deskPos("tz1").x]);
+  expect(after[0]).toBeGreaterThan(before[0] + 30); expect(after[1] - before[1]).toBe(after[0] - before[0]);
+  // Inviluppo: the Beat into it, it ducks the volume of a track; Spettro after the Mixer
+  const env = await page.evaluate(() => {
+    const d = deskGraph(), rows = trackRows(), beat = rows.find(r => r.kind === "beat").id, l = rows.find(r => r.kind === "layer").id;
+    deskAdd("env", [0, 900]); const env = d.extra[d.extra.length - 1].id;
+    deskAdd("spectrum", [400, 900]); const sp = d.extra[d.extra.length - 1].id;
+    d.links.push({ id: "we", from: beat, out: "o", to: env }, { id: "wv", from: env, out: "o", to: l, param: "v:" + l }, { id: "ws", from: "mixer", out: "o", to: sp });
+    changed(); renderDesk();
+    return { env, sp, l, into: deskRoutes(env).size, spec: deskRoutes(sp).size };
+  });
+  expect(env.into).toBe(1);
+  expect(env.spec).toBeGreaterThan(0);
+  await page.evaluate(() => play());
+  await expect.poll(() => page.evaluate(id => (deskEnvData.get(id) || []).length, env.env), { timeout: 15000 }).toBeGreaterThan(10);
+  const duck = await page.evaluate(ids => { const fn = paramFn("v:" + ids.l, 0.85), v = Array.from({ length: 64 }, (_, i) => fn(i / 64)); return [Math.min(...v), Math.max(...v)]; }, env);
+  expect(duck[0]).toBeLessThan(0.6); expect(duck[1]).toBeLessThanOrEqual(0.85 + 1e-6);
+  await page.evaluate(() => stop());
+  const saved = await page.evaluate(() => sanitize(JSON.parse(JSON.stringify(state))).desk);
+  expect(saved.extra.map(x => x.kind)).toEqual(expect.arrayContaining(["mix", "frame", "env", "spectrum"]));
+  expect(saved.nodes.tz1.at).toEqual([fr.fr, "r"]);
+  expect(saved.links.find(l => l.id === "wb").port).toBe("b");
+  expect(await invariants(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("Scrivania: timeline dock draws curves and moves the cursor; notes go from track to track", async ({ page }) => {
+  const errors = await openApp(page, true);
+  await page.click("#deskTimeBtn");  // the timeline takes the place of the keyboard, the islands rise above it
+  expect(await page.evaluate(() => [keysFolded(), ui.deskTimeline])).toEqual([true, true]);
+  const l = await page.evaluate(() => { const l = state.layers[0].id; deskSelect([l]); return l; });
+  await expect.poll(async () => (await page.locator("#transport").boundingBox()).y + 60).toBeLessThan((await page.locator("#deskDock").boundingBox()).y + 4);
+  await expect.poll(async () => (await page.locator("#deskDock").boundingBox()).height).toBeGreaterThan(80);
+  const dock = await page.locator("#deskDock").boundingBox();  // the ruler and the Volume and Pan lanes of the chosen track
+  // a finger across the Volume lane writes a curve
+  const y = dock.y + 28 + 4 + 12;
+  await page.mouse.move(dock.x + 140, y); await page.mouse.down();
+  for (let i = 1; i <= 12; i++) await page.mouse.move(dock.x + 140 + i * 50, y + (i % 2 ? 8 : -8));
+  await page.mouse.up();
+  expect(await page.evaluate(l => (autoCurve("v:" + l) || []).length, l)).toBeGreaterThan(5);
+  expect(await page.evaluate(l => !!paramFn("v:" + l, 0.85), l)).toBe(true);
+  // a tap on the ruler moves the time cursor there
+  await page.mouse.click(dock.x + 104 + (dock.width - 118) * 0.5, dock.y + 12);
+  expect(await page.evaluate(() => ui.startFrac)).toBeCloseTo(0.5, 1);
+  // notes: a track's Note socket into Accordi, Accordi into a new track that plays them
+  const ids = await page.evaluate(() => {
+    const d = deskGraph(), a = state.layers[0].id;
+    deskAdd("chord", [d.nodes[a].x + 400, d.nodes[a].y - 300]); const ch = d.extra.at(-1).id;
+    deskAdd("layer", [d.nodes[a].x + 750, d.nodes[a].y - 300]); const b = state.layers.at(-1).id;
+    renderDesk(); deskFit(deskNodes, true); deskSelect([]);
+    return { a, ch, b };
+  });
+  const mid = async sel => { const r = await page.locator(sel).first().boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2]; };
+  const drag = async (a, b) => { await page.mouse.move(...a); await page.mouse.down(); await page.mouse.move(b[0] + 15, b[1], { steps: 8 }); await page.mouse.move(...b); await page.mouse.up(); };
+  await drag(await mid(`.dnode[data-id="${ids.a}"] [data-sock="out:n"]`), await mid(`.dnode[data-id="${ids.ch}"] [data-sock="in:new"]`));
+  await drag(await mid(`.dnode[data-id="${ids.ch}"] [data-sock="out:n"]`), await mid(`.dnode[data-id="${ids.b}"] [data-sock="in:n"]`));
+  const got = await page.evaluate(async ids => {
+    const own = []; interpretLayer(state.layers.find(x => x.id === ids.a), [], own);
+    const parts = await collectParts(false);
+    return { own: own.filter(n => !isDrum(n.inst)).length, into: notesInto(ids.b, true).length, part: !!parts.find(q => q.id === ids.b),
+      saved: sanitize(JSON.parse(JSON.stringify(state))).desk.links.filter(l => l.out === "n").length };
+  }, ids);
+  expect(got.into).toBeGreaterThanOrEqual(got.own * 3);  // a chord of three on each note
+  expect(got.part).toBe(true);
+  expect(got.saved).toBe(2);
+  expect(await page.locator(`.dnode[data-id="${ids.b}"] .dn-opt select`).count()).toBe(1);  // its Strumento
+  expect(await invariants(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("Scrivania: every node wired to every other renders, saves and comes back", async ({ page }) => {
+  test.setTimeout(240000);
+  const errors = await openApp(page, true);
+  const out = await page.evaluate(async () => {
+    const kinds = ["mixer", "speaker", "export", "fx:filter", "fx:reverb", "fx:use_echo", "lfo", "num", "tele", "meter", "frame", "mix", "spectrum", "env", "arp", "chord", "quant"];
+    const d = deskGraph(), made = {};
+    for (const k of kinds) { deskAdd(k, [Math.random() * 2000, Math.random() * 2000]); made[k] = d.extra.at(-1).id; }
+    const track = state.layers[0].id, beat = (state.beats[0] || {}).id;
+    const audioFrom = [track, beat, ...["mixer", "fx:filter", "fx:use_echo", "tele", "mix", "arp", "chord", "quant", "frame", "speaker"].map(k => made[k])].filter(Boolean);
+    const audioTo = ["mixer", "speaker", "export", "fx:filter", "fx:reverb", "fx:use_echo", "tele", "meter", "mix", "spectrum", "env", "arp", "chord", "quant"].map(k => made[k]);
+    const problems = [];
+    let n = 0;
+    for (const from of audioFrom) for (const to of audioTo) {
+      if (from === to) continue;
+      d.links.push({ id: "w" + n++, from, out: "o", to, ...(n % 2 ? { port: "b" } : {}) });
+    }
+    for (const v of [made.lfo, made.num, made.env]) for (const key of ["v:" + track, "p:" + track, "f:" + made["fx:filter"] + ":cutoff", "f:" + made.mix + ":fac", "f:" + made.num + ":value"])
+      d.links.push({ id: "w" + n++, from: v, out: "o", to: key.startsWith("f:") ? key.split(":")[1] : track, param: key });
+    d.links.push({ id: "n1", from: track, out: "n", to: made.arp }, { id: "n2", from: made.arp, out: "n", to: made.chord }, { id: "n3", from: made.chord, out: "n", to: state.layers[1].id }, { id: "n4", from: state.layers[1].id, out: "n", to: track });  // a loop of notes too
+    changed();
+    try { renderDesk(); } catch (e) { problems.push("render " + e.message); }
+    for (const target of [null, made.export, made.meter, made.spectrum, made.env, made.tele]) {
+      try { deskRoutes(target); } catch (e) { problems.push("routes " + e.message); }
+    }
+    try { await collectParts(true); await collectParts(true, made.export); } catch (e) { problems.push("parts " + e.message); }
+    try { allNotes(true, deskRoutes(made.export)); } catch (e) { problems.push("notes " + e.message); }
+    try { deskLiveSet(); deskWirePaths(); deskDockLayout(); } catch (e) { problems.push("draw " + e.message); }
+    const saved = sanitize(JSON.parse(JSON.stringify(state)));
+    const kept = saved.desk.extra.length;
+    state = saved; renderDesk();
+    // each kind alone, deleted, undone
+    for (const k of Object.keys(made)) { deskDelete([made[k]]); undo(); }
+    return { problems, kept, links: saved.desk.links.length };
+  });
+  expect(out.problems).toEqual([]);
+  expect(out.kept).toBeGreaterThanOrEqual(17);
+  expect(out.links).toBeGreaterThan(50);
+  expect(errors).toEqual([]);
+});
+
+test("Scrivania with fingers: pan, pinch, double tap opens a node", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "touches are sent through Chrome's DevTools protocol");
+  const errors = await openApp(page, true);
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, pts) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id, radiusX: 5, radiusY: 5, force: 1 })) });
+  const W = page.viewportSize().width;
+  const v0 = await page.evaluate(() => ({ ...state.desk.view }));
+  await touch("touchStart", [[W - 60, 140]]);
+  for (let k = 1; k <= 6; k++) await touch("touchMove", [[W - 60 - k * 15, 140 + k * 10]]);
+  await touch("touchEnd", []);
+  const v1 = await page.evaluate(() => ({ ...state.desk.view }));
+  expect(v1.x - v0.x).toBeCloseTo(-90, 0);
+  await touch("touchStart", [[W / 2 - 50, 300], [W / 2 + 50, 300]]);
+  for (let k = 1; k <= 6; k++) await touch("touchMove", [[W / 2 - 50 - k * 8, 300], [W / 2 + 50 + k * 8, 300]]);
+  await touch("touchEnd", []);
+  expect(await page.evaluate(() => state.desk.view.z)).toBeGreaterThan(v1.z * 1.5);
+  await page.evaluate(() => deskFit(deskNodes, true));
+  const b = await page.locator(".dnode[data-id=export] .dn-body").boundingBox();
+  for (let k = 0; k < 2; k++) { await touch("touchStart", [[b.x + 30, b.y + 20]]); await touch("touchEnd", []); await page.waitForTimeout(80); }
+  await expect.poll(() => page.evaluate(() => ui.view)).toBe("export");
+  expect(await invariants(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
