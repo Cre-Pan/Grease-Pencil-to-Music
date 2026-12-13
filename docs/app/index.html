@@ -207,6 +207,16 @@ canvas { display: block; }
 .dn-fold-head svg { width: 11px; height: 11px; transition: transform 0.2s; }
 .dn-fold.open .dn-fold-head svg { transform: rotate(90deg); }
 .dn-fold-body { display: grid; gap: 5px; padding: 4px 0 4px; }
+.dn-filter { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-top: 6px; min-width: 0; }
+.dn-filter > * { min-width: 0; max-width: 100%; }
+.dn-filter-head { display: flex; gap: 6px; align-items: center; }
+.dn-filter-head .seg { flex: 1; min-width: 0; overflow: hidden; }
+.dn-filter-head .seg button { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; padding: 0 4px; }
+.dn-preset { width: 30px; height: 30px; display: grid; place-items: center; flex: 0 0 auto; border-radius: 8px; background: var(--dn-prev); color: var(--fg-2); }
+.dn-preset svg { width: 15px; height: 15px; }
+.dn-pad { display: block; width: 100%; aspect-ratio: 2 / 1; border-radius: 10px; background: var(--dn-prev); touch-action: none; cursor: crosshair; color: var(--fg); --accent-pad: var(--nc); --grid: color-mix(in srgb, var(--fg) 12%, transparent); }
+.dn-pad.auto { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--orange) 60%, transparent); }
+.dn-pad.writing { box-shadow: inset 0 0 0 1.5px var(--red); }
 .dn-opt { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--fg-2); }
 .dn-opt .dn-select { flex: 1; min-width: 0; margin-top: 0; }
 .k-fx .dn-body > .num, .k-fx .dn-body > .dn-opt { margin-top: 5px; }
@@ -217,8 +227,6 @@ canvas { display: block; }
 .num i { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--nc, var(--blue)) 42%, transparent); pointer-events: none; }
 .num.center::before { content: ""; position: absolute; left: 50%; top: 5px; bottom: 5px; width: 1px; background: var(--fg-2); opacity: 0.5; }
 .num span, .num b { position: relative; }
-.num-curve { position: absolute; inset: 2px 0; width: 100%; height: calc(100% - 4px); pointer-events: none; }
-.num-curve polyline { fill: none; stroke: var(--orange); stroke-width: 1.2; vector-effect: non-scaling-stroke; opacity: 0.75; }
 .num span { color: var(--fg-2); }
 .num b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .num.dragging { box-shadow: inset 0 0 0 1px var(--fg-2); }
@@ -13954,7 +13962,7 @@ function deskPort(label, cls) { const r = document.createElement("div"); r.class
 function deskNodeEl(n, idx) {
   const p = deskPos(n.id), el = document.createElement("div"), color = deskColor(n);
   el.className = "dnode k-" + n.kind; el.dataset.id = n.id;
-  el.style.cssText = `left:${p.x}px;top:${p.y}px;width:${n.row ? DESK_W : DESK_X_W}px`;
+  el.style.cssText = `left:${p.x}px;top:${p.y}px;width:${n.row ? DESK_W : n.kind === "fx" && n.x.effect === "filter" ? 290 : DESK_X_W}px`;
   el.style.setProperty("--nc", color);
   el.classList.toggle("collapsed", !!p.c);
   el.classList.toggle("muted", !deskOn(n));
@@ -14033,6 +14041,7 @@ const deskFxAutoable = (x, k) => (x.effect === "filter" ? ["cutoff", "res", "mix
 function deskFxControls(n) {
   const x = n.x, def = deskFxDef(x), out = [];
   if (!def) return out;
+  if (x.effect === "filter") return deskFilterControls(n);
   const set = (k, v) => { (x.set || (x.set = {}))[k] = v; };
   const now = { ...LayerFX.DEFAULTS, ...DESK_FX_DEFAULT, ...(x.set || {}) };
   for (const c of def.ctl) {
@@ -14055,6 +14064,93 @@ function deskFxControls(n) {
     out.push(numSlider({ label, key: "fx" + x.id + k, auto, min, max, get: () => fxValue(x, k), set: v => set(k, v), fmt: show, scale: fmt === "pct" || fmt === "signed" ? 100 : fmt === "sec" ? 1000 : 1 }));
   }
   return out;
+}
+/* The Filtro node as the filter of a layer: type, presets, the XY pad (X = cutoff, Y = resonance)
+   and the mix. Recorded, the point on the pad moves by itself while playing. */
+function deskFilterControls(n) {
+  const x = n.x, set = (k, v) => { (x.set || (x.set = {}))[k] = v; };
+  const kc = "f:" + x.id + ":cutoff", kr = "f:" + x.id + ":res";
+  const box = document.createElement("div"); box.className = "dn-filter";
+  const head = document.createElement("div"); head.className = "dn-filter-head";
+  const seg = document.createElement("div"); seg.className = "seg seg-sm";
+  for (const ft of FILTER_TYPES) {
+    const b = document.createElement("button"); b.textContent = t(ft.short); b.dataset.v = ft.id;
+    b.setAttribute("aria-pressed", String(fxValue(x, "type") === ft.id));
+    b.onpointerdown = e => e.stopPropagation();
+    b.onclick = e => { e.stopPropagation(); if (fxValue(x, "type") === ft.id) return; remember(); set("type", ft.id); changed(); renderDesk(); };
+    seg.append(b);
+  }
+  const preset = document.createElement("button"); preset.className = "dn-preset"; preset.title = t("Preset"); preset.setAttribute("aria-label", preset.title);
+  preset.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l2.3 4.8 5.2.7-3.8 3.6.9 5.2L12 15.8 7.4 18.3l.9-5.2-3.8-3.6 5.2-.7z"/></svg>';
+  preset.onpointerdown = e => e.stopPropagation();
+  preset.onclick = e => { e.stopPropagation(); contextMenu(preset, "", FILTER_PRESETS.map(p => ({ label: t(p.name), fn: () => {
+    remember(); set("type", p.type); set("cutoff", p.cutoff); set("res", p.res); set("mix", p.mix); autoCurve(kc, null); autoCurve(kr, null); changed(); renderDesk(); } }))); };
+  head.append(seg, preset);
+  const pad = document.createElement("canvas"); pad.className = "xy-pad dn-pad";
+  pad.setAttribute("role", "slider"); pad.setAttribute("aria-label", t("Pad del filtro: X = Cutoff, Y = Risonanza"));
+  const now = () => {
+    const f = headFrac(), c = autoCurve(kc), r = autoCurve(kr);
+    return [c ? autoAt(c, f) : fxValue(x, "cutoff"), r ? autoAt(r, f) : fxValue(x, "res")];
+  };
+  let g = null;
+  const draw = () => {
+    const dpr = Math.min(3, (window.devicePixelRatio || 1) * Math.max(1, (desk().view || { z: 1 }).z));
+    const w = Math.max(1, Math.round(pad.clientWidth * dpr)), h = Math.max(1, Math.round(pad.clientHeight * dpr));
+    if (pad.width !== w || pad.height !== h) { pad.width = w; pad.height = h; }
+    const c = pad.getContext("2d"), css = getComputedStyle(pad);
+    c.clearRect(0, 0, w, h);
+    c.strokeStyle = css.getPropertyValue("--grid") || "rgba(128,128,128,0.25)"; c.lineWidth = dpr;
+    c.beginPath();
+    for (let i = 1; i < 4; i++) { const X = Math.round(w * i / 4) + 0.5; c.moveTo(X, 5 * dpr); c.lineTo(X, h - 5 * dpr); }
+    for (let j = 1; j < 3; j++) { const Y = Math.round(h * j / 3) + 0.5; c.moveTo(5 * dpr, Y); c.lineTo(w - 5 * dpr, Y); }
+    c.stroke();
+    c.fillStyle = css.color; c.globalAlpha = 0.5; c.font = `${10 * dpr}px system-ui, sans-serif`; c.textAlign = "center";
+    c.fillText(t("Cutoff"), w / 2, h - 6 * dpr);
+    c.save(); c.translate(11 * dpr, h / 2); c.rotate(-Math.PI / 2); c.fillText(t("Risonanza"), 0, 0); c.restore();
+    c.globalAlpha = 1;
+    const [cu, re] = now(), px = cu * w, py = (1 - re) * h, accent = css.getPropertyValue("--accent-pad").trim() || "#db34f2";
+    c.strokeStyle = accent; c.globalAlpha = 0.35;
+    c.beginPath(); c.moveTo(px, 0); c.lineTo(px, h); c.moveTo(0, py); c.lineTo(w, py); c.stroke();
+    c.globalAlpha = 1; c.fillStyle = accent;
+    c.beginPath(); c.arc(px, py, (g ? 9 : 7) * dpr, 0, Math.PI * 2); c.fill();
+    c.fillStyle = css.color; c.textAlign = "right"; c.font = `600 ${10 * dpr}px system-ui, sans-serif`;
+    c.fillText(`${hzText(filterHz(cu))} · Q ${filterQ(re).toFixed(1)}`, w - 7 * dpr, 14 * dpr);
+    pad.classList.toggle("auto", !!(autoCurve(kc) || autoCurve(kr)));
+  };
+  pad._show = draw;
+  deskAutoSliders.add(pad);
+  let last = 0, hold = 0;
+  const at = e => {
+    const r = pad.getBoundingClientRect(), cu = clamp((e.clientX - r.left) / r.width, 0, 1), re = clamp(1 - (e.clientY - r.top) / r.height, 0, 1);
+    g.now = [cu, re];
+    if (ui.recording && ui.playing) { rememberTake(); autoWrite(kc, cu); autoWrite(kr, re); pad.classList.add("writing"); }
+    else if (g.base) { const d = [cu - g.v[0], re - g.v[1]]; for (const [k, i] of [[kc, 0], [kr, 1]]) if (g.base[i]) autoCurve(k, g.base[i].map(([f, v]) => [f, clamp(v + d[i], 0, 1)])); }
+    else { set("cutoff", +cu.toFixed(4)); set("res", +re.toFixed(4)); }
+    draw();
+    const t0 = performance.now();
+    if (t0 - last > 120) { last = t0; changed(); deskStale = false; }
+  };
+  const menu = () => { if (autoCurve(kc) || autoCurve(kr)) contextMenu(pad, t("Filtro"), [{ label: "Cancella automazione", note: "torna al valore fisso", danger: true, fn: () => { remember(); autoCurve(kc, null); autoCurve(kr, null); draw(); changed(); deskStale = false; } }]); };
+  pad.addEventListener("pointerdown", e => {
+    if (e.button > 0) return;
+    e.preventDefault(); e.stopPropagation();
+    try { pad.setPointerCapture(e.pointerId); } catch (err) { /* gone */ }
+    const rec = ui.recording && ui.playing, cc = autoCurve(kc), cr = autoCurve(kr);
+    if (!rec) rememberSong("fxpad" + x.id);
+    g = { v: now(), base: !rec && (cc || cr) ? [cc && cc.map(q => q.slice()), cr && cr.map(q => q.slice())] : null, x: e.clientX, y: e.clientY };
+    autoGesture(kc); autoGesture(kr);
+    if (rec) g.tick = setInterval(() => { if (g && g.now && ui.recording && ui.playing) { autoWrite(kc, g.now[0]); autoWrite(kr, g.now[1]); } }, 60);
+    clearTimeout(hold);
+    if (cc || cr) hold = setTimeout(() => { if (g && !g.moved) { clearInterval(g.tick); g = null; menu(); } }, 520);
+    if (!g.base) at(e);
+  });
+  pad.addEventListener("pointermove", e => { if (!g) return; if (!g.moved && Math.hypot(e.clientX - g.x, e.clientY - g.y) > 4) { g.moved = true; clearTimeout(hold); } if (g.moved || !g.base) at(e); });
+  const up = () => { clearTimeout(hold); if (!g) return; clearInterval(g.tick); g = null; pad.classList.remove("writing"); draw(); changed(); deskStale = false; saveSoon(); };
+  pad.addEventListener("pointerup", up); pad.addEventListener("pointercancel", up);
+  pad.addEventListener("contextmenu", e => { e.preventDefault(); e.stopPropagation(); menu(); });
+  requestAnimationFrame(draw);
+  box.append(head, pad, numSlider({ label: "Mix", key: "fx" + x.id + "mix", auto: "f:" + x.id + ":mix", min: 0, max: 1, get: () => fxValue(x, "mix"), set: v => set("mix", v), fmt: v => Math.round(v * 100) + "%", scale: 100 }));
+  return [box];
 }
 function deskTieEl(n) {
   const p = deskPos(n.id), el = document.createElement("div");
@@ -14150,23 +14246,12 @@ function numSlider(o) {
   el.innerHTML = '<i></i><span></span><b></b>';
   el.children[1].textContent = t(o.label);
   const span = o.max - o.min, curve = () => o.auto && autoCurve(o.auto);
-  let drawn = null;
-  const drawCurve = c => {  // the recorded curve, faint across the number (the loop from left to right)
-    if (c === drawn) return;
-    drawn = c;
-    let svg = el.querySelector(".num-curve");
-    if (!c) { if (svg) svg.remove(); return; }
-    if (!svg) { svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); svg.setAttribute("class", "num-curve"); svg.setAttribute("viewBox", "0 0 100 10"); svg.setAttribute("preserveAspectRatio", "none"); svg.innerHTML = "<polyline/>"; el.insertBefore(svg, el.children[1]); }
-    const y = v => (10 - (v - o.min) / span * 9 - 0.5).toFixed(2);
-    svg.firstChild.setAttribute("points", [[0, c[0][1]], ...c, [1, c[c.length - 1][1]]].map(([f, v]) => (f * 100).toFixed(2) + "," + y(v)).join(" "));
-  };
   const value = () => { const c = curve(); return c ? autoAt(c, headFrac()) : o.get(); };
   const show = () => {
     const v = value(), f = (v - o.min) / span;
     el.firstChild.style.cssText = o.center ? `left:${Math.min(f, 0.5) * 100}%;width:${Math.abs(f - 0.5) * 100}%` : `left:0;width:${f * 100}%`;
     el.lastChild.textContent = o.fmt(v);
     el.classList.toggle("auto", !!curve());
-    drawCurve(curve());
   };
   el._show = show;
   if (o.auto) deskAutoSliders.add(el);

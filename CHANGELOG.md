@@ -54,9 +54,11 @@ Allineata all'add-on 0.2.0.
     impostazioni stanno nel nodo; doppio tocco lo comprime.
   - **Rec registra i movimenti:** con Rec e Play, volume e pan di tracce e righe del Mixer mossi
     a mano si scrivono nel loop e si risentono a ogni giro (anche nell'export). Un numero
-    automatizzato ha un pallino arancione, la curva disegnata dentro e segue il Play; trascinato senza Rec sposta tutta la
+    automatizzato ha un pallino arancione e segue il Play; trascinato senza Rec sposta tutta la
     curva; tenuto premuto (o clic destro): Cancella automazione. Una ripresa = un annulla.
     Si registrano anche il Filtro (frequenza, risonanza, mix) e il mix degli altri effetti.
+  - **Il nodo Filtro ha la griglia XY** del pannello del livello (X = frequenza, Y = risonanza),
+    il tipo e i preset: registrata, la pallina si muove da sola durante il Play.
   - Le tracce nuove entrano da sole nel primo Mixer. I progetti vecchi ricevono Mixer › Speaker
     › Esporta con tutte le tracce collegate, quindi suonano come prima.
 
