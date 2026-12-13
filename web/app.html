@@ -10975,6 +10975,11 @@ let kbdAnim = 0;
     if (keysFolded()) ui.kbH = ui.kbHShown > 0 ? ui.kbHShown : 0;
     else { ui.kbHShown = ui.kbH; ui.kbH = -1; }
     if (!keysFolded() && ui.view === "desk" && ui.deskTimeline) { ui.deskTimeline = false; deskDockLayout(); }  // one or the other
+    if (ui.view === "desk") {  // on the desk the keys glide up from the bottom, and glide away before they fold
+      if (!keysFolded()) { applyKbH(); buildKeys(); slideKbd(true); }
+      else { ui.kbH = ui.kbHShown; applyKbH(); ui.kbH = -1; slideKbd(false); clearTimeout(toggle.t); toggle.t = setTimeout(() => { if (keysFolded()) { applyKbH(); slideKbd(); } }, 210); requestAnimationFrame(() => { $("#app").style.setProperty("--desk-lift", "0px"); $("#app").classList.remove("desk-lift"); }); }
+      saveSoon(); return;
+    }
     applyKbH(true); if (!keysFolded()) buildKeys(); saveSoon();
   };
   const settings = () => { b.setAttribute("aria-expanded", "true"); kbdSettings(b); };
@@ -15786,6 +15791,7 @@ function enterNode(id) {
   if (n.kind === "export" && n.x.what === "midi") { desk().last = id; EX_RUN.midi(); return; }
   closeContextMenu();
   deskPin = ui.view === "desk" ? id : null;  // the editor grows out of the node
+  if (deskPin) deskDive(n, true);
   desk().last = id;
   if (n.kind === "layer") { if (deskPos(id).v === "midi") editMidi(id); else { state.active = id; showView("draw"); } }
   else if (n.kind === "beat") { state.beatActive = id; beatSel = null; showView("beat"); }
@@ -15798,8 +15804,20 @@ function showDesk() {
   const id = nodeOfView();
   deskPin = id;
   showView("desk");
-  if (id && deskNode(id)) deskSelect([id]);
+  if (id && deskNode(id)) { deskSelect([id]); deskDive(deskNode(id), false); }
   deskPin = null;
+}
+/* Going into a node the desk dives into it (it grows from the node and fades, while the editor
+   grows out of the same place); coming back, the desk comes up out of it. */
+function deskDive(n, inward) {
+  if (!n || !n.el || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const r = n.el.getBoundingClientRect(), s = deskStage.getBoundingClientRect();
+  if (!r.width || !s.width) return;
+  deskStage.style.transformOrigin = `${r.left + r.width / 2 - s.left}px ${r.top + r.height / 2 - s.top}px`;
+  for (const a of deskStage.getAnimations()) if (a.id === "dive") a.cancel();
+  const near = { transform: "scale(1)", opacity: 1, filter: "blur(0px)" }, far = { transform: "scale(1.7)", opacity: 0, filter: "blur(6px)" };
+  deskStage.animate(inward ? [near, far] : [far, near], { duration: inward ? 260 : 380, easing: inward ? "cubic-bezier(0.4, 0, 1, 1)" : "cubic-bezier(0.2, 0.9, 0.25, 1)", fill: inward ? "forwards" : "none" }).id = "dive";
+  if (inward) setTimeout(() => { if (ui.view !== "desk") for (const a of deskStage.getAnimations()) if (a.id === "dive") a.cancel(); }, 420);
 }
 function syncCrumbs() {
   const inDesk = ui.view === "desk";
