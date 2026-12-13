@@ -70,9 +70,9 @@ Allineata all'add-on 0.2.0.
     la tacca più alta che resta un momento; sotto, il picco del loop in rosso se satura.
   - **Spettro:** le frequenze di quello che arriva, a tacche, dal grave all'acuto, mentre suona.
   - **Cornice:** un riquadro dietro i nodi con titolo e colore (Rinomina, Colore), si allarga
-    dall'angolo e si porta dietro i nodi che contiene. Ctrl+J la crea attorno ai nodi scelti. Ha
-    una porta per lato: quello che entra da fuori a sinistra esce dentro; quello che arriva dentro
-    alla porta destra esce fuori.
+    dall'angolo e si porta dietro i nodi che contiene. Ctrl+J la crea attorno ai nodi scelti. Le
+    fascette lasciate sul suo bordo ci si agganciano e la seguono: i cavi entrano ed escono in
+    ordine.
   - **Mix A/B (arancio):** come il nodo Mix di Blender, due ingressi A e B e il Fattore tra i due;
     il Fattore si registra con Rec (la dissolvenza fatta a mano) e un nodo di valore può muoverlo.
   - **Inviluppo (grigio):** il volume di quello che gli arriva diventa un valore per i pallini

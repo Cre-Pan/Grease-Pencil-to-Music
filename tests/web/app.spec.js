@@ -449,25 +449,25 @@ test("Scrivania: Cornice, Mix A/B, Inviluppo and Spettro", async ({ page }) => {
   });
   expect(mix.a).toBeCloseTo(0.75, 5); expect(mix.b).toBeCloseTo(0.25, 5);
   expect(await page.locator(`.dnode[data-id="${mix.mx}"] .dn-ab`).count()).toBe(2);
-  // Ctrl+J: a Cornice around the Mixer; its right door takes the Mix out to the Speaker
+  // Ctrl+J: a Cornice around the Mixer; a tie let go near its edge clings to it, and moves with it
   await page.evaluate(() => { renderDesk(); deskFit(deskNodes, true); deskSelect(["mixer"]); });
   await page.locator("#viewDesk").hover({ position: { x: 600, y: 600 } });
   await page.keyboard.press("Control+j");
   const fr = await page.evaluate(() => {
-    const d = deskGraph(), fr = d.extra.find(x => x.kind === "frame").id, sp = d.extra.find(x => x.kind === "speaker").id;
-    const l = d.links.find(x => x.from === "mixer" && x.to === sp);
-    d.links = d.links.filter(x => x !== l);
-    d.links.push({ id: "f1", from: "mixer", out: "o", to: fr, port: "b" }, { id: "f2", from: fr, out: "r", to: sp });
-    changed(); renderDesk();
-    return { fr, framed: deskFramed(fr), heard: deskRoutes(null).size, rows: trackRows().length };
+    const d = deskGraph(), fr = d.extra.find(x => x.kind === "frame").id, q = deskPos(fr), l = d.links.find(x => x.from === "mixer");
+    d.ties.push("tz1"); d.nodes.tz1 = { x: q.x + d.extra.find(x => x.id === fr).w + 6, y: q.y + 120 }; l.via = ["tz1"];
+    renderDesk(); deskSnapTies(["tz1"]);
+    return { fr, framed: deskFramed(fr), at: deskPos("tz1").at, dx: deskPos("tz1").x - q.x - d.extra.find(x => x.id === fr).w };
   });
-  expect(fr.framed).toEqual(["mixer"]);
-  expect(fr.heard).toBe(fr.rows);
-  // moving the Cornice by its title moves the Mixer inside
-  const before = await page.evaluate(() => deskPos("mixer").x);
+  expect(fr.framed.sort()).toEqual(["mixer", "tz1"]);
+  expect(fr.at).toEqual([fr.fr, "r"]); expect(fr.dx).toBe(0);
+  expect(await page.locator(`.dnode[data-id="${fr.fr}"] .dn-sock`).count()).toBe(0);  // no sockets on a Cornice
+  // moving the Cornice by its title moves the Mixer and the tie
+  const before = await page.evaluate(() => [deskPos("mixer").x, deskPos("tz1").x]);
   const head = await page.locator(`.dnode[data-id="${fr.fr}"] .dn-head`).boundingBox();
   await page.mouse.move(head.x + 40, head.y + 15); await page.mouse.down(); await page.mouse.move(head.x + 140, head.y + 15, { steps: 6 }); await page.mouse.up();
-  expect(await page.evaluate(() => deskPos("mixer").x)).toBeGreaterThan(before + 30);
+  const after = await page.evaluate(() => [deskPos("mixer").x, deskPos("tz1").x]);
+  expect(after[0]).toBeGreaterThan(before[0] + 30); expect(after[1] - before[1]).toBe(after[0] - before[0]);
   // Inviluppo: the Beat into it, it ducks the volume of a track; Spettro after the Mixer
   const env = await page.evaluate(() => {
     const d = deskGraph(), rows = trackRows(), beat = rows.find(r => r.kind === "beat").id, l = rows.find(r => r.kind === "layer").id;
@@ -486,7 +486,7 @@ test("Scrivania: Cornice, Mix A/B, Inviluppo and Spettro", async ({ page }) => {
   await page.evaluate(() => stop());
   const saved = await page.evaluate(() => sanitize(JSON.parse(JSON.stringify(state))).desk);
   expect(saved.extra.map(x => x.kind)).toEqual(expect.arrayContaining(["mix", "frame", "env", "spectrum"]));
-  expect(saved.links.find(l => l.id === "f2").out).toBe("r");
+  expect(saved.nodes.tz1.at).toEqual([fr.fr, "r"]);
   expect(saved.links.find(l => l.id === "wb").port).toBe("b");
   expect(await invariants(page)).toEqual([]);
   expect(errors).toEqual([]);

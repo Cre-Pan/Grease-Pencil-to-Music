@@ -226,21 +226,12 @@ canvas { display: block; }
 .num-grid button { height: 40px; border-radius: 9px; background: var(--fill-2); font-size: 17px; font-weight: 500; }
 .num-grid button:active { transform: scale(0.95); }
 .num-grid .ok { grid-column: span 2; background: var(--blue); color: #fff; font-weight: 600; }
-/* Cornice: a box behind nodes, with a title and a colour. Its doors (left, right) let a wire in
-   and out: what comes in from outside leaves the left door inside, what reaches the right door from
-   inside goes on outside. Only its title bar and its doors take the pointer. */
+/* Cornice: a box behind nodes, with a title and a colour. Cable ties dropped on its edge hold on to
+   it. Only its title bar and its corner take the pointer. */
 .dnode.k-frame { background: color-mix(in srgb, var(--nc) 9%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--nc) 38%, transparent); pointer-events: none; border-radius: 18px; }
 .dnode.k-frame .dn-head { pointer-events: auto; border-radius: 18px 18px 0 0; background: color-mix(in srgb, var(--nc) 30%, transparent); }
 .dnode.k-frame.sel { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--nc) 38%, transparent), 0 0 0 2px var(--orange); }
 .dnode.k-frame .dn-body { position: absolute; inset: 38px 0 0 0; padding: 0; }
-.dn-door { position: absolute; top: 50%; width: 34px; height: 40px; margin-top: -20px; border-radius: 11px; pointer-events: auto;
-  background: color-mix(in srgb, var(--nc) 34%, var(--dn-body)); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3); }
-.dn-door.l { left: -17px; }
-.dn-door.r { right: -17px; }
-.dn-door .dn-sock { left: 3.5px; }
-.dn-door .dn-sock.inner { left: auto; right: 3.5px; }
-.dn-door.r .dn-sock { left: auto; right: 3.5px; }
-.dn-door.r .dn-sock.inner { right: auto; left: 3.5px; }
 .dframe-grip { position: absolute; right: 0; bottom: 0; width: 26px; height: 26px; pointer-events: auto; cursor: nwse-resize; touch-action: none; }
 /* the grip follows the corner of the Cornice: same centre, radius 18 - 5 */
 .dframe-grip::after { content: ""; position: absolute; right: 5px; bottom: 5px; width: 13px; height: 13px; border-right: 2.5px solid var(--nc); border-bottom: 2.5px solid var(--nc); border-radius: 0 0 13px 0; opacity: 0.85; }
@@ -2963,6 +2954,7 @@ function sanitizeDesk(d, tracks) {
     out.links = [];
     for (const l of Array.isArray(d.links) ? d.links : []) {
       if (!l || !sid(l.id) || lids.has(l.id) || !ids.has(l.from) || !ids.has(l.to) || ties.has(l.from) || ties.has(l.to)) continue;
+      if (out.extra.some(x => x.kind === "frame" && (x.id === l.from || x.id === l.to))) continue;  // a Cornice takes no wires
       const valueFrom = out.extra.some(x => x.id === l.from && (x.kind === "lfo" || x.kind === "num" || x.kind === "env"));
       if (l.param || valueFrom) {  // a value into a number
         if (!valueFrom || typeof l.param !== "string" || !/^(v|p|lv|lp|f):[^:]{1,40}(:[a-z_]{1,30})?$/.test(l.param)) continue;
@@ -2995,6 +2987,7 @@ function sanitizeDesk(d, tracks) {
     if (p.c) q.c = true;
     if (p.v === "midi") q.v = "midi";
     if (p.m && !tracks.has(id)) q.m = true;
+    if (Array.isArray(p.at) && sid(p.at[0]) && ["l", "r", "t", "b"].includes(p.at[1]) && (out.ties || []).includes(id) && (out.extra || []).some(x => x.id === p.at[0] && x.kind === "frame")) q.at = [p.at[0], p.at[1]];
     const o = (Array.isArray(p.o) ? p.o : []).filter(k => sid(k)).slice(0, 64);
     if (o.length) q.o = o;
     out.nodes[id] = q;
@@ -13960,7 +13953,7 @@ function deskIndex() {
   for (const r of trackRows()) kind.set(r.id, r.kind);
   for (const x of d.extra) kind.set(x.id, x.kind);
   const ids = new Set(d.links.map(l => l.id));
-  const links = d.links.filter(l => !l.param && kind.has(l.from) && kind.has(l.to) && !isTrack(kind.get(l.to)) && kind.get(l.from) !== "export"
+  const links = d.links.filter(l => !l.param && kind.has(l.from) && kind.has(l.to) && !isTrack(kind.get(l.to)) && kind.get(l.from) !== "export" && kind.get(l.from) !== "frame" && kind.get(l.to) !== "frame"
     && !isValue(kind.get(l.from)) && !(isValue(kind.get(l.to)) && kind.get(l.to) !== "env") && !["meter", "spectrum"].includes(kind.get(l.from))
     && (!(l.out || "o").startsWith("o:") || ids.has(l.out.slice(2))));
   const vlinks = d.links.filter(l => l.param && isValue(kind.get(l.from)) && kind.has(l.to));
@@ -14147,14 +14140,6 @@ function deskFrameEl(n, idx) {
   head.innerHTML = DESK_ICONS.frame + '<span class="dn-name" data-notr></span>';
   head.querySelector(".dn-name").textContent = deskName(n);
   const body = document.createElement("div"); body.className = "dn-body";
-  const inputs = idx.links.filter(l => l.to === n.id), gray = SYS.gray[darkMode ? 1 : 0];
-  const door = (side, outer, inner) => { const d = document.createElement("div"); d.className = "dn-door " + side; d.append(...outer, ...inner); return d; };
-  const sock = (key, color, cls) => { const s = deskSockEl(key, color, ""); if (cls) s.classList.add(cls); return s; };
-  const ins = b => inputs.filter(l => (l.port === "b") === b);
-  const left = ins(false), right = ins(true);
-  body.append(
-    door("l", [sock("in:new", left.length ? wireColor(idx, left[0]) : gray), ...left.map(l => sock("in:" + l.id, wireColor(idx, l)))], [sock("out:o", outColor(idx, n.id, "o"), "inner")]),
-    door("r", [sock("out:r", outColor(idx, n.id, "r"))], [sock("in:b", right.length ? wireColor(idx, right[0]) : gray, "inner"), ...right.map(l => sock("in:" + l.id, wireColor(idx, l), "inner"))]));
   const grip = document.createElement("i"); grip.className = "dframe-grip"; grip.title = t("Ridimensiona");
   body.append(grip);
   el.append(head, body);
@@ -14165,7 +14150,30 @@ function deskFramed(id) {
   const f = deskNode(id);
   if (!f || f.kind !== "frame") return [];
   const p = deskPos(id), w = f.x.w || 480, h = f.x.h || 300;
-  return deskNodes.filter(n => n.id !== id && (() => { const q = deskPos(n.id), s = deskSize(n), cx = q.x + (n.kind === "tie" ? 0 : s.w / 2), cy = q.y + (n.kind === "tie" ? 0 : s.h / 2); return cx > p.x && cx < p.x + w && cy > p.y && cy < p.y + h; })()).map(n => n.id);
+  return deskNodes.filter(n => n.id !== id && ((deskPos(n.id).at || [])[0] === id || (() => { const q = deskPos(n.id), s = deskSize(n), cx = q.x + (n.kind === "tie" ? 0 : s.w / 2), cy = q.y + (n.kind === "tie" ? 0 : s.h / 2); return cx > p.x && cx < p.x + w && cy > p.y && cy < p.y + h; })())).map(n => n.id);
+}
+/* A cable tie let go near the edge of a Cornice clings to it (and then moves and stretches with it). */
+function deskSnapTies(ids) {
+  const z = (desk().view || { z: 1 }).z, near = 22 / z, frames = deskNodes.filter(n => n.kind === "frame");
+  for (const id of ids) {
+    const n = deskNode(id);
+    if (!n || n.kind !== "tie") continue;
+    const p = deskPos(id);
+    delete p.at;
+    let best = null;
+    for (const f of frames) {
+      const q = deskPos(f.id), w = f.x.w || 480, h = f.x.h || 300, inX = p.x > q.x - near && p.x < q.x + w + near, inY = p.y > q.y - near && p.y < q.y + h + near;
+      for (const [side, d, ok] of [["l", Math.abs(p.x - q.x), inY], ["r", Math.abs(p.x - q.x - w), inY], ["t", Math.abs(p.y - q.y), inX], ["b", Math.abs(p.y - q.y - h), inX]])
+        if (ok && d < near && (!best || d < best.d)) best = { f, q, w, h, side, d };
+    }
+    if (!best) continue;
+    const { q, w, h, side } = best;
+    if (side === "l" || side === "r") { p.x = side === "l" ? q.x : q.x + w; p.y = Math.round(clamp(p.y, q.y + DESK_HEAD, q.y + h - 12)); }
+    else { p.y = side === "t" ? q.y : q.y + h; p.x = Math.round(clamp(p.x, q.x + 14, q.x + w - 14)); }
+    p.at = [best.f.id, side];
+    if (n.el) { n.el.style.left = p.x + "px"; n.el.style.top = p.y + "px"; }
+  }
+  drawDeskBg();
 }
 /* Ctrl+J as in Blender: a Cornice around the selected nodes. */
 function deskFrameSel() {
@@ -15400,7 +15408,7 @@ function deskLinkEnd(g, x, y) {
     drawDeskBg(); return;
   }
   if (sock && sock.dataset.sock.startsWith("pin:")) { if (g.remembered) { changed(); renderDesk(); } else drawDeskBg(); return; }
-  if (g.dir === "out" && target && target !== g.node && ["mixer", "speaker", "export", "fx", "tele", "meter", "mix", "frame", "spectrum", "env", "arp", "chord", "quant"].includes(tk)) {
+  if (g.dir === "out" && target && target !== g.node && ["mixer", "speaker", "export", "fx", "tele", "meter", "mix", "spectrum", "env", "arp", "chord", "quant"].includes(tk)) {
     if (!g.remembered) remember();
     const sk = sock && sock.closest(".dnode").dataset.id === target ? sock.dataset.sock : "";
     const keep = sk.startsWith("in:") && sk !== "in:new" && sk !== "in:b" ? d.links.find(l => l.id === sk.slice(3)) : null;
@@ -15411,7 +15419,7 @@ function deskLinkEnd(g, x, y) {
     d.links.push({ ...(g.was ? { vol: g.was.vol, pan: g.was.pan, mute: g.was.mute } : {}), id: g.was ? g.was.id : newId("w"), from: g.node, out: g.key, to: target, ...(port && (tk === "mix" || tk === "frame") ? { port } : {}) });
     changed(); renderDesk(); return;
   }
-  if (g.dir === "in" && target && target !== g.node && !["export", "meter", "spectrum"].includes(tk) && !isValue(tk)) {
+  if (g.dir === "in" && target && target !== g.node && !["export", "meter", "spectrum", "frame"].includes(tk) && !isValue(tk)) {
     const key = sock && sock.dataset.sock.startsWith("out:") ? sock.dataset.sock.slice(4) : tk === "frame" && !deskFramed(target).includes(g.node) ? "r" : "o";
     remember();
     d.links.push({ id: newId("w"), from: target, out: key, to: g.node, ...(g.port ? { port: g.port } : {}) });
@@ -15502,7 +15510,16 @@ deskEl.addEventListener("pointermove", e => {
   if (g.kind === "fsize") {
     const z = desk().view.z, x = g.n.x;
     x.w = Math.max(160, Math.round(g.w0 + dx / z)); x.h = Math.max(100, Math.round(g.h0 + dy / z));
-    g.n.el.style.width = x.w + "px"; g.n.el.style.height = x.h + "px"; deskMeasure(g.n); drawDeskBg();
+    g.n.el.style.width = x.w + "px"; g.n.el.style.height = x.h + "px"; deskMeasure(g.n);
+    const q = deskPos(g.n.id);
+    for (const t of deskNodes) {
+      const p = deskPos(t.id), at = p.at;
+      if (t.kind !== "tie" || !at || at[0] !== g.n.id) continue;
+      if (at[1] === "r") p.x = q.x + x.w; else if (at[1] === "b") p.y = q.y + x.h;
+      if (at[1] === "l" || at[1] === "r") p.y = Math.round(clamp(p.y, q.y + DESK_HEAD, q.y + x.h - 12)); else p.x = Math.round(clamp(p.x, q.x + 14, q.x + x.w - 14));
+      if (t.el) { t.el.style.left = p.x + "px"; t.el.style.top = p.y + "px"; }
+    }
+    drawDeskBg();
     return;
   }
   if (!g.moved && Math.hypot(dx, dy) < (e.pointerType === "mouse" ? 3 : 8)) return;
@@ -15537,7 +15554,7 @@ function deskUp(e) {
     drawDeskBg(); return;
   }
   if (g.kind === "node") {
-    if (g.moved) { saveSoon(); return; }
+    if (g.moved) { deskSnapTies(g.base ? [...g.base.keys()] : []); saveSoon(); return; }
     const now = performance.now();
     if (deskLastTap.id === g.id && now - deskLastTap.t < 380) { deskLastTap = { id: null, t: 0 }; enterNode(g.id); return; }
     deskLastTap = { id: g.id, t: now };
@@ -15588,6 +15605,7 @@ function deskGrabEnd(ok) {
   const g = deskGrab; deskGrab = null;
   if (!g) return;
   if (!ok) { deskMoveTo(g.base, 0, 0); history.pop(); updateUndo(); return; }
+  deskSnapTies([...g.base.keys()]);
   saveSoon();
 }
 document.addEventListener("mousemove", e => {
