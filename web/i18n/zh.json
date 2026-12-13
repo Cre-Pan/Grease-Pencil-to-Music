@@ -1423,5 +1423,19 @@
  "Inquadra": "聚焦",
  "1/8 terzina": "1/8 三连音",
  "Timeline": "时间线",
- "Timeline: le battute e le curve registrate del nodo scelto": "时间线：小节和所选节点的录制曲线"
+ "Timeline: le battute e le curve registrate del nodo scelto": "时间线：小节和所选节点的录制曲线",
+ "Selezione a riquadro: trascina sui nodi per spostarli, sul vuoto per un riquadro; con un dito scorri la scrivania (V)": "框选：在节点上拖动以移动，在空白处拖出选框；单指滚动桌面 (V)",
+ "Penna: scrivi appunti sulla scrivania (D)": "笔：在桌面上写笔记 (D)",
+ "Penna": "笔",
+ "Gomma: cancella gli appunti (E)": "橡皮：擦除笔记 (E)",
+ "Gomma degli appunti": "笔记橡皮",
+ "Timbro": "音色",
+ "Ingressi": "输入",
+ "canta le parole che scrivi": "唱出你写的词",
+ "livelli e picchi": "电平与峰值",
+ "le frequenze": "频率",
+ "le note insieme, una alla volta": "同时的音符，逐个演奏",
+ "il volume diventa un valore": "音量变成数值",
+ "Suona": "取消静音",
+ "Espandi": "展开"
 }

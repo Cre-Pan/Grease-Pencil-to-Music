@@ -1423,5 +1423,19 @@
  "Inquadra": "Показать",
  "1/8 terzina": "1/8 триоль",
  "Timeline": "Таймлайн",
- "Timeline: le battute e le curve registrate del nodo scelto": "Таймлайн: такты и записанные кривые выбранного узла"
+ "Timeline: le battute e le curve registrate del nodo scelto": "Таймлайн: такты и записанные кривые выбранного узла",
+ "Selezione a riquadro: trascina sui nodi per spostarli, sul vuoto per un riquadro; con un dito scorri la scrivania (V)": "Выделение рамкой: тяни узлы, чтобы двигать, по пустому месту — рамка; один палец прокручивает стол (V)",
+ "Penna: scrivi appunti sulla scrivania (D)": "Перо: пиши заметки на столе (D)",
+ "Penna": "Перо",
+ "Gomma: cancella gli appunti (E)": "Ластик: стирает заметки (E)",
+ "Gomma degli appunti": "Ластик заметок",
+ "Timbro": "Тембр",
+ "Ingressi": "Входы",
+ "canta le parole che scrivi": "поёт слова, которые ты пишешь",
+ "livelli e picchi": "уровни и пики",
+ "le frequenze": "частоты",
+ "le note insieme, una alla volta": "ноты вместе, по одной",
+ "il volume diventa un valore": "громкость становится значением",
+ "Suona": "Включить звук",
+ "Espandi": "Развернуть"
 }

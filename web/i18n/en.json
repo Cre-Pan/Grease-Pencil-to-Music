@@ -1423,5 +1423,19 @@
  "Inquadra": "Frame view",
  "1/8 terzina": "1/8 triplet",
  "Timeline": "Timeline",
- "Timeline: le battute e le curve registrate del nodo scelto": "Timeline: the bars and the recorded curves of the chosen node"
+ "Timeline: le battute e le curve registrate del nodo scelto": "Timeline: the bars and the recorded curves of the chosen node",
+ "Selezione a riquadro: trascina sui nodi per spostarli, sul vuoto per un riquadro; con un dito scorri la scrivania (V)": "Box select: drag on nodes to move them, on the empty desk for a box; one finger scrolls the desk (V)",
+ "Penna: scrivi appunti sulla scrivania (D)": "Pen: write notes on the desk (D)",
+ "Penna": "Pen",
+ "Gomma: cancella gli appunti (E)": "Eraser: rub out the notes (E)",
+ "Gomma degli appunti": "Notes eraser",
+ "Timbro": "Timbre",
+ "Ingressi": "Input",
+ "canta le parole che scrivi": "sings the words you write",
+ "livelli e picchi": "levels and peaks",
+ "le frequenze": "the frequencies",
+ "le note insieme, una alla volta": "notes together, one at a time",
+ "il volume diventa un valore": "the volume becomes a value",
+ "Suona": "Unmute",
+ "Espandi": "Expand"
 }

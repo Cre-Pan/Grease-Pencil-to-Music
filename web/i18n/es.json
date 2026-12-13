@@ -1423,5 +1423,19 @@
  "Inquadra": "Encuadrar",
  "1/8 terzina": "1/8 tresillo",
  "Timeline": "Línea de tiempo",
- "Timeline: le battute e le curve registrate del nodo scelto": "Línea de tiempo: los compases y las curvas grabadas del nodo elegido"
+ "Timeline: le battute e le curve registrate del nodo scelto": "Línea de tiempo: los compases y las curvas grabadas del nodo elegido",
+ "Selezione a riquadro: trascina sui nodi per spostarli, sul vuoto per un riquadro; con un dito scorri la scrivania (V)": "Selección de cuadro: arrastra sobre los nodos para moverlos, sobre el vacío para un cuadro; un dedo desplaza el escritorio (V)",
+ "Penna: scrivi appunti sulla scrivania (D)": "Pluma: escribe notas en el escritorio (D)",
+ "Penna": "Pluma",
+ "Gomma: cancella gli appunti (E)": "Goma: borra las notas (E)",
+ "Gomma degli appunti": "Goma de notas",
+ "Timbro": "Timbre",
+ "Ingressi": "Entradas",
+ "canta le parole che scrivi": "canta las palabras que escribes",
+ "livelli e picchi": "niveles y picos",
+ "le frequenze": "las frecuencias",
+ "le note insieme, una alla volta": "las notas juntas, una a una",
+ "il volume diventa un valore": "el volumen se vuelve un valor",
+ "Suona": "Activar",
+ "Espandi": "Expandir"
 }

@@ -4,6 +4,28 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Scrivania, giro 8:**
+  - **Tab tenuto apre un menu a torta** dove c'è il mouse: Disegna, Modifica MIDI, Tracce, Esporta,
+    Muto, Comprimi, Inquadra o Scrivania, secondo il nodo scelto. Si sceglie lasciando Tab sopra
+    una fetta (o con un clic). Mentre Tab è tenuto tastiera, timeline e barre spariscono, e tornano
+    animate quando lo lasci. Un tocco di Tab fa come prima: entra nel nodo o torna alla Scrivania.
+  - **Aggiungi in sezioni come Blender** (Ingressi, Uscite, Mixer, Effetti, Note, Valori,
+    Organizza): ogni sezione apre il suo menu al passaggio del mouse o della Pencil, o al tocco.
+  - **Nodo Voce:** Aggiungi › Ingressi › Voce crea una traccia che canta. Il nodo mostra le parti
+    (i tratti con le parole che cantano), l'onda della voce cantata, il testo da scrivere,
+    Canto/Parlato, la lingua e il Timbro (Donna, Bambino, Vibrato). La Voce non è più fra gli
+    strumenti: i livelli che cantavano soltanto diventano tracce Voce.
+  - **Penna e gomma per gli appunti** (D, E): si scrive sopra la scrivania e sopra i nodi, con
+    annulla; gli appunti si salvano col progetto.
+  - **V = Selezione a riquadro** con l'icona di Trasforma: sui nodi sposta, sul vuoto riquadra.
+  - Taglia i cavi traccia una linea rossa, la Fascetta una bianca. + (Aggiungi) è in basso a
+    sinistra accanto agli strumenti, Inquadra tutto in alto a destra; sulla Scrivania non c'è più
+    il selettore del colore. Su schermi stretti gli strumenti stanno in colonna, come in Blender.
+  - **Animazioni:** entrando in un nodo la Scrivania si tuffa dentro, uscendo riemerge; la tastiera
+    scivola su e giù.
+  - **Correzioni:** suonare o trascinare sulla tastiera della Scrivania non sposta più la vista né
+    fa riquadri; entrando in Disegna con la tastiera aperta la griglia occupa tutta l'altezza; il
+    percorso in alto non copre più il titolo.
 - **La Scrivania: il progetto diventa un insieme di nodi** su uno sfondo nero, come il Node
   Editor di Blender. Ogni traccia (livello di Disegna, beat, audio) è un nodo con l'anteprima viva
   (disegno, passi, forma d'onda) e un cavo verso il Mixer, il Mixer va a Esporta. Durante il Play
