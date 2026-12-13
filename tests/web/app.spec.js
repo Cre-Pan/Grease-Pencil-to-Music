@@ -577,6 +577,47 @@ test("Scrivania: every node wired to every other renders, saves and comes back",
   expect(errors).toEqual([]);
 });
 
+test("Scrivania round 8: Tab pie, sectioned Aggiungi, pen and eraser, Voce node, keys do not pan", async ({ page }) => {
+  const errors = await openApp(page, true);
+  const lid = await page.evaluate(() => state.layers[0].id);
+  await page.evaluate(id => deskSelect([id]), lid);
+  // Tab held: the pie opens, the rest of the screen steps away; released over Disegna it opens there
+  await page.mouse.move(600, 380);
+  await page.keyboard.down("Tab"); await page.waitForTimeout(400);
+  await expect(page.locator(".tab-pie .pie-item")).not.toHaveCount(0);
+  expect(await page.evaluate(() => $("#app").classList.contains("pie-hold"))).toBe(true);
+  await page.mouse.move(480, 382); await page.keyboard.up("Tab");
+  expect(await page.evaluate(() => [ui.view, $("#app").classList.contains("pie-hold")])).toEqual(["draw", false]);
+  await page.keyboard.press("Tab");  // a tap: back out
+  expect(await page.evaluate(() => ui.view)).toBe("desk");
+  // Aggiungi in sections: hovering a section opens its menu
+  await page.mouse.move(600, 300); await page.keyboard.press("Shift+A");
+  await page.locator(".ctx-menu .menu-item.has-sub").nth(2).hover();
+  await expect(page.locator(".ctx-sub")).toHaveCount(1);
+  await page.keyboard.press("Escape"); await page.mouse.click(1100, 700);
+  // the pen writes over the desk, the eraser rubs it out, Ctrl+Z brings it back
+  await page.keyboard.press("d");
+  await page.mouse.move(700, 160); await page.mouse.down(); await page.mouse.move(800, 200, { steps: 8 }); await page.mouse.up();
+  expect(await page.evaluate(() => (state.desk.ink || []).length)).toBe(1);
+  await page.keyboard.press("e");
+  await page.mouse.move(700, 160); await page.mouse.down(); await page.mouse.move(800, 200, { steps: 8 }); await page.mouse.up();
+  expect(await page.evaluate(() => (state.desk.ink || []).length)).toBe(0);
+  await page.keyboard.press("Control+z");
+  expect(await page.evaluate(() => (state.desk.ink || []).length)).toBe(1);
+  await page.keyboard.press("v");
+  // the Voce: a node of its own, its strokes sing
+  const vid = await page.evaluate(() => { deskAdd("voice", [900, 500]); return state.active; });
+  expect(await page.evaluate(id => [state.layers.find(x => x.id === id).sing, strokeInst(id)], vid)).toEqual([true, "VOICE"]);
+  await expect(page.locator(`.dnode[data-id="${vid}"] .dn-text`)).toHaveCount(1);
+  // playing and dragging over the desk's keys leaves the view where it was
+  if (await page.evaluate(() => keysFolded())) { await page.click("#kbdCall"); await page.waitForTimeout(500); }
+  const v0 = await page.evaluate(() => JSON.stringify(state.desk.view)), k = await page.locator("#kbdDock .key").nth(8).boundingBox();
+  await page.mouse.move(k.x + 10, k.y + k.height - 12); await page.mouse.down(); await page.mouse.move(k.x + 160, k.y + k.height - 40, { steps: 8 }); await page.mouse.up();
+  expect(await page.evaluate(() => JSON.stringify(state.desk.view))).toBe(v0);
+  expect(await invariants(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
 test("Scrivania with fingers: pan, pinch, double tap opens a node", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "touches are sent through Chrome's DevTools protocol");
   const errors = await openApp(page, true);
