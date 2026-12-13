@@ -618,6 +618,78 @@ test("Scrivania round 8: Tab pie, sectioned Aggiungi, pen and eraser, Voce node,
   expect(errors).toEqual([]);
 });
 
+test("Round 9: Blender keys in Disegna, drawing past the loop makes it longer", async ({ page }) => {
+  const errors = await openApp(page, true);
+  if (!(await page.evaluate(() => keysFolded()))) { await page.click("#kbdCall"); await page.waitForTimeout(500); }
+  await page.evaluate(() => enterNode(state.layers[0].id)); await page.waitForTimeout(600);
+  // Space held + mouse pans, a tap of Space plays, Home frames it all
+  await page.mouse.move(600, 400); await page.mouse.wheel(0, -300);
+  const bx0 = await page.evaluate(() => view.bx);
+  await page.keyboard.down("Space"); await page.mouse.move(520, 400, { steps: 5 }); await page.keyboard.up("Space");
+  expect(await page.evaluate(() => view.bx)).toBeGreaterThan(bx0);
+  await page.keyboard.press("Home");
+  expect(await page.evaluate(() => [view.zx, view.bx])).toEqual([1, 0]);
+  await page.keyboard.press("a");
+  expect(await page.evaluate(() => sel ? sel.ids.size : 0)).toBeGreaterThan(0);
+  await page.keyboard.press("Alt+a");
+  expect(await page.evaluate(() => sel)).toBeNull();
+  // past the end of the loop: the board goes on, a stroke there makes the loop longer
+  const bars = await page.evaluate(() => state.bars);
+  await page.evaluate(() => { view.bx = loopBeats() / 2; viewChanged(); });
+  const [x0, x1, y] = await page.evaluate(() => [xOf(loopBeats() + 1), xOf(loopBeats() + 3), yOf(state.low + 12)]);
+  await page.mouse.move(x0, y); await page.mouse.down(); await page.mouse.move(x1, y, { steps: 10 }); await page.mouse.up();
+  expect(await page.evaluate(() => state.bars)).toBe(bars + 1);
+  expect(await invariants(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("Round 9: desk notes with the brushes of Disegna, point eraser, Note node", async ({ page }) => {
+  const errors = await openApp(page, true);
+  await page.click("#deskCap [data-dtool=pen]");
+  await page.evaluate(() => { ui.brush = "marker"; });
+  await page.mouse.move(640, 160); await page.mouse.down(); await page.mouse.move(900, 160, { steps: 12 }); await page.mouse.up();
+  expect(await page.evaluate(() => state.desk.ink.map(k => [k.brush, k.r.length > 2]))).toEqual([["marker", true]]);
+  await page.click("#deskCap [data-dtool=pen]");  // again: the brushes
+  await expect(page.locator(".ctx-menu .menu-item")).toHaveCount(10);
+  await page.click("#deskCap [data-dtool=inkErase]");  // a tap elsewhere closes the menu
+  await expect(page.locator(".ctx-menu")).toHaveCount(0);
+  await page.evaluate(() => { ui.eraser = "point"; });
+  await page.mouse.move(770, 130); await page.mouse.down(); await page.mouse.move(770, 190, { steps: 4 }); await page.mouse.up();
+  expect(await page.evaluate(() => state.desk.ink.length)).toBe(2);  // the middle went, the two ends stay
+  const id = await page.evaluate(() => { deskAdd("text", [300, 300]); return state.desk.extra.find(x => x.kind === "text").id; });
+  const ta = page.locator(`.dnode[data-id="${id}"] textarea`);
+  await ta.fill("Ritornello alla battuta 9"); await ta.blur();
+  expect(await page.evaluate(id => state.desk.extra.find(x => x.id === id).text, id)).toBe("Ritornello alla battuta 9");
+  expect(await page.evaluate(() => sanitize(JSON.parse(JSON.stringify(state))).desk.extra.some(x => x.kind === "text" && x.text))).toBe(true);
+  expect(await invariants(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("Round 9: note colours, pie with nothing selected hides and deletes notes", async ({ page }) => {
+  const errors = await openApp(page, true);
+  await page.click("#deskCap [data-dtool=pen]");
+  await page.click("#deskCap [data-dtool=pen]");
+  await expect(page.locator(".ctx-swatch")).toHaveCount(7);
+  await page.locator(".ctx-swatch").nth(1).click();
+  expect(await page.evaluate(() => ui.deskInkColor)).toBe("blue");
+  if (await page.locator(".ctx-menu").count()) await page.keyboard.press("Escape");
+  await page.mouse.move(640, 160); await page.mouse.down(); await page.mouse.move(900, 160, { steps: 12 }); await page.mouse.up();
+  expect(await page.evaluate(() => state.desk.ink.map(k => k.c))).toEqual(["blue"]);
+  await page.evaluate(() => deskSelect([]));
+  await page.mouse.move(640, 420);
+  await page.keyboard.down("Tab");
+  await expect(page.locator(".tab-pie .pie-item")).toHaveCount(6);
+  await page.locator(".tab-pie .pie-item.danger").click();
+  await page.keyboard.up("Tab");
+  await expect.poll(() => page.evaluate(() => (state.desk.ink || []).length)).toBe(0);
+  await page.evaluate(() => deskSelect([state.layers[0].id]));
+  await page.keyboard.down("Tab");
+  await expect(page.locator(".tab-pie .pie-item")).toHaveCount(3);  // Disegna, Modifica MIDI, Tracce
+  await page.keyboard.up("Tab");
+  expect(await invariants(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
 test("Scrivania with fingers: pan, pinch, double tap opens a node", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "touches are sent through Chrome's DevTools protocol");
   const errors = await openApp(page, true);

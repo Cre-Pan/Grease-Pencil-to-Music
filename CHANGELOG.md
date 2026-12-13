@@ -4,6 +4,31 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Giro 9:**
+  - **Disegna e Modifica MIDI vanno avanti all'infinito verso destra**, come il Beat: dopo la fine
+    del loop la griglia continua più chiara, e disegnare lì allunga il loop fino a quella battuta
+    (la scala resta la stessa). Il bordo destro luminoso per aggiungere battute non serve più; in
+    verticale il limite resta la tastiera.
+  - **I tasti di Blender in tutti gli editor:** Spazio tenuto + mouse sposta la vista
+    (Ctrl+Spazio ingrandisce), il tasto centrale trascina, Home o il punto del tastierino
+    inquadrano tutto, Invio fa Play, A / Alt+A / X / Maiusc+D scelgono tutto, niente, eliminano e
+    duplicano; Ctrl + rotella scorre di lato. Un tocco di Spazio fa ancora Play.
+  - **Tre dita verso il basso sull'iPad = Tab:** alzate subito entrano nel nodo (o tornano alla
+    Scrivania), tenute aprono il menu a torta e alzandole si sceglie la fetta indicata.
+  - **Appunti con i pennelli di Disegna:** la penna della Scrivania usa Liscio, Inchiostro
+    ruvido, Matita, Pennarello, Aerografo, Puntini e Pieno, con lo spessore e la pressione della
+    Pencil; la gomma cancella il tratto intero o solo i punti. Toccando di nuovo la penna o la gomma
+    si sceglie il pennello, lo spessore o il tipo di gomma. Il cerchio del pennello segue il cursore.
+  - **Nodo Note** (Aggiungi › Organizza › Note): un foglietto giallo dove scrivere idee e
+    promemoria sulla Scrivania.
+  - **Menu a torta più largo**, con le voci ben distanziate. Tenendo Tab i pulsanti, la tastiera e
+    la timeline scivolano fuori verso il bordo più vicino e rientrano da lì, senza lampeggiare.
+  - **Cavi di nuovo attaccati alle prese:** riaprendo un progetto sull'iPad i cavi potevano restare
+    staccati dai nodi (le prese venivano misurate mentre la Scrivania era ancora in animazione).
+  - **Menu a torta più snello:** via Muto, Inquadra, Esporta e Comprimi. Con niente di scelto il
+    menu offre Penna, Gomma, Nascondi/Mostra appunti, Elimina appunti, Seleziona e Aggiungi.
+  - **Colori per gli appunti** come nelle Note di Apple: toccando di nuovo la penna compaiono i
+    colori base sopra i pennelli.
 - **Scrivania, giro 8:**
   - **Tab tenuto apre un menu a torta** dove c'è il mouse: Disegna, Modifica MIDI, Tracce, Esporta,
     Muto, Comprimi, Inquadra o Scrivania, secondo il nodo scelto. Si sceglie lasciando Tab sopra
