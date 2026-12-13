@@ -10,14 +10,29 @@ function watch(page) {
   return errors;
 }
 
-/* The app opens on the gallery: open the example project. */
-async function openApp(page) {
+/* The app opens on the gallery: open the example project. It opens on its Scrivania; then
+   (unless desk is true) into Disegna, by a double click on its first track. */
+async function openApp(page, desk) {
   const errors = watch(page);
   await page.goto("/");
   await page.locator(".gal-item:not(.folder) .gal-tile").first().click();
   await expect(page.locator("#gallery")).toBeHidden();
+  await expect.poll(() => page.evaluate(() => ui.view)).toBe("desk");
   await page.waitForTimeout(300);
+  if (!desk) await section(page, "draw");
   return errors;
+}
+
+/* Into a section the way a person does it: back to the Scrivania, then a double click on the
+   node (the first track for Disegna, the beat, the Mixer for Tracce, Esporta). */
+async function section(page, view) {
+  if (await page.evaluate(() => ui.view) !== "desk") { await page.click("#crumbDesk"); await page.waitForTimeout(250); }
+  if (view === "desk") return;
+  const id = await page.evaluate(v => (v === "draw" ? state.layers[0].id : v === "beat" ? state.beats[0].id : v === "tracks" ? "mixer" : "export"), view);
+  await page.evaluate(id => deskFit([deskNode(id)], true), id);
+  await page.locator(`.dnode[data-id="${id}"] .dn-head`).dblclick();
+  await expect.poll(() => page.evaluate(() => ui.view)).toBe(view);
+  await page.waitForTimeout(250);
 }
 
 /* A stroke dragged with the mouse across an element (fractions of its box). */
@@ -47,8 +62,10 @@ function invariants(page) {
     if (!Number.isFinite(state.bpm) || !Number.isFinite(state.bars)) out.push("tempo or length is not a number");
     const shown = Object.entries(VIEWS).filter(([, s]) => { const el = document.querySelector(s); return !el.hidden && !el.classList.contains("leave"); }).map(([k]) => k);  // the section left fades out for 0.2 s
     if (shown.length !== 1 || shown[0] !== ui.view) out.push(`sections shown: ${shown} (ui.view ${ui.view})`);
-    const tabs = [...document.querySelectorAll(".tab[aria-selected=true]")].map(e => e.id);
-    if (tabs.length !== 1 || tabs[0] !== TAB[tabOf(ui.view)].slice(1)) out.push(`selected tab ${tabs} (ui.view ${ui.view})`);
+    if (document.querySelector("#crumbDesk").classList.contains("on") !== (ui.view === "desk")) out.push(`the path at the top says ${ui.view === "desk" ? "a node" : "Scrivania"} (ui.view ${ui.view})`);
+    if (ui.view !== "desk" && !document.querySelector("#crumbName").textContent) out.push("the path at the top has no node name");
+    const dn = state.desk && state.desk.nodes, live = new Set([...state.layers.map(l => l.id), ...state.beats.map(b => b.id), ...state.audio.map(a => a.id), "mixer", "export"]);
+    if (dn) for (const [id, p] of Object.entries(dn)) if (live.has(id) && "x" in p && !(Number.isFinite(p.x) && Number.isFinite(p.y))) out.push(`node ${id} has no place`);
     for (const el of document.querySelectorAll(".popover")) {
       if (el.hidden || el.closest("[hidden]")) continue;
       const r = el.getBoundingClientRect();
@@ -62,4 +79,4 @@ function invariants(page) {
   });
 }
 
-module.exports = { watch, openApp, drag, invariants };
+module.exports = { watch, openApp, section, drag, invariants };

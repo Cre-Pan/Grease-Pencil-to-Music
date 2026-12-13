@@ -36,8 +36,10 @@ for (const seed of [1, 2]) {
           const key = ["Space", "Escape", "Meta+z", "Meta+Shift+z", "Delete", "ArrowLeft", "ArrowRight", "1", "2", "3"][Math.floor(rnd() * 10)];
           step = "key " + key; await page.keyboard.press(key);
         } else {
-          const tab = ["#tabDraw", "#tabBeat", "#tabTracks", "#tabExport"][Math.floor(rnd() * 4)];
-          step = "tab " + tab; await page.click(tab, { timeout: 1000 });
+          // back to the Scrivania, and maybe into one of its nodes
+          step = "Scrivania"; if (await page.evaluate(() => ui.view) !== "desk") await page.click("#crumbDesk", { timeout: 1000 });
+          const k = Math.floor(rnd() * 8);
+          if (k < 6) { step = "open node " + k; await page.locator(".dnode .dn-head").nth(k).dblclick({ timeout: 1000 }); }
         }
       } catch (e) { /* the target moved or was covered: go on */ }
       await page.waitForTimeout(40 + rnd() * 100);

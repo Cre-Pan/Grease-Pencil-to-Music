@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 const { test, expect } = require("@playwright/test");
-const { openApp, drag, invariants } = require("./helpers");
+const { openApp, section, drag, invariants } = require("./helpers");
 
 test("opens and every section shows without errors", async ({ page }) => {
   const errors = await openApp(page);
-  for (const [tab, view] of [["#tabBeat", "beat"], ["#tabTracks", "tracks"], ["#tabExport", "export"], ["#tabDraw", "draw"]]) {
-    await page.click(tab);
-    await expect.poll(() => page.evaluate(() => ui.view)).toBe(view);
+  for (const view of ["beat", "tracks", "export", "draw", "desk"]) {
+    await section(page, view);
     await page.waitForTimeout(400);
     expect(await invariants(page)).toEqual([]);
   }
@@ -33,8 +32,8 @@ test("drawing, undo and redo", async ({ page }) => {
 
 test("play and stop in every section", async ({ page }) => {
   const errors = await openApp(page);
-  for (const tab of ["#tabDraw", "#tabBeat", "#tabTracks"]) {
-    await page.click(tab);
+  for (const view of ["draw", "beat", "tracks", "desk"]) {
+    await section(page, view);
     await page.click("#btnPlay");
     await expect.poll(() => page.evaluate(() => ui.playing)).toBe(true);
     await page.waitForTimeout(600);
@@ -43,7 +42,7 @@ test("play and stop in every section", async ({ page }) => {
   }
   // switching section while playing keeps playing, and the state stays whole
   await page.click("#btnPlay");
-  await page.click("#tabBeat"); await page.click("#tabDraw");
+  await section(page, "beat"); await section(page, "draw");
   expect(await page.evaluate(() => ui.playing)).toBe(true);
   await page.click("#btnPlay");
   expect(await invariants(page)).toEqual([]);
@@ -82,6 +81,7 @@ test("the composition and the settings survive a reload", async ({ page }) => {
   const before = await page.evaluate(() => { ui.trkSnap = 0.25; ui.rollSnap = 0.5; save(); return state.strokes.map(s => s.id); });
   await page.reload();
   await page.locator(".gal-item:not(.folder) .gal-tile").first().click();
+  await expect.poll(() => page.evaluate(() => ui.view)).toBe("desk");
   const after = await page.evaluate(() => ({ ids: state.strokes.map(s => s.id), trkSnap: ui.trkSnap, rollSnap: ui.rollSnap }));
   expect(after.ids).toEqual(before);
   expect(after.trkSnap).toBe(0.25);
@@ -156,7 +156,7 @@ test("finger gestures: draw, two fingers undo, three redo, pinch zooms time", as
 
 test("recording from the keyboard in Tracce", async ({ page }) => {
   const errors = await openApp(page);
-  await page.click("#tabTracks");
+  await section(page, "tracks");
   const n = await page.evaluate(() => state.strokes.length);
   await page.click("#btnRollRec");
   await page.click("#btnPlay");
@@ -181,7 +181,7 @@ test("recording from the keyboard in Tracce", async ({ page }) => {
 
 test("the keyboard grip: never out of the window, one track always left above", async ({ page }) => {
   const errors = await openApp(page);
-  await page.click("#tabTracks");
+  await section(page, "tracks");
   await page.waitForTimeout(500);
   const g = await page.locator("#kbGrip").boundingBox();
   await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
@@ -208,7 +208,7 @@ for (const [kind, ext] of [["audio", ".wav"], ["png", ".png"], ["video", ".mp4"]
   test(`export ${kind}`, async ({ page }) => {
     test.setTimeout(120_000);
     const errors = await openApp(page);
-    await page.click("#tabExport");
+    await section(page, "export");
     await page.click(`#segExKind button[data-v=${kind}]`);
     if (kind === "audio") await page.click("#segAudioFmt button[data-v=wav]").catch(() => {});
     const download = page.waitForEvent("download", { timeout: 90_000 });
@@ -222,3 +222,77 @@ for (const [kind, ext] of [["audio", ".wav"], ["png", ".png"], ["video", ".mp4"]
     expect(errors).toEqual([]);
   });
 }
+
+test("Scrivania: nodes move, open, mute, collapse, duplicate and delete with Blender's keys", async ({ page }) => {
+  const errors = await openApp(page, true);
+  const ids = await page.evaluate(() => deskNodes.map(n => n.id));
+  expect(ids).toContain("mixer"); expect(ids).toContain("export");
+  expect(ids.length).toBe(await page.evaluate(() => state.layers.length + state.beats.length + state.audio.length + 2));
+  // drag a node by its head: it moves, and Ctrl+Z puts it back
+  const id = await page.evaluate(() => state.layers[0].id), head = page.locator(`.dnode[data-id="${id}"] .dn-head`);
+  const p0 = await page.evaluate(id => ({ ...state.desk.nodes[id] }), id), b = await head.boundingBox();
+  await page.mouse.move(b.x + 30, b.y + 12); await page.mouse.down(); await page.mouse.move(b.x + 90, b.y + 52, { steps: 6 }); await page.mouse.up();
+  const p1 = await page.evaluate(id => ({ ...state.desk.nodes[id] }), id);
+  expect(p1.x).toBeGreaterThan(p0.x + 20);
+  await page.keyboard.press("Control+z");
+  expect(await page.evaluate(id => state.desk.nodes[id].x, id)).toBe(p0.x);
+  // M mutes the selected track, H collapses it, Shift+D duplicates it (G follows the mouse, a click puts it down), X deletes the copy
+  await head.click();
+  await page.keyboard.press("m");
+  expect(await page.evaluate(id => state.layers.find(l => l.id === id).muted, id)).toBe(true);
+  await page.keyboard.press("h");
+  expect(await page.evaluate(id => !!state.desk.nodes[id].c, id)).toBe(true);
+  const n = await page.evaluate(() => state.layers.length);
+  await page.keyboard.press("Shift+d"); await page.mouse.move(700, 500); await page.mouse.click(700, 500);
+  expect(await page.evaluate(() => state.layers.length)).toBe(n + 1);
+  await page.keyboard.press("x");
+  expect(await page.evaluate(() => state.layers.length)).toBe(n);
+  // A selects all, a box on the desk selects what it touches, Home frames everything
+  await page.keyboard.press("a");
+  expect(await page.evaluate(() => deskSel.size)).toBe(ids.length);
+  await page.keyboard.press("Alt+a");
+  expect(await page.evaluate(() => deskSel.size)).toBe(0);
+  // Tab opens the active node, Tab again comes back to the desk
+  await page.waitForTimeout(400);  // not a double click with the click above
+  await head.click(); await page.keyboard.press("Tab");
+  await expect.poll(() => page.evaluate(() => ui.view)).toBe("draw");
+  await page.keyboard.press("Tab");
+  await expect.poll(() => page.evaluate(() => ui.view)).toBe("desk");
+  // the wheel zooms, Space held with the mouse pans
+  const z0 = await page.evaluate(() => state.desk.view.z);
+  await page.mouse.move(600, 400); await page.mouse.wheel(0, -400);
+  expect(await page.evaluate(() => state.desk.view.z)).toBeGreaterThan(z0);
+  const x0 = await page.evaluate(() => state.desk.view.x);
+  await page.keyboard.down("Space"); await page.mouse.move(700, 420, { steps: 4 }); await page.keyboard.up("Space");
+  expect(await page.evaluate(() => state.desk.view.x)).toBeCloseTo(x0 + 100, 0);
+  expect(await page.evaluate(() => ui.playing)).toBe(false);  // a held Space pans, a tap plays
+  expect(await invariants(page)).toEqual([]);
+  // the places are saved with the project
+  const s = await page.evaluate(() => sanitize(JSON.parse(JSON.stringify(state))).desk.nodes);
+  expect(Object.keys(s)).toEqual(expect.arrayContaining(ids));
+  expect(errors).toEqual([]);
+});
+
+test("Scrivania with fingers: pan, pinch, double tap opens a node", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "touches are sent through Chrome's DevTools protocol");
+  const errors = await openApp(page, true);
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, pts) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id, radiusX: 5, radiusY: 5, force: 1 })) });
+  const W = page.viewportSize().width;
+  const v0 = await page.evaluate(() => ({ ...state.desk.view }));
+  await touch("touchStart", [[W - 60, 140]]);
+  for (let k = 1; k <= 6; k++) await touch("touchMove", [[W - 60 - k * 15, 140 + k * 10]]);
+  await touch("touchEnd", []);
+  const v1 = await page.evaluate(() => ({ ...state.desk.view }));
+  expect(v1.x - v0.x).toBeCloseTo(-90, 0);
+  await touch("touchStart", [[W / 2 - 50, 300], [W / 2 + 50, 300]]);
+  for (let k = 1; k <= 6; k++) await touch("touchMove", [[W / 2 - 50 - k * 8, 300], [W / 2 + 50 + k * 8, 300]]);
+  await touch("touchEnd", []);
+  expect(await page.evaluate(() => state.desk.view.z)).toBeGreaterThan(v1.z * 1.5);
+  await page.evaluate(() => deskFit(deskNodes, true));
+  const b = await page.locator(".dnode[data-id=export] .dn-body").boundingBox();
+  for (let k = 0; k < 2; k++) { await touch("touchStart", [[b.x + 30, b.y + 20]]); await touch("touchEnd", []); await page.waitForTimeout(80); }
+  await expect.poll(() => page.evaluate(() => ui.view)).toBe("export");
+  expect(await invariants(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});

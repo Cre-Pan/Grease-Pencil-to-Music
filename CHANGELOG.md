@@ -4,6 +4,26 @@
 
 Allineata all'add-on 0.2.0.
 
+- **La Scrivania: il progetto diventa un insieme di nodi** su uno sfondo nero, come il Node
+  Editor di Blender. Ogni traccia (livello di Disegna, beat, audio) è un nodo con l'anteprima viva
+  (disegno, passi, forma d'onda) e un cavo verso il Mixer, il Mixer va a Esporta. Durante il Play
+  una luce corre lungo i cavi che suonano. In alto, al posto delle schede, c'è il percorso
+  «Scrivania › nome del nodo»: dal nome si passa a un altro nodo, o da Disegno a Note (MIDI).
+  - **Entrare e uscire:** doppio tocco su un nodo (o pizzico allargando sopra il nodo) apre il suo
+    editor, che cresce dal nodo; «Scrivania» o Tab riportano fuori. Un progetto si apre sulla
+    sua Scrivania.
+  - **Dita e Pencil:** un dito sposta la vista, due dita ingrandiscono (tocco a due e tre dita:
+    annulla e ripeti, come sulla tavola). La testata di un nodo si trascina; la Pencil sul vuoto
+    fa un riquadro di selezione. Tenendo premuto: menu del nodo, o Aggiungi sul vuoto.
+  - **Mouse e tastiera, come Blender:** rotellina = zoom (Ctrl: in orizzontale, Maiusc: in
+    verticale), tasto centrale o Spazio tenuto + mouse = sposta, Ctrl+Spazio + mouse = zoom
+    (un tocco di Spazio, o Invio, fa ancora Play). Home inquadra tutto, il punto del tastierino
+    i selezionati; A, Alt+A, Ctrl+I selezionano; trascinare sul vuoto fa un riquadro (Maiusc
+    aggiunge, Ctrl toglie); G sposta, Maiusc+D duplica, X o Canc elimina, M muto, H comprimi,
+    F2 rinomina, Maiusc+A o clic destro sul vuoto aggiunge un nodo, Tab entra ed esce.
+  - Le posizioni dei nodi si salvano nel progetto (e si annullano); i progetti vecchi si
+    dispongono da soli. L'add-on di Blender non cambia.
+
 - **La tastiera sale dal basso a ogni cambio di scheda** (anche tornando su Tracce, dove prima
   compariva già ferma) e scende insieme alla pagina quando passi a Disegna, Beat o Esporta.
 - **Tirata fino in cima, la tastiera lascia sempre il righello e almeno una traccia** (in Modifica
