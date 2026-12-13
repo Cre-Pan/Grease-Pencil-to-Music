@@ -198,6 +198,14 @@ canvas { display: block; }
   #deskCap { flex-direction: column-reverse; align-items: flex-start; }
   #deskCap .cap { position: static; flex-direction: column; }
 }
+.dn-voice-vis { height: 34px; margin-top: 6px; }
+.dn-words { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 2px; }
+.dn-words span { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 8px; background: color-mix(in srgb, var(--nc) 22%, transparent); color: var(--fg); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dn-text { display: block; width: 100%; box-sizing: border-box; margin-top: 6px; resize: none; font: 500 12px/1.35 system-ui, sans-serif; color: var(--fg); background: var(--dn-field); border: 0; border-radius: 8px; padding: 6px 8px; corner-shape: squircle; }
+.dn-row { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+.dn-row .dn-seg { flex: 1; }
+.dn-lang { display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; }
+.dn-lang svg { width: 10px; height: 10px; }
 #deskDockCv { display: block; width: 100%; height: 100%; cursor: ew-resize; }
 /* Radii are concentric: node 16, its padding 8, what is inside 8 (and 6 for the small things). Where
    the browser can, corners are squircles. */
@@ -2641,7 +2649,7 @@ const MEL_GROUPS = [
   ["Legni", [["Flauti", ["FLUTE", "OCARINA"]], ["Ance", ["CLARINET", "OBOE", "BASSOON", "SAX"]], ["Armonica", ["HARMONICA"]]]],
   ["Ottoni", [["Sezione", ["BRASS_ENS", "BRASS"]], ["Tromba", ["TRUMPET", "TRUMPET_MUTE", "TRUMPET_STAC"]], ["Corno", ["HORN", "HORN_MUTE"]], ["Trombone e tuba", ["TROMBONE", "TROMBONE_STAC", "TUBA"]]]],
   ["Medievali e antichi", [["Corde", ["LYRE", "PSALTERY", "PSALTERY_BOW", "GHIRONDA"]], ["Flauti dolci", ["RECORDER_SOP", "RECORDER", "RECORDER_TEN", "RECORDER_BASS"]], ["Ance e cornamuse", ["BOMBARDA", "CORNAMUSA"]], ["Organo", ["RENORGAN"]]]],
-  ["Voci e pad", [["Voci", ["VOICE", "CHOIR"]], ["Pad", ["PAD"]]]],
+  ["Voci e pad", [["Voci", ["CHOIR"]], ["Pad", ["PAD"]]]],
   ["Synth", [["Synth", ["SAW", "SQUARE"]]]],
 ];
 const DRUM_GROUPS = [
@@ -2981,6 +2989,11 @@ function sanitize(s) {
     .map(st => INST[st.inst] ? st : { ...st, inst: "EPIANO" })
     .map(st => ({ ...st, pts: st.pts.filter(q => Array.isArray(q) && q.slice(0, 3).every(Number.isFinite)) })).filter(st => st.pts.length);
   if (!ids.has(out.active)) out.active = out.layers[0].id;
+  for (const l of out.layers) {  // a layer that only sings is a Voce track (the Voce is a node now, not an instrument)
+    if (l.sing) { l.sing = true; continue; }
+    const mine = out.strokes.filter(st => st.layer === l.id && st.brush !== "fill");
+    if (mine.length && mine.every(st => st.inst === "VOICE")) l.sing = true; else delete l.sing;
+  }
   out.bars = clamp(Math.round(out.bars || 4), 1, 32);
   out.bpm = clamp(Math.round(+out.bpm || 100), 40, 220);
   out.octaves = clamp(Math.round(out.octaves || 3), 1, 5);
@@ -6086,6 +6099,9 @@ const VOICE_DEFAULT = { text: "", mode: "SING", lang: "IT", female: 0, child: 0,
 const voiceOf = layer => ({ ...VOICE_DEFAULT, ...(layer.voice || {}) });
 const voiceSettings = layer => { const v = voiceOf(layer); return { text: v.text, mode: v.mode, language: v.lang, female: +v.female, child: +v.child, vibrato: +v.vibrato }; };
 const isVoiceStroke = st => st.inst === VOICE_ID && st.brush !== "fill";
+/* What a new stroke plays: a Voce track sings, any other layer takes the chosen instrument. */
+const strokeInst = layer => { const l = typeof layer === "string" ? state.layers.find(x => x.id === layer) : layer; return l && l.sing ? VOICE_ID : ui.inst === VOICE_ID ? "CHOIR" : ui.inst; };
+const voicePeaks = new Map();  // layer id -> the sung voice over the loop, as peaks: the Voce node's visualizer
 const Chimera = { pool: null, failed: false, dict: null, jobs: new Map(), id: 0, busy: [] };
 const chimeraUsable = () => !Chimera.failed && !inArtifact && location.protocol !== "file:" && typeof WebAssembly === "object" && typeof Worker !== "undefined";
 const voiceWords = new Map();  // layer id -> [[start, end, text, stroke index]]: what its voice sings, for the board
@@ -6219,7 +6235,13 @@ async function addVoice(layer, strokes, L, R) {
     const kn = notes.map(n => ({ ...n, start: wrap(n.start + shift), end: wrap(n.start + shift) + (n.end - n.start), pitch: n.pitch + tr }));
     const kw = windows.map(([a, b, p]) => [wrap(a + shift), wrap(a + shift) + (b - a), p + tr]);
     const { audio, lead, words } = await singVoice(kn, kw, s);
-    if (!k) { voiceWords.set(layer.id, words); if (geo) { cacheBoard(); requestFrame(); } }
+    if (!k) {
+      voiceWords.set(layer.id, words); if (geo) { cacheBoard(); requestFrame(); }
+      const B = 240, pk = new Float32Array(B), per = Math.max(1, loopN / B);
+      for (let j = 0; j < audio.length; j++) { let at = j - lead; if (at < 0) at += loopN; const b = Math.min(B - 1, Math.floor(at / per)), v = Math.abs(audio[j]); if (v > pk[b]) pk[b] = v; }
+      voicePeaks.set(layer.id, pk);
+      if (ui.view === "desk") deskVoiceSoon(layer.id);
+    }
     for (let j = 0; j < audio.length; j++) {
       let at = j - lead;
       if (at < 0) at += loopN;  // the breath before the first note: at the end of the loop, which comes before it
@@ -8491,7 +8513,7 @@ function boardDown(e, noEdge) {
   if (ui.tool === "live" || (ui.recording && ui.playing && ui.tool === "brush" && (isPen(e) || e.pointerType === "mouse"))) { startLive(e, layer); return; }
   strokeStart = e.timeStamp; smooth = null;
   if (ui.tabsMode === "auto") setCompact(true);
-  current = { id: newId("s"), layer: layer.id, inst: ui.inst, op: +ui.opacity.toFixed(3), brush: ui.brush, pts: [], len: 0, seed: Math.random() * 1000, dots: [],
+  current = { id: newId("s"), layer: layer.id, inst: strokeInst(layer), op: +ui.opacity.toFixed(3), brush: ui.brush, pts: [], len: 0, seed: Math.random() * 1000, dots: [],
     pointer: e.pointerId, pred: null, finger: !isPen(e) && e.pointerType === "touch", x0: x, y0: y, heard: false };
   addPoint(current, toPoint(e, true));
   if (!current.finger) { soundWhileDrawing(e, true); current.heard = true; }
@@ -8549,7 +8571,7 @@ canvas.addEventListener("pointermove", e => {
 /* ---------- Live: time runs on its own, the Pencil only gives the height (and the pressure) ---------- */
 let liveRec = null;
 function liveStroke(layer) {
-  return { id: newId("s"), layer, inst: ui.inst, op: +ui.opacity.toFixed(3), brush: ui.brush === "dots" || ui.brush === "fill" ? "smooth" : ui.brush,
+  return { id: newId("s"), layer, inst: strokeInst(layer), op: +ui.opacity.toFixed(3), brush: ui.brush === "dots" || ui.brush === "fill" ? "smooth" : ui.brush,
     pts: [], len: 0, seed: Math.random() * 1000, dots: [], pointer: liveRec.pointer, live: true };
 }
 function startLive(e, layer) {
@@ -10424,10 +10446,10 @@ const rollEnd = e => {
     if (!cancel) {
       remember();
       for (const q of p.done.concat([{ m: p.m, b0: p.b0, b1: p.b1 }])) {
-        const st = makeStroke(ui.editLayer, ui.inst, [[q.b0, q.m + 0.5], [q.b1, q.m + 0.5]], 0.2 + 0.7 * 0.75, +ui.opacity.toFixed(3), state.bpm);
+        const st = makeStroke(ui.editLayer, strokeInst(ui.editLayer), [[q.b0, q.m + 0.5], [q.b1, q.m + 0.5]], 0.2 + 0.7 * 0.75, +ui.opacity.toFixed(3), state.bpm);
         st.exact = true;  // this key, whatever the scale
         state.strokes.push(st);
-        (loop.notes || (loop.notes = [])).push({ start: q.b0 * spb(), end: q.b1 * spb(), midi: q.m, vel: 96, inst: ui.inst, layer: ui.editLayer, sid: st.id });
+        (loop.notes || (loop.notes = [])).push({ start: q.b0 * spb(), end: q.b1 * spb(), midi: q.m, vel: 96, inst: strokeInst(ui.editLayer), layer: ui.editLayer, sid: st.id });
       }
       changed({ ink: true }); refreshPanels();
     }
@@ -13881,6 +13903,7 @@ let deskWires = [], deskLive = { nodes: new Set(), links: new Set() };
 const desk = () => state.desk || (state.desk = { nodes: {} });
 const deskPos = id => desk().nodes[id] || (desk().nodes[id] = {});
 const DESK_ICONS = {
+  voice: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>',
   arp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 19h3M9 14h3M14 9h3M19 4h1"/><path d="M5.5 19V9M10.5 14V6M15.5 9V3" opacity=".45"/></svg>',
   chord: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="18" r="2.5"/><circle cx="9" cy="11" r="2.5"/><circle cx="9" cy="4.5" r="2"/><path d="M11.5 18V3.5"/></svg>',
   quant: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4v16M10 4v16M16 4v16" opacity=".4"/><path d="M4 9h6M10 15h6M16 7h4"/></svg>',
@@ -14432,6 +14455,7 @@ function deskNodeEl(n, idx) {
   const head = document.createElement("div"); head.className = "dn-head";
   head.innerHTML = DESK_ICONS[n.kind] + '<span class="dn-name" data-notr></span>';
   head.querySelector(".dn-name").textContent = deskName(n);
+  if (n.kind === "layer" && n.row.layer.sing) { head.firstElementChild.outerHTML = DESK_ICONS.voice; el.classList.add("k-voice"); }
   if (n.kind === "layer" && p.v === "midi") { const tag = document.createElement("span"); tag.className = "dn-kind"; tag.textContent = "MIDI"; head.append(tag); }
   const mute = document.createElement("button"); mute.className = "dn-mute"; mute.innerHTML = deskOn(n) ? DESK_SPK : DESK_SPK_OFF;
   mute.setAttribute("aria-pressed", String(!deskOn(n))); mute.title = t("Muto (M)"); mute.setAttribute("aria-label", mute.title);
@@ -14450,6 +14474,7 @@ function deskNodeEl(n, idx) {
     ph.className = "dn-ph"; box.append(cv, ph); body.append(box);
     n.ph = ph;
     deskPreview(n, cv, DESK_W - 16, h);
+    if (n.kind === "layer" && n.row.layer.sing) body.append(...deskVoiceBody(n));
     const src = n.kind === "layer" ? n.row.layer : n.kind === "beat" ? n.row.beat : n.row.tr;
     body.append(deskFold(n.id, "o", t("Volume e pan"), () => [
       numSlider({ label: "Volume", key: "vol" + n.id, auto: "v:" + n.id, min: 0, max: n.kind === "audio" ? 1.5 : 1, get: () => src.volume ?? 0.85, set: v => { src.volume = v; }, fmt: v => Math.round(v * 100) + "%", scale: 100 }),
@@ -14922,6 +14947,78 @@ function deskMeasure(n) {
 const deskPinAt = n => { const p = n && deskPos(n.id); return p ? [p.x, p.y + DESK_HEAD / 2] : null; };  // a number folded away: its wire goes to the head
 const deskSock = (n, key) => { const o = n && n.socks && n.socks.get(key), p = n && deskPos(n.id); return o ? [p.x + o[0], p.y + o[1]] : null; };
 /* A small picture of what the node holds: the drawing, the steps, the clips. */
+/* The Voce node: a track that sings (layer.sing). Its parts are its strokes, each with the words it
+   sings; below them the voice itself, as a wave over the loop; then the text and the voice's settings. */
+function deskVoiceParts(layer) {
+  const words = voiceWords.get(layer.id) || [], ids = voiceStrokes.get(layer.id) || [], by = new Map();
+  for (const [a, b, text, k] of words) {
+    const w = by.get(k) || { a, b, text: "" };
+    w.a = Math.min(w.a, a); w.b = Math.max(w.b, b);
+    w.text = !w.text ? text : w.text.endsWith("-") ? w.text.slice(0, -1) + text : w.text + " " + text;
+    by.set(k, w);
+  }
+  const rows = rowsCount(), out = [];
+  for (const [k, w] of by) {
+    const st = state.strokes.find(x => x.id === ids[k]);
+    out.push({ a: w.a, b: w.b, text: (st && st.text) || w.text.replace(/-$/, ""), y: st ? 4 + (1 - (st.pts[0][1] - state.low + 1) / rows) * 88 + 4 : 4, k });
+  }
+  return out.sort((x, y) => x.a - y.a);
+}
+function deskVoiceBody(n) {
+  const layer = n.row.layer, v = () => layer.voice || (layer.voice = { ...VOICE_DEFAULT }), cur = voiceOf(layer);
+  const vis = document.createElement("div"); vis.className = "dn-prev dn-voice-vis";
+  const cv = document.createElement("canvas"); vis.append(cv);
+  const parts = document.createElement("div"); parts.className = "dn-words";
+  const text = document.createElement("textarea"); text.className = "dn-text"; text.rows = 2; text.value = cur.text;
+  text.placeholder = translate("Fra Martino campanaro, dormi tu?"); text.setAttribute("aria-label", translate("Testo"));
+  text.onpointerdown = e => e.stopPropagation(); text.onkeydown = e => e.stopPropagation();
+  text.onchange = () => { if (text.value === voiceOf(layer).text) return; remember(); v().text = text.value; changed(); };
+  const mode = document.createElement("div"); mode.className = "seg seg-sm dn-seg";
+  for (const [id, name] of [["SING", "Canto"], ["SPEAK", "Parlato"]]) { const b = document.createElement("button"); b.dataset.v = id; b.textContent = t(name); mode.append(b); }
+  seg(mode, cur.mode, val => { if (val === voiceOf(layer).mode) return; remember(); v().mode = val; changed(); });
+  const lang = document.createElement("button"); lang.className = "dn-select dn-lang";
+  const langName = () => t((VOICE_LANGS.find(x => x[0] === voiceOf(layer).lang) || VOICE_LANGS[0])[1]);
+  lang.innerHTML = "<span></span>" + ICON_CHEV; lang.firstChild.textContent = langName();
+  lang.onclick = e => {
+    e.stopPropagation();
+    contextMenu(lang, t("Lingua"), VOICE_LANGS.map(([id, name]) => ({ label: t(name), checked: id === voiceOf(layer).lang, fn: () => {
+      if (id === voiceOf(layer).lang) return;
+      remember(); v().lang = id; lang.firstChild.textContent = langName(); changed();
+    } })));
+  };
+  const row = document.createElement("div"); row.className = "dn-row"; row.append(mode, lang);
+  const pct = x => Math.round(x * 100) + "%";
+  const timbre = deskFold(n.id, "voice", t("Timbro"), () => [
+    numSlider({ label: "Donna", key: "vf" + n.id, min: 0, max: 1, get: () => voiceOf(layer).female, set: x => { v().female = x; }, fmt: pct, scale: 100 }),
+    numSlider({ label: "Bambino", key: "vc" + n.id, min: 0, max: 1, get: () => voiceOf(layer).child, set: x => { v().child = x; }, fmt: pct, scale: 100 }),
+    numSlider({ label: "Vibrato", key: "vv" + n.id, min: 0, max: 150, get: () => voiceOf(layer).vibrato, set: x => { v().vibrato = Math.round(x); }, fmt: x => Math.round(x) + " cent", scale: 1 }),
+  ]);
+  n.voice = { cv, parts };
+  requestAnimationFrame(() => deskVoiceDraw(n));
+  return [vis, parts, text, row, timbre];
+}
+function deskVoiceDraw(n) {
+  if (!n.voice || !n.voice.cv.isConnected) return;
+  const layer = n.row.layer, { cv, parts } = n.voice, w = DESK_W - 16, h = 34, d = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = Math.round(w * d); cv.height = Math.round(h * d);
+  const c = cv.getContext("2d"); c.scale(d, d);
+  const pk = voicePeaks.get(layer.id), col = colorOf(VOICE_ID), mid = h / 2;
+  c.fillStyle = col;
+  if (pk) {
+    const max = Math.max(1e-4, ...pk), bw = (w - 8) / pk.length;
+    for (let i = 0; i < pk.length; i++) { const a = Math.max(0.5, pk[i] / max * (mid - 3)); c.globalAlpha = 0.85; c.fillRect(4 + i * bw, mid - a, Math.max(1, bw - 0.6), 2 * a); }
+    c.globalAlpha = 1;
+  } else { c.globalAlpha = 0.35; c.fillRect(4, mid - 0.5, w - 8, 1); c.globalAlpha = 1; }
+  parts.textContent = "";
+  const list = deskVoiceParts(layer);
+  for (const p of list) { const b = document.createElement("span"); b.dataset.notr = ""; b.textContent = p.text; parts.append(b); }
+  parts.hidden = !list.length;
+}
+let deskVoiceT = 0;
+function deskVoiceSoon(id) {
+  clearTimeout(deskVoiceT);
+  deskVoiceT = setTimeout(() => { const n = deskNode(id); if (n) { deskVoiceDraw(n); if (n.el) { const cv = n.el.querySelector(".dn-prev canvas"); if (cv) deskPreview(n, cv, DESK_W - 16, 96); } } }, 60);
+}
 function deskPreview(n, cv, w, h) {
   const d = Math.min(window.devicePixelRatio || 1, 2);
   cv.width = Math.round(w * d); cv.height = Math.round(h * d);
@@ -14942,6 +15039,12 @@ function deskPreview(n, cv, w, h) {
       c.stroke();
     }
     c.globalAlpha = 1;
+    if (n.row.layer.sing) {  // the Voce: what each stroke sings, under it
+      c.font = "600 9px system-ui, sans-serif"; c.textBaseline = "top"; c.fillStyle = colors.fg;
+      for (const part of deskVoiceParts(n.row.layer)) {
+        c.fillText(part.text, Math.max(2, 4 + (part.a / spb()) / L * (w - 8)), Math.min(h - 12, part.y));
+      }
+    }
   } else if (n.kind === "beat") {
     const b = n.row.beat, ids = beatIds(b).slice(0, 8), len = Math.min(beatLen(b), 64), col = beatColor(b);
     const cw = (w - 8) / len, rh = (h - 8) / Math.max(1, ids.length);
@@ -15604,7 +15707,11 @@ function deskAdd(kind, at, wire) {
   const d = deskGraph();
   let id;
   if (kind === "beat") { id = newBeat().id; d.seen.push(id); }
-  else if (kind === "layer" || kind === "midi") {
+  else if (kind === "voice") {  // a track that sings: it draws like any other, every stroke is the Voce
+    const l = newLayer(t("Voce") + (state.layers.some(x => x.sing) ? " " + (state.layers.filter(x => x.sing).length + 1) : ""));
+    l.sing = true; l.color = "rose"; l.voice = { ...VOICE_DEFAULT };
+    state.layers.push(l); state.active = id = l.id; d.seen.push(id); kind = "layer";
+  } else if (kind === "layer" || kind === "midi") {
     const l = newLayer(t("Traccia") + " " + (state.layers.length + 1));
     state.layers.push(l); state.active = id = l.id; d.seen.push(id);
   } else if (kind.startsWith("fx:")) { id = newId("f"); d.extra.push({ id, kind: "fx", effect: kind.slice(3), set: {} }); kind = "fx"; }
@@ -15632,6 +15739,7 @@ function deskAddMenu(anchor, at, wire) {
       src && { label: "Traccia da disegnare", note: "un livello di Disegna", fn: add("layer") },
       src && { label: "Traccia MIDI", note: "si apre sulle note", fn: add("midi") },
       src && { label: "Beat", note: "batteria a passi", fn: add("beat") },
+      src && { label: "Voce", note: "canta le parole che scrivi", fn: add("voice") },
       !wire && { label: "Audio…", note: "WAV, MP3, M4A", fn: add("audio") },
       !wire && { label: "MIDI…", note: "un file .mid", fn: add("midifile") }] },
     { label: "Uscite", items: [
@@ -15826,7 +15934,7 @@ function deskLinkEnd(g, x, y) {
 const deskForeign = e => !!(e.target.closest && e.target.closest("#kbdDock, #deskDock, .kbd-dock"));
 deskEl.addEventListener("pointerdown", e => {
   if (deskForeign(e)) return;
-  if (e.target.closest(".dn-mute, .dn-chev, .dn-fold-head, .num, .dn-select")) return;
+  if (e.target.closest(".dn-mute, .dn-chev, .dn-fold-head, .num, .dn-select, .dn-text, .dn-seg")) return;
   if (deskGrab) { deskGrabEnd(e.button === 0); return; }
   deskPointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
   try { deskEl.setPointerCapture(e.pointerId); } catch (err) { /* gone */ }
@@ -16006,7 +16114,7 @@ deskEl.addEventListener("wheel", e => {
   else if (dx && Math.abs(dx) > Math.abs(dy) / 2 && !Number.isInteger(dx + dy)) deskPan(-dx, -dy);  // trackpad
   else deskZoom(Math.pow(1.0018, -dy), e.clientX, e.clientY);
 }, { passive: false });
-fingerTaps(deskEl, fingerTapAction, () => !!(deskG && deskG.moved), e => !deskForeign(e) && !e.target.closest(".dn-mute, .dn-chev, .dn-fold-head, .num, .dn-select"));
+fingerTaps(deskEl, fingerTapAction, () => !!(deskG && deskG.moved), e => !deskForeign(e) && !e.target.closest(".dn-mute, .dn-chev, .dn-fold-head, .num, .dn-select, .dn-text, .dn-seg"));
 /* G: the selected nodes follow the mouse; a click (or Enter) puts them down, Esc or the right button puts them back. */
 function deskGrabStart() {
   if (!deskSel.size || !deskMouse) return;
@@ -17483,7 +17591,7 @@ function liveEcho(layer, beat, p, w) {
   const mods = modsOf(layer);
   if (!mods.length) return [[p, w]];
   const tol = 0.02 + mods.reduce((a, m) => a + (m.type === "jitter" ? Math.abs(+m.time || 0) : 0), 0);
-  const probe = { id: current ? current.id : "probe", layer: layer.id, inst: ui.inst, op: 1, pts: [[beat, p, w, 0]] };
+  const probe = { id: current ? current.id : "probe", layer: layer.id, inst: strokeInst(layer), op: 1, pts: [[beat, p, w, 0]] };
   const out = [];
   for (const st of applyMods([probe], mods)) for (const q of st.pts) if (Math.abs(q[0] - beat) <= tol) out.push([q[1], q[2]]);
   return out;
