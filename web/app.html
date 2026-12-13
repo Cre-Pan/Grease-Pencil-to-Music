@@ -202,7 +202,8 @@ canvas { display: block; }
 .num.auto.driven b::before { background: var(--orange); }
 .dn-pad-box { position: relative; }
 .dn-pad.driven { box-shadow: inset 0 0 0 1px var(--fg-2); }
-.dn-meter-info.clip { color: var(--red); font-weight: 600; }
+.dn-meter-info { font-size: 11px; padding-top: 3px; }
+.dn-meter-info.clip { color: var(--red); }
 .dn-opt { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--fg-2); }
 .dn-opt .dn-select { flex: 1; min-width: 0; margin-top: 0; }
 .k-fx .dn-body > .num, .k-fx .dn-body > .dn-opt { margin-top: 5px; }
@@ -14530,7 +14531,7 @@ function deskValueBody(n) {
    highest tick held for a moment. Levels come from the parts of the last render (no extra
    rendering): the peak of every 20 ms of the loop, read at the playhead. */
 const deskMeterData = new Map();
-const METER_H = 50, METER_LO = -48, METER_HI = 6, METER_STEP = 1.5, METER_WIN = 882;
+const METER_H = 40, METER_LO = -48, METER_HI = 6, METER_STEP = 2, METER_WIN = 882;
 let deskMeterParts = null, deskMeterTimer = 0, deskEnvRounds = 0;
 function deskMeterSoon(parts) {
   if (parts) deskMeterParts = parts;
@@ -14603,30 +14604,24 @@ function deskMeterDraw(n) {
   const { cv, lab } = n.meter, d = deskMeterData.get(n.id), w = DESK_X_W - 16, h = METER_H, dpr = Math.min(3, (window.devicePixelRatio || 1) * 1.5);
   if (cv.width !== Math.round(w * dpr)) { cv.width = w * dpr; cv.height = h * dpr; cv.style.width = w + "px"; cv.style.height = h + "px"; }
   const c = cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
-  const pad = 15, padR = 8, segs = Math.round((METER_HI - METER_LO) / METER_STEP), sw = (w - pad - padR) / segs, dk = darkMode ? 1 : 0;
+  const pad = 10, segs = Math.round((METER_HI - METER_LO) / METER_STEP), sw = (w - pad * 2) / segs, dk = darkMode ? 1 : 0;
   const tint = db => db >= 0 ? SYS.red[dk] : db >= -6 ? SYS.yellow[dk] : SYS.green[dk];
-  const xOf = db => pad + (db - METER_LO) / (METER_HI - METER_LO) * (w - pad - padR);
-  const bar = (y, lv, hold) => {
+  const xOf = db => pad + (db - METER_LO) / (METER_HI - METER_LO) * (w - pad * 2);
+  const bar = (y, lv, hold) => {  // thin ticks; the unlit ones barely there
     const top = meterDb(lv), hk = Math.floor((meterDb(hold) - METER_LO) / METER_STEP);
     for (let k = 0; k < segs; k++) {
       const db = METER_LO + k * METER_STEP, on = db < top;
-      c.fillStyle = tint(db); c.globalAlpha = on || k === hk ? 1 : 0.13;
-      c.fillRect(pad + k * sw, y, Math.max(1, sw - 1.5), 9);
+      c.fillStyle = on || k === hk ? tint(db) : colors.fg; c.globalAlpha = on || k === hk ? 1 : 0.07;
+      c.beginPath(); c.roundRect(pad + k * sw, y, Math.max(1, sw - 2), 5, 1.5); c.fill();
     }
     c.globalAlpha = 1;
   };
-  bar(7, n.meter.lv[0], n.meter.hold[0]); bar(20, n.meter.lv[1], n.meter.hold[1]);
-  c.font = "600 8.5px system-ui, sans-serif"; c.fillStyle = colors["fg-2"]; c.textBaseline = "middle";
-  c.fillText("L", 5, 11.5); c.fillText("R", 5, 24.5);
-  c.textAlign = "center"; c.font = "9.5px system-ui, sans-serif";
-  for (const db of [-48, -36, -24, -12, -6, 0]) {
-    const x = xOf(db);
-    c.globalAlpha = 0.5; c.fillRect(x - 0.5, 31, 1, 3); c.globalAlpha = 1;
-    c.fillText(db ? String(db).replace("-", "−") : "0", Math.min(w - 8, x), 41.5);
-  }
-  if (!d || !d.pl) { lab.textContent = "—"; lab.classList.remove("clip"); return; }
-  const db = v => (v > 0 ? (20 * Math.log10(v)).toFixed(1) : "−∞") + " dB";
-  lab.textContent = `${t("Picco")} ${db(d.peak)}` + (d.peak > 1 ? " · " + t("satura") : "");
+  bar(9, n.meter.lv[0], n.meter.hold[0]); bar(18, n.meter.lv[1], n.meter.hold[1]);
+  c.fillStyle = colors["fg-2"]; c.globalAlpha = 0.7; c.font = "9px system-ui, sans-serif"; c.textBaseline = "middle"; c.textAlign = "center";
+  for (const db of [-36, -18, -6, 0]) c.fillText(db ? String(db).replace("-", "−") : "0", xOf(db), 33);
+  c.globalAlpha = 1;
+  if (!d || !d.pl) { lab.textContent = ""; lab.classList.remove("clip"); return; }
+  lab.textContent = `${t("Picco")} ${d.peak > 0 ? (20 * Math.log10(d.peak)).toFixed(1) : "−∞"} dB` + (d.peak > 1 ? " · " + t("satura") : "");
   lab.classList.toggle("clip", d.peak > 1);
 }
 /* Spettro: the frequencies of what reaches it at the playhead, 28 bands from 40 Hz to 16 kHz. */
