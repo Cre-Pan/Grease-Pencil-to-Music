@@ -1349,5 +1349,20 @@
  "Note (MIDI)": "Ноты (MIDI)",
  "Comprimi": "Свернуть",
  "Maiusc+D": "Shift+D",
- "Nodi": "Узлы"
+ "Nodi": "Узлы",
+ "Seleziona e sposta: con le dita scorri la scrivania (V)": "Выбрать и переместить: пальцами прокручивается стол (V)",
+ "Selezione a riquadro: trascina un riquadro, anche con le dita (B)": "Выделение рамкой: протяните рамку, можно и пальцами (B)",
+ "Selezione a riquadro": "Выделение рамкой",
+ "Taglia i cavi: tira una linea sopra i cavi (K, oppure Ctrl + tasto destro)": "Разрезать провода: проведите линию поперёк проводов (K или Ctrl + правая кнопка)",
+ "Taglia i cavi": "Разрезать провода",
+ "Fascetta: tira una linea sopra i cavi per legarli, da lì corrono paralleli (J, oppure Maiusc + tasto destro)": "Стяжка: проведите линию поперёк проводов, чтобы связать их, дальше они идут рядом (J или Shift + правая кнопка)",
+ "Fascetta": "Стяжка",
+ "Speaker": "Динамик",
+ "Volume e pan": "Громкость и панорама",
+ "volume e pan per ingresso": "громкость и панорама для каждого входа",
+ "quello che arriva qui si sente": "то, что сюда приходит, слышно",
+ "quello che arriva qui si esporta": "то, что сюда приходит, экспортируется",
+ "Uscite": "Выходы",
+ "Lo Speaker si ascolta: mettilo in muto con M o con il suo altoparlante": "Динамик нужен, чтобы слушать: выключите его клавишей M или его кнопкой",
+ "ingresso": "вход"
 }

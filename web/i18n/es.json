@@ -1349,5 +1349,20 @@
  "Note (MIDI)": "Notas (MIDI)",
  "Comprimi": "Contraer",
  "Maiusc+D": "Mayús+D",
- "Nodi": "Nodos"
+ "Nodi": "Nodos",
+ "Seleziona e sposta: con le dita scorri la scrivania (V)": "Seleccionar y mover: con los dedos desplazas el escritorio (V)",
+ "Selezione a riquadro: trascina un riquadro, anche con le dita (B)": "Selección por recuadro: arrastra un recuadro, también con los dedos (B)",
+ "Selezione a riquadro": "Selección por recuadro",
+ "Taglia i cavi: tira una linea sopra i cavi (K, oppure Ctrl + tasto destro)": "Cortar cables: traza una línea sobre los cables (K, o Ctrl + botón derecho)",
+ "Taglia i cavi": "Cortar cables",
+ "Fascetta: tira una linea sopra i cavi per legarli, da lì corrono paralleli (J, oppure Maiusc + tasto destro)": "Brida: traza una línea sobre los cables para atarlos, desde ahí van en paralelo (J, o Mayús + botón derecho)",
+ "Fascetta": "Brida",
+ "Speaker": "Altavoz",
+ "Volume e pan": "Volumen y panorama",
+ "volume e pan per ingresso": "volumen y panorama por entrada",
+ "quello che arriva qui si sente": "lo que llega aquí se oye",
+ "quello che arriva qui si esporta": "lo que llega aquí se exporta",
+ "Uscite": "Salidas",
+ "Lo Speaker si ascolta: mettilo in muto con M o con il suo altoparlante": "El altavoz se escucha: siléncialo con M o con su botón de altavoz",
+ "ingresso": "entrada"
 }

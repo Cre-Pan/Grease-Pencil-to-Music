@@ -1349,5 +1349,20 @@
  "Note (MIDI)": "Notes (MIDI)",
  "Comprimi": "Collapse",
  "Maiusc+D": "Shift+D",
- "Nodi": "Nodes"
+ "Nodi": "Nodes",
+ "Seleziona e sposta: con le dita scorri la scrivania (V)": "Select and move: fingers scroll the desk (V)",
+ "Selezione a riquadro: trascina un riquadro, anche con le dita (B)": "Box select: drag a box, with fingers too (B)",
+ "Selezione a riquadro": "Box select",
+ "Taglia i cavi: tira una linea sopra i cavi (K, oppure Ctrl + tasto destro)": "Cut wires: draw a line across the wires (K, or Ctrl + right button)",
+ "Taglia i cavi": "Cut wires",
+ "Fascetta: tira una linea sopra i cavi per legarli, da lì corrono paralleli (J, oppure Maiusc + tasto destro)": "Cable tie: draw a line across the wires to tie them, from there they run side by side (J, or Shift + right button)",
+ "Fascetta": "Cable tie",
+ "Speaker": "Speaker",
+ "Volume e pan": "Volume and pan",
+ "volume e pan per ingresso": "volume and pan per input",
+ "quello che arriva qui si sente": "what reaches it is heard",
+ "quello che arriva qui si esporta": "what reaches it is exported",
+ "Uscite": "Outputs",
+ "Lo Speaker si ascolta: mettilo in muto con M o con il suo altoparlante": "A Speaker is for listening: mute it with M or its speaker button",
+ "ingresso": "input"
 }

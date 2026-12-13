@@ -1349,5 +1349,20 @@
  "Note (MIDI)": "音符 (MIDI)",
  "Comprimi": "折叠",
  "Maiusc+D": "Shift+D",
- "Nodi": "节点"
+ "Nodi": "节点",
+ "Seleziona e sposta: con le dita scorri la scrivania (V)": "选择并移动：用手指滚动工作台 (V)",
+ "Selezione a riquadro: trascina un riquadro, anche con le dita (B)": "框选：拖出一个框，手指也可以 (B)",
+ "Selezione a riquadro": "框选",
+ "Taglia i cavi: tira una linea sopra i cavi (K, oppure Ctrl + tasto destro)": "剪断连线：在连线上划一条线（K，或 Ctrl + 右键）",
+ "Taglia i cavi": "剪断连线",
+ "Fascetta: tira una linea sopra i cavi per legarli, da lì corrono paralleli (J, oppure Maiusc + tasto destro)": "扎带：在连线上划一条线把它们扎在一起，从那里开始平行排列（J，或 Shift + 右键）",
+ "Fascetta": "扎带",
+ "Speaker": "扬声器",
+ "Volume e pan": "音量和声像",
+ "volume e pan per ingresso": "每个输入的音量和声像",
+ "quello che arriva qui si sente": "到达这里的会被听到",
+ "quello che arriva qui si esporta": "到达这里的会被导出",
+ "Uscite": "输出",
+ "Lo Speaker si ascolta: mettilo in muto con M o con il suo altoparlante": "扬声器用于收听：按 M 或它的喇叭按钮静音",
+ "ingresso": "输入"
 }

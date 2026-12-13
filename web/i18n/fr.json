@@ -1349,5 +1349,20 @@
  "Note (MIDI)": "Notes (MIDI)",
  "Comprimi": "Réduire",
  "Maiusc+D": "Maj+D",
- "Nodi": "Nœuds"
+ "Nodi": "Nœuds",
+ "Seleziona e sposta: con le dita scorri la scrivania (V)": "Sélectionner et déplacer : les doigts font défiler le bureau (V)",
+ "Selezione a riquadro: trascina un riquadro, anche con le dita (B)": "Sélection rectangulaire : tracez un cadre, aussi avec les doigts (B)",
+ "Selezione a riquadro": "Sélection rectangulaire",
+ "Taglia i cavi: tira una linea sopra i cavi (K, oppure Ctrl + tasto destro)": "Couper les câbles : tracez une ligne sur les câbles (K, ou Ctrl + bouton droit)",
+ "Taglia i cavi": "Couper les câbles",
+ "Fascetta: tira una linea sopra i cavi per legarli, da lì corrono paralleli (J, oppure Maiusc + tasto destro)": "Collier : tracez une ligne sur les câbles pour les attacher, ils courent ensuite côte à côte (J, ou Maj + bouton droit)",
+ "Fascetta": "Collier",
+ "Speaker": "Haut-parleur",
+ "Volume e pan": "Volume et pan",
+ "volume e pan per ingresso": "volume et pan par entrée",
+ "quello che arriva qui si sente": "ce qui y arrive s'entend",
+ "quello che arriva qui si esporta": "ce qui y arrive est exporté",
+ "Uscite": "Sorties",
+ "Lo Speaker si ascolta: mettilo in muto con M o con il suo altoparlante": "Un haut-parleur s'écoute : coupez-le avec M ou son bouton haut-parleur",
+ "ingresso": "entrée"
 }

@@ -23,6 +23,31 @@ Allineata all'add-on 0.2.0.
     F2 rinomina, Maiusc+A o clic destro sul vuoto aggiunge un nodo, Tab entra ed esce.
   - Le posizioni dei nodi si salvano nel progetto (e si annullano); i progetti vecchi si
     dispongono da soli. L'add-on di Blender non cambia.
+- **Cavi veri tra i nodi.** Ogni nodo ha le sue prese: a destra le uscite, a sinistra gli
+  ingressi. Si trascina da una presa all'altra per collegare; tirando un ingresso il cavo si
+  stacca; lasciando il cavo sul vuoto si apre Aggiungi, e il nodo nuovo nasce già collegato. Il
+  colore di prese, cavi e testate segue quello che passa: il colore della traccia, rosso dopo il
+  Mixer, verde acqua dopo uno Speaker.
+  - **Speaker (verde acqua) ed Esporta (verde):** si sente quello che arriva a uno Speaker non
+    muto; ogni Esporta esporta quello che arriva a lui, con una tendina per scegliere Audio,
+    Video, Immagine o MIDI. Si possono avere più Speaker ed Esporta (Maiusc+D). Uno Speaker ha
+    ingressi senza limite e un'uscita verso Esporta o altri nodi; mettendolo in muto si spengono i
+    cavi e i nodi che lo alimentano e quelli che ne escono (comodo dal vivo).
+  - **Mixer (rosso):** una riga per ingresso con muto, volume e pan sotto una tendina, e
+    un'uscita per ogni riga oltre al Mix. Tutto quello che non arriva a uno Speaker o a un
+    Esporta resta in grigio.
+  - **Le tracce** (anche il Beat) non hanno più l'etichetta del tipo; volume e pan stanno sotto
+    una tendina nel nodo.
+  - **Numeri come in Blender:** si trascina a destra o a sinistra per cambiarli (Maiusc: fine),
+    un tocco apre un tastierino per scriverli.
+  - **Strumenti in basso a sinistra:** Seleziona (V), Selezione a riquadro (B, anche con le
+    dita), Taglia i cavi (K, o Ctrl + tasto destro trascinato) e Fascetta (J, o Maiusc + tasto
+    destro): una linea sopra più cavi li lega, e da lì corrono paralleli. La fascetta si sposta
+    come un nodo.
+  - Nuova icona della Scrivania (due nodi che si uniscono in uno) e il pulsante della tastiera
+    anche qui. Sulla Scrivania i tasti del computer restano ai comandi di Blender.
+  - Le tracce nuove entrano da sole nel primo Mixer. I progetti vecchi ricevono Mixer › Speaker
+    › Esporta con tutte le tracce collegate, quindi suonano come prima.
 
 - **La tastiera sale dal basso a ogni cambio di scheda** (anche tornando su Tracce, dove prima
   compariva già ferma) e scende insieme alla pagina quando passi a Disegna, Beat o Esporta.

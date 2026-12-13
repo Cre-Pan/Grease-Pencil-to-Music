@@ -227,7 +227,7 @@ test("Scrivania: nodes move, open, mute, collapse, duplicate and delete with Ble
   const errors = await openApp(page, true);
   const ids = await page.evaluate(() => deskNodes.map(n => n.id));
   expect(ids).toContain("mixer"); expect(ids).toContain("export");
-  expect(ids.length).toBe(await page.evaluate(() => state.layers.length + state.beats.length + state.audio.length + 2));
+  expect(ids.length).toBe(await page.evaluate(() => state.layers.length + state.beats.length + state.audio.length + 3));  // + Mixer, Speaker, Esporta
   // drag a node by its head: it moves, and Ctrl+Z puts it back
   const id = await page.evaluate(() => state.layers[0].id), head = page.locator(`.dnode[data-id="${id}"] .dn-head`);
   const p0 = await page.evaluate(id => ({ ...state.desk.nodes[id] }), id), b = await head.boundingBox();
@@ -270,6 +270,63 @@ test("Scrivania: nodes move, open, mute, collapse, duplicate and delete with Ble
   // the places are saved with the project
   const s = await page.evaluate(() => sanitize(JSON.parse(JSON.stringify(state))).desk.nodes);
   expect(Object.keys(s)).toEqual(expect.arrayContaining(ids));
+  expect(errors).toEqual([]);
+});
+
+test("Scrivania wires: Speakers are heard, Esporta exports what reaches it, sliders, cut and tie", async ({ page }) => {
+  const errors = await openApp(page, true);
+  const tracks = await page.evaluate(() => trackRows().map(r => r.id));
+  expect(await page.evaluate(() => [...deskRoutes(null).keys()].sort())).toEqual([...tracks].sort());
+  // a muted Speaker: nothing is heard, and what it fed (Esporta) gets nothing either
+  await page.click(".dnode[data-id=speaker] .dn-head .dn-mute");
+  expect(await page.evaluate(() => deskRoutes(null).size)).toBe(0);
+  expect(await page.evaluate(() => deskRoutes(deskExportTarget()).size)).toBe(0);
+  expect(await page.locator(".dnode[data-id=export].dead").count()).toBe(1);
+  await page.click(".dnode[data-id=speaker] .dn-head .dn-mute");
+  expect(await page.evaluate(() => deskRoutes(null).size)).toBe(tracks.length);
+  // a second Esporta, and the beat wired into it from its socket: it exports the beat alone
+  const beat = await page.evaluate(() => state.beats[0].id);
+  const ex2 = await page.evaluate(() => { deskAdd("export", [1400, 700]); deskFit(deskNodes, true); return state.desk.extra[state.desk.extra.length - 1].id; });
+  const mid = async sel => { const r = await page.locator(sel).boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2]; };
+  const a = await mid(`.dnode[data-id="${beat}"] [data-sock="out:o"]`), t = await mid(`.dnode[data-id="${ex2}"] [data-sock="in:new"]`);
+  await page.mouse.move(...a); await page.mouse.down(); await page.mouse.move(t[0] - 20, t[1], { steps: 8 }); await page.mouse.move(...t); await page.mouse.up();
+  expect(await page.evaluate(id => [...deskRoutes(id).keys()], ex2)).toEqual([beat]);
+  expect(await page.evaluate(id => { state.desk.last = id; return deskExportTarget(); }, ex2)).toBe(ex2);
+  expect(await page.evaluate(id => allNotes(true, deskRoutes(id)).every(n => n.layer === state.beats[0].id), ex2)).toBe(true);
+  // a Mixer row: its volume dragged as in Blender, its pan typed on the keypad
+  const row = await page.evaluate(() => state.desk.links.find(l => l.to === "mixer").id);
+  await page.locator(".dnode[data-id=mixer] .dn-port.in .dn-chev").first().click();
+  const sl = await page.locator(".dnode[data-id=mixer] .num").first().boundingBox();
+  await page.mouse.move(sl.x + sl.width - 10, sl.y + 10); await page.mouse.down(); await page.mouse.move(sl.x + sl.width / 2, sl.y + 10, { steps: 6 }); await page.mouse.up();
+  const vol = await page.evaluate(id => state.desk.links.find(l => l.id === id).vol, row);
+  expect(vol).toBeGreaterThan(0.15); expect(vol).toBeLessThan(0.6);  // half the slider: half of 0..150%
+  await page.locator(".dnode[data-id=mixer] .num").nth(1).click();
+  await expect(page.locator(".num-pad")).toBeVisible();
+  await page.keyboard.type("-25"); await page.keyboard.press("Enter");
+  expect(await page.evaluate(id => state.desk.links.find(l => l.id === id).pan, row)).toBeCloseTo(-0.25, 5);
+  // Ctrl + right drag cuts the wire into the Speaker; Ctrl+Z puts it back
+  const sp = await mid(".dnode[data-id=speaker] .dn-port.in:not(.empty)"), sx = (await page.locator(".dnode[data-id=speaker]").boundingBox()).x - 18;
+  await page.keyboard.down("Control");
+  await page.mouse.move(sx, sp[1] - 20); await page.mouse.down({ button: "right" }); await page.mouse.move(sx, sp[1] + 20, { steps: 6 }); await page.mouse.up({ button: "right" });
+  await page.keyboard.up("Control");
+  expect(await page.evaluate(() => state.desk.links.filter(l => l.to === "speaker").length)).toBe(0);
+  expect(await page.evaluate(() => deskRoutes(null).size)).toBe(0);
+  await page.keyboard.press("Control+z");
+  expect(await page.evaluate(() => state.desk.links.filter(l => l.to === "speaker").length)).toBe(1);
+  // the tie tool: a line across the wires into the Mixer gathers them
+  await page.click("#deskCap [data-dtool=tie]");
+  const mx = await page.locator(".dnode[data-id=mixer]").boundingBox(), rows = page.locator(".dnode[data-id=mixer] .dn-port.in:not(.empty)");
+  const y0 = (await rows.first().boundingBox()).y - 6, y1 = (await rows.last().boundingBox()).y + 30;
+  await page.mouse.move(mx.x - 16, y0); await page.mouse.down(); await page.mouse.move(mx.x - 16, y1, { steps: 8 }); await page.mouse.up();
+  await page.click("#deskCap [data-dtool=select]");
+  expect(await page.evaluate(() => state.desk.ties.length)).toBe(1);
+  expect(await page.evaluate(() => state.desk.links.filter(l => (l.via || []).length).length)).toBeGreaterThan(1);
+  expect(await page.evaluate(() => deskRoutes(null).size)).toBe(tracks.length);  // a tie changes nothing you hear
+  // all of it is saved with the project
+  const saved = await page.evaluate(() => sanitize(JSON.parse(JSON.stringify(state))).desk);
+  expect(saved.links.length).toBe(await page.evaluate(() => state.desk.links.length));
+  expect(saved.ties.length).toBe(1);
+  expect(await invariants(page)).toEqual([]);
   expect(errors).toEqual([]);
 });
 

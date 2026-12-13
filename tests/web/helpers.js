@@ -64,7 +64,7 @@ function invariants(page) {
     if (shown.length !== 1 || shown[0] !== ui.view) out.push(`sections shown: ${shown} (ui.view ${ui.view})`);
     if (document.querySelector("#crumbDesk").classList.contains("on") !== (ui.view === "desk")) out.push(`the path at the top says ${ui.view === "desk" ? "a node" : "Scrivania"} (ui.view ${ui.view})`);
     if (ui.view !== "desk" && !document.querySelector("#crumbName").textContent) out.push("the path at the top has no node name");
-    const dn = state.desk && state.desk.nodes, live = new Set([...state.layers.map(l => l.id), ...state.beats.map(b => b.id), ...state.audio.map(a => a.id), "mixer", "export"]);
+    const dn = state.desk && state.desk.nodes, live = new Set([...state.layers.map(l => l.id), ...state.beats.map(b => b.id), ...state.audio.map(a => a.id), ...((state.desk && state.desk.extra) || []).map(x => x.id), ...((state.desk && state.desk.ties) || [])]);
     if (dn) for (const [id, p] of Object.entries(dn)) if (live.has(id) && "x" in p && !(Number.isFinite(p.x) && Number.isFinite(p.y))) out.push(`node ${id} has no place`);
     for (const el of document.querySelectorAll(".popover")) {
       if (el.hidden || el.closest("[hidden]")) continue;
