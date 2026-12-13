@@ -179,6 +179,31 @@ test("recording from the keyboard in Tracce", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("the keyboard grip: never out of the window, one track always left above", async ({ page }) => {
+  const errors = await openApp(page);
+  await page.click("#tabTracks");
+  await page.waitForTimeout(500);
+  const g = await page.locator("#kbGrip").boundingBox();
+  await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
+  await page.mouse.down();
+  for (let y = g.y; y > -300; y -= 30) await page.mouse.move(g.x + g.width / 2, y);
+  await page.mouse.up();
+  const check = () => page.evaluate(() => {
+    const dock = document.querySelector("#kbdDock").getBoundingClientRect(), card = document.querySelector(".tracks-card").getBoundingClientRect();
+    return { inside: dock.top >= 0 && dock.bottom <= innerHeight, room: card.height };
+  });
+  let r = await check();
+  expect(r.inside).toBe(true);
+  expect(r.room).toBeGreaterThanOrEqual(96);  // the ruler and one track
+  const vp = page.viewportSize();
+  await page.setViewportSize({ width: vp.width, height: Math.round(vp.height * 0.7) });  // a smaller window: the keys shrink with it
+  await page.waitForTimeout(300);
+  r = await check();
+  expect(r.inside).toBe(true);
+  expect(r.room).toBeGreaterThanOrEqual(96);
+  expect(errors).toEqual([]);
+});
+
 for (const [kind, ext] of [["audio", ".wav"], ["png", ".png"], ["video", ".mp4"]]) {
   test(`export ${kind}`, async ({ page }) => {
     test.setTimeout(120_000);

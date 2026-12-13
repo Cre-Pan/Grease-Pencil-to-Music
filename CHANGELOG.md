@@ -4,6 +4,19 @@
 
 Allineata all'add-on 0.2.0.
 
+- **La tastiera sale dal basso a ogni cambio di scheda** (anche tornando su Tracce, dove prima
+  compariva già ferma) e scende insieme alla pagina quando passi a Disegna, Beat o Esporta.
+- **Tirata fino in cima, la tastiera lascia sempre il righello e almeno una traccia** (in Modifica
+  MIDI lo stesso spazio di note). Prima poteva coprire tutto e, soprattutto su due righe, uscire
+  dalla finestra: ora non supera mai lo spazio disponibile e si riduce se la finestra si
+  rimpicciolisce.
+- **Il pulsante della tastiera è un'isola in basso**, accanto a Tempo e Durata (sui telefoni
+  accanto al metronomo), ed è blu quando la tastiera è su. Tocco: mostra o nasconde; tenuto
+  premuto: impostazioni.
+- **Barre di scorrimento sottili** con mouse e trackpad (Windows, Chrome): stanno dentro gli
+  angoli arrotondati di Preferenze, menu e pannelli invece di uscirne.
+- Pulizia: tolti stili e funzioni non più usati (vecchia testata del Beat, griglie e pulsanti
+  rimasti dalle versioni precedenti).
 - **Più veloce con progetti lunghi e pieni**: dopo un tratto si sente subito anche con tante
   tracce e molte battute. Prima, oltre poche tracce lunghe, ogni modifica faceva ricalcolare il
   suono di tutti i livelli (in un progetto di prova da 16 battute e 10 livelli: 16,6 s dopo

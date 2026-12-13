@@ -143,7 +143,6 @@ canvas { display: block; }
 .top-left .cap, .top-right .cap { position: static; }
 /* No room beside the sections: the right islands stack down the right edge. */
 .top-right.stacked { top: calc(var(--top) + 54px); flex-direction: column; align-items: flex-end; }
-.top-right.stacked .cap-tools { flex-direction: column; border-radius: 26px; }
 .top-right.stacked .ib.wide { width: 44px; padding: 0; justify-content: center; }
 .top-right.stacked .ib.wide span { display: none; }
 #app.right-stacked .midi-view { --pr: 76px; }
@@ -152,8 +151,8 @@ canvas { display: block; }
 .cap-sections { top: var(--top); left: 50%; transform: translateX(-50%); }
 /* The islands along the top edge are all one height, their contents centred: the row reads as one line. */
 @media (min-width: 441px) {
-  .top-left > .cap, .cap-sections, .top-right > .cap:not(.cap-tools) { height: 52px; }
-  .top-right > .cap:not(.cap-tools):not(.cap-layers) { width: 52px; justify-content: center; }
+  .top-left > .cap, .cap-sections, .top-right > .cap { height: 52px; }
+  .top-right > .cap:not(.cap-layers) { width: 52px; justify-content: center; }
   .cap-sections .tabs { height: 100%; }
   .cap-sections .tab { height: 100%; padding-top: 0; padding-bottom: 0; }
 }
@@ -199,7 +198,7 @@ canvas { display: block; }
   flex: 0 0 auto; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: var(--fg);
   transition: background 0.2s var(--ease), transform 0.2s var(--spring), color 0.2s;
 }
-@media (hover: hover) { .ib:hover, .sbtn:hover, .inst:hover { background: var(--fill); } }
+@media (hover: hover) { .ib:hover, .inst:hover { background: var(--fill); } }
 .ib:active { transform: scale(1.1); background: var(--fill-2); }
 .ib[aria-pressed="true"] { color: var(--blue); background: var(--fill); }
 #btnRollRec[aria-pressed="true"] { color: var(--red); }
@@ -334,7 +333,6 @@ canvas { display: block; }
 /* a value that changes on its own (CTRL: the eraser's size) slides there; under the finger it follows at once */
 .vslider.held .vthumb { transition: transform 0.2s var(--spring); }
 .vslider:active .vthumb { transform: translate(-50%, 50%) scale(1.08); }
-.side-sep { width: 22px; height: 0.5px; background: var(--sep); }
 /* The button in the middle of the bar (like Procreate's modify button): hold it for the eraser
    (with the eraser: the lasso eraser); pull it towards the board, then up or down, to move the bar. */
 .side-ctrl {
@@ -355,10 +353,6 @@ canvas { display: block; }
 .side-ur:active { transform: scale(1.12); background: var(--fill); }
 .side-ur:disabled { opacity: 0.3; transform: none; background: none; }
 .side-ctrl.moving::after { background: var(--fg-2); }
-.sbtn { width: 44px; height: 40px; border-radius: 12px; display: grid; place-items: center; transition: transform 0.2s var(--spring); }
-.sbtn:active { transform: scale(0.88); }
-.sbtn:disabled { opacity: 0.28; cursor: default; background: none; transform: none; }
-.sbtn svg { width: 21px; height: 21px; }
 .bubble {
   position: absolute; z-index: 9; padding: 7px 12px; border-radius: 12px; font-size: 13px; font-weight: 600;
   font-variant-numeric: tabular-nums; background: var(--pop); color: var(--fg); box-shadow: var(--shadow); pointer-events: none; white-space: nowrap;
@@ -371,6 +365,17 @@ canvas { display: block; }
   box-shadow: var(--shadow-lg); border: 1px solid var(--rim); transform-origin: var(--origin, top center);
 }
 [hidden] { display: none !important; }
+/* Scroll bars (Windows, mice): thin, on a clear track that stops short of the rounded corners,
+   so they never stick out of a window as the square system ones do. Touch screens keep theirs. */
+@media (pointer: fine) {
+  ::-webkit-scrollbar { width: 12px; height: 12px; background: transparent; }
+  ::-webkit-scrollbar-track { background: transparent; margin: var(--sb-inset, 10px); }
+  ::-webkit-scrollbar-thumb { border: 3.5px solid transparent; border-radius: 99px; background: color-mix(in srgb, var(--fg) 26%, transparent) padding-box; min-height: 36px; }
+  ::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--fg) 42%, transparent); }
+  ::-webkit-scrollbar-corner, ::-webkit-scrollbar-button { display: none; background: transparent; }
+  .popover, .sheet-nav, .sheet-body, .help-card { --sb-inset: 26px; }
+}
+@supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--fg) 30%, transparent) transparent; } }
 .popover:not([hidden]) { animation: pop-in 0.36s var(--spring) both; }
 @keyframes pop-in { from { opacity: 0; transform: scale(0.9) translateY(-6px); } to { opacity: 1; transform: none; } }
 .pop-head { display: flex; align-items: center; justify-content: space-between; margin: 2px 4px 12px; }
@@ -526,7 +531,6 @@ input[type="range"]:active::-webkit-slider-thumb {
 .mini-range .pick .chev { width: 14px; height: 14px; color: var(--fg-2); flex: 0 0 auto; transform: none; }
 .menu-item:disabled { opacity: 0.38; }
 .menu-item:active:not(:disabled) { background: var(--fill-2); }
-.layer-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .mini-btn { padding: 10px 4px; border-radius: 12px; background: var(--fill); font-size: 13px; font-weight: 600; transition: transform 0.2s var(--spring); }
 .mini-btn:active { transform: scale(0.94); }
 .mini-btn.danger { color: var(--red); }
@@ -555,12 +559,6 @@ input[type="range"]:active::-webkit-slider-thumb {
 .mode-arrows { display: grid; height: 100%; border-left: 0.5px solid var(--sep); }
 .mode-arrows button { width: 38px; display: grid; place-items: center; color: var(--fg-2); }
 .mode-arrows button svg { width: 16px; height: 16px; }
-.mode-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; padding: 3px; border-radius: 14px; background: var(--fill); }
-.mode-grid button { display: grid; justify-items: center; gap: 2px; padding: 7px 2px 6px; border-radius: 11px; color: var(--fg-2); transition: background 0.2s, color 0.2s; }
-.mode-grid button svg { width: 24px; height: 24px; }
-.mode-grid button b { font-size: 12px; font-weight: 750; }
-.mode-grid button small { font-size: 9.5px; line-height: 1.15; text-align: center; }
-.mode-grid button[aria-pressed="true"] { background: var(--pop); color: var(--blue); box-shadow: var(--shadow); }
 .help b { color: var(--fg); font-weight: 650; }
 .dots { display: inline-flex; gap: 3px; }
 .dots i { width: 9px; height: 9px; border-radius: 50%; display: block; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35); }
@@ -635,7 +633,6 @@ input[type="range"]:active::-webkit-slider-thumb {
 .mod-flag svg { width: 14px; height: 14px; }
 
 /* Instruments */
-.inst-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .inst { display: grid; justify-items: center; gap: 7px; padding: 10px 2px 9px; border-radius: 16px; font-size: 12.5px; transition: background 0.2s, transform 0.2s var(--spring); }
 .inst:active { transform: scale(0.94); }
 .inst[aria-pressed="true"] { background: var(--fill); box-shadow: inset 0 0 0 2px var(--blue); }
@@ -681,7 +678,6 @@ input[type="range"]:active::-webkit-slider-thumb {
 #popInst .swatch.drum { border-radius: 9px; }
 #popInst .swatch svg { width: 17px; height: 17px; }
 #popInst .swatch.rec-dot::after { width: 12px; height: 12px; }
-.inst-empty { grid-column: 1 / -1; font-size: 13px; color: var(--fg-2); padding: 2px 6px; line-height: 1.4; }
 
 /* Sound sheet (record or import a custom sound) */
 .rec-center { display: grid; place-items: center; padding: 10px 0 4px; }
@@ -725,13 +721,7 @@ label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; point
 /* Short pages sit in the middle of the space between the islands; long ones scroll from the top. */
 .scroll-view { display: flex; flex-direction: column; }
 .scroll-view > .wrap { margin: auto; width: 100%; }
-.beat-head { padding: 16px 18px; display: grid; gap: 14px; }
-.beat-head-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.beat-head h2 { font-size: 28px; font-weight: 700; letter-spacing: -0.025em; }
-.beat-title { display: flex; align-items: center; gap: 12px; }
-.beat-title label { cursor: pointer; }
 .seg button.playing::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: var(--green); vertical-align: middle; }
-.beat-head h2 small { font-size: 15px; color: var(--fg-2); font-weight: 500; letter-spacing: -0.01em; margin-left: 8px; }
 .presets { display: flex; gap: 8px; flex-wrap: wrap; }
 .chip {
   padding: 8px 14px; border-radius: 999px; background: var(--fill); font-size: 14px; font-weight: 600;
@@ -739,7 +729,6 @@ label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; point
 }
 .chip:active { transform: scale(0.94); }
 .chip[aria-pressed="true"] { background: var(--fg); color: var(--paper); }
-.beat-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 6px 18px; align-items: center; }
 .ctl { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; font-size: 14px; min-width: 0; }
 .ctl .v { color: var(--fg-2); font-variant-numeric: tabular-nums; font-size: 13px; min-width: 38px; text-align: right; }
 .help-overlay.wave-overlay { z-index: 24; }
@@ -762,8 +751,6 @@ label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; point
 .wave-tools { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; font-size: 14px; }
 .wave-tools .title-input { flex: 1 1 160px; min-width: 0; font-size: 20px; }
 .wave-stage { position: relative; }
-.wave-help { margin: 0; padding: 12px 16px 12px 34px; border-radius: 16px; background: var(--fill); display: grid; gap: 8px; font-size: 14px; line-height: 1.45; color: var(--fg-2); }
-.wave-help b { color: var(--fg); }
 #waveCanvas { display: block; width: 100%; height: min(38vh, 380px); border-radius: 18px; background: var(--fill); touch-action: none; cursor: crosshair; }
 #waveScope { display: block; width: 100%; height: 96px; border-radius: 14px; background: var(--fill); }
 .wave-side { position: absolute; left: 14px; font-size: 12px; font-weight: 650; letter-spacing: 0.02em; pointer-events: none; }
@@ -882,7 +869,6 @@ label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; point
 .trk-ruler-head .seg button { font-size: 11.5px; padding: 0 4px; }
 .trk-head { touch-action: pan-y; height: 66px; padding: 7px 8px 6px 12px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-rows: auto auto; align-items: center; gap: 2px 8px; }
 .trk-head:nth-child(odd) { background: var(--row-black); }
-.trk-head.trk-layer { cursor: pointer; }
 .trk-head.active .trk-name { color: var(--blue); }
 .trk-head.off .trk-main, .trk-head.off .trk-dot { opacity: 0.4; }
 .trk-dot { width: 12px; height: 12px; border-radius: 50%; }
@@ -894,7 +880,6 @@ label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; point
 .trk-head .lbtn svg { width: 18px; height: 18px; }
 .trk-head .trk-mute[aria-pressed="true"] { color: var(--red); }
 .trk-head .trk-solo[aria-pressed="true"] { color: var(--blue); }
-.trk-head.trk-layer { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .trk-add { display: block; width: calc(100% - 16px); margin: 8px; padding: 9px 12px; border-radius: 12px; background: var(--fill); font-weight: 600; font-size: 14px; color: var(--blue); text-align: left; }
 .trk-head { padding-left: calc(12px + var(--mw)); transition: padding-left 0.28s var(--ease), background 0.2s, transform 0.18s var(--ease); }
 .trk-mix { position: absolute; left: 10px; top: 6px; bottom: 6px; width: calc(var(--mw) - 22px); display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; align-items: center; gap: 2px 6px; font-size: 10.5px; color: var(--fg-2); opacity: 0; pointer-events: none; transition: opacity 0.2s; }
@@ -936,17 +921,16 @@ label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; point
 }
 .midi-view > .kbd-dock .keys-card, .tracks-view > .kbd-dock .keys-card { box-shadow: var(--shadow-lg); }
 .kbd-dock.folded { transform: translateY(calc(100% + var(--pb))); opacity: 0; pointer-events: none; }
-/* The keyboard button: a round floating button on the bottom right of the page, just above the
-   keyboard (it follows it up and down). A tap hides or shows the keyboard, a hold opens its settings. */
-.kbd-call {
-  position: absolute; z-index: 6; right: calc(var(--pr) + 12px); bottom: calc(var(--pb) + var(--kbdh, 0px) + 14px);
-  width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: var(--fg); touch-action: none;
-  transition: transform 0.25s var(--spring), background 0.2s;
-}
+/* The keyboard button: an island at the bottom, just left of tempo and length (its width in
+   --timew), as the metronome on the other side. A tap hides or shows the keyboard (blue while it
+   is up), a hold opens its settings. */
+#kbdCallCap { bottom: var(--bot); right: calc(max(16px, env(safe-area-inset-right, 0px)) + var(--timew, 140px) + 10px); }
+@media (max-width: 760px) { #kbdCallCap { bottom: calc(var(--bot) + 68px); } }
+@media (max-width: 520px) { #kbdCallCap { right: calc(max(16px, env(safe-area-inset-right, 0px)) + 62px); } }  /* phones: left of the metronome */
+.kbd-call { touch-action: none; }
 .kbd-call svg { width: 22px; height: 22px; }
 .kbd-call.holding { transform: scale(0.92); }
 .kbd-call[aria-expanded="true"] { background: var(--fill-2); }
-.kbd-call[hidden] { display: none; }
 .kbd-dock[hidden] { display: none; }
 .edit-bar { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .edit-bar .seg { width: 250px; flex: 0 0 auto; }
@@ -959,7 +943,6 @@ label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; point
 .edit-name { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px 6px 8px; border-radius: 999px; background: var(--fill); font-weight: 600; font-size: 14px; min-width: 0; }
 .edit-name i { width: 14px; height: 14px; border-radius: 50%; flex: 0 0 auto; }
 .edit-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.kbd-dock.folded .midi-bar { display: none; }
 /* No bar above the keys: the octave is in the keyboard's settings (the gear on the top right of
    its card, beside the grip), the Sostenuto is a key of its own beside the keys (ui.kbSustain). */
 .kbd-dock .midi-bar { display: none; }
@@ -986,15 +969,13 @@ label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; point
 .midi-bar .status:empty { flex: 1 1 0; min-width: 0; }
 @media (max-width: 520px) { .kbd-set-btn span { display: none; } .kbd-set-btn { padding: 0 12px; } }
 .midi-bar .grow { flex: 1 1 160px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }  /* a long status no longer pushes Importa MIDI onto a second line */
-.inst-chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px 6px 6px; border-radius: 999px; background: var(--fill); font-weight: 600; font-size: 14px; }
-.inst-chip i { width: 26px; height: 26px; border-radius: 50%; display: block; }
 .rec { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: var(--fill); font-weight: 600; font-size: 14px; }
 .rec i { width: 12px; height: 12px; border-radius: 50%; background: var(--red); display: block; }
 .rec[aria-pressed="true"] { background: var(--red); color: var(--on-tint); }
 .rec[aria-pressed="true"] i { background: var(--on-tint); animation: blink 1s steps(2) infinite; }
 @keyframes blink { 50% { opacity: 0.3; } }
 .status { font-size: 13px; color: var(--fg-2); }
-.keys-card { position: relative; height: 168px; padding: 10px; }
+.keys-card { position: relative; --kbh-def: 168px; height: var(--kbh-def); padding: 10px; }
 .keys-card.sliding { transition: height 0.32s var(--ease), padding 0.32s var(--ease); }
 /* Drag the grip on top of the keyboard up for taller keys, down for shorter. */
 /* Above the keyboard only the grip, a bar close to its edge (the page above comes down to it), and
@@ -1246,7 +1227,6 @@ input.title-input { font-size: 26px !important; font-weight: 700; letter-spacing
 .chip.icon { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; }
 .chip.icon svg { width: 18px; height: 18px; }
 .snap-chip { display: inline-flex; align-items: center; gap: 6px; } .snap-chip svg { width: 17px; height: 17px; }
-.sel-count { padding: 0 8px 0 12px; font-size: 14px; font-weight: 600; color: var(--fg-2); white-space: nowrap; }
 .chip.danger { color: var(--red); }
 .zoom-pill svg { width: 13px; height: 13px; flex: 0 0 auto; }
 .zoom-pill i { width: 8px; }
@@ -1265,24 +1245,24 @@ input.title-input { font-size: 26px !important; font-weight: 700; letter-spacing
    elements with a shadow around them keep it by painting their fill in a ::before that is cut instead. */
 .popover { --sq: 44px; } .card, .help-card { --sq: 40px; }
 .ctx-menu, .video-win, .gal-tile, .gal-slot, .ex-preview, #waveCanvas, .tap-btn, .btn.ex-big { --sq: 26px; }
-.group, .isle, .layer, .layer-row, .swipe, .inst, .layer-menu, .help-item, .wave-help, .seg.ex-seg { --sq: 22px; }
+.group, .isle, .layer, .layer-row, .swipe, .inst, .layer-menu, .help-item, .seg.ex-seg { --sq: 22px; }
 /* concentric: a surface inside a window keeps the window's corner minus the gap between them */
 .popover .group, .popover .layer-menu, .popover .brush { --sq: 21px; }
 .float-win .group, .float-win .layer-menu { --sq: 18px; }
-.mode-grid, .mode-wheel, .mod, .brush, #wave, #waveScope, #recWave, #pressCurve, .clock { --sq: 20px; }
+.mode-wheel, .mod, .brush, #wave, #waveScope, #recWave, #pressCurve, .clock { --sq: 20px; }
 .btn, .beat-name { --sq: 22px; }
-.pad, .seg.ex-seg button, .mode-grid button { --sq: 17px; }
-.mini-btn, .menu-item, .doc-input, .gal-search, .num-edit input, .side-ur, .sbtn, .side-ctrl, .vid-preview, .doc-name, .gal-crumbs button,
+.pad, .seg.ex-seg button { --sq: 17px; }
+.mini-btn, .menu-item, .doc-input, .gal-search, .num-edit input, .side-ur, .side-ctrl, .vid-preview, .doc-name, .gal-crumbs button,
 select, input[type="text"], #popInst .inst { --sq: 17px; }
 .swatch.drum, .fam-tab, .text-in { --sq: 14px; }
 .thumb, .gal-name input, .gal-item.folder .gal-mini, .side-ctrl::after { --sq: 11px; }
 .ex-preview .vid-preview { --sq: 14px; }
 @supports (corner-shape: squircle) {
   .popover, .card, .help-card, .ctx-menu, .video-win, .gal-tile, .gal-slot, .ex-preview, #waveCanvas, .tap-btn, .btn.ex-big,
-  .group, .isle, .layer, .layer-row, .swipe, .inst, .layer-menu, .help-item, .wave-help, .seg.ex-seg,
-  .mode-grid, .mode-wheel, .mod, .brush, #wave, #waveScope, #recWave, #pressCurve, .clock,
-  .btn, .beat-name, .pad, .seg.ex-seg button, .mode-grid button,
-  .mini-btn, .menu-item:not(.menu-item + .menu-item), .doc-input, .gal-search, .num-edit input, .side-ur, .sbtn, .side-ctrl, .vid-preview, .doc-name, .gal-crumbs button,
+  .group, .isle, .layer, .layer-row, .swipe, .inst, .layer-menu, .help-item, .seg.ex-seg,
+  .mode-wheel, .mod, .brush, #wave, #waveScope, #recWave, #pressCurve, .clock,
+  .btn, .beat-name, .pad, .seg.ex-seg button,
+  .mini-btn, .menu-item:not(.menu-item + .menu-item), .doc-input, .gal-search, .num-edit input, .side-ur, .side-ctrl, .vid-preview, .doc-name, .gal-crumbs button,
   select, input[type="text"], #popInst .inst, .swatch.drum, .fam-tab, .text-in, .thumb, .gal-name input, .gal-item.folder .gal-mini, .side-ctrl::after {
     corner-shape: squircle; border-radius: var(--sq);
   }
@@ -1294,15 +1274,15 @@ select, input[type="text"], #popInst .inst { --sq: 17px; }
 }
 @supports not (corner-shape: squircle) {
   @supports (clip-path: shape(from 0 0, hline to 1px)) {
-    .group, .isle, .layer-row, .swipe, .layer-menu, .help-item, .wave-help, .mode-grid, .mode-wheel, .mod, .brush, #wave, #waveScope, #recWave,
-    #pressCurve, #waveCanvas, .ex-preview, .tap-btn, .mini-btn, .doc-input, .gal-search, .num-edit input, .side-ur, .sbtn, .text-in,
+    .group, .isle, .layer-row, .swipe, .layer-menu, .help-item, .mode-wheel, .mod, .brush, #wave, #waveScope, #recWave,
+    #pressCurve, #waveCanvas, .ex-preview, .tap-btn, .mini-btn, .doc-input, .gal-search, .num-edit input, .side-ur, .text-in,
     .vid-preview, .fam-tab, .swatch.drum, .beat-name, .thumb, .inst:not(.playing), select, input[type="text"], .gal-name input {
       border-radius: var(--sq); clip-path: shape(from var(--sq) 0, hline to calc(100% - var(--sq)), curve to 100% var(--sq) with calc(100% - var(--sq) * 0.09) 0 / 100% calc(var(--sq) * 0.09), vline to calc(100% - var(--sq)), curve to calc(100% - var(--sq)) 100% with 100% calc(100% - var(--sq) * 0.09) / calc(100% - var(--sq) * 0.09) 100%, hline to var(--sq), curve to 0 calc(100% - var(--sq)) with calc(var(--sq) * 0.09) 100% / 0 calc(100% - var(--sq) * 0.09), vline to var(--sq), curve to var(--sq) 0 with 0 calc(var(--sq) * 0.09) / calc(var(--sq) * 0.09) 0, close);
     }
-    :is(.group, .isle, .mini-btn, .doc-input, .gal-search, .side-ur, .sbtn, .text-in, .tap-btn, .fam-tab, .beat-name, .inst, select, input[type="text"]):focus-visible { clip-path: none; }
+    :is(.group, .isle, .mini-btn, .doc-input, .gal-search, .side-ur, .text-in, .tap-btn, .fam-tab, .beat-name, .inst, select, input[type="text"]):focus-visible { clip-path: none; }
     /* with a shadow around: the fill is cut, the shadow (soft, wider than the corner) stays */
-    .card:not(.beat-grid):not(.keys-card), .seg.ex-seg, .btn.ex-big { position: relative; isolation: isolate; border-radius: var(--sq); background: none; }
-    .card:not(.beat-grid):not(.keys-card)::before, .seg.ex-seg::before, .btn.ex-big::before {
+    .card:not(.keys-card), .seg.ex-seg, .btn.ex-big { position: relative; isolation: isolate; border-radius: var(--sq); background: none; }
+    .card:not(.keys-card)::before, .seg.ex-seg::before, .btn.ex-big::before {
       content: ""; position: absolute; z-index: -1; inset: 0; pointer-events: none; background: var(--card); clip-path: shape(from var(--sq) 0, hline to calc(100% - var(--sq)), curve to 100% var(--sq) with calc(100% - var(--sq) * 0.09) 0 / 100% calc(var(--sq) * 0.09), vline to calc(100% - var(--sq)), curve to calc(100% - var(--sq)) 100% with 100% calc(100% - var(--sq) * 0.09) / calc(100% - var(--sq) * 0.09) 100%, hline to var(--sq), curve to 0 calc(100% - var(--sq)) with calc(var(--sq) * 0.09) 100% / 0 calc(100% - var(--sq) * 0.09), vline to var(--sq), curve to var(--sq) 0 with 0 calc(var(--sq) * 0.09) / calc(var(--sq) * 0.09) 0, close);
     }
     .btn.ex-big::before { background: var(--blue); }
@@ -1322,7 +1302,7 @@ select, input[type="text"], #popInst .inst { --sq: 17px; }
   .ex-split { grid-template-columns: minmax(0, 1fr); }
   .ex-preview { position: static; }
   #wave { height: 112px; }
-  .keys-card { height: 140px; }
+  .keys-card { --kbh-def: 140px; }
   .tempo span { min-width: 54px; }
   .clock { min-width: 52px; }
   .sel-bar { max-width: calc(100% - 24px); }
@@ -1333,7 +1313,6 @@ select, input[type="text"], #popInst .inst { --sq: 17px; }
   .tab[aria-selected="true"] { gap: 5px; }
   .tab[aria-selected="true"] .tl { max-width: 70px; opacity: 1; }
   .cap-left .ib, .cap-left .brand-btn { width: 40px; height: 40px; }  /* still circles */
-  .sel-count { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -7095,30 +7074,6 @@ function strokeShape(c, pts) {
   }
   c.fill("nonzero");
 }
-function strokeOutline(c, pts) {
-  const n = pts.length;
-  if (n === 1) { c.beginPath(); c.arc(pts[0][0], pts[0][1], pts[0][2], 0, Math.PI * 2); c.fill(); return; }
-  const L = [], R = [], ang = [];
-  for (let i = 0; i < n; i++) {
-    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
-    let dx = b[0] - a[0], dy = b[1] - a[1];
-    const len = Math.hypot(dx, dy) || 1; dx /= len; dy /= len;
-    const r = pts[i][2];
-    L.push([pts[i][0] - dy * r, pts[i][1] + dx * r]); R.push([pts[i][0] + dy * r, pts[i][1] - dx * r]); ang.push(Math.atan2(dy, dx));
-  }
-  const along = P => {
-    c.lineTo(P[0][0], P[0][1]);
-    for (let i = 1; i < P.length - 1; i++) c.quadraticCurveTo(P[i][0], P[i][1], (P[i][0] + P[i + 1][0]) / 2, (P[i][1] + P[i + 1][1]) / 2);
-    c.lineTo(P[P.length - 1][0], P[P.length - 1][1]);
-  };
-  c.beginPath();
-  c.moveTo(L[0][0], L[0][1]);
-  along(L);
-  c.arc(pts[n - 1][0], pts[n - 1][1], pts[n - 1][2], ang[n - 1] + Math.PI / 2, ang[n - 1] - Math.PI / 2, true);
-  along(R.reverse());
-  c.arc(pts[0][0], pts[0][1], pts[0][2], ang[0] - Math.PI / 2, ang[0] - 1.5 * Math.PI, true);
-  c.closePath(); c.fill();
-}
 function screenPoints(pts) {
   const rh = rowPx(), out = [];
   for (const q of pts) {
@@ -9677,7 +9632,6 @@ let rollLasso = null, rollDrag = null, rollHover = null, rollPaint = null, rollE
    one, and plays it when the pointer rests there. */
 let rollHoverNote = null, rollGhost = null, rollGhostWait = 0;
 const ROLL_EDGE = 10;
-const strokeById = id => state.strokes.find(st => st.id === id);
 const rollNotes = () => (loop.notes || []).filter(n => n.sid && n.layer === ui.editLayer && !isDrum(n.inst));
 const editLayer = () => state.layers.find(l => l.id === ui.editLayer);
 function noteRect(n, dt = 0, dp = 0) {
@@ -10523,11 +10477,33 @@ function placeKbd() {
   const dock = $("#kbdDock"), host = ui.view === "midi" ? $(".midi-view") : $(".tracks-view");
   if (dock.parentElement !== host) host.append(dock);
   if (!keysFolded()) {  // a new page: the keyboard rises from the bottom, the page above makes room as it comes
-    dock.classList.add("folded"); host.style.setProperty("--kbdh", "0px");
-    void dock.offsetHeight;  // start from below
-    buildKeys(); applyKbH(true);
-  } else applyKbH();
+    host.style.setProperty("--kbdh", "0px");
+    applyKbH(true); buildKeys(); slideKbd(true);
+  } else { slideKbd(); applyKbH(); }
   connectMidi();  // a MIDI keyboard is heard even with the keys on the glass folded away
+}
+/* The keyboard glides up from below the page (true) or back down out of it (false);
+   no argument: no glide, only what is left of one stopped. A Web Animation and not a CSS
+   transition, which does not run when the page it is on was hidden a moment before. */
+function slideKbd(up) {
+  const dock = $("#kbdDock");
+  for (const a of dock.getAnimations()) if (a.id === "kbdSlide") a.cancel();
+  if (up === undefined || dock.hidden) return;
+  const down = { transform: `translateY(${dock.offsetHeight + (parseFloat(getComputedStyle(dock).bottom) || 0)}px)`, opacity: 0 };
+  const shown = { transform: "none", opacity: 1 };
+  const opts = up ? { duration: 420, easing: "cubic-bezier(0.32, 0.72, 0, 1)" } : { duration: 200, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" };
+  dock.animate(up ? [down, shown] : [shown, down], opts).id = "kbdSlide";
+}
+/* The tallest the keys can be: the page above keeps at least the ruler and one track (in Modifica
+   MIDI as much room), and the keyboard stays inside the window whatever its size. */
+const KBD_ROOM = 30 + 66 + 2;
+function kbMax() {
+  const dock = $("#kbdDock"), view = dock.parentElement?.parentElement;
+  const card = $(ui.view === "midi" ? ".roll-card" : ".tracks-card");
+  if (!view || view.hidden || !card) return Infinity;
+  const floor = view.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(dock).bottom) || 0);
+  const above = parseFloat(getComputedStyle($(".keys-card")).marginTop) || 0;
+  return Math.max(96, Math.floor(floor - above - card.getBoundingClientRect().top - KBD_ROOM));
 }
 function kbdChanged() {  // the page above the keyboard gets the room that is left
   if (ui.view === "midi") drawRoll(true); else if (ui.view === "tracks") { trkDirty = true; drawTracks(true); }
@@ -10535,10 +10511,11 @@ function kbdChanged() {  // the page above the keyboard gets the room that is le
 function applyKbH(animate) {
   const card = $(".keys-card"), folded = keysFolded(), dock = $("#kbdDock");
   dock.classList.toggle("folded", folded);
-  card.style.height = ui.kbH > 0 ? ui.kbH + "px" : "";
+  const max = kbMax(), h = ui.kbH > 0 ? ui.kbH : folded ? 0 : parseFloat(getComputedStyle(card).getPropertyValue("--kbh-def")) || 168;
+  card.style.height = ui.kbH > 0 || h > max ? Math.min(h, max) + "px" : "";
   const host = dock.parentElement, call = $("#kbdCall");
-  if (call.parentElement !== host) host.append(call);
-  call.hidden = dock.hidden;
+  call.parentElement.hidden = !kbdView();
+  call.setAttribute("aria-pressed", String(!folded));
   call.setAttribute("aria-label", t(folded ? "Mostra la tastiera" : "Nascondi la tastiera"));
   const to = folded ? 0 : dock.offsetHeight - 12;  // the page above comes down to the grip
   if (!animate) { cancelAnimationFrame(kbdAnim); host.style.setProperty("--kbdh", to + "px"); return; }
@@ -10548,13 +10525,14 @@ function applyKbH(animate) {
   const step = now => {
     const k = Math.min(1, (now - t0) / D), e = 1 - Math.pow(1 - k, 3);
     host.style.setProperty("--kbdh", (from + (to - from) * e) + "px"); kbdChanged();
-    if (k < 1) kbdAnim = requestAnimationFrame(step);
+    kbdAnim = k < 1 ? requestAnimationFrame(step) : 0;
   };
   kbdAnim = requestAnimationFrame(step);
 }
 let kbdAnim = 0;
 {  // the tab that calls the keyboard up
-  const b = document.createElement("button"); b.id = "kbdCall"; b.className = "kbd-call glass"; b.hidden = true;
+  const cap = document.createElement("div"); cap.id = "kbdCallCap"; cap.className = "cap glass"; cap.hidden = true;
+  const b = document.createElement("button"); b.id = "kbdCall"; b.className = "ib kbd-call"; cap.append(b);
   b.setAttribute("aria-label", t("Mostra la tastiera"));
   b.title = t("Tocca per mostrare o nascondere la tastiera, tieni premuto per le sue impostazioni");
   b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5.5" width="19" height="13" rx="2.5"/><path d="M7.5 5.5v7M12 5.5v7M16.5 5.5v7"/></svg>';
@@ -10579,7 +10557,8 @@ let kbdAnim = 0;
   b.addEventListener("pointerup", end); b.addEventListener("pointercancel", end);
   b.addEventListener("contextmenu", e => { e.preventDefault(); clearTimeout(press?.timer); press = null; b.classList.remove("holding"); settings(); });  // right click: the settings
   b.addEventListener("click", e => { if (e.detail === 0) toggle(); });  // the keyboard (Enter, Space)
-  $("#app").append(b);
+  $("#app").append(cap);
+  new ResizeObserver(() => $("#app").style.setProperty("--timew", $("#timeCap").offsetWidth + "px")).observe($("#timeCap"));
 }
 {
   const grip = $("#kbGrip"); let g = null;
@@ -10591,9 +10570,7 @@ let kbdAnim = 0;
   grip.addEventListener("pointermove", e => {
     if (!g || e.pointerId !== g.id) return;
     /* up to the whole page (the bar above the keys included), down past the lowest to fold it away */
-    const host = $("#kbdDock").parentElement, bar = $(".kbd-dock .midi-bar");
-    const max = Math.max(160, host.getBoundingClientRect().height - 150 - (bar.offsetHeight || 0));
-    const want = g.h + (g.y - e.clientY);
+    const max = kbMax(), want = g.h + (g.y - e.clientY);
     const was = ui.kbH;
     ui.kbH = want < 60 ? -1 : Math.round(clamp(want, 96, max));
     applyKbH(); kbdChanged();
@@ -13462,7 +13439,7 @@ function showView(view, instant) {
     }
     el.classList.toggle("enter", on && !instant);
   }
-  $("#tools").hidden = $("#editCap").hidden = view !== "draw"; $("#midiCap").hidden = view !== "midi"; $("#trkCap").hidden = view !== "tracks";
+  $("#tools").hidden = $("#editCap").hidden = view !== "draw"; $("#midiCap").hidden = view !== "midi"; $("#trkCap").hidden = view !== "tracks"; $("#kbdCallCap").hidden = !kbdView(view);
   $("#modsCap").hidden = view !== "draw" && view !== "midi";  // the modifiers change the notes too: also in Modifica MIDI
   $("#btnRollRec").hidden = view === "export";  // Registra next to Play everywhere
   if (view !== "draw" && view !== "midi") showMods(false);
@@ -13479,6 +13456,7 @@ function showView(view, instant) {
   if (view === "draw") { applySideY(); layoutDraw(); }
   if (view === "beat") setBeatMode(ui.beatMode || "grid");
   if (kbdView(view)) placeKbd();
+  else if (kbdView(prev) && !instant && !keysFolded()) slideKbd(false);  // the keyboard goes down with the page it was on
   if (view === "midi") { syncRollBeat(); syncRollSnap(); syncEditBar(); syncRollTool(); drawRoll(true); if (loop.dirty || !loop.buffer) ensureLoop(); }
   if (view === "export") { drawWave(); syncExportImage(); if (loop.dirty || !loop.buffer) ensureLoop(); }
   if (view === "tracks") { trkDirty = true; drawTracks(true); syncTrackBar(); seg($("#segTrkSnap"), String(ui.trkSnap ?? 1), v => { ui.trkSnap = +v; saveSoon(); }); }
@@ -14508,7 +14486,6 @@ const FX_GROUPS = [
   ] },
 ];
 const FX_DEFS = FX_GROUPS.flatMap(g => g.fx);
-const fxNames = layer => FX_DEFS.filter(d => layer.fx && layer.fx[d.id]).map(d => d.name);
 function fxPanel(layer) {
   const box = document.createElement("div"); box.className = "mods fx-panel";
   const head = document.createElement("div"); head.className = "mods-head";
@@ -16227,7 +16204,7 @@ new ResizeObserver(() => {
   fitTabs();
   placeModsWin();
   if (ui.view === "draw") layoutDraw();
-  if (kbdView()) buildKeys();
+  if (kbdView()) { if (!kbdAnim) applyKbH(); buildKeys(); }  // a smaller window: the keyboard shrinks to stay inside it
   if (ui.view === "midi") drawRoll(true);
   if (ui.view === "tracks") drawTracks(true);
   if (ui.view === "export") drawWave();
