@@ -65,8 +65,25 @@ Allineata all'add-on 0.2.0.
     che oscilla da sinistra a destra, il filtro che si apre...). Anche nell'export.
   - **Teletrasporto (oro):** quello che entra in uno esce da tutti i Teletrasporti dello stesso
     canale (1-8), per portare i cavi lontano senza attraversare la scrivania.
-  - **Visualizzatore:** la forma d'onda di quello che gli arriva, il picco e l'RMS in dB, in
-    rosso dove satura.
+  - **Visualizzatore:** due barre a tacche (L e R), come accanto alla timeline di un montaggio
+    video: salgono e scendono con quello che suona, verdi, gialle da -6 dB, rosse sopra 0 dB, con
+    la tacca più alta che resta un momento; sotto, il picco del loop in rosso se satura.
+  - **Spettro:** le frequenze di quello che arriva, a tacche, dal grave all'acuto, mentre suona.
+  - **Cornice:** un riquadro dietro i nodi con titolo e colore (Rinomina, Colore), si allarga
+    dall'angolo e si porta dietro i nodi che contiene. Ctrl+J la crea attorno ai nodi scelti. Ha
+    una porta per lato: quello che entra da fuori a sinistra esce dentro; quello che arriva dentro
+    alla porta destra esce fuori.
+  - **Mix A/B (arancio):** come il nodo Mix di Blender, due ingressi A e B e il Fattore tra i due;
+    il Fattore si registra con Rec (la dissolvenza fatta a mano) e un nodo di valore può muoverlo.
+  - **Inviluppo (grigio):** il volume di quello che gli arriva diventa un valore per i pallini
+    grigi. Con Quantità sotto lo zero abbassa: il beat nell'Inviluppo e l'Inviluppo sul volume del
+    basso fanno il sidechain. Rilascio regola quanto in fretta torna su.
+  - **Nodi delle note (indaco):** tra una traccia disegnata e la sua uscita cambiano le note prima
+    che suonino, anche nell'export MIDI. Arpeggiatore (ordine su, giù, su e giù, caso; passo;
+    ottave; durata), Accordi (nella scala del progetto, maggiore, minore, sospeso, settima, quinta,
+    ottava), Quantizza (griglia e forza).
+  - L'Oscillatore ha più aria tra i cursori; in tutti i nodi quello che si modifica (numeri,
+    tendine) è più chiaro di quello che si guarda soltanto (anteprime, misuratori).
   - Ritocchi: lo Speaker ha un'icona da cassa (non si confonde più con il muto), gli ingressi
     liberi hanno il pallino grigio pieno, il Mixer non ripete il pallino prima del nome, il
     Filtro ha Tipo e Preset in due tendine, Esporta non si mette in muto.
