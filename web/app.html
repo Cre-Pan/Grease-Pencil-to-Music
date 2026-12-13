@@ -149,6 +149,25 @@ canvas { display: block; }
 #viewDesk > .kbd-dock .keys-card { box-shadow: var(--shadow-lg); }
 :is(#transport, #deskCap, #kbdCallCap, #timeCap) { transition: translate 0.42s var(--glide); }
 #app.desk-lift :is(#transport, #deskCap, #kbdCallCap, #timeCap) { translate: 0 calc(-1 * var(--desk-lift, 0px)); }
+/* Tab held: the pie menu, and everything else steps away until Tab is let go */
+.tab-pie { position: absolute; z-index: 40; width: 0; height: 0; pointer-events: none; }
+.tab-pie .pie-hub { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border-radius: 50%; background: var(--menu); border: 1px solid var(--rim); box-shadow: var(--shadow-lg); animation: pie-hub-in 0.2s var(--ease) both; }
+.tab-pie .pie-hub i { position: absolute; inset: 0; opacity: 0; transition: opacity 0.12s; }
+.tab-pie .pie-hub i::after { content: ""; position: absolute; right: -3px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: var(--blue); }
+.tab-pie.aimed .pie-hub i { opacity: 1; }
+.tab-pie .pie-name { position: absolute; left: 0; top: -48px; transform: translateX(-50%); white-space: nowrap; font-size: 12px; font-weight: 600; color: var(--fg-2); text-shadow: 0 1px 6px var(--ground, #000); }
+.tab-pie .pie-item { position: absolute; pointer-events: auto; translate: -50% -50%; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px 0 12px; border-radius: 20px; background: var(--menu); border: 1px solid var(--rim); box-shadow: var(--shadow-lg); font-size: 14px; font-weight: 600; color: var(--fg); white-space: nowrap; animation: pie-in 0.32s var(--spring) both; animation-delay: var(--d, 0ms); transition: background 0.12s, color 0.12s, scale 0.16s var(--spring); }
+.tab-pie .pie-item svg { width: 18px; height: 18px; flex: none; }
+.tab-pie .pie-item.on { color: var(--blue); }
+.tab-pie .pie-item.hot, .tab-pie .pie-item:hover { background: var(--blue); color: #fff; scale: 1.06; }
+.tab-pie.leaving { opacity: 0; transition: opacity 0.15s; }
+@keyframes pie-in { from { opacity: 0; left: 0; top: 0; scale: 0.6; } }
+@keyframes pie-hub-in { from { opacity: 0; scale: 0.5; } }
+#app.pie-hold :is(.kbd-dock, #deskDock, #sidebar, #topLeft, #topRight, .cap-sections, .cap-bl, #transport, #timeCap, #kbdCallCap, #tools, #editCap, #modsWin, #zoomPill) { opacity: 0 !important; pointer-events: none; transition: opacity 0.12s; }
+#app.pie-back :is(.kbd-dock, #deskDock, #sidebar, #topLeft, #topRight, .cap-sections, .cap-bl, #transport, #timeCap, #kbdCallCap, #tools, #editCap, #modsWin, #zoomPill) { animation: extras-back 0.46s var(--spring) both; }
+#app.pie-back :is(.kbd-dock, #deskDock) { animation-name: extras-up; }
+@keyframes extras-back { from { opacity: 0; scale: 0.94; } }
+@keyframes extras-up { from { opacity: 0; translate: 0 40px; } }
 #deskDockCv { display: block; width: 100%; height: 100%; cursor: ew-resize; }
 /* Radii are concentric: node 16, its padding 8, what is inside 8 (and 6 for the small things). Where
    the browser can, corners are squircles. */
@@ -672,6 +691,16 @@ input[type="range"]:active::-webkit-slider-thumb {
 .mini-range .pick { grid-column: 2 / 4; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; margin: 4px 0; padding: 0 12px; border-radius: 10px; background: var(--fill); font-size: 14px; font-weight: 600; text-align: left; }
 .mini-range .pick .chev { width: 14px; height: 14px; color: var(--fg-2); flex: 0 0 auto; transform: none; }
 .menu-item:disabled { opacity: 0.38; }
+.menu-item.has-sub { align-items: center; }
+.menu-item.has-sub small { margin-left: auto; }
+.menu-item .sub-chev { width: 12px; height: 12px; flex: none; color: var(--fg-2); }
+.menu-item.has-sub.open { background: var(--fill-2); border-radius: 12px; }
+.menu-item.has-sub.open + .menu-item { border-top-color: transparent; }
+.ctx-sub .menu-item { padding: 8px 12px; font-size: 14px; }
+.ctx-sub .menu-item small { display: none; }  /* as in Blender: names only, what it does on hover */
+.ctx-menu.ctx-sub { z-index: 31; min-width: 190px; animation: sub-in 0.18s var(--ease) both; }
+@keyframes sub-in { from { opacity: 0; transform: translateX(-6px); } }
+@media (hover: hover) { .ctx-menu .menu-item:hover:not(:disabled) { background: var(--fill-2); border-radius: 12px; } }
 .menu-item:active:not(:disabled) { background: var(--fill-2); }
 .mini-btn { padding: 10px 4px; border-radius: 12px; background: var(--fill); font-size: 13px; font-weight: 600; transition: transform 0.2s var(--spring); }
 .mini-btn:active { transform: scale(0.94); }
@@ -15526,31 +15555,40 @@ function deskAdd(kind, at, wire) {
   changed(); refreshPanels(); renderDesk(); deskSelect([id]);
 }
 let deskAddAt = null;  // where an imported audio track goes (the file picker answers later)
+/* Aggiungi (Maiusc+A), in sections as Add in Blender's node editors: each section opens beside
+   it. From a free wire end, only what can take that wire. */
 function deskAddMenu(anchor, at, wire) {
-  const items = [];
-  if (!wire || wire.dir === "in") items.push(
-    { group: t("Tracce"), label: "Traccia da disegnare", note: "un livello di Disegna", fn: () => deskAdd("layer", at, wire) },
-    { label: "Traccia MIDI", note: "si apre sulle note", fn: () => deskAdd("midi", at, wire) },
-    { label: "Beat", note: "batteria a passi", fn: () => deskAdd("beat", at, wire) });
-  const route = [{ label: "Mixer", note: "volume e pan per ingresso", fn: () => deskAdd("mixer", at, wire) },
-    { label: "Mix A/B", note: "sfuma tra due ingressi", fn: () => deskAdd("mix", at, wire) },
-    { label: "Speaker", note: "quello che arriva qui si sente", fn: () => deskAdd("speaker", at, wire) }];
-  if (!wire || wire.dir === "out") route.push({ label: "Esporta", note: "quello che arriva qui si esporta", fn: () => deskAdd("export", at, wire) });
-  if (wire && wire.param) { contextMenu(anchor, "", [{ group: t("Valori"), label: "Oscillatore", note: "fa oscillare un numero", fn: () => deskAdd("lfo", at, wire) }, { label: "Numero", note: "un valore per tanti numeri", fn: () => deskAdd("num", at, wire) }]); return; }
-  route.push({ label: "Teletrasporto", note: "porta i cavi lontano, per canale", fn: () => deskAdd("tele", at, wire) });
-  if (!wire || wire.dir === "out") route.push({ label: "Visualizzatore", note: "livelli e picchi di quello che arriva", fn: () => deskAdd("meter", at, wire) },
-    { label: "Spettro", note: "le frequenze di quello che arriva", fn: () => deskAdd("spectrum", at, wire) },
-    { label: "Inviluppo", note: "il volume di quello che arriva diventa un valore", fn: () => deskAdd("env", at, wire) });
-  route[0].group = t("Uscite");
-  items.push(...route);
-  items.push({ group: t("Note"), label: "Arpeggiatore", note: "suona le note insieme una alla volta", fn: () => deskAdd("arp", at, wire) },
-    { label: "Accordi", note: "un accordo su ogni nota", fn: () => deskAdd("chord", at, wire) },
-    { label: "Quantizza", note: "porta le note sulla griglia", fn: () => deskAdd("quant", at, wire) });
-  deskFxDefs().forEach((f, i) => items.push({ ...(i ? {} : { group: t("Effetti") }), label: f.name, note: f.note, fn: () => deskAdd("fx:" + f.id, at, wire) }));
-  if (!wire) items.push({ group: t("Valori"), label: "Oscillatore", note: "fa oscillare un numero", fn: () => deskAdd("lfo", at) }, { label: "Numero", note: "un valore per tanti numeri", fn: () => deskAdd("num", at) });
-  if (!wire) items.push({ group: t("Organizza"), label: "Cornice", note: "raccoglie dei nodi (Ctrl+J)", fn: () => deskAdd("frame", at) });
-  if (!wire) items.push({ group: t("Importa"), label: "Audio…", note: "WAV, MP3, M4A", fn: () => deskAdd("audio", at) },
-    { label: "MIDI…", note: "un file .mid", fn: () => deskAdd("midifile", at) });
+  const add = k => () => deskAdd(k, at, wire), dir = wire && wire.dir, src = !wire || dir === "in", sink = !wire || dir === "out";
+  if (wire && wire.param) { contextMenu(anchor, "", [{ group: t("Valori"), label: "Oscillatore", note: "fa oscillare un numero", fn: add("lfo") }, { label: "Numero", note: "un valore per tanti numeri", fn: add("num") }]); return; }
+  const sections = [
+    { label: "Ingressi", items: [
+      src && { label: "Traccia da disegnare", note: "un livello di Disegna", fn: add("layer") },
+      src && { label: "Traccia MIDI", note: "si apre sulle note", fn: add("midi") },
+      src && { label: "Beat", note: "batteria a passi", fn: add("beat") },
+      !wire && { label: "Audio…", note: "WAV, MP3, M4A", fn: add("audio") },
+      !wire && { label: "MIDI…", note: "un file .mid", fn: add("midifile") }] },
+    { label: "Uscite", items: [
+      { label: "Speaker", note: "quello che arriva qui si sente", fn: add("speaker") },
+      sink && { label: "Esporta", note: "quello che arriva qui si esporta", fn: add("export") },
+      sink && { label: "Visualizzatore", note: "livelli e picchi", fn: add("meter") },
+      sink && { label: "Spettro", note: "le frequenze", fn: add("spectrum") }] },
+    { label: "Mixer", items: [
+      { label: "Mixer", note: "volume e pan per ingresso", fn: add("mixer") },
+      { label: "Mix A/B", note: "sfuma tra due ingressi", fn: add("mix") }] },
+    { label: "Effetti", items: deskFxDefs().map(f => ({ label: f.name, note: f.note, fn: add("fx:" + f.id) })) },
+    { label: "Note", items: [
+      { label: "Arpeggiatore", note: "le note insieme, una alla volta", fn: add("arp") },
+      { label: "Accordi", note: "un accordo su ogni nota", fn: add("chord") },
+      { label: "Quantizza", note: "porta le note sulla griglia", fn: add("quant") }] },
+    { label: "Valori", items: [
+      !wire && { label: "Oscillatore", note: "fa oscillare un numero", fn: add("lfo") },
+      !wire && { label: "Numero", note: "un valore per tanti numeri", fn: add("num") },
+      sink && { label: "Inviluppo", note: "il volume diventa un valore", fn: add("env") }] },
+    { label: "Organizza", items: [
+      { label: "Teletrasporto", note: "porta i cavi lontano, per canale", fn: add("tele") },
+      !wire && { label: "Cornice", note: "raccoglie dei nodi (Ctrl+J)", fn: add("frame") }] },
+  ];
+  const items = sections.map(sec => ({ label: sec.label, sub: sec.items.filter(Boolean) })).filter(sec => sec.sub.length);
   contextMenu(anchor, wire ? "" : t("Aggiungi"), items);
 }
 function deskNodeMenu(n, anchor) {
@@ -15907,6 +15945,115 @@ document.addEventListener("mousemove", e => {
   if (deskSpace.zoom) deskZoom(Math.pow(1.006, (e.clientX - prev[0]) - (e.clientY - prev[1])), deskSpace.at[0], deskSpace.at[1]);
   else deskPan(e.clientX - prev[0], e.clientY - prev[1]);
 });
+/* Tab, as in Blender: a tap goes into the selected node (from an editor: back to the desk);
+   held, a pie menu opens where the mouse is, with the modes and the moves of the node. Everything
+   else on the screen (keyboard, timeline, side bar, islands) steps away while Tab is held and
+   comes back once it is let go. Released over a slice: that one. */
+let tabPie = null, pieMouse = null;
+document.addEventListener("pointermove", e => {
+  pieMouse = [e.clientX, e.clientY];
+  if (tabPie && tabPie.el) tabPieAim(e.clientX, e.clientY);
+}, { passive: true });
+const PIE_DIRS = { w: 180, e: 0, s: 90, n: -90, nw: -135, ne: -45, sw: 135, se: 45 };
+function tabPieNode() {
+  const id = ui.view === "desk" ? deskActiveId || [...deskSel][0] : nodeOfView();
+  return id ? deskNode(id) || deskList().find(x => x.id === id) || null : null;
+}
+function tabPieItems() {
+  const onDesk = ui.view === "desk", n = tabPieNode(), id = n && n.id, it = {};
+  const icon = sel => ($(sel + " svg") || {}).outerHTML || "";
+  const mixer = nodeOfView("tracks"), exp = deskExportTarget();
+  if (n && n.kind === "layer") {
+    it.w = { label: "Disegna", icon: icon("#tabDraw"), on: ui.view === "draw" && state.active === id, fn: () => { delete deskPos(id).v; enterNode(id); } };
+    it.e = { label: "Modifica MIDI", icon: icon("#kbdCall"), on: ui.view === "midi" && ui.editLayer === id, fn: () => { deskPos(id).v = "midi"; enterNode(id); } };
+  } else if (n && n.kind === "beat") it.w = { label: "Beat", icon: icon("#tabBeat"), on: ui.view === "beat", fn: () => enterNode(id) };
+  else if (n && ["audio", "fx", "frame"].includes(n.kind) || (n && n.x && !["mixer", "export", "speaker"].includes(n.kind))) it.w = { label: n.kind === "frame" ? "Inquadra" : "Apri", icon: icon("#crumbFit"), fn: () => enterNode(id) };
+  it.s = onDesk ? n && { label: "Inquadra", icon: icon("#crumbFit"), fn: () => deskFit([deskNode(id)]) } : { label: "Scrivania", icon: icon("#crumbDesk"), fn: showDesk };
+  if (mixer) it.n = { label: "Tracce", icon: icon("#tabTracks"), on: ui.view === "tracks", fn: () => enterNode(mixer) };
+  if (exp) it.ne = { label: "Esporta", icon: icon("#tabExport"), on: ui.view === "export", fn: () => enterNode(exp) };
+  if (onDesk && n && deskNode(id) && !["export", "tie", "frame"].includes(n.kind)) it.nw = { label: deskOn(n) ? "Muto" : "Suona", icon: deskOn(n) ? ICON_SPK_OFF : ICON_SPK, fn: () => deskMute([id]) };
+  if (onDesk && n && deskNode(id) && n.kind !== "tie" && n.kind !== "frame") it.sw = { label: deskPos(id).c ? "Espandi" : "Comprimi", icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9l5-5 5 5M7 15l5 5 5-5"/></svg>', fn: () => deskCollapse([id]) };
+  if (!onDesk && !it.s) it.s = { label: "Scrivania", icon: icon("#crumbDesk"), fn: showDesk };
+  for (const k of Object.keys(it)) if (!it[k]) delete it[k];
+  return it;
+}
+function tabPieQuick() {
+  if (ui.view !== "desk") { showDesk(); return; }
+  const id = deskActiveId || [...deskSel][0];
+  if (id) enterNode(id);
+}
+function tabPieOpen() {
+  if (!tabPie || tabPie.el) return;
+  closeContextMenu(); closePopovers();
+  const items = tabPieItems(), app = $("#app"), ar = app.getBoundingClientRect(), R = 62;
+  const at = pieMouse && pieMouse[0] > ar.left && pieMouse[1] > ar.top ? pieMouse : [ar.left + ar.width / 2, ar.top + ar.height / 2];
+  const cx = clamp(at[0] - ar.left, R + 180, ar.width - R - 180), cy = clamp(at[1] - ar.top, R + 90, ar.height - R - 90);
+  const el = document.createElement("div"); el.className = "tab-pie"; el.style.left = cx + "px"; el.style.top = cy + "px";
+  const n = tabPieNode();
+  el.innerHTML = `<div class="pie-hub"><i></i></div>` + (n ? `<div class="pie-name"></div>` : "");
+  if (n) el.querySelector(".pie-name").textContent = deskName(n);
+  for (const [k, it] of Object.entries(items)) {
+    const a = PIE_DIRS[k] * Math.PI / 180, b = document.createElement("button");
+    b.className = "pie-item" + (it.on ? " on" : ""); b.dataset.dir = k;
+    b.innerHTML = it.icon + "<span></span>"; b.lastChild.textContent = t(it.label);
+    // each slice sits outside the ring on its own side, as in Blender: left ones end at the ring, right ones start there
+    const far = k.length > 1 ? 1.45 : 1;  // the corners a little further out, clear of their neighbours
+    b.style.left = Math.cos(a) * R * far + "px"; b.style.top = Math.sin(a) * R * 1.25 * far + "px";
+    b.style.translate = `${-50 + 50 * Math.round(Math.cos(a) * 1e3) / 1e3}% ${-50 + 50 * Math.round(Math.sin(a) * 1e3) / 1e3}%`;
+    b.style.setProperty("--d", Object.keys(items).indexOf(k) * 18 + "ms");
+    b.onpointerdown = e => { e.stopPropagation(); e.preventDefault(); };
+    b.onclick = e => { e.stopPropagation(); tabPieClose(); it.fn(); };
+    el.append(b);
+  }
+  app.append(el);
+  app.classList.remove("pie-back"); app.classList.add("pie-hold");
+  tabPie.el = el; tabPie.items = items; tabPie.c = [cx + ar.left, cy + ar.top]; tabPie.pick = null;
+  if (pieMouse) tabPieAim(...pieMouse);
+}
+/* the slice the mouse points at, from the middle: past a small dead zone, the nearest direction there is */
+function tabPieAim(x, y) {
+  const p = tabPie, dx = x - p.c[0], dy = y - p.c[1];
+  let pick = null;
+  if (Math.hypot(dx, dy) > 28) {
+    const ang = Math.atan2(dy, dx) * 180 / Math.PI;
+    let best = 999;
+    for (const k of Object.keys(p.items)) { const d = Math.abs(((ang - PIE_DIRS[k]) % 360 + 540) % 360 - 180); if (d < best) { best = d; pick = k; } }
+    p.el.querySelector(".pie-hub i").style.transform = `rotate(${ang}deg)`;
+  }
+  p.el.classList.toggle("aimed", !!pick);
+  if (pick === p.pick) return;
+  p.pick = pick;
+  for (const b of p.el.querySelectorAll(".pie-item")) b.classList.toggle("hot", b.dataset.dir === pick);
+}
+function tabPieClose() {
+  const p = tabPie; tabPie = null;
+  if (!p) return;
+  clearTimeout(p.timer);
+  if (!p.el) return;
+  p.el.classList.add("leaving"); setTimeout(() => p.el.remove(), 160);
+  const app = $("#app");
+  app.classList.remove("pie-hold"); app.classList.add("pie-back");  // everything glides back in
+  clearTimeout(tabPieClose.t); tabPieClose.t = setTimeout(() => app.classList.remove("pie-back"), 520);
+}
+document.addEventListener("keydown", e => {
+  if (e.key !== "Tab" || e.ctrlKey || e.metaKey || e.altKey || e.target.closest("input, select, textarea") || galleryOpen()) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (e.repeat || tabPie) return;
+  if (ui.view === "desk" && deskGrab) return;
+  tabPie = { timer: setTimeout(tabPieOpen, 240) };
+}, true);
+document.addEventListener("keyup", e => {
+  if (e.key !== "Tab" || !tabPie) return;
+  e.preventDefault();
+  const p = tabPie;
+  if (!p.el) { tabPieClose(); tabPieQuick(); return; }
+  const it = p.pick && p.items[p.pick];
+  tabPieClose();
+  if (it) it.fn();
+}, true);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && tabPie && tabPie.el) { e.preventDefault(); e.stopImmediatePropagation(); tabPieClose(); } }, true);
+document.addEventListener("pointerdown", e => { if (tabPie && tabPie.el && !e.target.closest(".tab-pie")) tabPieClose(); }, true);
+addEventListener("blur", () => { if (tabPie) tabPieClose(); });
 /* The keys of the desk (Blender's Node Editor). Returns true when it took the key. */
 function deskKey(e) {
   const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey, sel = [...deskSel];
@@ -15923,7 +16070,6 @@ function deskKey(e) {
   if (e.key === "Home") return take(() => deskFit(deskNodes));
   if (e.code === "NumpadDecimal") return take(() => deskFit(sel.length ? sel.map(deskNode) : deskNodes));
   if (e.key === "Enter" && !mod) return take(togglePlay);
-  if (e.key === "Tab" && !mod) return take(() => { const id = deskActiveId || sel[0]; if (id) enterNode(id); });
   if (e.key === "F2") return take(() => deskRename(deskActiveId || sel[0]));
   if (e.shiftKey && !mod && k === "a") return take(() => { const at = deskMouse ? deskToWorld(...deskMouse) : null; atPoint(...(deskMouse || [innerWidth / 2, innerHeight / 2]), a => deskAddMenu(a, at)); });
   if (e.shiftKey && !mod && k === "d") return take(() => { if (deskDuplicate(sel).length) deskGrabStart(); });
@@ -16452,26 +16598,59 @@ function hoverHear(el, play, wait = 420) {
 }
 
 /* Touch and hold anything with options (a layer, a sound, a wave): a small menu right by the finger. */
-let ctxMenu = null;
+let ctxMenu = null, ctxSub = null;
 function contextMenu(anchor, title, items) {
   closeContextMenu();
   const m = document.createElement("div"); m.className = "ctx-menu glass";
   if (title) { const h = document.createElement("div"); h.className = "ctx-title"; h.dataset.notr = ""; h.textContent = title; m.append(h); }
-  for (const it of items) {
-    if (it.group) { const g = document.createElement("div"); g.className = "ctx-group"; g.dataset.notr = ""; g.textContent = it.group; m.append(g); }
-    const b = document.createElement("button");
-    b.className = "menu-item" + (it.danger ? " danger" : ""); b.disabled = !!it.disabled;
-    const note = it.checked ? (it.keepNote ? "✓ " + it.note : "✓") : it.note;
-    b.innerHTML = `<span></span>` + (note ? `<small></small>` : "");
-    b.firstChild.textContent = it.label; if (note) b.lastChild.textContent = note;
-    if (it.checked) b.classList.add("checked");
-    b.onclick = ev => { ev.stopPropagation(); closeContextMenu(); it.fn(); };
-    if (it.hear) hoverHear(b, it.hear);
-    m.append(b);
-  }
+  fillMenu(m, items);
   $("#app").append(m);
   placeMenu(m, anchor);
   ctxMenu = m;
+}
+/* The items of a menu. One with sub opens its own menu beside it, as the sections of Add in
+   Blender: the mouse or the Pencil resting on it opens it, a tap too. */
+function fillMenu(m, items, depth = 0) {
+  for (const it of items) {
+    if (it.group) { const g = document.createElement("div"); g.className = "ctx-group"; g.dataset.notr = ""; g.textContent = it.group; m.append(g); }
+    const b = document.createElement("button");
+    b.className = "menu-item" + (it.danger ? " danger" : "") + (it.sub ? " has-sub" : ""); b.disabled = !!it.disabled;
+    const note = it.checked ? (it.keepNote ? "✓ " + it.note : "✓") : it.note;
+    b.innerHTML = `<span></span>` + (note ? `<small></small>` : "") + (it.sub ? `<svg class="sub-chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 2.5L8 6l-3.5 3.5"/></svg>` : "");
+    b.firstChild.textContent = it.label; if (note) b.children[1].textContent = note;
+    if (depth && it.note) b.title = it.note;
+    if (it.checked) b.classList.add("checked");
+    if (it.sub) {
+      let wait = 0;
+      b.onclick = ev => { ev.stopPropagation(); openSubMenu(b, it.sub, depth + 1); };
+      b.addEventListener("pointerenter", e => { if (e.pointerType === "touch") return; clearTimeout(wait); wait = setTimeout(() => b.isConnected && openSubMenu(b, it.sub, depth + 1), 90); });
+      b.addEventListener("pointerleave", () => clearTimeout(wait));
+    } else {
+      b.onclick = ev => { ev.stopPropagation(); closeContextMenu(); it.fn(); };
+      b.addEventListener("pointerenter", e => { if (e.pointerType !== "touch") closeSubMenus(depth + 1); });
+    }
+    if (it.hear) hoverHear(b, it.hear);
+    m.append(b);
+  }
+}
+function openSubMenu(b, items, depth) {
+  if (b.classList.contains("open")) return;
+  closeSubMenus(depth);
+  for (const o of b.parentElement.querySelectorAll(".has-sub.open")) o.classList.remove("open");
+  b.classList.add("open");
+  const m = document.createElement("div"); m.className = "ctx-menu ctx-sub glass"; m.dataset.depth = depth; m.owner = b;
+  fillMenu(m, items, depth);
+  $("#app").append(m);
+  const app = $("#app").getBoundingClientRect(), r = b.getBoundingClientRect(), pr = b.parentElement.getBoundingClientRect(), mw = m.offsetWidth, mh = m.offsetHeight;
+  const right = pr.right - app.left + 4 + mw <= app.width - 12;  // beside the menu, on the side with room
+  m.style.left = (right ? pr.right - app.left + 4 : Math.max(12, pr.left - app.left - mw - 4)) + "px";
+  m.style.top = clamp(r.top - app.top - 6, 12, Math.max(12, app.height - mh - 12)) + "px";
+  m.style.maxHeight = (app.height - 24) + "px";
+  (ctxSub = ctxSub || []).push(m);
+}
+function closeSubMenus(depth = 1) {
+  if (!ctxSub) return;
+  ctxSub = ctxSub.filter(m => { if (+m.dataset.depth < depth) return true; m.owner?.classList.remove("open"); m.remove(); return false; });
 }
 /* A menu beside its anchor, whole on the screen: below it, or above when there is no room;
    from the anchor's left edge, or its right edge when the anchor is on the right half. */
@@ -16486,7 +16665,7 @@ function placeMenu(m, anchor) {
   m.style.top = top + "px";
   m.style.maxHeight = (app.height - 24) + "px";
 }
-function closeContextMenu() { if (ctxMenu) { ctxMenu.remove(); ctxMenu = null; $("#btnKbdSet")?.setAttribute("aria-expanded", "false"); $("#kbdCall")?.setAttribute("aria-expanded", "false"); } }
+function closeContextMenu() { closeSubMenus(); if (ctxMenu) { ctxMenu.remove(); ctxMenu = null; $("#btnKbdSet")?.setAttribute("aria-expanded", "false"); $("#kbdCall")?.setAttribute("aria-expanded", "false"); } }
 document.addEventListener("pointerdown", e => { if (ctxMenu && !e.target.closest(".ctx-menu")) closeContextMenu(); }, true);
 
 /* On/off buttons in a list (mute, speaker, eye) behave the same everywhere:
@@ -18674,7 +18853,6 @@ document.addEventListener("keydown", e => {
   if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
   if (mod && e.key === ",") { e.preventDefault(); openPopover("btnBoard"); return; }  // Preferenze, as on the Mac
   if (ui.view === "desk" && !galleryOpen() && deskKey(e)) return;
-  if (e.key === "Tab" && !mod && !e.altKey && ui.view !== "desk") { e.preventDefault(); showDesk(); return; }  // Tab: back to the Scrivania, as out of a node group
   if (mod && "cxva".includes(e.key.toLowerCase()) && (ui.view === "midi" || ui.view === "tracks")) {  // copy, cut, paste, select all
     const k = e.key.toLowerCase(), clip = ui.view === "tracks" && trkGeo ? selClip(trkGeo.clips) : null;
     const list = ui.view === "midi" ? selectedStrokes() : clip && clip.kind === "layer" ? state.strokes.filter(st => clip.ids.has(st.id)) : [];
