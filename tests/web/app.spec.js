@@ -50,6 +50,32 @@ test("play and stop in every section", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("a long busy loop: a new stroke renders only itself", async ({ page }) => {
+  test.setTimeout(150_000);
+  const errors = await openApp(page);
+  const renders = await page.evaluate(async () => {
+    // 16 bars and 10 layers: their loop-long buffers did not fit the cache, and each change rendered every layer again
+    state.bars = 16;
+    for (let L = 0; L < 7; L++) state.layers.push(newLayer("L" + L));
+    let seed = 3; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (const l of state.layers.slice(3)) for (let k = 0; k < 6; k++) {
+      const b0 = rnd() * 60, p0 = 50 + rnd() * 30;
+      state.strokes.push(makeStroke(l.id, "EPIANO", [[b0, p0], [b0 + 1, p0 + 2]], 0.5, 0.8, state.bpm));
+    }
+    audio(); loop.dirty = true; await ensureLoop();
+    let n = 0;
+    const Real = window.OfflineAudioContext;
+    window.OfflineAudioContext = class extends Real { constructor(...a) { super(...a); n++; } };
+    const l = state.layers[5];
+    state.strokes.push(makeStroke(l.id, "EPIANO", [[2, 60], [3, 62]], 0.5, 0.8, state.bpm));
+    loop.dirty = true; await ensureLoop();
+    window.OfflineAudioContext = Real;
+    return n;
+  });
+  expect(renders).toBe(1);  // the new stroke, and nothing else
+  expect(errors).toEqual([]);
+});
+
 test("the composition and the settings survive a reload", async ({ page }) => {
   await openApp(page);
   await drag(page, "#board", [0.3, 0.5], [0.5, 0.5]);

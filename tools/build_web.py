@@ -77,7 +77,7 @@ self.addEventListener("fetch", event => {{
   const path = new URL(event.request.url).pathname;
   if (path.includes("/samples/") || path.includes("/rooms/") || path.includes("/chimera/")) {{
     event.respondWith(caches.open(SAMPLES).then(cache => cache.match(event.request, {{ ignoreSearch: true }})
-      .then(hit => hit || fetch(event.request).then(res => {{ if (res.ok) cache.put(event.request, res.clone()); return res; }}))));
+      .then(hit => hit || fetch(event.request).then(res => {{ if (res.status === 200) cache.put(event.request, res.clone()).catch(() => {{}}); return res; }}))));
     return;
   }}
   event.respondWith(caches.match(event.request, {{ ignoreSearch: true }}).then(hit => hit || fetch(event.request)));
