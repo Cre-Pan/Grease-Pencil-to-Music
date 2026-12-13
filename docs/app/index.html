@@ -177,7 +177,7 @@ canvas { display: block; }
 .tab-pie .pie-hub i { position: absolute; inset: 0; opacity: 0; transition: opacity 0.12s; }
 .tab-pie .pie-hub i::after { content: ""; position: absolute; right: -3px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: var(--blue); }
 .tab-pie.aimed .pie-hub i { opacity: 1; }
-.tab-pie .pie-name { position: absolute; left: 0; top: -48px; transform: translateX(-50%); white-space: nowrap; font-size: 12px; font-weight: 600; color: var(--fg-2); text-shadow: 0 1px 6px var(--ground, #000); }
+.tab-pie .pie-name { position: absolute; left: 0; top: -52px; transform: translateX(-50%); white-space: nowrap; font-size: 12px; font-weight: 600; color: var(--fg-2); text-shadow: 0 1px 6px var(--ground, #000); }
 .tab-pie .pie-item { position: absolute; pointer-events: auto; translate: -50% -50%; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px 0 12px; border-radius: 20px; background: var(--menu); border: 1px solid var(--rim); box-shadow: var(--shadow-lg); font-size: 14px; font-weight: 600; color: var(--fg); white-space: nowrap; animation: pie-in 0.32s var(--spring) both; animation-delay: var(--d, 0ms); transition: background 0.12s, color 0.12s, scale 0.16s var(--spring); }
 .tab-pie .pie-item svg { width: 18px; height: 18px; flex: none; }
 .tab-pie .pie-item.on { color: var(--blue); }
@@ -185,11 +185,7 @@ canvas { display: block; }
 .tab-pie.leaving { opacity: 0; transition: opacity 0.15s; }
 @keyframes pie-in { from { opacity: 0; left: 0; top: 0; scale: 0.6; } }
 @keyframes pie-hub-in { from { opacity: 0; scale: 0.5; } }
-#app.pie-hold :is(.kbd-dock, #deskDock, #sidebar, #topLeft, #topRight, .cap-sections, .cap-bl, #transport, #timeCap, #kbdCallCap, #tools, #editCap, #modsWin, #zoomPill) { opacity: 0 !important; pointer-events: none; transition: opacity 0.12s; }
-#app.pie-back :is(.kbd-dock, #deskDock, #sidebar, #topLeft, #topRight, .cap-sections, .cap-bl, #transport, #timeCap, #kbdCallCap, #tools, #editCap, #modsWin, #zoomPill) { animation: extras-back 0.46s var(--spring) both; }
-#app.pie-back :is(.kbd-dock, #deskDock) { animation-name: extras-up; }
-@keyframes extras-back { from { opacity: 0; scale: 0.94; } }
-@keyframes extras-up { from { opacity: 0; translate: 0 40px; } }
+#app.pie-hold :is(.kbd-dock, #deskDock, #sidebar, #topLeft, #topRight, .cap-sections, .cap-bl, #transport, #timeCap, #kbdCallCap, #modsWin, #zoomPill, #drawKeyGrip) { pointer-events: none; }
 #deskInk { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; z-index: 3; }
 #deskInk path { fill: none; stroke: var(--fg); stroke-linecap: round; stroke-linejoin: round; opacity: 0.92; }
 #viewDesk[data-tool="pen"], #viewDesk[data-tool="inkErase"] { cursor: crosshair; }
@@ -16167,6 +16163,7 @@ document.addEventListener("pointermove", e => {
   if (tabPie && tabPie.el) tabPieAim(e.clientX, e.clientY);
 }, { passive: true });
 const PIE_DIRS = { w: 180, e: 0, s: 90, n: -90, nw: -135, ne: -45, sw: 135, se: 45 };
+const PIE_AT = { w: [-96, 0], e: [96, 0], n: [0, -104], s: [0, 104], nw: [-74, -76], ne: [74, -76], sw: [-74, 76], se: [74, 76] };  // where each slice starts, from the middle
 function tabPieNode() {
   const id = ui.view === "desk" ? deskActiveId || [...deskSel][0] : nodeOfView();
   return id ? deskNode(id) || deskList().find(x => x.id === id) || null : null;
@@ -16197,7 +16194,7 @@ function tabPieQuick() {
 function tabPieOpen() {
   if (!tabPie || tabPie.el) return;
   closeContextMenu(); closePopovers();
-  const items = tabPieItems(), app = $("#app"), ar = app.getBoundingClientRect(), R = 62;
+  const items = tabPieItems(), app = $("#app"), ar = app.getBoundingClientRect(), R = 104;
   const at = pieMouse && pieMouse[0] > ar.left && pieMouse[1] > ar.top ? pieMouse : [ar.left + ar.width / 2, ar.top + ar.height / 2];
   const cx = clamp(at[0] - ar.left, R + 180, ar.width - R - 180), cy = clamp(at[1] - ar.top, R + 90, ar.height - R - 90);
   const el = document.createElement("div"); el.className = "tab-pie"; el.style.left = cx + "px"; el.style.top = cy + "px";
@@ -16208,17 +16205,18 @@ function tabPieOpen() {
     const a = PIE_DIRS[k] * Math.PI / 180, b = document.createElement("button");
     b.className = "pie-item" + (it.on ? " on" : ""); b.dataset.dir = k;
     b.innerHTML = it.icon + "<span></span>"; b.lastChild.textContent = t(it.label);
-    // each slice sits outside the ring on its own side, as in Blender: left ones end at the ring, right ones start there
-    const far = k.length > 1 ? 1.45 : 1;  // the corners a little further out, clear of their neighbours
-    b.style.left = Math.cos(a) * R * far + "px"; b.style.top = Math.sin(a) * R * 1.25 * far + "px";
-    b.style.translate = `${-50 + 50 * Math.round(Math.cos(a) * 1e3) / 1e3}% ${-50 + 50 * Math.round(Math.sin(a) * 1e3) / 1e3}%`;
+    // each slice sits outside the ring on its own side, as in Blender: left ones end at the ring,
+    // right ones start there, the top one sits on it, the bottom one hangs from it
+    const [px, py] = PIE_AT[k], ax = Math.sign(px), ay = Math.sign(py);
+    b.style.left = px + "px"; b.style.top = py + "px";
+    b.style.translate = `${ax < 0 ? -100 : ax > 0 ? 0 : -50}% ${ay < 0 ? (ax ? -50 : -100) : ay > 0 ? (ax ? -50 : 0) : -50}%`;
     b.style.setProperty("--d", Object.keys(items).indexOf(k) * 18 + "ms");
     b.onpointerdown = e => { e.stopPropagation(); e.preventDefault(); };
     b.onclick = e => { e.stopPropagation(); tabPieClose(); it.fn(); };
     el.append(b);
   }
   app.append(el);
-  app.classList.remove("pie-back"); app.classList.add("pie-hold");
+  app.classList.add("pie-hold"); extrasAway(true);
   tabPie.el = el; tabPie.items = items; tabPie.c = [cx + ar.left, cy + ar.top]; tabPie.pick = null;
   if (pieMouse) tabPieAim(...pieMouse);
 }
@@ -16237,6 +16235,34 @@ function tabPieAim(x, y) {
   p.pick = pick;
   for (const b of p.el.querySelectorAll(".pie-item")) b.classList.toggle("hot", b.dataset.dir === pick);
 }
+/* While Tab is held each island, the keyboard and the timeline slide out past the nearest edge of the
+   window, and slide back in the same way. Web Animations added on top of what they already do
+   (their own translate, the desk lift), so nothing else of theirs restarts. */
+const EXTRAS = "#kbdDock, #deskDock, #sidebar, #topLeft, #topRight, .cap-sections, .cap-bl, #transport, #timeCap, #kbdCallCap, #modsWin, #zoomPill, #drawKeyGrip";
+let extrasOut = [];
+function extrasAway(out) {
+  if (out) {
+    for (const o of extrasOut) o.anim.cancel();
+    extrasOut = [];
+    const W = innerWidth, H = innerHeight;
+    for (const el of document.querySelectorAll(EXTRAS)) {
+      if (el.hidden || !el.isConnected || el.closest("[hidden]")) continue;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height || r.right < 0 || r.left > W || r.bottom < 0 || r.top > H) continue;
+      const gaps = [[r.right + 24, -1, 0], [W - r.left + 24, 1, 0], [r.bottom + 24, 0, -1], [H - r.top + 24, 0, 1]];  // to the left, right, top, bottom
+      const near = [r.left, W - r.right, r.top, H - r.bottom], i = near.indexOf(Math.min(...near)), [d, sx, sy] = gaps[i];
+      const to = `${sx * d}px ${sy * d}px`;
+      const anim = el.animate([{ translate: "0px 0px" }, { translate: to }], { duration: 240, easing: "cubic-bezier(0.4, 0, 0.9, 0.6)", fill: "forwards", composite: "add" });
+      extrasOut.push({ el, anim, to });
+    }
+  } else {
+    const list = extrasOut; extrasOut = [];
+    for (const { el, anim, to } of list) {
+      anim.cancel();
+      el.animate([{ translate: to }, { translate: "0px 0px" }], { duration: 420, easing: "cubic-bezier(0.2, 0.9, 0.25, 1.04)", composite: "add" });
+    }
+  }
+}
 function tabPieClose() {
   const p = tabPie; tabPie = null;
   if (!p) return;
@@ -16244,8 +16270,7 @@ function tabPieClose() {
   if (!p.el) return;
   p.el.classList.add("leaving"); setTimeout(() => p.el.remove(), 160);
   const app = $("#app");
-  app.classList.remove("pie-hold"); app.classList.add("pie-back");  // everything glides back in
-  clearTimeout(tabPieClose.t); tabPieClose.t = setTimeout(() => app.classList.remove("pie-back"), 520);
+  app.classList.remove("pie-hold"); extrasAway(false);  // everything glides back in from where it went
 }
 document.addEventListener("keydown", e => {
   if (e.key !== "Tab" || e.ctrlKey || e.metaKey || e.altKey || e.target.closest("input, select, textarea") || galleryOpen()) return;
@@ -16263,6 +16288,44 @@ document.addEventListener("keyup", e => {
   tabPieClose();
   if (it) it.fn();
 }, true);
+/* On the iPad, three fingers sliding down are Tab: lifted at once, a tap of Tab; kept down, the pie
+   opens where they are, they aim at a slice and lifting them picks it. */
+let tri = null;
+const triMid = list => { const a = [...list].slice(0, 3); return [a.reduce((s, t) => s + t.clientX, 0) / a.length, a.reduce((s, t) => s + t.clientY, 0) / a.length]; };
+document.addEventListener("touchstart", e => {
+  if (e.touches.length === 3 && !tabPie && !galleryOpen()) tri = { at: triMid(e.touches), on: false };
+  else if (e.touches.length > 3) tri = null;
+}, { capture: true, passive: true });
+document.addEventListener("touchmove", e => {
+  if (!tri || e.touches.length < 3) return;
+  const m = triMid(e.touches);
+  if (!tri.on) {
+    const dx = m[0] - tri.at[0], dy = m[1] - tri.at[1];
+    if (dy > 40 && dy > Math.abs(dx) * 1.5) {
+      tri.on = true; pieMouse = m;
+      if (deskG) { if (deskG.kind === "pinch") { desk().view = deskG.v0; deskApply(); } deskG = null; deskPointers.clear(); $("#deskBox").hidden = true; }  // not a pinch after all
+      tabPie = { timer: setTimeout(tabPieOpen, 240), touch: true };
+    } else if (Math.hypot(dx, dy) > 60) tri = null;  // three fingers going elsewhere: not this
+    return;
+  }
+  pieMouse = m;
+  if (tabPie && tabPie.el) tabPieAim(m[0], m[1]);
+  if (e.cancelable) e.preventDefault();
+}, { capture: true, passive: false });
+const triEnd = e => {
+  if (!tri) return;
+  if (!tri.on) { if (e.touches.length < 3) tri = null; return; }
+  if (e.touches.length) return;  // until the last finger is up
+  tri = null;
+  if (!tabPie) return;
+  const p = tabPie;
+  if (!p.el) { tabPieClose(); tabPieQuick(); return; }
+  const it = p.pick && p.items[p.pick];
+  tabPieClose();
+  if (it) it.fn();
+};
+document.addEventListener("touchend", triEnd, { capture: true });
+document.addEventListener("touchcancel", triEnd, { capture: true });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && tabPie && tabPie.el) { e.preventDefault(); e.stopImmediatePropagation(); tabPieClose(); } }, true);
 document.addEventListener("pointerdown", e => { if (tabPie && tabPie.el && !e.target.closest(".tab-pie")) tabPieClose(); }, true);
 addEventListener("blur", () => { if (tabPie) tabPieClose(); });
