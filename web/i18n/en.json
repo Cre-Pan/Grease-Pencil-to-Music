@@ -1442,5 +1442,9 @@
  "Sottile": "Thin",
  "Medio": "Medium",
  "Spesso": "Thick",
- "un foglietto con del testo": "a sticky note with text"
+ "un foglietto con del testo": "a sticky note with text",
+ "Appunti eliminati · due dita per annullare": "Notes deleted · two fingers to undo",
+ "Elimina appunti": "Delete notes",
+ "Mostra appunti": "Show notes",
+ "Nascondi appunti": "Hide notes"
 }

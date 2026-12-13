@@ -665,6 +665,31 @@ test("Round 9: desk notes with the brushes of Disegna, point eraser, Note node",
   expect(errors).toEqual([]);
 });
 
+test("Round 9: note colours, pie with nothing selected hides and deletes notes", async ({ page }) => {
+  const errors = await openApp(page, true);
+  await page.click("#deskCap [data-dtool=pen]");
+  await page.click("#deskCap [data-dtool=pen]");
+  await expect(page.locator(".ctx-swatch")).toHaveCount(7);
+  await page.locator(".ctx-swatch").nth(1).click();
+  expect(await page.evaluate(() => ui.deskInkColor)).toBe("blue");
+  if (await page.locator(".ctx-menu").count()) await page.keyboard.press("Escape");
+  await page.mouse.move(640, 160); await page.mouse.down(); await page.mouse.move(900, 160, { steps: 12 }); await page.mouse.up();
+  expect(await page.evaluate(() => state.desk.ink.map(k => k.c))).toEqual(["blue"]);
+  await page.evaluate(() => deskSelect([]));
+  await page.mouse.move(640, 420);
+  await page.keyboard.down("Tab");
+  await expect(page.locator(".tab-pie .pie-item")).toHaveCount(6);
+  await page.locator(".tab-pie .pie-item.danger").click();
+  await page.keyboard.up("Tab");
+  await expect.poll(() => page.evaluate(() => (state.desk.ink || []).length)).toBe(0);
+  await page.evaluate(() => deskSelect([state.layers[0].id]));
+  await page.keyboard.down("Tab");
+  await expect(page.locator(".tab-pie .pie-item")).toHaveCount(3);  // Disegna, Modifica MIDI, Tracce
+  await page.keyboard.up("Tab");
+  expect(await invariants(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
 test("Scrivania with fingers: pan, pinch, double tap opens a node", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "touches are sent through Chrome's DevTools protocol");
   const errors = await openApp(page, true);

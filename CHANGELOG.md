@@ -23,6 +23,12 @@ Allineata all'add-on 0.2.0.
     promemoria sulla Scrivania.
   - **Menu a torta più largo**, con le voci ben distanziate. Tenendo Tab i pulsanti, la tastiera e
     la timeline scivolano fuori verso il bordo più vicino e rientrano da lì, senza lampeggiare.
+  - **Cavi di nuovo attaccati alle prese:** riaprendo un progetto sull'iPad i cavi potevano restare
+    staccati dai nodi (le prese venivano misurate mentre la Scrivania era ancora in animazione).
+  - **Menu a torta più snello:** via Muto, Inquadra, Esporta e Comprimi. Con niente di scelto il
+    menu offre Penna, Gomma, Nascondi/Mostra appunti, Elimina appunti, Seleziona e Aggiungi.
+  - **Colori per gli appunti** come nelle Note di Apple: toccando di nuovo la penna compaiono i
+    colori base sopra i pennelli.
 - **Scrivania, giro 8:**
   - **Tab tenuto apre un menu a torta** dove c'è il mouse: Disegna, Modifica MIDI, Tracce, Esporta,
     Muto, Comprimi, Inquadra o Scrivania, secondo il nodo scelto. Si sceglie lasciando Tab sopra
