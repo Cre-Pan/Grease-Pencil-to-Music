@@ -59,6 +59,17 @@ Allineata all'add-on 0.2.0.
     Si registrano anche il Filtro (frequenza, risonanza, mix) e il mix degli altri effetti.
   - **Il nodo Filtro ha la griglia XY** del pannello del livello (X = frequenza, Y = risonanza),
     il tipo e i preset: registrata, la pallina si muove da sola durante il Play.
+  - **Nodi di valore (grigi):** Oscillatore (cicli a battuta, ampiezza, caso, da liscio a
+    zigzag, con l'anteprima dell'onda) e Numero (un valore per tanti numeri). Ogni numero dei
+    nodi ha un pallino grigio a sinistra: un cavo grigio da un nodo di valore lo muove (il pan
+    che oscilla da sinistra a destra, il filtro che si apre...). Anche nell'export.
+  - **Teletrasporto (oro):** quello che entra in uno esce da tutti i Teletrasporti dello stesso
+    canale (1-8), per portare i cavi lontano senza attraversare la scrivania.
+  - **Visualizzatore:** la forma d'onda di quello che gli arriva, il picco e l'RMS in dB, in
+    rosso dove satura.
+  - Ritocchi: lo Speaker ha un'icona da cassa (non si confonde più con il muto), gli ingressi
+    liberi hanno il pallino grigio pieno, il Mixer non ripete il pallino prima del nome, il
+    Filtro ha Tipo e Preset in due tendine, Esporta non si mette in muto.
   - Le tracce nuove entrano da sole nel primo Mixer. I progetti vecchi ricevono Mixer › Speaker
     › Esporta con tutte le tracce collegate, quindi suonano come prima.
 

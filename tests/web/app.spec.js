@@ -382,6 +382,58 @@ test("Scrivania: effect nodes, signal colours, Rec writes volume moves into the 
   expect(errors).toEqual([]);
 });
 
+test("Scrivania: Oscillatore and Numero drive numbers, Teletrasporto carries wires, Visualizzatore", async ({ page }) => {
+  const errors = await openApp(page, true);
+  // a Numero wired to the pan of a track by its grey socket: the pan follows the Numero
+  const ids = await page.evaluate(() => {
+    const d = deskGraph(), l = state.layers[0].id;
+    d.nodes[l].o = ["o"];
+    deskAdd("num", [d.nodes[l].x - 320, d.nodes[l].y]);
+    const num = d.extra[d.extra.length - 1].id;
+    renderDesk(); deskFit(deskNodes, true);
+    return { l, num };
+  });
+  const mid = async sel => { const r = await page.locator(sel).boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2]; };
+  const a = await mid(`.dnode[data-id="${ids.num}"] [data-sock="out:o"]`), b = await mid(`.dnode[data-id="${ids.l}"] [data-sock="pin:p:${ids.l}"]`);
+  await page.mouse.move(...a); await page.mouse.down(); await page.mouse.move(b[0] + 20, b[1], { steps: 8 }); await page.mouse.move(...b); await page.mouse.up();
+  expect(await page.evaluate(ids => state.desk.links.filter(l => l.param === "p:" + ids.l && l.from === ids.num).length, ids)).toBe(1);
+  expect(await page.evaluate(ids => { state.desk.extra.find(x => x.id === ids.num).set.value = 1; return paramFn("p:" + ids.l, 0)(0.3); }, ids)).toBeCloseTo(1, 5);
+  expect(await page.locator(`.dnode[data-id="${ids.l}"] .num.driven`).count()).toBe(1);
+  expect(await page.evaluate(ids => deskRoutes(null).has(ids.l), ids)).toBe(true);  // a value is no sound: it changes no route
+  // an Oscillatore on the same pan: it swings around it
+  const swing = await page.evaluate(ids => {
+    const d = deskGraph(); deskAdd("lfo", [0, 0]); const lfo = d.extra[d.extra.length - 1].id;
+    d.links = d.links.filter(l => l.from !== ids.num); d.links.push({ id: "wlfo", from: lfo, out: "o", to: ids.l, param: "p:" + ids.l });
+    const fn = paramFn("p:" + ids.l, 0), vals = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7].map(fn);
+    return [Math.min(...vals), Math.max(...vals)];
+  }, ids);
+  expect(swing[0]).toBeLessThan(-0.2); expect(swing[1]).toBeGreaterThan(0.2);
+  expect(await page.evaluate(async ids => (await collectParts(true)).find(p => p.id === ids.l).vol, ids)).toBe(1);  // baked with the swing
+  // Teletrasporto: what enters one comes out of the other on the same channel; a Visualizzatore after it
+  const tele = await page.evaluate(() => {
+    const d = deskGraph(), l = d.links.find(x => x.from === "speaker" && x.to === "export");
+    deskAdd("tele", [0, 900]); const t1 = d.extra[d.extra.length - 1].id;
+    deskAdd("tele", [900, 900]); const t2 = d.extra[d.extra.length - 1].id;
+    deskAdd("meter", [1300, 900]); const m = d.extra[d.extra.length - 1].id;
+    l.to = t1; d.links.push({ id: "wt2", from: t2, out: "o", to: "export" }, { id: "wt3", from: t2, out: "o", to: m });
+    changed(); renderDesk();
+    const exp = deskRoutes("export").size, meter = deskRoutes(m).size;
+    d.extra.find(x => x.id === t2).ch = 2;
+    return { exp, meter, apart: deskRoutes("export").size, m };
+  });
+  expect(tele.exp).toBe(await page.evaluate(() => trackRows().length));
+  expect(tele.meter).toBe(tele.exp);
+  expect(tele.apart).toBe(0);  // another channel: nothing comes through
+  expect(await page.locator(`.dnode[data-id="${tele.m}"] canvas`).count()).toBe(1);
+  // Esporta has no mute
+  expect(await page.locator(".dnode[data-id=export] .dn-head .dn-mute").count()).toBe(0);
+  const saved = await page.evaluate(() => sanitize(JSON.parse(JSON.stringify(state))).desk);
+  expect(saved.links.some(l => l.param)).toBe(true);
+  expect(saved.extra.filter(x => x.kind === "tele").map(x => x.ch).sort()).toEqual([1, 2]);
+  expect(await invariants(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
 test("Scrivania with fingers: pan, pinch, double tap opens a node", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "touches are sent through Chrome's DevTools protocol");
   const errors = await openApp(page, true);
