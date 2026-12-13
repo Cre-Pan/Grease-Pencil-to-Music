@@ -921,17 +921,16 @@ label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; point
 }
 .midi-view > .kbd-dock .keys-card, .tracks-view > .kbd-dock .keys-card { box-shadow: var(--shadow-lg); }
 .kbd-dock.folded { transform: translateY(calc(100% + var(--pb))); opacity: 0; pointer-events: none; }
-/* The keyboard button: a round floating button on the bottom right of the page, just above the
-   keyboard (it follows it up and down). A tap hides or shows the keyboard, a hold opens its settings. */
-.kbd-call {
-  position: absolute; z-index: 6; right: calc(var(--pr) + 12px); bottom: calc(var(--pb) + var(--kbdh, 0px) + 14px);
-  width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: var(--fg); touch-action: none;
-  transition: transform 0.25s var(--spring), background 0.2s;
-}
+/* The keyboard button: an island at the bottom, just left of tempo and length (its width in
+   --timew), as the metronome on the other side. A tap hides or shows the keyboard (blue while it
+   is up), a hold opens its settings. */
+#kbdCallCap { bottom: var(--bot); right: calc(max(16px, env(safe-area-inset-right, 0px)) + var(--timew, 140px) + 10px); }
+@media (max-width: 760px) { #kbdCallCap { bottom: calc(var(--bot) + 68px); } }
+@media (max-width: 520px) { #kbdCallCap { right: calc(max(16px, env(safe-area-inset-right, 0px)) + 62px); } }  /* phones: left of the metronome */
+.kbd-call { touch-action: none; }
 .kbd-call svg { width: 22px; height: 22px; }
 .kbd-call.holding { transform: scale(0.92); }
 .kbd-call[aria-expanded="true"] { background: var(--fill-2); }
-.kbd-call[hidden] { display: none; }
 .kbd-dock[hidden] { display: none; }
 .edit-bar { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .edit-bar .seg { width: 250px; flex: 0 0 auto; }
@@ -10483,18 +10482,17 @@ function placeKbd() {
   } else { slideKbd(); applyKbH(); }
   connectMidi();  // a MIDI keyboard is heard even with the keys on the glass folded away
 }
-/* The keyboard glides up from below the page (true) or back down out of it (false), with its
-   button; no argument: no glide, only what is left of one stopped. A Web Animation and not a CSS
+/* The keyboard glides up from below the page (true) or back down out of it (false);
+   no argument: no glide, only what is left of one stopped. A Web Animation and not a CSS
    transition, which does not run when the page it is on was hidden a moment before. */
 function slideKbd(up) {
-  const dock = $("#kbdDock"), call = $("#kbdCall");
-  for (const el of [dock, call]) for (const a of el.getAnimations()) if (a.id === "kbdSlide") a.cancel();
+  const dock = $("#kbdDock");
+  for (const a of dock.getAnimations()) if (a.id === "kbdSlide") a.cancel();
   if (up === undefined || dock.hidden) return;
   const down = { transform: `translateY(${dock.offsetHeight + (parseFloat(getComputedStyle(dock).bottom) || 0)}px)`, opacity: 0 };
   const shown = { transform: "none", opacity: 1 };
   const opts = up ? { duration: 420, easing: "cubic-bezier(0.32, 0.72, 0, 1)" } : { duration: 200, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" };
   dock.animate(up ? [down, shown] : [shown, down], opts).id = "kbdSlide";
-  if (!call.hidden) call.animate(up ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }], opts).id = "kbdSlide";
 }
 /* The tallest the keys can be: the page above keeps at least the ruler and one track (in Modifica
    MIDI as much room), and the keyboard stays inside the window whatever its size. */
@@ -10516,8 +10514,8 @@ function applyKbH(animate) {
   const max = kbMax(), h = ui.kbH > 0 ? ui.kbH : folded ? 0 : parseFloat(getComputedStyle(card).getPropertyValue("--kbh-def")) || 168;
   card.style.height = ui.kbH > 0 || h > max ? Math.min(h, max) + "px" : "";
   const host = dock.parentElement, call = $("#kbdCall");
-  if (call.parentElement !== host) host.append(call);
-  call.hidden = dock.hidden;
+  call.parentElement.hidden = !kbdView();
+  call.setAttribute("aria-pressed", String(!folded));
   call.setAttribute("aria-label", t(folded ? "Mostra la tastiera" : "Nascondi la tastiera"));
   const to = folded ? 0 : dock.offsetHeight - 12;  // the page above comes down to the grip
   if (!animate) { cancelAnimationFrame(kbdAnim); host.style.setProperty("--kbdh", to + "px"); return; }
@@ -10533,7 +10531,8 @@ function applyKbH(animate) {
 }
 let kbdAnim = 0;
 {  // the tab that calls the keyboard up
-  const b = document.createElement("button"); b.id = "kbdCall"; b.className = "kbd-call glass"; b.hidden = true;
+  const cap = document.createElement("div"); cap.id = "kbdCallCap"; cap.className = "cap glass"; cap.hidden = true;
+  const b = document.createElement("button"); b.id = "kbdCall"; b.className = "ib kbd-call"; cap.append(b);
   b.setAttribute("aria-label", t("Mostra la tastiera"));
   b.title = t("Tocca per mostrare o nascondere la tastiera, tieni premuto per le sue impostazioni");
   b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5.5" width="19" height="13" rx="2.5"/><path d="M7.5 5.5v7M12 5.5v7M16.5 5.5v7"/></svg>';
@@ -10558,7 +10557,8 @@ let kbdAnim = 0;
   b.addEventListener("pointerup", end); b.addEventListener("pointercancel", end);
   b.addEventListener("contextmenu", e => { e.preventDefault(); clearTimeout(press?.timer); press = null; b.classList.remove("holding"); settings(); });  // right click: the settings
   b.addEventListener("click", e => { if (e.detail === 0) toggle(); });  // the keyboard (Enter, Space)
-  $("#app").append(b);
+  $("#app").append(cap);
+  new ResizeObserver(() => $("#app").style.setProperty("--timew", $("#timeCap").offsetWidth + "px")).observe($("#timeCap"));
 }
 {
   const grip = $("#kbGrip"); let g = null;
@@ -13439,7 +13439,7 @@ function showView(view, instant) {
     }
     el.classList.toggle("enter", on && !instant);
   }
-  $("#tools").hidden = $("#editCap").hidden = view !== "draw"; $("#midiCap").hidden = view !== "midi"; $("#trkCap").hidden = view !== "tracks";
+  $("#tools").hidden = $("#editCap").hidden = view !== "draw"; $("#midiCap").hidden = view !== "midi"; $("#trkCap").hidden = view !== "tracks"; $("#kbdCallCap").hidden = !kbdView(view);
   $("#modsCap").hidden = view !== "draw" && view !== "midi";  // the modifiers change the notes too: also in Modifica MIDI
   $("#btnRollRec").hidden = view === "export";  // Registra next to Play everywhere
   if (view !== "draw" && view !== "midi") showMods(false);
