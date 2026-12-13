@@ -1364,5 +1364,11 @@
  "quello che arriva qui si esporta": "то, что сюда приходит, экспортируется",
  "Uscite": "Выходы",
  "Lo Speaker si ascolta: mettilo in muto con M o con il suo altoparlante": "Динамик нужен, чтобы слушать: выключите его клавишей M или его кнопкой",
- "ingresso": "вход"
+ "ingresso": "вход",
+ "Effetto": "Эффект",
+ "Frequenza": "Частота",
+ "passa basso, alto o banda": "НЧ, ВЧ или полосовой",
+ "quanto suono va nella sala": "сколько звука идёт в зал",
+ "Cancella automazione": "Удалить автоматизацию",
+ "torna al valore fisso": "вернуть постоянное значение"
 }

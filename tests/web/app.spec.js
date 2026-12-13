@@ -330,6 +330,45 @@ test("Scrivania wires: Speakers are heard, Esporta exports what reaches it, slid
   expect(errors).toEqual([]);
 });
 
+test("Scrivania: effect nodes, signal colours, Rec writes volume moves into the loop", async ({ page }) => {
+  const errors = await openApp(page, true);
+  // an Eco between the Mixer and the Speaker: every track goes through it; wires say what they carry
+  const fx = await page.evaluate(() => {
+    const d = deskGraph(), l = d.links.find(x => x.from === "mixer" && x.to === "speaker");
+    deskAdd("fx:use_echo", [d.nodes.speaker.x, d.nodes.speaker.y - 260]);
+    const id = d.extra[d.extra.length - 1].id;
+    l.to = id; d.links.push({ id: "wfx", from: id, out: "o", to: "speaker" });
+    changed(); renderDesk(); deskFit(deskNodes, true);
+    return id;
+  });
+  expect(await page.evaluate(id => [...deskRoutes(null).values()].every(r => r.fx.join() === id), fx)).toBe(true);
+  const colors = await page.evaluate(() => { const idx = deskIndex(); return { one: wireColor(idx, idx.links.find(l => l.to === "mixer")), mix: wireColor(idx, idx.links.find(l => l.from === "mixer")) }; });
+  expect(colors.one).not.toBe(colors.mix);
+  expect(await page.locator(`.dnode[data-id="${fx}"] .num`).count()).toBeGreaterThan(1);
+  expect(await page.evaluate(async () => (await collectParts(true)).every(p => p.buf && p.buf.length > 0))).toBe(true);
+  // Rec while playing: a Mixer row volume moved is written along the loop
+  const row = await page.evaluate(() => state.desk.links.find(l => l.to === "mixer").id);
+  await page.locator(".dnode[data-id=mixer] .dn-port.in .dn-chev").first().click();
+  await page.evaluate(() => { play(); setRecording(true); });
+  expect(await page.evaluate(() => ui.recording)).toBe(true);
+  const sl = await page.locator(".dnode[data-id=mixer] .num").first().boundingBox();
+  await page.mouse.move(sl.x + sl.width - 10, sl.y + 10); await page.mouse.down();
+  for (let k = 1; k <= 10; k++) { await page.mouse.move(sl.x + sl.width - 10 - k * 12, sl.y + 10); await page.waitForTimeout(60); }
+  await page.mouse.up();
+  await page.evaluate(() => { setRecording(false); stop(); });
+  const pts = await page.evaluate(id => (state.desk.auto || {})["lv:" + id] || [], row);
+  expect(pts.length).toBeGreaterThan(3);
+  expect(await page.locator(".dnode[data-id=mixer] .num.auto").count()).toBe(1);
+  // the sound is baked with the curve, and the curve is saved with the project
+  const baked = await page.evaluate(async () => (await collectParts(true)).find(p => p.id === state.desk.links.find(l => l.to === "mixer").from));
+  expect(baked.vol).toBe(1);
+  expect(await page.evaluate(id => sanitize(JSON.parse(JSON.stringify(state))).desk.auto["lv:" + id].length, row)).toBe(pts.length);
+  await page.keyboard.press("Control+z");
+  expect(await page.evaluate(id => !(state.desk.auto || {})["lv:" + id], row)).toBe(true);  // one take, one undo
+  expect(await invariants(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
 test("Scrivania with fingers: pan, pinch, double tap opens a node", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "touches are sent through Chrome's DevTools protocol");
   const errors = await openApp(page, true);

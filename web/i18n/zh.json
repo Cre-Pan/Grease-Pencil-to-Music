@@ -1364,5 +1364,11 @@
  "quello che arriva qui si esporta": "到达这里的会被导出",
  "Uscite": "输出",
  "Lo Speaker si ascolta: mettilo in muto con M o con il suo altoparlante": "扬声器用于收听：按 M 或它的喇叭按钮静音",
- "ingresso": "输入"
+ "ingresso": "输入",
+ "Effetto": "效果",
+ "Frequenza": "频率",
+ "passa basso, alto o banda": "低通、高通或带通",
+ "quanto suono va nella sala": "多少声音进入空间",
+ "Cancella automazione": "清除自动化",
+ "torna al valore fisso": "恢复为固定值"
 }

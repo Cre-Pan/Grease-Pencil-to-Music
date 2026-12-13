@@ -46,6 +46,16 @@ Allineata all'add-on 0.2.0.
     come un nodo.
   - Nuova icona della Scrivania (due nodi che si uniscono in uno) e il pulsante della tastiera
     anche qui. Sulla Scrivania i tasti del computer restano ai comandi di Blender.
+  - **Colori per tipo di segnale:** un cavo con una traccia sola è verde, con più tracce (dopo
+    un Mixer) è rosso; le prese hanno il colore del cavo che ne esce.
+  - **Effetti come nodi (viola):** Filtro, Riverbero e tutti gli effetti dei livelli (Eco,
+    Lo-fi, Distorsione, Modulazione, Grani, Freeze, Gate, Ripetitore...) si aggiungono da
+    Aggiungi › Effetti e si mettono su un cavo: ogni traccia che passa ne esce trattata. Le
+    impostazioni stanno nel nodo; doppio tocco lo comprime.
+  - **Rec registra i movimenti:** con Rec e Play, volume e pan di tracce e righe del Mixer mossi
+    a mano si scrivono nel loop e si risentono a ogni giro (anche nell'export). Un numero
+    automatizzato ha un pallino arancione e segue il Play; trascinato senza Rec sposta tutta la
+    curva; tenuto premuto (o clic destro): Cancella automazione. Una ripresa = un annulla.
   - Le tracce nuove entrano da sole nel primo Mixer. I progetti vecchi ricevono Mixer › Speaker
     › Esporta con tutte le tracce collegate, quindi suonano come prima.
 

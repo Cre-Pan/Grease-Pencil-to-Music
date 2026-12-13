@@ -1364,5 +1364,11 @@
  "quello che arriva qui si esporta": "ce qui y arrive est exporté",
  "Uscite": "Sorties",
  "Lo Speaker si ascolta: mettilo in muto con M o con il suo altoparlante": "Un haut-parleur s'écoute : coupez-le avec M ou son bouton haut-parleur",
- "ingresso": "entrée"
+ "ingresso": "entrée",
+ "Effetto": "Effet",
+ "Frequenza": "Fréquence",
+ "passa basso, alto o banda": "passe-bas, passe-haut ou passe-bande",
+ "quanto suono va nella sala": "quelle part du son va dans la salle",
+ "Cancella automazione": "Effacer l'automation",
+ "torna al valore fisso": "retour à une valeur fixe"
 }

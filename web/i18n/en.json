@@ -1364,5 +1364,11 @@
  "quello che arriva qui si esporta": "what reaches it is exported",
  "Uscite": "Outputs",
  "Lo Speaker si ascolta: mettilo in muto con M o con il suo altoparlante": "A Speaker is for listening: mute it with M or its speaker button",
- "ingresso": "input"
+ "ingresso": "input",
+ "Effetto": "Effect",
+ "Frequenza": "Frequency",
+ "passa basso, alto o banda": "low, high or band pass",
+ "quanto suono va nella sala": "how much sound goes into the room",
+ "Cancella automazione": "Clear automation",
+ "torna al valore fisso": "back to a fixed value"
 }
