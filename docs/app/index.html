@@ -8943,7 +8943,8 @@ canvas.addEventListener("wheel", e => {
   const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? h : 1;
   const dx = e.deltaX * unit, dy = e.deltaY * unit;
   const b = bOf(x), r = pOf(y) - state.low;
-  if (e.shiftKey) view.ry -= (dy || dx) / h * visRows();
+  if (e.ctrlKey && Number.isInteger(e.deltaY) && !e.altKey) view.bx += (dy || dx) / w * visBeats();  // Ctrl + wheel: sideways, as in Blender (a trackpad pinch still zooms)
+  else if (e.shiftKey) view.ry -= (dy || dx) / h * visRows();
   else if (Math.abs(dx) > Math.abs(dy)) view.bx += dx / w * visBeats();
   else {  // zoom around the pointer
     const k = Math.exp(-dy * (Math.abs(dy) < 40 ? 0.01 : 0.004));  // fine steps of a trackpad, notches of a mouse
@@ -10510,6 +10511,7 @@ roll.addEventListener("wheel", e => {
   e.preventDefault();
   const [x, y] = rollXY(e), g = rollGeo, V = rollView();
   const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? g.h : 1, dx = e.deltaX * unit, dy = e.deltaY * unit;
+  if (e.ctrlKey && Number.isInteger(e.deltaY) && !e.altKey) { V.ob += (dy || dx) / g.ppb; drawRoll(true); return; }  // Ctrl + wheel: sideways, as in Blender
   if (e.shiftKey) { V.om -= (dy || dx) / g.rowH; drawRoll(true); return; }
   if (Math.abs(dx) > Math.abs(dy)) { V.ob += dx / g.ppb; drawRoll(true); return; }
   const b = rollBeat(x), m = g.lo + (g.melBottom - y) / g.rowH, k = Math.exp(-dy * (Math.abs(dy) < 40 ? 0.01 : 0.004));
@@ -16163,7 +16165,7 @@ document.addEventListener("pointermove", e => {
   if (tabPie && tabPie.el) tabPieAim(e.clientX, e.clientY);
 }, { passive: true });
 const PIE_DIRS = { w: 180, e: 0, s: 90, n: -90, nw: -135, ne: -45, sw: 135, se: 45 };
-const PIE_AT = { w: [-96, 0], e: [96, 0], n: [0, -104], s: [0, 104], nw: [-74, -76], ne: [74, -76], sw: [-74, 76], se: [74, 76] };  // where each slice starts, from the middle
+const PIE_AT = { w: [-110, 0], e: [110, 0], n: [0, -118], s: [0, 118], nw: [-92, -88], ne: [92, -88], sw: [-92, 88], se: [92, 88] };  // where each slice starts, from the middle
 function tabPieNode() {
   const id = ui.view === "desk" ? deskActiveId || [...deskSel][0] : nodeOfView();
   return id ? deskNode(id) || deskList().find(x => x.id === id) || null : null;
@@ -19167,6 +19169,101 @@ addEventListener("blur", () => {
   if (keyPress) keyPressEnd();
   if (ctrl) ctrlUp();
 });
+
+/* Blender's view keys and mouse in every editor, as on the Scrivania: Space held + mouse pans
+   (Ctrl+Space + mouse zooms), the middle button drags the view, Home (or the keypad's point)
+   frames it all, Enter plays, A / Alt+A / X / Maiusc+D select all, none, delete, duplicate. A tap
+   of Space still plays. */
+const NAV = {
+  draw: {
+    el: () => canvas,
+    pan(dx, dy) { if (!geo) return; view.bx -= dx / (geo.right - geo.left) * visBeats(); view.ry += dy / (geo.bottom - geo.top) * visRows(); viewChanged(); },
+    zoom(k, cx, cy) {
+      if (!geo) return;
+      const r = canvas.getBoundingClientRect(), x = cx - r.left, y = cy - r.top, w = geo.right - geo.left, h = geo.bottom - geo.top, b = bOf(x), q = pOf(y) - state.low;
+      view.zx = clamp(view.zx * k, 1, 8); view.zy = clamp(view.zy * k, 1, 8);
+      view.bx = b - (x - geo.left) / w * visBeats(); view.ry = q - (geo.bottom - y) / h * visRows(); viewChanged();
+    },
+    frame() { resetView(); viewChanged(); },
+  },
+  midi: {
+    el: () => roll,
+    pan(dx, dy) { if (!rollGeo) return; const V = rollView(); V.ob -= dx / rollGeo.ppb; V.om += dy / rollGeo.rowH; drawRoll(true); },
+    zoom(k, cx, cy) {
+      if (!rollGeo) return;
+      const r = roll.getBoundingClientRect(), x = cx - r.left, y = cy - r.top, g = rollGeo, V = rollView(), b = rollBeat(x), m = g.lo + (g.melBottom - y) / g.rowH;
+      V.zx = clamp(V.zx * k, 1, 16); V.zy = clamp(V.zy * k, 1, 8); rollAnchor(b, m, x, y);
+    },
+    frame() { frameRoll(); drawRoll(true); },
+  },
+  beat: {
+    el: () => beatStage(),
+    pan(dx, dy) { const sv = beatStage(); sv.scrollLeft -= dx; sv.scrollTop -= dy; },
+    zoom(k, cx) { const sv = beatStage(), cw = ui.beatCell || BEAT_CELL[1]; zoomBeat(cw * k, cx, sv.scrollLeft, cw); saveSoon(); },
+    frame() { const sv = beatStage(); sv.scrollLeft = 0; sv.scrollTop = 0; },
+  },
+  tracks: {
+    el: () => $("#trkScroll"),
+    pan(dx, dy) { const sv = $("#trkScroll"); sv.scrollLeft -= dx; sv.scrollTop -= dy; },
+    zoom() {},
+    frame() { const sv = $("#trkScroll"); sv.scrollLeft = 0; sv.scrollTop = 0; },
+  },
+};
+let navSpace = null, navMouse = null, navDrag = null;
+const navOf = () => (galleryOpen() ? null : NAV[ui.view] || null);
+function navSelectAll(on) {
+  if (ui.view === "draw") {
+    if (!on) { clearSelection(); return; }
+    const ids = new Set(editLayers().flatMap(layerStrokes).map(st => st.id));
+    if (!ids.size) return;
+    sel = { ids, db: 0, dp: 0 }; syncSelBar(); renderInk(); requestFrame();
+  } else if (ui.view === "midi") { if (on) selectNotes(new Set(rollNotes().map(n => n.sid))); else clearSelection(); }
+}
+document.addEventListener("keydown", e => {
+  const nav = navOf();
+  if (!nav || e.target.closest("input, select, textarea")) return;
+  const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey, take = fn => { e.preventDefault(); e.stopImmediatePropagation(); fn(); };
+  if (e.code === "Space" && !e.altKey) {  // held: the mouse moves the view; a tap: Play (on keyup)
+    take(() => { if (!e.repeat && !navSpace) navSpace = { t: performance.now(), moved: false, zoom: mod, at: navMouse || [innerWidth / 2, innerHeight / 2], last: navMouse }; });
+    return;
+  }
+  if (e.key === "Home" || e.code === "NumpadDecimal") return take(() => nav.frame());
+  if (e.key === "Enter" && !mod && !e.altKey) return take(togglePlay);
+  const keys = kbdView() && !keysFolded();  // with the glass keys up the letters play notes
+  if (keys || mod) return;
+  if (ui.view === "draw" || ui.view === "midi") {
+    if (k === "a" && e.altKey) return take(() => navSelectAll(false));
+    if (k === "a" && !e.shiftKey) return take(() => navSelectAll(true));
+    if ((k === "x" || e.key === "Delete") && sel) return take(() => $("#selDel").click());
+    if (k === "d" && e.shiftKey && sel) return take(() => $("#selDup").click());
+  }
+}, true);
+document.addEventListener("keyup", e => {
+  if (e.code !== "Space" || !navSpace) return;
+  const s = navSpace; navSpace = null;
+  if (!s.moved && performance.now() - s.t < 350) togglePlay();
+}, true);
+addEventListener("blur", () => { navSpace = null; navDrag = null; });
+document.addEventListener("mousemove", e => {
+  const last = navMouse; navMouse = [e.clientX, e.clientY];
+  const nav = navOf();
+  if (!nav) return;
+  if (navDrag) { nav.pan(e.clientX - navDrag[0], e.clientY - navDrag[1]); navDrag = [e.clientX, e.clientY]; return; }
+  if (!navSpace) return;
+  const prev = navSpace.last || last || navMouse;
+  navSpace.last = navMouse; navSpace.moved = true;
+  if (navSpace.zoom) nav.zoom(Math.pow(1.006, (e.clientX - prev[0]) - (e.clientY - prev[1])), navSpace.at[0], navSpace.at[1]);
+  else nav.pan(e.clientX - prev[0], e.clientY - prev[1]);
+});
+document.addEventListener("pointerdown", e => {  // the middle button drags the view (Space held + left button too)
+  const nav = navOf();
+  if (!nav || e.pointerType !== "mouse" || !(e.button === 1 || (e.button === 0 && navSpace))) return;
+  const el = nav.el();
+  if (!el || !el.contains(e.target)) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  navDrag = [e.clientX, e.clientY]; if (navSpace) navSpace.moved = true;
+}, true);
+document.addEventListener("pointerup", e => { if (navDrag && e.pointerType === "mouse") navDrag = null; }, true);
 
 /* ---------- start ---------- */
 
