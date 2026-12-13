@@ -1423,5 +1423,19 @@
  "Inquadra": "Cadrer",
  "1/8 terzina": "1/8 triolet",
  "Timeline": "Timeline",
- "Timeline: le battute e le curve registrate del nodo scelto": "Timeline : les mesures et les courbes enregistrées du nœud choisi"
+ "Timeline: le battute e le curve registrate del nodo scelto": "Timeline : les mesures et les courbes enregistrées du nœud choisi",
+ "Selezione a riquadro: trascina sui nodi per spostarli, sul vuoto per un riquadro; con un dito scorri la scrivania (V)": "Sélection rectangle : glisse sur les nœuds pour les déplacer, sur le vide pour un rectangle ; un doigt fait défiler le bureau (V)",
+ "Penna: scrivi appunti sulla scrivania (D)": "Stylo : écris des notes sur le bureau (D)",
+ "Penna": "Stylo",
+ "Gomma: cancella gli appunti (E)": "Gomme : efface les notes (E)",
+ "Gomma degli appunti": "Gomme des notes",
+ "Timbro": "Timbre",
+ "Ingressi": "Entrées",
+ "canta le parole che scrivi": "chante les mots que tu écris",
+ "livelli e picchi": "niveaux et crêtes",
+ "le frequenze": "les fréquences",
+ "le note insieme, una alla volta": "les notes ensemble, une à la fois",
+ "il volume diventa un valore": "le volume devient une valeur",
+ "Suona": "Réactiver",
+ "Espandi": "Déplier"
 }
