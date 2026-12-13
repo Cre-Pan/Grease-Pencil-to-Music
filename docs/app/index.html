@@ -204,7 +204,7 @@ canvas { display: block; }
 .dn-chev svg { width: 11px; height: 11px; transition: transform 0.2s; }
 .dn-chev.open svg { transform: rotate(90deg); }
 .dn-port.in .dn-mute { margin-right: -4px; }
-.dn-fold { margin-top: 6px; }
+.dn-fold { position: relative; margin-top: 6px; }
 .dn-fold-head { width: 100%; height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 4px; border-radius: 7px; font-size: 12.5px; color: var(--fg-2); }
 .dn-fold-head svg { width: 11px; height: 11px; transition: transform 0.2s; }
 .dn-fold.open .dn-fold-head svg { transform: rotate(90deg); }
@@ -263,7 +263,8 @@ canvas { display: block; }
 .dn-door.r .dn-sock { left: auto; right: 3.5px; }
 .dn-door.r .dn-sock.inner { right: auto; left: 3.5px; }
 .dframe-grip { position: absolute; right: 0; bottom: 0; width: 26px; height: 26px; pointer-events: auto; cursor: nwse-resize; touch-action: none; }
-.dframe-grip::after { content: ""; position: absolute; right: 7px; bottom: 7px; width: 9px; height: 9px; border-right: 2px solid var(--nc); border-bottom: 2px solid var(--nc); border-radius: 0 0 4px 0; opacity: 0.8; }
+/* the grip follows the corner of the Cornice: same centre, radius 18 - 5 */
+.dframe-grip::after { content: ""; position: absolute; right: 5px; bottom: 5px; width: 13px; height: 13px; border-right: 2.5px solid var(--nc); border-bottom: 2.5px solid var(--nc); border-radius: 0 0 13px 0; opacity: 0.85; }
 .dn-port .dn-ab { flex: 0 0 auto; width: 18px; font-weight: 700; color: var(--fg); }
 /* Cable ties: a small pill that wires go through side by side. */
 .dtie { position: absolute; width: 14px; height: 17px; transform: translate(-50%, -50%); border-radius: 7px; background: var(--dn-head); box-shadow: 0 0 0 1.5px var(--fg-2), 0 3px 8px rgba(0, 0, 0, 0.3); cursor: grab; }
@@ -14279,7 +14280,7 @@ function deskNodeEl(n, idx) {
     body.append(deskFold(n.id, "o", t("Volume e pan"), () => [
       numSlider({ label: "Volume", key: "vol" + n.id, auto: "v:" + n.id, min: 0, max: n.kind === "audio" ? 1.5 : 1, get: () => src.volume ?? 0.85, set: v => { src.volume = v; }, fmt: v => Math.round(v * 100) + "%", scale: 100 }),
       numSlider({ label: "Pan", key: "pan" + n.id, auto: "p:" + n.id, min: -1, max: 1, get: () => src.pan || 0, set: v => { src.pan = Math.abs(v) < 0.02 ? 0 : v; }, fmt: panLabel, scale: 100, center: true }),
-    ]));
+    ], ["v:" + n.id, "p:" + n.id]));
   } else {
     if (n.kind !== "export" && n.kind !== "meter" && n.kind !== "spectrum") {
       const port = deskPort(n.kind === "mixer" || n.kind === "mix" ? t("Mix") : isValue(n.kind) ? t("Valore") : t("Audio"), "out");
@@ -14714,12 +14715,15 @@ function deskTieEl(n) {
   return el;
 }
 /* A fold under a node (Volume e pan): open or closed, kept with the node. */
-function deskFold(id, key, label, content) {
+function deskFold(id, key, label, content, pins = []) {
   const p = deskPos(id), open = (p.o || []).includes(key), box = document.createElement("div");
   box.className = "dn-fold" + (open ? " open" : "");
   const h = document.createElement("button"); h.className = "dn-fold-head"; h.innerHTML = DESK_CHEV + "<span></span>"; h.lastChild.textContent = label;
   h.onclick = e => { e.stopPropagation(); deskToggleFold(id, key); };
   box.append(h);
+  if (!open) for (const k of pins.filter(paramDriven)) {  // closed: the grey wires into its numbers end on its title
+    const s = deskSockEl("pin:" + k, SYS.gray[darkMode ? 1 : 0], "l"); s.style.top = "14px"; box.append(s);
+  }
   if (open) { const b = document.createElement("div"); b.className = "dn-fold-body"; b.append(...content()); box.append(b); }
   return box;
 }
