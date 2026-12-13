@@ -492,6 +492,47 @@ test("Scrivania: Cornice, Mix A/B, Inviluppo and Spettro", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("Scrivania: timeline dock draws curves and moves the cursor; notes go from track to track", async ({ page }) => {
+  const errors = await openApp(page, true);
+  const l = await page.evaluate(() => { const l = state.layers[0].id; deskSelect([l]); return l; });
+  await expect.poll(async () => (await page.locator("#deskDock").boundingBox()).height).toBeGreaterThan(80);
+  const dock = await page.locator("#deskDock").boundingBox();  // the ruler and the Volume and Pan lanes of the chosen track
+  // a finger across the Volume lane writes a curve
+  const y = dock.y + 28 + 4 + 12;
+  await page.mouse.move(dock.x + 140, y); await page.mouse.down();
+  for (let i = 1; i <= 12; i++) await page.mouse.move(dock.x + 140 + i * 50, y + (i % 2 ? 8 : -8));
+  await page.mouse.up();
+  expect(await page.evaluate(l => (autoCurve("v:" + l) || []).length, l)).toBeGreaterThan(5);
+  expect(await page.evaluate(l => !!paramFn("v:" + l, 0.85), l)).toBe(true);
+  // a tap on the ruler moves the time cursor there
+  await page.mouse.click(dock.x + 104 + (dock.width - 118) * 0.5, dock.y + 12);
+  expect(await page.evaluate(() => ui.startFrac)).toBeCloseTo(0.5, 1);
+  // notes: a track's Note socket into Accordi, Accordi into a new track that plays them
+  const ids = await page.evaluate(() => {
+    const d = deskGraph(), a = state.layers[0].id;
+    deskAdd("chord", [d.nodes[a].x + 400, d.nodes[a].y - 300]); const ch = d.extra.at(-1).id;
+    deskAdd("layer", [d.nodes[a].x + 750, d.nodes[a].y - 300]); const b = state.layers.at(-1).id;
+    renderDesk(); deskFit(deskNodes, true); deskSelect([]);
+    return { a, ch, b };
+  });
+  const mid = async sel => { const r = await page.locator(sel).first().boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2]; };
+  const drag = async (a, b) => { await page.mouse.move(...a); await page.mouse.down(); await page.mouse.move(b[0] + 15, b[1], { steps: 8 }); await page.mouse.move(...b); await page.mouse.up(); };
+  await drag(await mid(`.dnode[data-id="${ids.a}"] [data-sock="out:n"]`), await mid(`.dnode[data-id="${ids.ch}"] [data-sock="in:new"]`));
+  await drag(await mid(`.dnode[data-id="${ids.ch}"] [data-sock="out:n"]`), await mid(`.dnode[data-id="${ids.b}"] [data-sock="in:n"]`));
+  const got = await page.evaluate(async ids => {
+    const own = []; interpretLayer(state.layers.find(x => x.id === ids.a), [], own);
+    const parts = await collectParts(false);
+    return { own: own.filter(n => !isDrum(n.inst)).length, into: notesInto(ids.b, true).length, part: !!parts.find(q => q.id === ids.b),
+      saved: sanitize(JSON.parse(JSON.stringify(state))).desk.links.filter(l => l.out === "n").length };
+  }, ids);
+  expect(got.into).toBeGreaterThanOrEqual(got.own * 3);  // a chord of three on each note
+  expect(got.part).toBe(true);
+  expect(got.saved).toBe(2);
+  expect(await page.locator(`.dnode[data-id="${ids.b}"] .dn-opt select`).count()).toBe(1);  // its Strumento
+  expect(await invariants(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
 test("Scrivania with fingers: pan, pinch, double tap opens a node", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "touches are sent through Chrome's DevTools protocol");
   const errors = await openApp(page, true);

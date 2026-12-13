@@ -82,6 +82,14 @@ Allineata all'add-on 0.2.0.
     che suonino, anche nell'export MIDI. Arpeggiatore (ordine su, giù, su e giù, caso; passo;
     ottave; durata), Accordi (nella scala del progetto, maggiore, minore, sospeso, settima, quinta,
     ottava), Quantizza (griglia e forza).
+  - **Timeline agganciata in basso** sulla Scrivania: le battute e il cursore del tempo (un tocco o
+    un trascinamento lo spostano, anche mentre suona). Scegliendo un nodo, sotto compaiono le sue
+    curve registrate (volume e pan di una traccia, i numeri di effetti, Mix A/B e Numero, i volumi
+    del Mixer): col dito o la Pencil si ridisegnano, tenendo premuto si cancellano.
+  - **Note da una traccia all'altra:** ogni traccia disegnata ha una riga Note (indaco), con
+    l'ingresso a sinistra e l'uscita a destra. Un cavo indaco porta le sue note in un'altra traccia
+    (anche passando da Arpeggiatore, Accordi, Quantizza), che le suona con il suo Strumento; anche
+    nell'export MIDI. I nodi delle tracce che crescono fanno spazio a quelli sotto.
   - L'Oscillatore ha più aria tra i cursori; in tutti i nodi quello che si modifica (numeri,
     tendine) è più chiaro di quello che si guarda soltanto (anteprime, misuratori).
   - Ritocchi: lo Speaker ha un'icona da cassa (non si confonde più con il muto), gli ingressi
