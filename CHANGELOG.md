@@ -4,6 +4,16 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Più veloce con progetti lunghi e pieni**: dopo un tratto si sente subito anche con tante
+  tracce e molte battute. Prima, oltre poche tracce lunghe, ogni modifica faceva ricalcolare il
+  suono di tutti i livelli (in un progetto di prova da 16 battute e 10 livelli: 16,6 s dopo
+  un tratto, ora 2,3 s; con meno tratti solo quello nuovo). I tratti si calcolano tre alla volta
+  e i livelli semplici non tengono più in memoria un buffer lungo quanto il loop.
+- **Salvataggio e avvio più leggeri**: la composizione è trasformata in testo una volta sola per
+  salvataggio (prima due) e letta una volta sola all'apertura (prima due).
+- Il cursore del pennello sopra la tavola non ricalcola più gli stili della pagina a ogni
+  fotogramma; i suoni salvati per l'uso offline ignorano le risposte parziali.
+
 - **Finestre come nell'add-on**: in tema scuro le finestre hanno i colori della tavola di
   Blender (fondo #181818 con bordo #252525, griglie #2D2D2D con contorno #323232, righe dei tasti
   neri più scure, linee scure), la tastiera è un pianoforte chiaro come quella dell'add-on e il
