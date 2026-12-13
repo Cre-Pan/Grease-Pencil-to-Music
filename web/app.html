@@ -168,6 +168,14 @@ canvas { display: block; }
 #app.pie-back :is(.kbd-dock, #deskDock) { animation-name: extras-up; }
 @keyframes extras-back { from { opacity: 0; scale: 0.94; } }
 @keyframes extras-up { from { opacity: 0; translate: 0 40px; } }
+#deskInk { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; z-index: 3; }
+#deskInk path { fill: none; stroke: var(--fg); stroke-linecap: round; stroke-linejoin: round; opacity: 0.92; }
+#viewDesk[data-tool="pen"], #viewDesk[data-tool="inkErase"] { cursor: crosshair; }
+/* Narrower windows: the desk tools stand in a column on the left, as Blender's toolbar, Aggiungi at the foot */
+@media (max-width: 1000px) {
+  #deskCap { flex-direction: column-reverse; align-items: flex-start; }
+  #deskCap .cap { position: static; flex-direction: column; }
+}
 #deskDockCv { display: block; width: 100%; height: 100%; cursor: ew-resize; }
 /* Radii are concentric: node 16, its padding 8, what is inside 8 (and 6 for the small things). Where
    the browser can, corners are squircles. */
@@ -1856,6 +1864,10 @@ select, input[type="text"], #popInst .inst { --sq: 17px; }
       <button class="ib" data-dtool="cut" title="Taglia i cavi: tira una linea sopra i cavi (K, oppure Ctrl + tasto destro)" aria-label="Taglia i cavi" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6.5" r="2.6"/><circle cx="6" cy="17.5" r="2.6"/><path d="M8.3 8L20 17M8.3 16L20 7"/></svg></button>
       <button class="ib" data-dtool="tie" title="Fascetta: tira una linea sopra i cavi per legarli, da lì corrono paralleli (J, oppure Maiusc + tasto destro)" aria-label="Fascetta" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6c5 0 6 4 9 4h9M3 18c5 0 6-4 9-4h9"/><rect x="10" y="7" width="4" height="10" rx="2"/></svg></button>
     </div>
+    <div class="cap glass">
+      <button class="ib" data-dtool="pen" title="Penna: scrivi appunti sulla scrivania (D)" aria-label="Penna" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 3.5c-3 1.2-7.6 5.6-9.4 8.3l2.1 2.1c2.7-1.8 7.1-6.4 8.3-9.4z"/><path d="M9.6 12.7c-2.4.2-3.6 1.8-3.8 3.6-.2 1.6-.9 2.5-2.3 3.2 3.6.9 7.4-.2 8.2-4.7z"/></svg></button>
+      <button class="ib" data-dtool="inkErase" title="Gomma: cancella gli appunti (E)" aria-label="Gomma degli appunti" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M14.5 4.5l5 5-9 9H6l-2.5-2.5z"/><path d="M9 10l5 5M10.5 18.5H20"/></svg></button>
+    </div>
   </div>
 
   <!-- Bottom left in Modifica MIDI: cursor, brush, eraser (as in Disegna), reload the audio. -->
@@ -3048,6 +3060,12 @@ function sanitizeDesk(d, tracks, lay = new Set()) {
     if (o.length) q.o = o;
     out.nodes[id] = q;
   }
+  // notes written on the desk with the pen: world points, flat [x, y, x, y, ...]
+  const ink = (Array.isArray(d.ink) ? d.ink : []).filter(k => k && sid(k.id) && Array.isArray(k.d)).slice(0, 600).map(k => {
+    const pts = k.d.slice(0, 4000).map(Number); if (pts.length % 2) pts.pop();
+    return pts.length >= 2 && pts.every(Number.isFinite) ? { id: k.id, d: pts.map(x => clamp(Math.round(x), -1e5, 1e5)), w: clamp(+k.w || 3, 1, 24) } : null;
+  }).filter(Boolean);
+  if (ink.length) out.ink = ink;
   const v = d.view;
   if (v && num(v.x) && num(v.y) && num(v.z)) out.view = { x: clamp(+v.x, -1e6, 1e6), y: clamp(+v.y, -1e6, 1e6), z: clamp(+v.z, DESK_Z[0], DESK_Z[1]) };
   if (typeof d.last === "string" && ids.has(d.last)) out.last = d.last;
@@ -14232,6 +14250,7 @@ function renderDesk() {
   const idx = deskIndex();
   deskWorld.textContent = "";
   for (const n of [...deskNodes.filter(m => m.kind === "frame"), ...deskNodes.filter(m => m.kind !== "frame")]) deskWorld.append(n.el = n.kind === "tie" ? deskTieEl(n) : n.kind === "frame" ? deskFrameEl(n, idx) : deskNodeEl(n, idx));
+  deskWorld.append(deskInkEl()); deskInkDraw();
   for (const n of deskNodes) deskMeasure(n);
   deskUnstack();
   if (!desk().view) deskFit(deskNodes, true);
@@ -15219,6 +15238,32 @@ function deskDockWrite(g, e) {  // what the finger passed over is replaced by wh
   new ResizeObserver(() => deskDockDraw()).observe($("#deskDockCv"));
 }
 /* ---- the camera ---- */
+/* Pen and eraser: notes written on the desk, over the nodes, as Blender's annotations. They live
+   in the world (they move and zoom with the desk) and in the undo history. */
+const SVGNS = "http://www.w3.org/2000/svg";
+function deskInkEl() {
+  let el = $("#deskInk");
+  if (!el) { el = document.createElementNS(SVGNS, "svg"); el.id = "deskInk"; el.setAttribute("aria-hidden", "true"); }
+  return el;
+}
+const deskInkPath = pts => { let d = `M${pts[0]} ${pts[1]}`; for (let i = 2; i < pts.length; i += 2) d += `L${pts[i]} ${pts[i + 1]}`; return pts.length === 2 ? d + "h0.01" : d; };
+function deskInkDraw(live) {
+  const el = deskInkEl(), list = desk().ink || [];
+  el.textContent = "";
+  for (const k of live ? [...list, live] : list) {
+    const p = document.createElementNS(SVGNS, "path");
+    p.setAttribute("d", deskInkPath(k.d)); p.setAttribute("stroke-width", k.w); p.dataset.id = k.id || "";
+    el.append(p);
+  }
+}
+function deskInkErase(x, y, before) {  // everything written under the eraser (screen point) goes; before() runs first (the undo step)
+  const d = desk(), list = d.ink || [], [wx, wy] = deskToWorld(x, y), r = 14 / d.view.z;
+  const keep = list.filter(k => { for (let i = 0; i < k.d.length; i += 2) if (Math.hypot(k.d[i] - wx, k.d[i + 1] - wy) < r + k.w / 2) return false; return true; });
+  if (keep.length === list.length) return false;
+  if (before) before();
+  if (keep.length) d.ink = keep; else delete d.ink;
+  deskInkDraw(); return true;
+}
 function deskApply() {
   const v = desk().view || { x: 0, y: 0, z: 1 };
   deskWorld.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.z})`;
@@ -15766,6 +15811,7 @@ deskEl.addEventListener("pointerdown", e => {
   const touches = [...deskPointers.values()].filter(p => p.type === "touch");
   if (e.pointerType === "touch" && touches.length === 2) {  // two fingers: pinch and pan
     if (deskG && deskG.kind === "node" && deskG.moved) saveSoon();
+    if (deskG && deskG.kind === "ink") deskInkDraw();  // the first finger was not writing: two fingers move the desk
     const [a, b] = touches, v = desk().view;
     deskG = { kind: "pinch", d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, m0: [(a.x + b.x) / 2, (a.y + b.y) / 2], v0: { ...v } };
     clearTimeout(deskHold); drawDeskBg();
@@ -15789,6 +15835,13 @@ deskEl.addEventListener("pointerdown", e => {
   }
   if (e.button > 0) return;
   const tool = ui.deskTool || "select";
+  if (tool === "pen" || tool === "inkErase") {  // the pen writes and the eraser rubs out anywhere, over the nodes too
+    e.preventDefault();
+    if (tool === "pen") { const [wx, wy] = deskToWorld(e.clientX, e.clientY); deskG = { kind: "ink", live: { id: newId("i"), d: [Math.round(wx), Math.round(wy)], w: 3 } }; deskInkDraw(deskG.live); }
+    else { const g = deskG = { kind: "rub", hit: false }; deskInkErase(e.clientX, e.clientY, () => { remember(); g.hit = true; }); }
+    deskG.pointer = e.pointerId; deskG.x = e.clientX; deskG.y = e.clientY;
+    return;
+  }
   if (id && (!touch || onHead)) {
     const add = e.shiftKey || e.ctrlKey || e.metaKey;
     if (!deskSel.has(id) && !add) deskSelect([id]);
@@ -15830,6 +15883,15 @@ deskEl.addEventListener("pointermove", e => {
   }
   if (e.pointerId !== g.pointer && g.kind !== "pan") return;
   if (g.kind === "link") { const r = deskEl.getBoundingClientRect(); g.at = [e.clientX - r.left, e.clientY - r.top]; drawDeskBg(); return; }
+  if (g.kind === "ink") {
+    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e], d = g.live.d;
+    for (const q of evs.length ? evs : [e]) {
+      const [wx, wy] = deskToWorld(q.clientX, q.clientY);
+      if (Math.hypot(wx - d[d.length - 2], wy - d[d.length - 1]) * desk().view.z >= 2) d.push(Math.round(wx), Math.round(wy));
+    }
+    deskInkDraw(g.live); return;
+  }
+  if (g.kind === "rub") { deskInkErase(e.clientX, e.clientY, () => { if (!g.hit) remember(); g.hit = true; }); return; }
   const dx = e.clientX - g.x, dy = e.clientY - g.y;
   if (g.kind === "fsize") {
     const z = desk().view.z, x = g.n.x;
@@ -15869,9 +15931,11 @@ function deskUp(e) {
   if (g.kind === "pinch") { if (deskPointers.size === 0) deskG = null; return; }
   if (e.pointerId !== g.pointer && !(g.kind === "pan" && e.pointerType === "mouse")) return;
   deskG = null; deskEl.classList.remove("panning");
-  if (e.type === "pointercancel") { $("#deskBox").hidden = true; drawDeskBg(); return; }
+  if (e.type === "pointercancel") { $("#deskBox").hidden = true; drawDeskBg(); if (g.kind === "ink") deskInkDraw(); return; }
   if (g.kind === "link") { deskLinkEnd(g, e.clientX, e.clientY); drawDeskBg(); return; }
   if (g.kind === "fsize") { saveSoon(); return; }
+  if (g.kind === "ink") { remember(); (desk().ink = desk().ink || []).push(g.live); deskInkDraw(); saveSoon(); return; }
+  if (g.kind === "rub") { if (g.hit) saveSoon(); return; }
   if (g.kind === "cut" || g.kind === "tie") {
     const r = deskEl.getBoundingClientRect(), p0 = [g.x - r.left, g.y - r.top], p1 = [e.clientX - r.left, e.clientY - r.top];
     if (g.moved || Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) > 4) (g.kind === "cut" ? deskCut : deskTie)(p0, p1);
@@ -16079,6 +16143,8 @@ function deskKey(e) {
   if (mod || e.altKey || e.shiftKey) return false;
   if (k === "a") return take(() => deskSelect(deskNodes.map(n => n.id)));
   if (k === "v" || k === "b") return take(() => setDeskTool("select"));  // V: Select Box, as the Transform tool of Disegna
+  if (k === "d" && !e.shiftKey && !mod) return take(() => setDeskTool(ui.deskTool === "pen" ? "select" : "pen"));  // D: annotate, as in Blender
+  if (k === "e" && !mod) return take(() => setDeskTool(ui.deskTool === "inkErase" ? "select" : "inkErase"));
   if (k === "k") return take(() => setDeskTool(ui.deskTool === "cut" ? "select" : "cut"));
   if (k === "j") return take(() => setDeskTool(ui.deskTool === "tie" ? "select" : "tie"));
   if (k === "x" || e.key === "Delete" || e.key === "Backspace") return take(() => deskDelete(sel));
