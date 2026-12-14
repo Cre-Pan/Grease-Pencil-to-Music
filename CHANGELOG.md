@@ -4,6 +4,11 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Uscite › Sabbia:** la sabbia su una piastra che vibra con la musica (figure di Chladni).
+  Le due note più forti che arrivano al nodo scelgono le figure: le note basse fanno forme semplici,
+  quelle alte forme fitte, un accordo le sovrappone. 12.000 granelli saltano dove la piastra si muove
+  e si fermano sulle linee immobili; a musica ferma la sabbia resta com'è. Agitazione, Spargi di
+  nuovo, e A tutto schermo (anche doppio tocco; un tocco o Esc chiude).
 - **Giro 10, nuovi nodi:**
   - **Note › Trasponi** (semitoni e ottave), **Umanizza** (un po' di tempo e di forza a caso,
     sempre uguale a ogni giro) e **Scala** (porta ogni nota sulla scala del brano o su una scelta).
