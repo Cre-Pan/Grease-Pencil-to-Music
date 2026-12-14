@@ -1446,5 +1446,21 @@
  "Appunti eliminati · due dita per annullare": "Notas eliminadas · dos dedos para deshacer",
  "Elimina appunti": "Eliminar notas",
  "Mostra appunti": "Mostrar notas",
- "Nascondi appunti": "Ocultar notas"
+ "Nascondi appunti": "Ocultar notas",
+ "Ingresso MIDI": "Entrada MIDI",
+ "Tutte": "Todos",
+ "suona {0} tracce": "toca {0} pistas",
+ "collegalo alle Note di una traccia": "conéctalo a las Notas de una pista",
+ "Del brano": "De la canción",
+ "Scivola": "Desliza",
+ "disegna le altezze, collegalo ai pallini grigi": "dibuja las alturas, conéctalo a los puntos grises",
+ "Scegli un'immagine": "Elige una imagen",
+ "Questa immagine non si apre": "Esta imagen no se abre",
+ "una fila di valori, uno dopo l'altro": "una fila de valores, uno tras otro",
+ "una tastiera MIDI verso le tracce": "un teclado MIDI hacia las pistas",
+ "sposta le note di semitoni e ottave": "mueve las notas por semitonos y octavas",
+ "un po' di tempo e forza a caso": "un poco de tiempo y fuerza al azar",
+ "porta le note sulla scala": "lleva las notas a la escala",
+ "Immagine…": "Imagen…",
+ "un riferimento: schizzo, spartito, idea": "una referencia: boceto, partitura, idea"
 }

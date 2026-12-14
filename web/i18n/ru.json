@@ -1446,5 +1446,21 @@
  "Appunti eliminati · due dita per annullare": "Заметки удалены · два пальца для отмены",
  "Elimina appunti": "Удалить заметки",
  "Mostra appunti": "Показать заметки",
- "Nascondi appunti": "Скрыть заметки"
+ "Nascondi appunti": "Скрыть заметки",
+ "Ingresso MIDI": "MIDI-вход",
+ "Tutte": "Все",
+ "suona {0} tracce": "играет {0} дорожек",
+ "collegalo alle Note di una traccia": "подключи к Нотам дорожки",
+ "Del brano": "Как в песне",
+ "Scivola": "Скольжение",
+ "disegna le altezze, collegalo ai pallini grigi": "нарисуй высоты, подключи к серым точкам",
+ "Scegli un'immagine": "Выбери картинку",
+ "Questa immagine non si apre": "Эта картинка не открывается",
+ "una fila di valori, uno dopo l'altro": "ряд значений, одно за другим",
+ "una tastiera MIDI verso le tracce": "MIDI-клавиатура в дорожки",
+ "sposta le note di semitoni e ottave": "сдвигает ноты на полутоны и октавы",
+ "un po' di tempo e forza a caso": "немного случайного времени и силы",
+ "porta le note sulla scala": "ставит ноты в гамму",
+ "Immagine…": "Картинка…",
+ "un riferimento: schizzo, spartito, idea": "образец: набросок, ноты, идея"
 }

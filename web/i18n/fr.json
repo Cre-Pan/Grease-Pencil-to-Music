@@ -1446,5 +1446,21 @@
  "Appunti eliminati · due dita per annullare": "Notes supprimées · deux doigts pour annuler",
  "Elimina appunti": "Supprimer les notes",
  "Mostra appunti": "Afficher les notes",
- "Nascondi appunti": "Masquer les notes"
+ "Nascondi appunti": "Masquer les notes",
+ "Ingresso MIDI": "Entrée MIDI",
+ "Tutte": "Tous",
+ "suona {0} tracce": "joue {0} pistes",
+ "collegalo alle Note di una traccia": "relie-le aux Notes d’une piste",
+ "Del brano": "Du morceau",
+ "Scivola": "Glisse",
+ "disegna le altezze, collegalo ai pallini grigi": "dessine les hauteurs, relie-le aux points gris",
+ "Scegli un'immagine": "Choisir une image",
+ "Questa immagine non si apre": "Cette image ne s’ouvre pas",
+ "una fila di valori, uno dopo l'altro": "une rangée de valeurs, l’une après l’autre",
+ "una tastiera MIDI verso le tracce": "un clavier MIDI vers les pistes",
+ "sposta le note di semitoni e ottave": "décale les notes de demi-tons et d’octaves",
+ "un po' di tempo e forza a caso": "un peu de temps et de force au hasard",
+ "porta le note sulla scala": "met les notes sur la gamme",
+ "Immagine…": "Image…",
+ "un riferimento: schizzo, spartito, idea": "une référence : croquis, partition, idée"
 }

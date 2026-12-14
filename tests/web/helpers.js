@@ -19,6 +19,8 @@ async function openApp(page, desk) {
   await expect(page.locator("#gallery")).toBeHidden();
   await expect.poll(() => page.evaluate(() => ui.view)).toBe("desk");
   await page.waitForTimeout(300);
+  // the desk and its islands settle (the opening animations) before a test measures anything on screen
+  await page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.effect && a.effect.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => {}))));
   if (!desk) await section(page, "draw");
   return errors;
 }

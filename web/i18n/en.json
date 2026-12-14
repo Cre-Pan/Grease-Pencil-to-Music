@@ -1446,5 +1446,21 @@
  "Appunti eliminati · due dita per annullare": "Notes deleted · two fingers to undo",
  "Elimina appunti": "Delete notes",
  "Mostra appunti": "Show notes",
- "Nascondi appunti": "Hide notes"
+ "Nascondi appunti": "Hide notes",
+ "Ingresso MIDI": "MIDI input",
+ "Tutte": "All",
+ "suona {0} tracce": "plays {0} tracks",
+ "collegalo alle Note di una traccia": "wire it to the Notes of a track",
+ "Del brano": "Of the song",
+ "Scivola": "Glide",
+ "disegna le altezze, collegalo ai pallini grigi": "draw the heights, wire it to the grey dots",
+ "Scegli un'immagine": "Choose a picture",
+ "Questa immagine non si apre": "This picture does not open",
+ "una fila di valori, uno dopo l'altro": "a row of values, one after the other",
+ "una tastiera MIDI verso le tracce": "a MIDI keyboard into tracks",
+ "sposta le note di semitoni e ottave": "moves notes by semitones and octaves",
+ "un po' di tempo e forza a caso": "a little random timing and strength",
+ "porta le note sulla scala": "puts notes on the scale",
+ "Immagine…": "Picture…",
+ "un riferimento: schizzo, spartito, idea": "a reference: sketch, score, idea"
 }

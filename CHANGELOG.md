@@ -4,6 +4,18 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Giro 10, nuovi nodi:**
+  - **Note › Trasponi** (semitoni e ottave), **Umanizza** (un po' di tempo e di forza a caso,
+    sempre uguale a ogni giro) e **Scala** (porta ogni nota sulla scala del brano o su una scelta).
+  - **Valori › Passi:** una fila di 2-16 valori da disegnare col dito, suonati uno dopo l'altro
+    (passo da 1/16 a 1/1, con Scivola). Collegato ai pallini grigi muove volume, pan, filtri...
+  - **Ingressi › Ingresso MIDI:** sceglie una tastiera MIDI (o tutte) e un canale; con i cavi
+    indaco alle Note delle tracce suona con il loro Strumento e, con Rec, registra lì e non nella
+    traccia attiva. Senza nodo la tastiera MIDI fa come prima.
+  - **Organizza › Immagine:** uno schizzo, uno spartito o un'idea sulla Scrivania (anche
+    trascinando il file sopra; i suoni trascinati diventano tracce audio, i .mid tracce MIDI).
+  - **Telefono:** gli strumenti della Scrivania stanno su due colonne e non finiscono più sotto la
+    barra in alto; Inquadra lascia libero lo spazio delle isole.
 - **Giro 9:**
   - **Disegna e Modifica MIDI vanno avanti all'infinito verso destra**, come il Beat: dopo la fine
     del loop la griglia continua più chiara, e disegnare lì allunga il loop fino a quella battuta
