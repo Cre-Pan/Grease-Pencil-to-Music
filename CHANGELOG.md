@@ -8,7 +8,8 @@ Allineata all'add-on 0.2.0.
   Le due note più forti che arrivano al nodo scelgono le figure: le note basse fanno forme semplici,
   quelle alte forme fitte, un accordo le sovrappone. 12.000 granelli saltano dove la piastra si muove
   e si fermano sulle linee immobili; a musica ferma la sabbia resta com'è. Agitazione, Spargi di
-  nuovo, e A tutto schermo (anche doppio tocco; un tocco o Esc chiude).
+  nuovo, A tutto schermo (anche doppio tocco; un tocco o Esc chiude) ed **Esporta video**: un
+  video quadrato 1080×1080 della sabbia con la musica, da In a Out, come Esporta › Video.
 - **Giro 10, nuovi nodi:**
   - **Note › Trasponi** (semitoni e ottave), **Umanizza** (un po' di tempo e di forza a caso,
     sempre uguale a ogni giro) e **Scala** (porta ogni nota sulla scala del brano o su una scelta).

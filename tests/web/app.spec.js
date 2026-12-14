@@ -825,7 +825,8 @@ test("Scrivania with fingers: pan, pinch, double tap opens a node", async ({ pag
   expect(errors).toEqual([]);
 });
 
-test("Sabbia: the music shakes the sand into figures, full screen opens and closes", async ({ page }) => {
+test("Sabbia: the music shakes the sand into figures, exports a video, full screen opens and closes", async ({ page }) => {
+  test.setTimeout(180000);
   const errors = await openApp(page, true);
   const id = await page.evaluate(() => {
     const mix = deskGraph().extra.find(x => x.kind === "mixer");
@@ -840,6 +841,14 @@ test("Sabbia: the music shakes the sand into figures, full screen opens and clos
   const after = await page.evaluate(id => Array.from(sandSims.get(id).x.slice(0, 50)), id);
   expect(after.some((v, i) => Math.abs(v - before[i]) > 1e-4)).toBe(true);
   expect(after.every(v => v >= 0 && v <= 1)).toBe(true);
+  await page.locator(`.dnode[data-id="${id}"] .dn-preset`).last().click();
+  await expect(page.locator(".sand-big")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => { window.__saved = null; saveFile = async (name, blob) => { window.__saved = { name, size: blob.size }; }; });
+  await page.locator(`.dnode[data-id="${id}"] .dn-preset`).nth(1).click();  // Esporta video
+  await expect.poll(() => page.evaluate(() => window.__saved), { timeout: 120000 }).toMatchObject({ name: expect.stringMatching(/\.(mp4|webm)$/) });
+  expect(await page.evaluate(() => window.__saved.size)).toBeGreaterThan(10000);
+  await expect(page.locator("#vidProgress")).toBeHidden();
   await page.locator(`.dnode[data-id="${id}"] .dn-preset`).last().click();
   await expect(page.locator(".sand-big")).toBeVisible();
   await page.keyboard.press("Escape");
