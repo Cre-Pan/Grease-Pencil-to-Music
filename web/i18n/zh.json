@@ -1446,5 +1446,21 @@
  "Appunti eliminati · due dita per annullare": "笔记已删除 · 双指撤销",
  "Elimina appunti": "删除笔记",
  "Mostra appunti": "显示笔记",
- "Nascondi appunti": "隐藏笔记"
+ "Nascondi appunti": "隐藏笔记",
+ "Ingresso MIDI": "MIDI 输入",
+ "Tutte": "全部",
+ "suona {0} tracce": "演奏 {0} 条轨道",
+ "collegalo alle Note di una traccia": "连接到轨道的音符",
+ "Del brano": "乐曲的",
+ "Scivola": "滑动",
+ "disegna le altezze, collegalo ai pallini grigi": "画出高度，连接到灰色圆点",
+ "Scegli un'immagine": "选择图片",
+ "Questa immagine non si apre": "无法打开此图片",
+ "una fila di valori, uno dopo l'altro": "一排数值，依次播放",
+ "una tastiera MIDI verso le tracce": "MIDI 键盘接入轨道",
+ "sposta le note di semitoni e ottave": "按半音和八度移动音符",
+ "un po' di tempo e forza a caso": "随机一点时值和力度",
+ "porta le note sulla scala": "把音符放到音阶上",
+ "Immagine…": "图片…",
+ "un riferimento: schizzo, spartito, idea": "参考：草图、乐谱、灵感"
 }

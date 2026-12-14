@@ -500,6 +500,7 @@ test("Scrivania: timeline dock draws curves and moves the cursor; notes go from 
   const l = await page.evaluate(() => { const l = state.layers[0].id; deskSelect([l]); return l; });
   await expect.poll(async () => (await page.locator("#transport").boundingBox()).y + 60).toBeLessThan((await page.locator("#deskDock").boundingBox()).y + 4);
   await expect.poll(async () => (await page.locator("#deskDock").boundingBox()).height).toBeGreaterThan(80);
+  await page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.effect && a.effect.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => {}))));  // the dock done sliding up
   const dock = await page.locator("#deskDock").boundingBox();  // the ruler and the Volume and Pan lanes of the chosen track
   // a finger across the Volume lane writes a curve
   const y = dock.y + 28 + 4 + 12;
@@ -687,6 +688,116 @@ test("Round 9: note colours, pie with nothing selected hides and deletes notes",
   await expect(page.locator(".tab-pie .pie-item")).toHaveCount(3);  // Disegna, Modifica MIDI, Tracce
   await page.keyboard.up("Tab");
   expect(await invariants(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("Round 10: Trasponi, Umanizza and Scala change the notes of a track", async ({ page }) => {
+  const errors = await openApp(page, true);
+  const r = await page.evaluate(() => {
+    const L = state.layers.find(l => l.name === "Melody"), base = []; interpretLayer(L, base, []);
+    const node = (kind, set) => ({ id: "t" + kind, kind, set });
+    const p = evs => evs.map(e => Math.round(evPitch(e)));
+    const up = p(noteChain(base, [node("transpose", { semi: 2, octs: -1 })]));
+    const inScale = p(noteChain(base, [node("transpose", { semi: 1 }), node("scale", { scale: "MAJOR" })])).every(m => [0, 2, 4, 5, 7, 9, 11].includes(((m - state.root) % 12 + 12) % 12));
+    const hu = noteChain(base, [node("human", { time: 1, vel: 1 })]), hu2 = noteChain(base, [node("human", { time: 1, vel: 1 })]);
+    return { up: up.map((m, i) => m - p(base)[i]), inScale, moved: hu.some((e, i) => Math.abs(e.start - base[i].start) > 1e-4), same: JSON.stringify(hu.map(e => e.start)) === JSON.stringify(hu2.map(e => e.start)) };
+  });
+  expect(new Set(r.up)).toEqual(new Set([-10]));
+  expect(r.inScale).toBe(true);
+  expect(r.moved).toBe(true);
+  expect(r.same).toBe(true);  // the same small mistakes every time it plays
+  const ids = await page.evaluate(() => { const L = state.layers.find(l => l.name === "Melody"); for (const k of ["transpose", "human", "scale"]) deskAdd(k, [900, 300], { dir: "out", node: L.id, key: "n" }); return state.desk.extra.filter(x => ["transpose", "human", "scale"].includes(x.kind)).map(x => x.id); });
+  expect(ids.length).toBe(3);
+  for (const id of ids) await expect(page.locator(`.dnode[data-id="${id}"] .dn-vals`)).toHaveCount(1);
+  expect(await page.evaluate(() => sanitize(JSON.parse(JSON.stringify(state))).desk.links.filter(l => l.out === "n").length)).toBe(3);
+  expect(await invariants(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("Round 10: Passi draws a row of values that moves a number", async ({ page }) => {
+  const errors = await openApp(page, true);
+  const id = await page.evaluate(() => { deskAdd("steps", [900, 200]); return state.desk.extra.find(x => x.kind === "steps").id; });
+  await page.evaluate(id => deskFit([deskNode(id)], true), id);
+  await page.waitForTimeout(300);
+  const cv = await page.locator(`.dnode[data-id="${id}"] .dn-steps canvas`).boundingBox();
+  const before = await page.evaluate(() => history.length);
+  await page.mouse.move(cv.x + 4, cv.y + cv.height - 3); await page.mouse.down();
+  await page.mouse.move(cv.x + cv.width - 4, cv.y + 3, { steps: 16 }); await page.mouse.up();
+  const v = await page.evaluate(id => state.desk.extra.find(x => x.id === id).set.v, id);
+  expect(v.slice(0, 1)).toBe("0");
+  expect(v.slice(7, 8)).toBe("f");
+  expect(await page.evaluate(() => history.length)).toBe(before + 1);  // one stroke, one undo step
+  const r = await page.evaluate(id => {
+    const L = state.layers[0], x = state.desk.extra.find(e => e.id === id);
+    state.desk.links.push({ id: "wsteps", from: id, out: "o", to: L.id, param: "v:" + L.id });
+    const s = sanitize(JSON.parse(JSON.stringify(state)));
+    const fn = paramFn("v:" + L.id, 0.5), len = stepsValue(x, "len") / loopBeats();
+    return { kept: s.desk.links.some(l => l.id === "wsteps"), a: fn(0.1 * len), b: fn(7.5 * len) };
+  }, id);
+  expect(r.kept).toBe(true);
+  expect(r.a).toBeLessThan(0.05);
+  expect(r.b).toBeGreaterThan(0.95);
+  expect(await invariants(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("Round 10: Ingresso MIDI plays and records into the tracks it is wired to", async ({ page }) => {
+  const errors = await openApp(page, true);
+  const [id, bass] = await page.evaluate(() => { deskAdd("midiin", [-400, 300]); return [state.desk.extra.find(x => x.kind === "midiin").id, state.layers.find(l => l.name === "Bass").id]; });
+  await page.evaluate(() => deskFit(deskNodes, true));
+  await page.waitForTimeout(300);
+  const a = await page.locator(`.dnode[data-id="${id}"] [data-sock="out:n"]`).boundingBox();
+  const b = await page.locator(`.dnode[data-id="${bass}"] [data-sock="in:n"]`).boundingBox();
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2); await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 10 }); await page.mouse.up();
+  expect(await page.evaluate(id => state.desk.links.filter(l => l.from === id).map(l => l.to), id)).toEqual([bass]);
+  const r = await page.evaluate(bass => {
+    midiMessage({ data: [0x90, 48, 100] }, "Piano");
+    const held = [...heldNotes.values()].map(h => [h.layer, h.inst]);
+    midiMessage({ data: [0x80, 48, 0] }, "Piano");
+    const n0 = state.strokes.filter(s => s.layer === bass).length;
+    ui.recording = ui.playing = true;  // a take: the note goes into Bass, not the active track
+    heldNotes.set("m48@" + bass, { handle: { stop() {} }, midi: 48, inst: "BASS", vel: 0.8, beat: 0, layer: bass });
+    noteOff("m48@" + bass);
+    ui.recording = ui.playing = false;
+    return { held, rec: state.strokes.filter(s => s.layer === bass).length - n0, none: midiInTargets("Piano", 3) !== null };
+  }, bass);
+  expect(r.held).toEqual([[bass, "BASS"]]);
+  expect(r.rec).toBe(1);
+  await page.evaluate(id => { state.desk.extra.find(x => x.id === id).ch = 2; }, id);
+  expect(await page.evaluate(() => midiInTargets("Piano", 0))).toBeNull();  // channel 1 is not its channel: the active track plays it
+  expect(await invariants(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("Round 10: Immagine from Aggiungi, one undo step takes it away", async ({ page }) => {
+  const errors = await openApp(page, true);
+  await page.click("#crumbAdd");
+  await page.locator(".ctx-menu .menu-item").filter({ hasText: /^(Organizza|Organize)/ }).first().hover();
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.locator(".ctx-menu .menu-item").filter({ hasText: /^(Picture|Immagine)/ }).last().click()]);
+  await fc.setFiles({ name: "schizzo.png", mimeType: "image/png", buffer: png });
+  await expect.poll(() => page.evaluate(() => state.desk.extra.filter(x => x.kind === "image" && x.src).length)).toBe(1);
+  expect(await page.evaluate(() => state.desk.extra.find(x => x.kind === "image").name)).toBe("schizzo");
+  await expect(page.locator(".dnode.k-image img")).toHaveCount(1);
+  expect(await page.evaluate(() => sanitize(JSON.parse(JSON.stringify(state))).desk.extra.some(x => x.kind === "image" && x.src.startsWith("data:image/jpeg")))).toBe(true);
+  await page.evaluate(() => undo());
+  expect(await page.evaluate(() => state.desk.extra.filter(x => x.kind === "image").length)).toBe(0);
+  expect(await invariants(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("Round 10: on a phone the desk tools stay under the top bar and Inquadra avoids the islands", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  const errors = await openApp(page, true);
+  const r = await page.evaluate(() => {
+    deskFit(deskNodes, true);
+    const top = document.querySelector("#topLeft").getBoundingClientRect(), cap = document.querySelector("#deskCap").getBoundingClientRect();
+    const tools = cap.right, nodes = deskNodes.map(n => n.el.getBoundingClientRect());
+    return { gap: cap.top - top.bottom, left: Math.min(...nodes.map(b => b.left)) - tools };
+  });
+  expect(r.gap).toBeGreaterThan(0);
+  expect(r.left).toBeGreaterThanOrEqual(0);
   expect(errors).toEqual([]);
 });
 
