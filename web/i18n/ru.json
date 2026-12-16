@@ -1462,5 +1462,11 @@
  "un po' di tempo e forza a caso": "немного случайного времени и силы",
  "porta le note sulla scala": "ставит ноты в гамму",
  "Immagine…": "Картинка…",
- "un riferimento: schizzo, spartito, idea": "образец: набросок, ноты, идея"
+ "un riferimento: schizzo, spartito, idea": "образец: набросок, ноты, идея",
+ "Casuale": "Случайно",
+ "cambia i tratti delle tracce che lo attraversano": "меняет штрихи дорожек, которые через него проходят",
+ "un valore a caso a ogni passo, collegalo ai pallini grigi": "случайное значение на каждом шаге, подключите к серым точкам",
+ "un valore a caso a ogni passo": "случайное значение на каждом шаге",
+ "suona le note che gli arrivano": "играет приходящие к нему ноты",
+ "suona queste note": "играет эти ноты"
 }

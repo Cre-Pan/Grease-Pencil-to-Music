@@ -1462,5 +1462,11 @@
  "un po' di tempo e forza a caso": "随机一点时值和力度",
  "porta le note sulla scala": "把音符放到音阶上",
  "Immagine…": "图片…",
- "un riferimento: schizzo, spartito, idea": "参考：草图、乐谱、灵感"
+ "un riferimento: schizzo, spartito, idea": "参考：草图、乐谱、灵感",
+ "Casuale": "随机",
+ "cambia i tratti delle tracce che lo attraversano": "改变经过它的音轨的笔画",
+ "un valore a caso a ogni passo, collegalo ai pallini grigi": "每一步一个随机值，把它连到灰色圆点",
+ "un valore a caso a ogni passo": "每一步一个随机值",
+ "suona le note che gli arrivano": "演奏传给它的音符",
+ "suona queste note": "演奏这些音符"
 }

@@ -1462,5 +1462,11 @@
  "un po' di tempo e forza a caso": "a little random timing and strength",
  "porta le note sulla scala": "puts notes on the scale",
  "Immagine…": "Picture…",
- "un riferimento: schizzo, spartito, idea": "a reference: sketch, score, idea"
+ "un riferimento: schizzo, spartito, idea": "a reference: sketch, score, idea",
+ "Casuale": "Random",
+ "cambia i tratti delle tracce che lo attraversano": "changes the strokes of the tracks that go through it",
+ "un valore a caso a ogni passo, collegalo ai pallini grigi": "a random value at every step, wire it to the grey dots",
+ "un valore a caso a ogni passo": "a random value at every step",
+ "suona le note che gli arrivano": "plays the notes that reach it",
+ "suona queste note": "plays these notes"
 }
