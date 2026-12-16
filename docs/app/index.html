@@ -322,10 +322,10 @@ canvas { display: block; }
 .dnode.k-frame .dn-head { pointer-events: auto; border-radius: 18px 18px 0 0; background: color-mix(in srgb, var(--nc) 30%, transparent); }
 .dnode.k-frame.sel { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--nc) 38%, transparent), 0 0 0 2px var(--orange); }
 .dnode.k-frame .dn-body { position: absolute; inset: 38px 0 0 0; padding: 0; }
-.dn-size { position: absolute; right: 0; bottom: 0; width: 26px; height: 26px; cursor: nwse-resize; touch-action: none; z-index: 3; }
+.dn-size { position: absolute; right: -13px; bottom: -13px; width: 22px; height: 22px; cursor: nwse-resize; touch-action: none; z-index: 3; }
 .dn-size.flat { cursor: ew-resize; }
-/* a small arc that follows the node's bottom right corner (same centre, a smaller radius) */
-.dn-size::after { content: ""; position: absolute; right: 4px; bottom: 4px; width: 12px; height: 12px; border-right: 2px solid var(--fg-2); border-bottom: 2px solid var(--fg-2); border-radius: 0 0 12px 0; opacity: 0; transition: opacity 0.15s; }
+/* a small arc just outside the bottom right corner of the node, following it; it covers no button */
+.dn-size::after { content: ""; position: absolute; right: 8px; bottom: 8px; width: 16px; height: 16px; border-right: 2px solid var(--fg-2); border-bottom: 2px solid var(--fg-2); border-radius: 0 0 20px 0; opacity: 0; transition: opacity 0.15s; }
 /* only under the pointer or on a selected node; hidden, it takes no touch either */
 .dnode:not(.sel):not(:hover) .dn-size { pointer-events: none; }
 @media (hover: hover) { .dnode:hover .dn-size::after { opacity: 0.8; } }
@@ -2947,7 +2947,7 @@ function save() {
   let json = null;
   try {
     json = JSON.stringify(state);  // once: Progetti keeps the same text (a long drawing took twice as long to save)
-    localStorage.setItem(STORE_KEY, '{"state":' + json + ',"ui":' + JSON.stringify({ kbH: ui.kbH, sideY: ui.sideY, clockUnit: ui.clockUnit, timeUnit: ui.timeUnit, lang: ui.lang, pngBg: ui.pngBg, pngLayers: ui.pngLayers, pngScale: ui.pngScale, vidRes: ui.vidRes, vidFormat: ui.vidFormat, vidFrame: ui.vidFrame, vidDots: ui.vidDots, vidTitle: ui.vidTitle, media: ui.media, bgMedia: ui.bgMedia, projectId: ui.projectId, galSort: ui.galSort, bgOpacity: ui.bgOpacity, bgFit: ui.bgFit, videoName: ui.videoName, videoRect: ui.videoRect, beatMode: ui.beatMode, beatCell: ui.beatCell, beatTool: ui.beatTool, rollBeat: ui.rollBeat, kbKeyW: ui.kbKeyW, drawKeyW: ui.drawKeyW, kbSustain: ui.kbSustain, kbRows: ui.kbRows, kbNames: ui.kbNames, kbScale: ui.kbScale, master: ui.master, metroVol: ui.metroVol, drawSound: ui.drawSound, countIn: ui.countIn, pencilMode: ui.pencilMode, hand: ui.hand, tabsMode: ui.tabsMode, sideUndo: ui.sideUndo, eraser: ui.eraser, eraserSize: ui.eraserSize, minWidth: ui.minWidth, pressCurve: ui.pressCurve, brush: ui.brush, rough: ui.rough, inst: ui.inst, size: ui.size, opacity: ui.opacity, naming: ui.naming, stabilize: ui.stabilize, kbBase: ui.kbBase, view: ui.view, exKind: ui.exKind, audioFmt: ui.audioFmt, mp3Rate: ui.mp3Rate, vidCodec: ui.vidCodec, vidGround: ui.vidGround, vidBoard: ui.vidBoard, vidCursor: ui.vidCursor, vidProgress: ui.vidProgress, vidCredits: ui.vidCredits, vidAuthor: ui.vidAuthor, pressVibrato: ui.pressVibrato, vibDepth: ui.vibDepth, progEvery: ui.progEvery, midiMap: ui.midiMap, midiListen: ui.midiListen, sustainLatch: ui.sustainLatch, editLayer: ui.editLayer, rollTool: ui.rollTool, rollSnap: ui.rollSnap, trkSnap: ui.trkSnap, deskTimeline: ui.deskTimeline, kbHShown: ui.kbHShown, deskInkColor: ui.deskInkColor, deskInkHidden: ui.deskInkHidden }) + "}");
+    localStorage.setItem(STORE_KEY, '{"state":' + json + ',"ui":' + JSON.stringify({ kbH: ui.kbH, sideY: ui.sideY, clockUnit: ui.clockUnit, timeUnit: ui.timeUnit, lang: ui.lang, pngBg: ui.pngBg, pngLayers: ui.pngLayers, pngScale: ui.pngScale, vidRes: ui.vidRes, vidFormat: ui.vidFormat, vidFrame: ui.vidFrame, vidDots: ui.vidDots, vidTitle: ui.vidTitle, media: ui.media, bgMedia: ui.bgMedia, projectId: ui.projectId, galSort: ui.galSort, bgOpacity: ui.bgOpacity, bgFit: ui.bgFit, videoName: ui.videoName, videoRect: ui.videoRect, beatMode: ui.beatMode, beatCell: ui.beatCell, beatTool: ui.beatTool, rollBeat: ui.rollBeat, kbKeyW: ui.kbKeyW, drawKeyW: ui.drawKeyW, kbSustain: ui.kbSustain, kbRows: ui.kbRows, kbNames: ui.kbNames, kbScale: ui.kbScale, master: ui.master, metroVol: ui.metroVol, drawSound: ui.drawSound, countIn: ui.countIn, pencilMode: ui.pencilMode, hand: ui.hand, tabsMode: ui.tabsMode, sideUndo: ui.sideUndo, eraser: ui.eraser, eraserSize: ui.eraserSize, minWidth: ui.minWidth, pressCurve: ui.pressCurve, brush: ui.brush, rough: ui.rough, inst: ui.inst, size: ui.size, opacity: ui.opacity, naming: ui.naming, stabilize: ui.stabilize, kbBase: ui.kbBase, view: ui.view, exKind: ui.exKind, audioFmt: ui.audioFmt, mp3Rate: ui.mp3Rate, vidCodec: ui.vidCodec, vidGround: ui.vidGround, vidBoard: ui.vidBoard, vidCursor: ui.vidCursor, vidProgress: ui.vidProgress, vidCredits: ui.vidCredits, vidAuthor: ui.vidAuthor, pressVibrato: ui.pressVibrato, vibDepth: ui.vibDepth, progEvery: ui.progEvery, midiMap: ui.midiMap, midiListen: ui.midiListen, sustainLatch: ui.sustainLatch, editLayer: ui.editLayer, rollTool: ui.rollTool, rollSnap: ui.rollSnap, trkSnap: ui.trkSnap, deskTimeline: ui.deskTimeline, kbHShown: ui.kbHShown, deskInkColor: ui.deskInkColor, deskInkHidden: ui.deskInkHidden, wires: ui.wires }) + "}");
   } catch (e) {
     if (!save.warned) { save.warned = true; toast("Non riesco a salvare sul dispositivo (spazio pieno?): salva la composizione dal menu File."); }
   }
@@ -14478,7 +14478,16 @@ function deskCarry(idx) {
   };
   return { link: l => ofLink(l), out: (node, out) => fromOut(node, out, new Set()) };
 }
-const flowColor = n => n > 1 ? SYS.red[darkMode ? 1 : 0] : n === 1 ? SYS.green[darkMode ? 1 : 0] : colors["fg-2"];
+/* How the wires look, chosen in the menu of the knife and of the tie (a second tap on them):
+   w thickness, shape curve | line | grid, flow dots | arrows | anim | none, c the colour of each kind. */
+const WIRE_DEF = { w: 1, shape: "curve", flow: "dots", c: {} };
+const WIRE_HUES = { one: "green", many: "red", notes: "indigo", value: "gray" };
+function wireOpt() {
+  const o = ui.wires && typeof ui.wires === "object" ? ui.wires : {};
+  return { w: [0.6, 1, 1.6].includes(o.w) ? o.w : 1, shape: ["curve", "line", "grid"].includes(o.shape) ? o.shape : "curve", flow: ["dots", "arrows", "anim", "none"].includes(o.flow) ? o.flow : "dots", c: o.c && typeof o.c === "object" ? o.c : {} };
+}
+const wireTint = kind => { const h = wireOpt().c[kind]; return SYS[h && SYS[h] ? h : WIRE_HUES[kind]][darkMode ? 1 : 0]; };
+const flowColor = n => n > 1 ? wireTint("many") : n === 1 ? wireTint("one") : colors["fg-2"];
 function wireColor(idx, l) {
   if (!idx.carry) idx.carry = deskCarry(idx);
   return flowColor(idx.carry.link(l).size);
@@ -14514,9 +14523,22 @@ function deskLayout(list) {
   for (const n of list.filter(m => m.kind === "tie")) { const p = deskPos(n.id); if (!Number.isFinite(p.x)) { p.x = x; p.y = mid; } }
 }
 
+/* A tie with no wire through it (and no loose end hanging from it) has nothing to hold: it goes. */
+function deskPruneTies() {
+  const d = deskGraph();
+  if (!d.ties || !d.ties.length || (deskG && deskG.kind === "link")) return;
+  const used = new Set();
+  for (const l of [...d.links, ...(d.loose || [])]) for (const id of l.via || []) used.add(id);
+  const gone = d.ties.filter(id => !used.has(id));
+  if (!gone.length) return;
+  d.ties = d.ties.filter(id => used.has(id));
+  for (const id of gone) { delete d.nodes[id]; deskSel.delete(id); }
+  saveSoon();
+}
 function renderDesk() {
   deskStale = false;
   if (ui.view !== "desk") return;
+  deskPruneTies();
   deskNodes = deskList();
   deskLayout(deskNodes);
   const ids = new Set(deskNodes.map(n => n.id));
@@ -14610,7 +14632,7 @@ function deskFrameSel() {
 /* Ingresso MIDI: a keyboard (or all of them), a channel (or all), and indigo wires to the drawn
    tracks that play what comes in, each with its own Strumento, and record it when Rec is on. */
 function deskMidiInBody(n, idx) {
-  const x = n.x, out = [], ind = SYS.indigo[darkMode ? 1 : 0];
+  const x = n.x, out = [], ind = wireTint("notes");
   const no = deskPort(t("Note"), "out"); no.append(deskSockEl("out:n", ind, "r")); out.push(no);
   const opt = (label, values, cur, onset) => {
     const row = document.createElement("label"); row.className = "dn-opt";
@@ -14643,7 +14665,7 @@ function midiInTargets(dev, ch) {
   return out.length ? out : null;
 }
 function deskNotePorts(n, idx) {
-  const ind = SYS.indigo[darkMode ? 1 : 0], out = [], layer = n.row.layer, ins = idx.nlinks.filter(l => l.to === n.id);
+  const ind = wireTint("notes"), out = [], layer = n.row.layer, ins = idx.nlinks.filter(l => l.to === n.id);
   // one row: notes in on the left, out on the right
   const row = deskPort(ins.length ? "› " + ins.map(l => deskName(deskNodes.find(m => m.id === l.from) || { x: {} })).join(", ") : t("Note"), "in note" + (ins.length ? "" : " empty"));
   row.prepend(deskSockEl("in:n", ins.length ? ind : SYS.gray[darkMode ? 1 : 0], "l"), ...ins.map(l => deskSockEl("in:" + l.id, ind, "l")));
@@ -14764,7 +14786,7 @@ function deskNodeEl(n, idx) {
     if (n.kind === "image") { body.append(deskImageBody(n)); return el; }  // a picture: no wires
     if (n.kind !== "export" && n.kind !== "meter" && n.kind !== "spectrum" && n.kind !== "sand") {
       const port = deskPort(n.kind === "mixer" || n.kind === "mix" ? t("Mix") : isValue(n.kind) ? t("Valore") : t("Audio"), "out");
-      port.append(deskSockEl("out:o", isValue(n.kind) ? SYS.gray[darkMode ? 1 : 0] : outColor(idx, n.id), "r")); body.append(port);
+      port.append(deskSockEl("out:o", isValue(n.kind) ? wireTint("value") : outColor(idx, n.id), "r")); body.append(port);
     }
     if (isValue(n.kind) && n.kind !== "env") { body.append(...deskValueBody(n)); return el; }
     if (n.kind === "mix") { body.append(...deskMixBody(n, idx, inputs)); return el; }
@@ -14790,7 +14812,7 @@ function deskNodeEl(n, idx) {
       } else body.append(row);
     }
     if (isNoteFx(n.kind)) {  // notes in and out (indigo), besides the sound of a track going through
-      const ind = SYS.indigo[darkMode ? 1 : 0], no = deskPort(t("Note"), "out"); no.append(deskSockEl("out:n", ind, "r")); body.append(no);
+      const ind = wireTint("notes"), no = deskPort(t("Note"), "out"); no.append(deskSockEl("out:n", ind, "r")); body.append(no);
       for (const l of idx.nlinks.filter(l => l.to === n.id)) {
         const from = deskNodes.find(m => m.id === l.from), row = deskPort(from ? deskName(from) + " · " + t("Note") : "", "in");
         row.prepend(deskSockEl("in:" + l.id, ind, "l")); body.append(row);
@@ -14977,7 +14999,7 @@ function deskFilterControls(n) {
   pad.addEventListener("contextmenu", e => { e.preventDefault(); e.stopPropagation(); menu(); });
   requestAnimationFrame(draw);
   const padBox = document.createElement("div"); padBox.className = "dn-pad-box";
-  const sc = deskSockEl("pin:" + kc, SYS.gray[darkMode ? 1 : 0], "l"), sr = deskSockEl("pin:" + kr, SYS.gray[darkMode ? 1 : 0], "l");
+  const sc = deskSockEl("pin:" + kc, wireTint("value"), "l"), sr = deskSockEl("pin:" + kr, wireTint("value"), "l");
   sc.style.top = "70%"; sr.style.top = "30%"; sc.title = t("Frequenza"); sr.title = t("Risonanza");
   padBox.append(pad, sc, sr);
   box.append(typeRow, presetRow, padBox, numSlider({ label: "Mix", key: "fx" + x.id + "mix", auto: "f:" + x.id + ":mix", min: 0, max: 1, get: () => fxValue(x, "mix"), set: v => set("mix", v), fmt: v => Math.round(v * 100) + "%", scale: 100 }));
@@ -15512,7 +15534,7 @@ function deskFold(id, key, label, content, pins = []) {
   h.onclick = e => { e.stopPropagation(); deskToggleFold(id, key); };
   box.append(h);
   if (!open) for (const k of pins.filter(paramDriven)) {  // closed: the grey wires into its numbers end on its title
-    const s = deskSockEl("pin:" + k, SYS.gray[darkMode ? 1 : 0], "l"); s.style.top = "14px"; box.append(s);
+    const s = deskSockEl("pin:" + k, wireTint("value"), "l"); s.style.top = "14px"; box.append(s);
   }
   if (open) { const b = document.createElement("div"); b.className = "dn-fold-body"; b.append(...content()); box.append(b); }
   return box;
@@ -15783,7 +15805,7 @@ function numSlider(o) {
   el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
   if (!o.auto || o.noSock) return el;
   const row = document.createElement("div"); row.className = "num-row";  // a grey socket on the edge: an Oscillatore or a Numero can drive it
-  row.append(el, deskSockEl("pin:" + o.auto, SYS.gray[darkMode ? 1 : 0], "l"));
+  row.append(el, deskSockEl("pin:" + o.auto, wireTint("value"), "l"));
   return row;
   return el;
 }
@@ -16072,6 +16094,18 @@ function deskInkErase(x, y, before) {  // Disegna's erasers: the whole stroke, o
 }
 /* A tap on the pen or the eraser already in hand: Disegna's brushes, thicknesses, erasers. */
 const DESK_INK_COLORS = [null, "blue", "green", "yellow", "orange", "red", "purple"];  // as the Notes of Apple: white (black in light), then the colours
+/* How the wires look: thickness, shape, what runs along them, the colour of each kind. */
+function deskWireMenu(anchor) {
+  const o = wireOpt(), set = (k, v) => { ui.wires = { ...o, [k]: v }; saveSoon(); renderDesk(); drawDeskBg(); };
+  const tint = (kind, label) => ({ label, sub: [{ swatches: [WIRE_HUES[kind], "blue", "green", "yellow", "orange", "red", "purple", "indigo", "teal", "pink", "gray"].filter((h, i, a) => SYS[h] && a.indexOf(h) === i)
+    .map(h => ({ color: SYS[h][darkMode ? 1 : 0], on: (o.c[kind] || WIRE_HUES[kind]) === h, label: h, fn: () => set("c", { ...o.c, [kind]: h === WIRE_HUES[kind] ? undefined : h }) })) }] });
+  contextMenu(anchor, t("Cavi"), [
+    ...[["Sottili", 0.6], ["Normali", 1], ["Spessi", 1.6]].map(([name, v], i) => ({ ...(i ? {} : { group: t("Spessore") }), label: name, checked: o.w === v, fn: () => set("w", v) })),
+    ...[["Curvi", "curve"], ["Dritti", "line"], ["A griglia", "grid"]].map(([name, v], i) => ({ ...(i ? {} : { group: t("Forma") }), label: name, checked: o.shape === v, fn: () => set("shape", v) })),
+    ...[["Pallini", "dots", "una luce piccola mentre suona"], ["Frecce", "arrows", "la direzione, come in Blender"], ["Animati", "anim", "trattini che scorrono mentre suona"], ["Niente", "none"]].map(([name, v, note], i) => ({ ...(i ? {} : { group: t("Movimento") }), label: name, note, checked: o.flow === v, fn: () => set("flow", v) })),
+    { group: t("Colori"), ...tint("one", "Una traccia") }, tint("many", "Più tracce"), tint("notes", "Note"), tint("value", "Valori"),
+  ]);
+}
 function deskInkMenu(tool, anchor) {
   if (tool === "pen") {
     const sizes = [["Sottile", 0.3], ["Medio", 0.6], ["Spesso", 1]];
@@ -16186,14 +16220,14 @@ function deskWirePaths() {
     if (!fn || !tn) continue;
     const a = deskSock(fn, "out:n"), b = deskSock(tn, "in:" + l.id);
     if (!a || !b) continue;
-    out.push({ l, pts: [S(a), S(b)], lines: wireLines([S(a), S(b)]), color: SYS.indigo[darkMode ? 1 : 0], live: deskLive.links.has(l.id) });
+    out.push({ l, pts: [S(a), S(b)], lines: wireLines([S(a), S(b)]), color: wireTint("notes"), live: deskLive.links.has(l.id) });
   }
   for (const l of idx.vlinks) {  // grey: a value into a number
     const fn = deskNode(l.from), tn = deskNode(l.to);
     if (!fn || !tn) continue;
     const a = deskSock(fn, "out:o"), b = deskSock(tn, "pin:" + l.param) || deskPinAt(tn);
     if (!a || !b) continue;
-    out.push({ l, pts: [S(a), S(b)], lines: wireLines([S(a), S(b)]), color: SYS.gray[darkMode ? 1 : 0], live: !deskPos(l.from).m, value: true });
+    out.push({ l, pts: [S(a), S(b)], lines: wireLines([S(a), S(b)]), color: wireTint("value"), live: !deskPos(l.from).m, value: true });
   }
   return out;
 }
@@ -16202,12 +16236,27 @@ function deskWirePaths() {
    up or down, which squeezes them together where the curve is steep). From a socket to a tie the
    distance grows from nothing, so they fan in. */
 const DESK_TIE_GAP = 7;
+/* A point along a wire from a to b, in the shape chosen: Blender's curve, straight, or along the grid
+   (across, down or up halfway, across again). */
+function wirePt(a, b, u, shape) {
+  if (shape === "line") return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+  if (shape === "grid") {
+    const xm = (a[0] + b[0]) / 2, l1 = Math.abs(xm - a[0]), l2 = Math.abs(b[1] - a[1]), l3 = Math.abs(b[0] - xm), L = l1 + l2 + l3 || 1;
+    let d = u * L;
+    if (d <= l1) return [a[0] + Math.sign(xm - a[0]) * d, a[1]];
+    d -= l1;
+    if (d <= l2) return [xm, a[1] + Math.sign(b[1] - a[1]) * d];
+    return [xm + Math.sign(b[0] - xm) * (d - l2), b[1]];
+  }
+  return bez(...a, ...b, u);
+}
 function offBez(a, b, oa, ob, n) {
-  const out = [];
+  const out = [], sh = wireOpt().shape, P = u => wirePt(a, b, u, sh);
+  if (sh === "grid") n *= 2;  // the corners stay sharp
   for (let s = 0; s <= n; s++) {
-    const u = s / n, [x, y] = bez(...a, ...b, u);
+    const u = s / n, [x, y] = P(u);
     if (!oa && !ob) { out.push([x, y]); continue; }
-    const [x0, y0] = bez(...a, ...b, Math.max(0, u - 0.01)), [x1, y1] = bez(...a, ...b, Math.min(1, u + 0.01));
+    const [x0, y0] = P(Math.max(0, u - 0.01)), [x1, y1] = P(Math.min(1, u + 0.01));
     const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1, w = u * u * (3 - 2 * u), o = oa + (ob - oa) * w;
     out.push([x - dy / len * o, y + dx / len * o]);
   }
@@ -16245,8 +16294,34 @@ function deskInsertOn(id, l) {
   const { via, ...rest } = l;
   d.links = d.links.filter(x => x !== l);
   d.links.push({ id: newId("w"), from: l.from, out: l.out, to: id }, { ...rest, from: id, out: "o" });
+  deskMakeRoom(id, l.from, l.to);
   changed(); renderDesk();
   return true;
+}
+/* A node dropped on a wire between A and B: if it does not fit between them (with a margin), A and
+   what feeds it move left, B and what it feeds move right, as Blender's auto offset. */
+const DESK_ROOM = 40;
+function deskMakeRoom(id, a, b) {
+  const X = deskNode(id), A = deskNode(a), B = deskNode(b);
+  if (!X || !A || !B) return;
+  const px = deskPos(id), pa = deskPos(a), pb = deskPos(b), wx = deskSize(X).w, wa = deskSize(A).w;
+  if (!(pa.x < pb.x)) return;  // a wire going back: leave it
+  const links = deskGraph().links.filter(l => !l.param);
+  const chain = (start, next, side) => {  // the nodes along the wires, on that side only
+    const out = new Set([start]), todo = [start];
+    while (todo.length) { const k = todo.pop(); for (const m of next(k)) if (m !== id && !out.has(m) && deskNode(m) && side(deskPos(m).x)) { out.add(m); todo.push(m); } }
+    return out;
+  };
+  const left = pa.x + wa + DESK_ROOM - px.x, right = px.x + wx + DESK_ROOM - pb.x;
+  const move = (set, dx) => {
+    for (const k of set) {
+      deskPos(k).x = Math.round(deskPos(k).x + dx);
+      for (const t of deskFramed(k)) if (!set.has(t)) deskPos(t).x = Math.round(deskPos(t).x + dx);
+    }
+    for (const l of links) if (set.has(l.from) && set.has(l.to)) for (const t of l.via || []) deskPos(t).x = Math.round(deskPos(t).x + dx);  // the ties between them come along
+  };
+  if (left > 0) move(chain(a, k => links.filter(l => l.to === k).map(l => l.from), x => x <= pa.x), -left);
+  if (right > 0) move(chain(b, k => links.filter(l => l.from === k).map(l => l.to), x => x >= pb.x), right);
 }
 function drawDeskBg() {
   const r = deskEl.getBoundingClientRect();
@@ -16264,22 +16339,33 @@ function drawDeskBg() {
     for (let y = ((v.y % step) + step) % step; y < r.height; y += step) c.fillRect(x - ds / 2, y - ds / 2, ds, ds);
   c.globalAlpha = 1;
   deskWires = deskWirePaths();
-  const pulse = ui.playing ? (fraction() * loopBeats()) % 1 : -1, lw = clamp(2.4 * Math.sqrt(v.z), 1.4, 3.2);
+  const WO = wireOpt(), pulse = ui.playing ? (fraction() * loopBeats()) % 1 : -1, lw = clamp(2.4 * Math.sqrt(v.z), 1.4, 3.2) * WO.w;
   for (const w of deskWires) {
     c.strokeStyle = w.color; c.globalAlpha = w.live || w.l.id === deskInsertWire ? 0.95 : 0.28; c.lineWidth = w.l.id === deskInsertWire ? lw * 2.2 : lw;
     c.setLineDash(w.l.mute ? [5, 5] : w.value ? [2, 4] : []);
     c.beginPath(); c.moveTo(...w.pts[0]);
     for (let i = 1; i < w.pts.length; i++) {
-      if (w.offs && (w.offs[i - 1] || w.offs[i])) { for (const q of w.lines[i - 1]) c.lineTo(...q); continue; }  // beside the others through a tie
+      if (WO.shape !== "curve" || (w.offs && (w.offs[i - 1] || w.offs[i]))) { for (const q of w.lines[i - 1]) c.lineTo(...q); continue; }  // beside the others through a tie, or straight, or on the grid
       const [x1, y1] = w.pts[i - 1], [x2, y2] = w.pts[i], k = Math.max(24, Math.abs(x2 - x1) * 0.5);
       c.bezierCurveTo(x1 + k, y1, x2 - k, y2, x2, y2);
     }
     c.stroke();
-    if (w.live && pulse >= 0) {  // while playing, a light runs along the wires that sound, a beat a trip
+    if (w.loose) continue;
+    if (WO.flow === "dots" && w.live && pulse >= 0) {  // while playing, a small light runs along the wires that sound, a beat a trip
       const seg = Math.min(w.pts.length - 2, Math.floor(pulse * (w.pts.length - 1))), u = pulse * (w.pts.length - 1) - seg;
       const line = w.lines[seg], [bx, by] = line[Math.round(u * (line.length - 1))];
-      c.fillStyle = colors.fg; c.globalAlpha = 0.85;
-      c.beginPath(); c.arc(bx, by, 3, 0, Math.PI * 2); c.fill();
+      c.fillStyle = colors.fg; c.globalAlpha = 0.5;
+      c.beginPath(); c.arc(bx, by, Math.max(1.5, lw * 0.7), 0, Math.PI * 2); c.fill();
+    } else if (WO.flow === "anim" && w.live && pulse >= 0) {  // dashes marching the way the sound goes
+      c.setLineDash([lw * 1.2, lw * 5]); c.lineDashOffset = -(performance.now() / 25) % (lw * 6.2); c.lineCap = "round";
+      c.strokeStyle = colors.fg; c.globalAlpha = 0.55; c.stroke(); c.setLineDash([]); c.lineCap = "butt";
+    } else if (WO.flow === "arrows") {  // a small arrow halfway along each piece, pointing the way the signal goes (as in Blender)
+      c.strokeStyle = w.color; c.globalAlpha = w.live ? 0.95 : 0.4; c.lineWidth = Math.max(1.2, lw * 0.8); c.lineCap = "round"; c.lineJoin = "round";
+      for (const line of w.lines) {
+        const i = Math.floor(line.length / 2), [ax, ay] = line[i - 1], [bx, by] = line[i + 1], [mx, my] = line[i], d = Math.hypot(bx - ax, by - ay) || 1, ux = (bx - ax) / d, uy = (by - ay) / d, s = 4 + lw * 1.5;
+        c.beginPath(); c.moveTo(mx - ux * s - uy * s * 0.8, my - uy * s + ux * s * 0.8); c.lineTo(mx, my); c.lineTo(mx - ux * s + uy * s * 0.8, my - uy * s - ux * s * 0.8); c.stroke();
+      }
+      c.lineCap = "butt"; c.lineJoin = "miter";
     }
   }
   c.setLineDash([]); c.globalAlpha = 1;
@@ -16290,9 +16376,9 @@ function drawDeskBg() {
   }
   const g = deskG, S = ([x, y]) => [x * v.z + v.x, y * v.z + v.y];
   if (g && g.kind === "link" && g.at) {  // the wire being pulled
-    const a = S(g.a), b = g.at, [x1, y1, x2, y2] = g.dir === "out" ? [...a, ...b] : [...b, ...a], k = Math.max(24, Math.abs(x2 - x1) * 0.5);
+    const a = S(g.a), b = g.at, [x1, y1, x2, y2] = g.dir === "out" ? [...a, ...b] : [...b, ...a];
     c.strokeStyle = g.color; c.lineWidth = lw; c.globalAlpha = 0.9;
-    c.beginPath(); c.moveTo(x1, y1); c.bezierCurveTo(x1 + k, y1, x2 - k, y2, x2, y2); c.stroke();
+    c.beginPath(); offBez([x1, y1], [x2, y2], 0, 0, 40).forEach((q, i) => (i ? c.lineTo(...q) : c.moveTo(...q))); c.stroke();
   }
   if (g && (g.kind === "cut" || g.kind === "tie") && g.moved) {  // the knife, or the line of a new tie
     const rr = deskEl.getBoundingClientRect();
@@ -16696,6 +16782,7 @@ function setDeskTool(k) {
 for (const b of document.querySelectorAll("#deskCap [data-dtool]")) b.onclick = () => {
   const k = b.dataset.dtool;
   if ((k === "pen" || k === "inkErase") && ui.deskTool === k) { deskInkMenu(k, b); return; }  // again: its brushes, as Disegna's library
+  if ((k === "cut" || k === "tie") && ui.deskTool === k) { deskWireMenu(b); return; }  // again: how the wires look
   setDeskTool(k);
 };
 deskEl.addEventListener("pointerleave", () => { if (deskInkCursor) { deskInkCursor = null; deskInkDraw(); } });
@@ -16719,15 +16806,15 @@ const deskSockAt = (x, y) => { const el = document.elementsFromPoint(x, y).find(
 function deskLinkStart(sock, e) {
   const nodeEl = sock.closest(".dnode"), node = nodeEl.dataset.id, key = sock.dataset.sock, n = deskNode(node);
   if (key.startsWith("out:")) return { kind: "link", dir: "out", node, key: key.slice(4), a: deskSock(n, key), color: sock.style.background, pointer: e.pointerId, x: e.clientX, y: e.clientY };
-  if (key === "in:n") return { kind: "link", dir: "in", node, notes: true, a: deskSock(n, key), color: SYS.indigo[darkMode ? 1 : 0], pointer: e.pointerId, x: e.clientX, y: e.clientY };
+  if (key === "in:n") return { kind: "link", dir: "in", node, notes: true, a: deskSock(n, key), color: wireTint("notes"), pointer: e.pointerId, x: e.clientX, y: e.clientY };
   if (key === "in:new" || key === "in:b") return { kind: "link", dir: "in", node, ...(key === "in:b" ? { port: "b" } : {}), a: deskSock(n, key), color: colors["fg-2"], pointer: e.pointerId, x: e.clientX, y: e.clientY };
-  if (key.startsWith("pin:")) return { kind: "link", dir: "in", node, param: key.slice(4), a: deskSock(n, key) || deskPinAt(n), color: SYS.gray[darkMode ? 1 : 0], pointer: e.pointerId, x: e.clientX, y: e.clientY };
+  if (key.startsWith("pin:")) return { kind: "link", dir: "in", node, param: key.slice(4), a: deskSock(n, key) || deskPinAt(n), color: wireTint("value"), pointer: e.pointerId, x: e.clientX, y: e.clientY };
   // an input in use: pull its wire out (put it in another socket, or drop it: gone)
   const d = deskGraph(), l = d.links.find(x => x.id === key.slice(3));
   if (!l) return null;
   remember();
   d.links = d.links.filter(x => x !== l);
-  const from = deskNode(l.from), g = { kind: "link", dir: "out", node: l.from, key: l.out, a: deskSock(from, "out:" + l.out), color: sock.style.background, pointer: e.pointerId, x: e.clientX, y: e.clientY, was: l, remembered: true };
+  const from = deskNode(l.from), g = { kind: "link", dir: "out", node: l.from, key: l.out, a: deskSock(from, "out:" + l.out), color: sock.style.background, pointer: e.pointerId, x: e.clientX, y: e.clientY, was: l, remembered: true, ...(l.via && l.via.length ? { via: l.via } : {}) };
   changed(); renderDesk();
   return g;
 }
@@ -16742,19 +16829,39 @@ function deskLooseGrab(tid, e) {
 /* A loose end picked up from its tie: plugged in somewhere it becomes a wire again, through its
    ties; dropped anywhere else it stays where it was. */
 function deskLinkEnd(g, x, y) {
-  if (!g.loose) return deskLinkDrop(g, x, y);
-  const d = deskGraph(), n0 = d.links.length;
-  const sock = deskSockAt(x, y), nodeEl = document.elementsFromPoint(x, y).find(e => e.classList && e.classList.contains("dnode"));
-  if (!sock && !nodeEl) return;  // in the empty: no Aggiungi, the end stays on its tie
+  if (!g.via) return deskLinkDrop(g, x, y);
+  const d = deskGraph(), before = new Set(d.links);
+  if (g.loose) {
+    const sock = deskSockAt(x, y), nodeEl = document.elementsFromPoint(x, y).find(e => e.classList && e.classList.contains("dnode"));
+    if (!sock && !nodeEl) return;  // in the empty: no Aggiungi, the end stays on its tie
+  }
   deskLinkDrop(g, x, y);
-  if (d.links.length > n0) {
-    const l = d.links[d.links.length - 1], was = g.loose;
-    l.via = was.via.slice();
+  const l = deskGraph().links.find(k => !before.has(k));
+  if (!l || l.param || l.out === "n") return;
+  l.via = g.via.filter(id => (d.ties || []).includes(id));  // through its ties again
+  if (!l.via.length) delete l.via;
+  if (g.loose) {
+    const was = g.loose;
     if (!was.from) for (const k of ["vol", "pan", "mute"]) if (was[k] != null) l[k] = was[k];
     d.loose = (d.loose || []).filter(x => x !== was);
     if (!d.loose.length) delete d.loose;
-    changed(); renderDesk();
   }
+  changed(); renderDesk();
+}
+/* A list of inputs (Mixer, Speaker, Esporta...): a wire dropped between two of them, above the
+   first or below the last, takes that place; the rows show in the order of the links. */
+function deskSlotIn(target, y, nl) {
+  const n = deskNode(target), d = deskGraph();
+  if (!n || !n.el) return;
+  const rows = [...n.el.querySelectorAll(".dn-port.in")].map(r => ({ r, s: r.querySelector('.dn-sock[data-sock^="in:"]') }))
+    .filter(({ s }) => s && !["in:new", "in:b", "in:n"].includes(s.dataset.sock)).map(({ r, s }) => ({ b: r.getBoundingClientRect(), l: d.links.find(l => l.id === s.dataset.sock.slice(3)) }))
+    .filter(x => x.l && x.l !== nl && x.l.to === target && !x.l.param && x.l.out !== "n");
+  if (!rows.length) return;
+  if (y > rows[rows.length - 1].b.bottom + 4) return;  // below the last: last, as it was pushed
+  const at = rows.find(x => y < x.b.top + x.b.height / 2);
+  if (!at) return;
+  d.links.splice(d.links.indexOf(nl), 1);
+  d.links.splice(d.links.indexOf(at.l), 0, nl);
 }
 function deskLinkDrop(g, x, y) {
   const d = deskGraph(), sock = deskSockAt(x, y), nodeEl = document.elementsFromPoint(x, y).find(e => e.classList && e.classList.contains("dnode"));
@@ -16791,7 +16898,9 @@ function deskLinkDrop(g, x, y) {
     let port = sk === "in:b" || (keep && keep.port === "b") ? "b" : sk ? "" : null;
     if (port === null) port = tk === "mix" ? (d.links.some(l => l.to === target && l.port !== "b") && !d.links.some(l => l.to === target && l.port === "b") ? "b" : "")
       : tk === "frame" && deskFramed(target).includes(g.node) ? "b" : "";
-    d.links.push({ ...(g.was ? { vol: g.was.vol, pan: g.was.pan, mute: g.was.mute } : {}), id: g.was ? g.was.id : newId("w"), from: g.node, out: g.key, to: target, ...(port && (tk === "mix" || tk === "frame") ? { port } : {}) });
+    const nl = { ...(g.was ? { vol: g.was.vol, pan: g.was.pan, mute: g.was.mute } : {}), id: g.was ? g.was.id : newId("w"), from: g.node, out: g.key, to: target, ...(port && (tk === "mix" || tk === "frame") ? { port } : {}) };
+    d.links.push(nl);
+    if (!keep) deskSlotIn(target, y, nl);  // between two inputs: it goes there, the ones below move down
     changed(); renderDesk(); return;
   }
   if (g.dir === "in" && target && target !== g.node && !["export", "meter", "spectrum", "sand", "frame"].includes(tk) && !isValue(tk)) {

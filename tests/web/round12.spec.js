@@ -177,3 +177,59 @@ test("Scrivania: ties keep wires parallel, the knife between two ties cuts that 
   expect(await invariants(page)).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+test("Scrivania: an empty tie goes, a node dropped on a wire makes room, a wire dropped between two inputs goes there", async ({ page }) => {
+  const errors = await openApp(page, true);
+  // a tie that holds nothing is gone at the next drawing of the desk
+  await page.evaluate(() => { state.desk.ties.push("tz"); state.desk.nodes.tz = { x: 10, y: 10 }; renderDesk(); });
+  expect(await page.evaluate(() => [state.desk.ties.includes("tz"), "tz" in state.desk.nodes])).toEqual([false, false]);
+  // an effect dropped on the wire into the Speaker, with no room: the Speaker and Esporta move right
+  const r = await page.evaluate(() => {
+    const d = state.desk, l = d.links.find(l => l.to === "speaker"), A = deskPos(l.from), B = deskPos("speaker"), E = deskPos("export");
+    const b0 = B.x, e0 = E.x;
+    deskAdd("fx", [A.x + 60, A.y], null);
+    const fx = d.extra[d.extra.length - 1].id; renderDesk();
+    deskPos(fx).x = A.x + deskSize(deskNode(l.from)).w - 10; deskPos(fx).y = A.y; renderDesk();
+    deskInsertOn(fx, l);
+    const X = deskPos(fx), wa = deskSize(deskNode(l.from)).w;
+    return { b: B.x - b0, e: deskPos("export").x - e0, gapLeft: X.x - (deskPos(l.from).x + wa), gapRight: deskPos("speaker").x - (X.x + deskSize(deskNode(fx)).w) };
+  });
+  expect(r.gapLeft).toBeGreaterThanOrEqual(39); expect(r.gapRight).toBeGreaterThanOrEqual(39);
+  expect(r.e).toBe(r.b);  // what the Speaker feeds moves with it
+  // a new wire dropped between the first two rows of the Mixer goes second
+  const beat = await page.evaluate(() => { deskFit([deskNode("mixer"), deskNode(state.beats[0].id)], true); return state.beats[0].id; });
+  await page.waitForTimeout(250);
+  const rows0 = await page.evaluate(() => state.desk.links.filter(l => l.to === "mixer").map(l => l.id));
+  expect(rows0.length).toBeGreaterThan(2);
+  const second = await page.evaluate(() => state.desk.links.filter(l => l.to === "mixer")[1].id);
+  // the wire of the second row, pulled out of its socket and dropped above the first: it goes first
+  const s2 = await page.locator(`.dnode[data-id=mixer] [data-sock="in:${second}"]`).boundingBox();
+  const row1 = await page.locator(".dnode[data-id=mixer] .dn-port.in").first().boundingBox();
+  await page.mouse.move(s2.x + s2.width / 2, s2.y + s2.height / 2); await page.mouse.down();
+  await page.mouse.move(row1.x + row1.width / 2, row1.y + 3, { steps: 8 }); await page.mouse.up();
+  expect(await page.evaluate(() => state.desk.links.filter(l => l.to === "mixer").map(l => l.id))).toEqual([second, rows0[0], ...rows0.slice(2)]);
+  // a wire from a new node dropped low on the last row's lower half: last
+  expect(await invariants(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("Scrivania: wires look as chosen in the menu of the knife and the tie", async ({ page }) => {
+  const errors = await openApp(page, true);
+  await page.click("#deskCap [data-dtool=tie]"); await page.click("#deskCap [data-dtool=tie]");
+  await expect(page.locator(".ctx-menu")).toBeVisible();
+  await page.locator(".ctx-menu .menu-item", { hasText: "A griglia" }).click();
+  expect(await page.evaluate(() => ui.wires.shape)).toBe("grid");
+  // on the grid a wire goes across, then up or down, then across
+  const ok = await page.evaluate(() => deskWires.filter(w => !w.value).every(w => w.lines.every(line => line.every((p, i) => !i || Math.abs(p[0] - line[i - 1][0]) < 0.01 || Math.abs(p[1] - line[i - 1][1]) < 0.01 || Math.hypot(p[0] - line[i - 1][0], p[1] - line[i - 1][1]) < 40))));
+  expect(ok).toBe(true);
+  for (const label of ["Frecce", "Spessi", "Dritti"]) {
+    await page.click("#deskCap [data-dtool=tie]");
+    await page.locator(".ctx-menu .menu-item", { hasText: label }).first().click();
+  }
+  expect(await page.evaluate(() => wireOpt())).toMatchObject({ w: 1.6, shape: "line", flow: "arrows" });
+  await page.click("#deskCap [data-dtool=tie]");
+  await page.locator(".ctx-menu .menu-item", { hasText: "Una traccia" }).click();
+  await page.locator(".ctx-sub .ctx-swatch").nth(1).click();
+  expect(await page.evaluate(() => [ui.wires.c.one, flowColor(1) === SYS.blue[darkMode ? 1 : 0]])).toEqual(["blue", true]);
+  expect(errors).toEqual([]);
+});
