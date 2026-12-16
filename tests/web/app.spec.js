@@ -542,12 +542,12 @@ test("Scrivania: every node wired to every other renders, saves and comes back",
   test.setTimeout(240000);
   const errors = await openApp(page, true);
   const out = await page.evaluate(async () => {
-    const kinds = ["mixer", "speaker", "export", "fx:filter", "fx:reverb", "fx:use_echo", "lfo", "num", "tele", "meter", "frame", "mix", "spectrum", "env", "arp", "chord", "quant"];
+    const kinds = ["mixer", "speaker", "export", "fx:filter", "fx:reverb", "fx:use_echo", "lfo", "num", "tele", "meter", "frame", "mix", "spectrum", "sand", "env", "arp", "chord", "quant"];
     const d = deskGraph(), made = {};
     for (const k of kinds) { deskAdd(k, [Math.random() * 2000, Math.random() * 2000]); made[k] = d.extra.at(-1).id; }
     const track = state.layers[0].id, beat = (state.beats[0] || {}).id;
     const audioFrom = [track, beat, ...["mixer", "fx:filter", "fx:use_echo", "tele", "mix", "arp", "chord", "quant", "frame", "speaker"].map(k => made[k])].filter(Boolean);
-    const audioTo = ["mixer", "speaker", "export", "fx:filter", "fx:reverb", "fx:use_echo", "tele", "meter", "mix", "spectrum", "env", "arp", "chord", "quant"].map(k => made[k]);
+    const audioTo = ["mixer", "speaker", "export", "fx:filter", "fx:reverb", "fx:use_echo", "tele", "meter", "mix", "spectrum", "sand", "env", "arp", "chord", "quant"].map(k => made[k]);
     const problems = [];
     let n = 0;
     for (const from of audioFrom) for (const to of audioTo) {
@@ -559,7 +559,7 @@ test("Scrivania: every node wired to every other renders, saves and comes back",
     d.links.push({ id: "n1", from: track, out: "n", to: made.arp }, { id: "n2", from: made.arp, out: "n", to: made.chord }, { id: "n3", from: made.chord, out: "n", to: state.layers[1].id }, { id: "n4", from: state.layers[1].id, out: "n", to: track });  // a loop of notes too
     changed();
     try { renderDesk(); } catch (e) { problems.push("render " + e.message); }
-    for (const target of [null, made.export, made.meter, made.spectrum, made.env, made.tele]) {
+    for (const target of [null, made.export, made.meter, made.spectrum, made.sand, made.env, made.tele]) {
       try { deskRoutes(target); } catch (e) { problems.push("routes " + e.message); }
     }
     try { await collectParts(true); await collectParts(true, made.export); } catch (e) { problems.push("parts " + e.message); }
@@ -914,6 +914,41 @@ test("Round 11: Strumento from a note wire plays those notes with its instrument
   await page.locator(`.dnode[data-id="${r.id}"] select.dn-select`).selectOption("FLUTE");
   expect(await page.evaluate(id => state.layers.find(l => l.id === id).inst, r.id)).toBe("FLUTE");
   expect(await page.evaluate(id => sanitize(JSON.parse(JSON.stringify(state))).layers.find(l => l.id === id).inst, r.id)).toBe("FLUTE");
+  expect(await invariants(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("Sabbia: the music shakes the sand into figures, exports a video, full screen opens and closes", async ({ page }) => {
+  test.setTimeout(180000);
+  const errors = await openApp(page, true);
+  const id = await page.evaluate(() => {
+    const mix = deskGraph().extra.find(x => x.kind === "mixer");
+    deskAdd("sand", [0, 0], { dir: "out", node: mix.id, key: "o" });
+    return deskGraph().extra.at(-1).id;
+  });
+  expect(await page.evaluate(id => state.desk.links.some(l => l.to === id), id)).toBe(true);
+  const before = await page.evaluate(id => Array.from(sandSims.get(id).x.slice(0, 50)), id);
+  await page.evaluate(() => togglePlay());
+  await expect.poll(() => page.evaluate(id => sandSims.get(id).modes.size, id), { timeout: 15000 }).toBeGreaterThan(0);
+  await page.waitForTimeout(800);
+  const after = await page.evaluate(id => Array.from(sandSims.get(id).x.slice(0, 50)), id);
+  expect(after.some((v, i) => Math.abs(v - before[i]) > 1e-4)).toBe(true);
+  expect(after.every(v => v >= 0 && v <= 1)).toBe(true);
+  await page.locator(`.dnode[data-id="${id}"] .dn-preset`).last().click();
+  await expect(page.locator(".sand-big")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => { window.__saved = null; saveFile = async (name, blob) => { window.__saved = { name, size: blob.size }; }; });
+  await page.locator(`.dnode[data-id="${id}"] .dn-preset`).nth(1).click();  // Esporta video
+  await expect.poll(() => page.evaluate(() => window.__saved), { timeout: 120000 }).toMatchObject({ name: expect.stringMatching(/\.(mp4|webm)$/) });
+  expect(await page.evaluate(() => window.__saved.size)).toBeGreaterThan(10000);
+  await expect(page.locator("#vidProgress")).toBeHidden();
+  await page.locator(`.dnode[data-id="${id}"] .dn-preset`).last().click();
+  await expect(page.locator(".sand-big")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".sand-big")).toHaveCount(0);
+  await page.evaluate(() => togglePlay());
+  const saved = await page.evaluate(id => { const x = state.desk.extra.find(e => e.id === id); x.set.shake = 0.8; return sanitize(JSON.parse(JSON.stringify(state))).desk.extra.find(e => e.id === id); }, id);
+  expect(saved).toMatchObject({ kind: "sand", set: { shake: 0.8 } });
   expect(await invariants(page)).toEqual([]);
   expect(errors).toEqual([]);
 });
