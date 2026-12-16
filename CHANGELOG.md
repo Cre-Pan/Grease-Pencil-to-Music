@@ -14,7 +14,21 @@ Allineata all'add-on 0.2.0.
   dita che scorrono a destra mostrano meno tempo (più vicino), a sinistra di più; in su ingrandiscono
   righe e note, in giù le rimpiccioliscono. Tracce ora si può allargare e scorrere di lato. Lì le tre
   dita in giù non aprono più Tab (sulla Scrivania sì).
-
+- **Giro 11, fine della roadmap a nodi:**
+  - **Aggiungi › Modificatori › Fade, Array, Simmetria:** un modificatore diventa un nodo sul cavo.
+    Cambia i tratti delle tracce che lo attraversano (sulla tavola, nel suono e nell'esportazione),
+    dopo i modificatori del livello. Un nodo solo può prendere più tracce (modificatore condiviso) e,
+    messo dopo il Mixer, vale per tutte. L'altoparlante nella testata (o M) lo spegne senza staccare
+    i cavi. L'add-on di Blender lo legge aprendo il progetto.
+  - **Ingressi › Strumento:** una traccia che suona le note che le arrivano dai cavi indaco con lo
+    strumento scelto nel nodo, anche i tuoi suoni registrati e le onde disegnate. Si aggiunge anche
+    lasciando un cavo Note nel vuoto.
+  - **Valori › Casuale:** un valore a caso a ogni passo (da 1/16 a 1/1), sempre lo stesso a ogni
+    giro finché non premi Altro caso; Scivola lo fa scorrere verso il successivo.
+  - **Un nodo lasciato sopra un cavo si inserisce da solo**, come in Blender: trascinando un
+    effetto, un modificatore, un nodo Note, un Mixer o un Teletrasporto ancora scollegato, il cavo
+    sotto si illumina. Il cavo verso il nodo di prima tiene volume e pan (la riga del Mixer resta).
+  - **F** inquadra i nodi selezionati (Home tutti).
 - **Uscite › Sabbia:** la sabbia su una piastra che vibra con la musica (figure di Chladni).
   Le due note più forti che arrivano al nodo scelgono le figure: le note basse fanno forme semplici,
   quelle alte forme fitte, un accordo le sovrappone. 12.000 granelli saltano dove la piastra si muove

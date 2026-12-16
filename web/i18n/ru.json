@@ -1470,5 +1470,11 @@
  "A tutto schermo": "Во весь экран",
  "Doppio tocco: a tutto schermo": "Двойное касание: во весь экран",
  "Premi Play: la sabbia si muove con la musica": "Нажмите Play: песок движется под музыку",
- "Esporta video: la sabbia con la musica, da In a Out": "Экспорт видео: песок с музыкой, от In до Out"
+ "Esporta video: la sabbia con la musica, da In a Out": "Экспорт видео: песок с музыкой, от In до Out",
+ "Casuale": "Случайно",
+ "cambia i tratti delle tracce che lo attraversano": "меняет штрихи дорожек, которые через него проходят",
+ "un valore a caso a ogni passo, collegalo ai pallini grigi": "случайное значение на каждом шаге, подключите к серым точкам",
+ "un valore a caso a ogni passo": "случайное значение на каждом шаге",
+ "suona le note che gli arrivano": "играет приходящие к нему ноты",
+ "suona queste note": "играет эти ноты"
 }

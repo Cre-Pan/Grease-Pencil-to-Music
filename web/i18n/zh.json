@@ -1470,5 +1470,11 @@
  "A tutto schermo": "全屏",
  "Doppio tocco: a tutto schermo": "双击：全屏",
  "Premi Play: la sabbia si muove con la musica": "按下播放：沙子随音乐移动",
- "Esporta video: la sabbia con la musica, da In a Out": "导出视频：沙子与音乐，从入点到出点"
+ "Esporta video: la sabbia con la musica, da In a Out": "导出视频：沙子与音乐，从入点到出点",
+ "Casuale": "随机",
+ "cambia i tratti delle tracce che lo attraversano": "改变经过它的音轨的笔画",
+ "un valore a caso a ogni passo, collegalo ai pallini grigi": "每一步一个随机值，把它连到灰色圆点",
+ "un valore a caso a ogni passo": "每一步一个随机值",
+ "suona le note che gli arrivano": "演奏传给它的音符",
+ "suona queste note": "演奏这些音符"
 }

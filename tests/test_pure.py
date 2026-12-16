@@ -1843,6 +1843,26 @@ def test_web_modifiers_round_trip():
     assert back[0]["unit"] == "semi" and back[1]["dir"] == "both"
 
 
+def test_web_modifier_nodes_on_the_wire_reach_the_addon():
+    desk = {"extra": [{"id": "mixer", "kind": "mixer"}, {"id": "speaker", "kind": "speaker"},
+                      {"id": "q1", "kind": "mod", "m": {"type": "array", "on": True, "count": 5}},
+                      {"id": "q2", "kind": "mod", "m": {"type": "fade", "on": True, "dir": "out"}}],
+            "links": [{"id": "w1", "from": "a", "out": "o", "to": "q1"},
+                      {"id": "w2", "from": "q1", "out": "o", "to": "mixer"},
+                      {"id": "w3", "from": "b", "out": "o", "to": "mixer"},
+                      {"id": "w4", "from": "mixer", "out": "o", "to": "q2"},
+                      {"id": "w5", "from": "q2", "out": "o", "to": "speaker"}]}
+    state = {"desk": desk}
+    assert [m["type"] for m in web_project.desk_mods(state, "a")] == ["array", "fade"]
+    assert [m["type"] for m in web_project.desk_mods(state, "b")] == ["fade"]  # after the Mixer: every track
+    assert web_project.desk_mods({"desk": {}}, "a") == []
+    layers = [{"id": "a", "name": "A", "mode": "QUANTIZED"}, {"id": "b", "name": "B", "mode": "QUANTIZED"}]
+    project = web_project.parse(_web(layers=layers, desk=desk), set(synth.INSTRUMENT_BY_ID))
+    a, b = project.layers
+    assert a.mods["use_array"] and a.mods["array_count"] == 5 and a.mods["use_fade"]
+    assert "use_array" not in b.mods and b.mods["use_fade"]
+
+
 def test_every_instrument_is_in_one_family_with_an_icon():
     import collections
     import pathlib

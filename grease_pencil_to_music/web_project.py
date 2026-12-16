@@ -482,6 +482,7 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
             fx=read_fx(raw.get("fx")),
             voice=read_voice(raw.get("voice")),
             mods=mods_to_settings((raw.get("mods") if isinstance(raw.get("mods"), list) else [])
+                                  + desk_mods(state, raw.get("id"))
                                   + (state.get("mods") if isinstance(state.get("mods"), list)
                                      else []), board.low_note, board.octaves),
         )
@@ -676,6 +677,49 @@ def write_key_changes(changes):
     """``[(bar, add-on scale, root)]`` as the web app's ``keys`` list."""
     return [{"bar": round(float(bar), 2), "scale": SCALE_TO_WEB.get(scale, "MAJOR"),
              "root": int(root) % 12} for bar, scale, root in list(changes)[:KEY_CHANGES_MAX]]
+
+
+def desk_mods(state, layer_id):
+    """The modifiers of the Modificatore nodes on the wire of a track, on the web app's desk.
+
+    The way is the one the sound takes: from the track along its wires (a Mixer passes each
+    input to the out of its row) to a Speaker, else to an Esporta; the modifier nodes met on
+    the way, in order."""
+    desk = state.get("desk") if isinstance(state, dict) else None
+    if not isinstance(desk, dict) or not isinstance(layer_id, str):
+        return []
+    extra = {x["id"]: x for x in _list(desk.get("extra"))
+             if isinstance(x, dict) and isinstance(x.get("id"), str)}
+    if not any(x.get("kind") == "mod" for x in extra.values()):
+        return []
+    links = [l for l in _list(desk.get("links")) if isinstance(l, dict) and isinstance(l.get("id"), str)
+             and not l.get("param") and l.get("out", "o") != "n" and not l.get("mute")]
+    muted = {k for k, p in (desk.get("nodes") or {}).items() if isinstance(p, dict) and p.get("m")}
+
+    def walk(node, came, sink, path, seen):
+        kind = extra.get(node, {}).get("kind")
+        for link in links:
+            out = link.get("out", "o")
+            if link.get("from") != node or link["id"] in seen:
+                continue
+            if not (out == "o" or (kind == "mixer" and came and out == "o:" + came["id"])):
+                continue
+            to = link.get("to")
+            to_kind = extra.get(to, {}).get("kind")
+            if to in muted or to_kind is None:
+                continue
+            here = path + [to] if to_kind == "mod" else path
+            if to_kind == sink:
+                return here
+            found = walk(to, link, sink, here, seen | {link["id"]})
+            if found is not None:
+                return found
+        return None
+
+    ids = walk(layer_id, None, "speaker", [], frozenset())
+    if ids is None:
+        ids = walk(layer_id, None, "export", [], frozenset()) or []
+    return [extra[i]["m"] for i in ids if isinstance(extra[i].get("m"), dict)]
 
 
 def mods_to_settings(mods, low_note=48, octaves=3):

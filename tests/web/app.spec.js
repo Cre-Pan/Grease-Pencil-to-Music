@@ -825,6 +825,99 @@ test("Scrivania with fingers: pan, pinch, double tap opens a node", async ({ pag
   expect(errors).toEqual([]);
 });
 
+test("Round 11: a Modificatore dropped on a wire goes in between and changes the strokes of that track", async ({ page }) => {
+  const errors = await openApp(page, true);
+  const s = await page.evaluate(() => {
+    const L = state.layers.find(l => l.name === "Melody"), mix = state.desk.extra.find(x => x.kind === "mixer").id;
+    const wire = state.desk.links.find(l => l.from === L.id && l.to === mix);
+    deskAdd("mod:array", [deskPos(mix).x - 60, deskPos(mix).y - 420]);
+    const id = state.desk.extra.find(x => x.kind === "mod").id;
+    deskFit([deskNode(L.id), deskNode(mix), deskNode(id)], true);
+    return { L: L.id, mix, wire: wire.id, id, n0: layerStrokes(L).length, before: history.length };
+  });
+  await page.waitForTimeout(300);
+  // the middle of the wire Melody > Mixer, and the head of the new node
+  const mid = await page.evaluate(w => { drawDeskBg(); const p = deskWires.find(x => x.l.id === w).pts, r = deskEl.getBoundingClientRect(), [x, y] = bez(...p[0], ...p[p.length - 1], 0.5); return [x + r.left, y + r.top]; }, s.wire);
+  const head = await page.locator(`.dnode[data-id="${s.id}"] .dn-head`).boundingBox();
+  await page.mouse.move(head.x + 20, head.y + head.height / 2); await page.mouse.down();
+  await page.mouse.move(mid[0], mid[1], { steps: 14 });
+  expect(await page.evaluate(() => deskInsertWire)).toBe(s.wire);  // the wire lights up under the node
+  await page.mouse.up();
+  const r = await page.evaluate(s => {
+    const L = state.layers.find(l => l.id === s.L), ls = state.desk.links;
+    return { into: ls.filter(l => l.to === s.id).map(l => l.from), out: ls.find(l => l.from === s.id), n: layerStrokes(L).length, steps: history.length - s.before };
+  }, s);
+  expect(r.into).toEqual([s.L]);
+  expect(r.out.to).toBe(s.mix);
+  expect(r.out.id).toBe(s.wire);  // the Mixer keeps its row
+  expect(r.n).toBe(s.n0 * 4);  // Array: four copies of each stroke
+  expect(r.steps).toBe(1);  // moving and putting it in: one undo step
+  // M switches it off (the strokes pass as they are), sanitize keeps it
+  await page.evaluate(id => { deskSelect([id]); }, s.id);
+  await page.keyboard.press("m");
+  expect(await page.evaluate(s => layerStrokes(state.layers.find(l => l.id === s.L)).length, s)).toBe(s.n0);
+  await page.keyboard.press("m");
+  expect(await page.evaluate(() => sanitize(JSON.parse(JSON.stringify(state))).desk.extra.find(x => x.kind === "mod").m.count)).toBe(4);
+  await page.evaluate(() => { undo(); undo(); undo(); });  // M, M, then the move that put it in
+  expect(await page.evaluate(s => state.desk.links.find(l => l.id === s.wire).from, s)).toBe(s.L);
+  expect(await invariants(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("Round 11: a Modificatore after the Mixer works on every track, Casuale moves a number, F frames", async ({ page }) => {
+  const errors = await openApp(page, true);
+  const r = await page.evaluate(() => {
+    const mix = state.desk.extra.find(x => x.kind === "mixer").id, spk = state.desk.extra.find(x => x.kind === "speaker").id;
+    const wire = state.desk.links.find(l => l.from === mix && l.to === spk);
+    deskAdd("mod:mirror", [0, 0]);
+    const id = state.desk.extra.find(x => x.kind === "mod").id;
+    deskInsertOn(id, wire);
+    const all = state.layers.map(l => modsOf(l).some(m => m.type === "mirror"));
+    deskAdd("rand", [0, 400]);
+    const x = state.desk.extra.find(e => e.kind === "rand"), L = state.layers[0];
+    state.desk.links.push({ id: "wrand", from: x.id, out: "o", to: L.id, param: "v:" + L.id });
+    const fn = paramFn("v:" + L.id, 0.5), vals = [0.05, 0.3, 0.55, 0.8].map(fn), again = [0.05, 0.3, 0.55, 0.8].map(paramFn("v:" + L.id, 0.5));
+    return { all, vals, again, rand: x.id, kept: sanitize(JSON.parse(JSON.stringify(state))).desk.links.some(l => l.id === "wrand") };
+  });
+  expect(r.all.every(Boolean)).toBe(true);
+  expect(new Set(r.vals.map(v => v.toFixed(3))).size).toBeGreaterThan(2);
+  expect(r.again).toEqual(r.vals);  // the same every loop
+  expect(r.kept).toBe(true);
+  await page.evaluate(id => deskFit([deskNode(id)], true), r.rand);
+  await page.waitForTimeout(250);
+  await page.locator(`.dnode[data-id="${r.rand}"] .dn-seed`).click();
+  expect(await page.evaluate(id => state.desk.extra.find(x => x.id === id).set.seed, r.rand)).toBe(2);
+  // F: the selected node in the middle of the screen
+  const bass = await page.evaluate(() => { deskFit(deskNodes, true); const id = state.layers.find(l => l.name === "Bass").id; deskSelect([id]); return id; });
+  await page.mouse.move(400, 300);
+  await page.keyboard.press("f");
+  await page.waitForTimeout(600);
+  const b = await page.locator(`.dnode[data-id="${bass}"]`).boundingBox(), W = page.viewportSize().width;
+  expect(Math.abs(b.x + b.width / 2 - W / 2)).toBeLessThan(W * 0.2);
+  expect(await invariants(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("Round 11: Strumento from a note wire plays those notes with its instrument", async ({ page }) => {
+  const errors = await openApp(page, true);
+  const r = await page.evaluate(() => {
+    const L = state.layers.find(l => l.name === "Melody"), n0 = state.layers.length;
+    deskAdd("inst", [900, 300], { dir: "out", node: L.id, key: "n" });
+    const I = state.layers[state.layers.length - 1], mix = state.desk.extra.find(x => x.kind === "mixer").id;
+    return { made: state.layers.length - n0, inst: I.inst, id: I.id, notes: state.desk.links.some(l => l.out === "n" && l.from === L.id && l.to === I.id), mixed: state.desk.links.some(l => l.from === I.id && l.to === mix) };
+  });
+  expect(r.made).toBe(1);
+  expect(r.inst).toBeTruthy();
+  expect(r.notes).toBe(true);
+  expect(r.mixed).toBe(true);
+  await expect(page.locator(`.dnode[data-id="${r.id}"] select.dn-select`)).toHaveCount(1);
+  await page.locator(`.dnode[data-id="${r.id}"] select.dn-select`).selectOption("FLUTE");
+  expect(await page.evaluate(id => state.layers.find(l => l.id === id).inst, r.id)).toBe("FLUTE");
+  expect(await page.evaluate(id => sanitize(JSON.parse(JSON.stringify(state))).layers.find(l => l.id === id).inst, r.id)).toBe("FLUTE");
+  expect(await invariants(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
 test("Sabbia: the music shakes the sand into figures, exports a video, full screen opens and closes", async ({ page }) => {
   test.setTimeout(180000);
   const errors = await openApp(page, true);
