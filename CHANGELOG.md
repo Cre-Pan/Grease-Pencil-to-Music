@@ -4,6 +4,16 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Scrivania, giro 12:** i tasti bianchi accanto a Disegna e Modifica MIDI suonano anche nella
+  metà sotto un nero; due tocchi veloci nello stesso punto non annullano più (due dita sì); il dito
+  non scrive gli appunti, sposta la scrivania; un **archetto** fuori dall'angolo in basso a destra
+  (al passaggio o col nodo selezionato) scala tracce, valori, Spettro, Sabbia, Livelli, Immagini,
+  Note e Mixer; doppio tap della Pencil o del dito sul vuoto: Seleziona ↔ Fascetta. Le **fascette**
+  tengono i cavi paralleli anche in curva, il taglio tra due fascette toglie solo quel pezzo (i capi
+  restano appesi e si riprendono trascinando la fascetta), le fascette vuote spariscono. Un nodo
+  lasciato su un cavo fa spazio spostando gli altri; un cavo lasciato tra due ingressi di Mixer,
+  Speaker o Esporta si mette lì. **Cavi** (secondo tocco su Taglia o Fascetta): spessore, colore per
+  tipo, curvi / dritti / a griglia, pallini discreti / frecce / animati / niente.
 - **Apple Pencil nell'app iPad:** squeeze veloce = Play / Pausa; **squeeze tenuto** apre la torta
   di Tab sotto la Pencil, con una vibrazione nella Pencil Pro: muovi la Pencil sopra lo schermo per
   mirare e lascia per scegliere (se non miri resta aperta, un tocco sceglie). **Doppio tap** cambia

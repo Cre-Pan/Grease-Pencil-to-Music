@@ -991,7 +991,12 @@ test("Apple Pencil in the app: double tap swaps the tool, held squeeze opens the
   await P("add", 400, 300);
   await expect(page.locator(".ctx-menu, .context-menu").first()).toBeVisible();
   await page.keyboard.press("Escape");
-  // the desk's tools: pen and its eraser
+  // the desk's tools: with Seleziona the double tap goes to Fascetta and back; with the pen, its eraser
+  await P("swap", "eraser");
+  expect(await page.evaluate(() => ui.deskTool)).toBe("tie");
+  await P("swap", "eraser");
+  expect(await page.evaluate(() => ui.deskTool)).toBe("select");
+  await page.evaluate(() => setDeskTool("pen"));
   await P("swap", "eraser");
   expect(await page.evaluate(() => ui.deskTool)).toBe("inkErase");
   await P("playPause");
