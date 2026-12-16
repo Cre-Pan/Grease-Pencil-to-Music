@@ -4,6 +4,17 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Apple Pencil nell'app iPad:** squeeze veloce = Play / Pausa; **squeeze tenuto** apre la torta
+  di Tab sotto la Pencil, con una vibrazione nella Pencil Pro: muovi la Pencil sopra lo schermo per
+  mirare e lascia per scegliere (se non miri resta aperta, un tocco sceglie). **Doppio tap** cambia
+  strumento come dice Impostazioni › Apple Pencil (gomma e ritorno, oppure lo strumento di prima),
+  in Disegna, Modifica MIDI, Beat, Tracce e sulla Scrivania. **Triplo tap** = Maiusc+A: il menu
+  Aggiungi della Scrivania sotto la Pencil.
+- **Tre dita sulle timeline, come Procreate Dreams:** in Disegna, Modifica MIDI, Beat e Tracce tre
+  dita che scorrono a destra mostrano meno tempo (più vicino), a sinistra di più; in su ingrandiscono
+  righe e note, in giù le rimpiccioliscono. Tracce ora si può allargare e scorrere di lato. Lì le tre
+  dita in giù non aprono più Tab (sulla Scrivania sì).
+
 - **Uscite › Sabbia:** la sabbia su una piastra che vibra con la musica (figure di Chladni).
   Le due note più forti che arrivano al nodo scelgono le figure: le note basse fanno forme semplici,
   quelle alte forme fitte, un accordo le sovrappone. 12.000 granelli saltano dove la piastra si muove

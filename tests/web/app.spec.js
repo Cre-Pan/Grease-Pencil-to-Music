@@ -859,3 +859,101 @@ test("Sabbia: the music shakes the sand into figures, exports a video, full scre
   expect(await invariants(page)).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+/* The iPad app: the page as the app shows it (a WKWebView with its message handlers). */
+const asNativeApp = page => page.addInitScript(() => {
+  const h = { postMessage() {} };
+  window.webkit = { messageHandlers: { gripRect: h, save: h } };
+});
+
+test("Apple Pencil in the app: double tap swaps the tool, held squeeze opens the pie, triple tap adds a node", async ({ page }) => {
+  await asNativeApp(page);
+  const errors = await openApp(page);
+  const P = (call, ...a) => page.evaluate(([c, a]) => window.__gp2mPencil[c](...a), [call, a]);
+  expect(await page.evaluate(() => ui.tool)).toBe("brush");
+  await P("swap", "eraser");
+  expect(await page.evaluate(() => ui.tool)).toBe("eraser");
+  await P("swap", "eraser");
+  expect(await page.evaluate(() => ui.tool)).toBe("brush");
+  await page.evaluate(() => setTool("lasso"));
+  await P("swap", "previous");
+  expect(await page.evaluate(() => ui.tool)).toBe("brush");
+  await P("swap", "previous");
+  expect(await page.evaluate(() => ui.tool)).toBe("lasso");
+  // squeeze held: the pie under the Pencil; aiming west and letting go picks Disegna's slice
+  await P("pie", 500, 400);
+  await expect(page.locator(".tab-pie .pie-item").first()).toBeVisible();
+  const c = await page.evaluate(() => tabPie.c);
+  await P("aim", c[0] + 120, c[1]);
+  await P("release");
+  await expect(page.locator(".tab-pie")).toHaveCount(0);
+  expect(await page.evaluate(() => ui.view)).toBe("midi");
+  // nothing aimed: it stays open for a tap
+  await P("pie", null, null);
+  await P("release");
+  await expect(page.locator(".tab-pie .pie-item").first()).toBeVisible();
+  await page.locator('.tab-pie .pie-item[data-dir="s"]').click();
+  await expect.poll(() => page.evaluate(() => ui.view)).toBe("desk");
+  // triple tap: Shift+A, the Add menu
+  await P("add", 400, 300);
+  await expect(page.locator(".ctx-menu, .context-menu").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  // the desk's tools: pen and its eraser
+  await P("swap", "eraser");
+  expect(await page.evaluate(() => ui.deskTool)).toBe("inkErase");
+  await P("playPause");
+  await expect.poll(() => page.evaluate(() => !!ui.playing)).toBe(true);
+  await P("playPause");
+  expect(await invariants(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("Three fingers on the timelines scale time sideways and the content up and down, as in Procreate Dreams", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "touches are sent through Chrome's DevTools protocol");
+  const errors = await openApp(page);
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, pts) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id, radiusX: 5, radiusY: 5, force: 1 })) });
+  const three = async (sel, dx, dy) => {
+    const r = await page.locator(sel).boundingBox(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+    const at = k => [[x - 60 + dx * k, y + dy * k], [x + dx * k, y - 30 + dy * k], [x + 60 + dx * k, y + dy * k]];
+    await touch("touchStart", at(0));
+    for (let k = 1; k <= 10; k++) await touch("touchMove", at(k / 10));
+    await touch("touchEnd", []);
+    await page.waitForTimeout(120);
+  };
+  // Disegna
+  await three("#board", 150, 0);
+  let v = await page.evaluate(() => ({ ...view }));
+  expect(v.zx).toBeGreaterThan(1.8);
+  expect(v.zy).toBe(1);
+  await three("#board", 0, -120);
+  v = await page.evaluate(() => ({ ...view }));
+  expect(v.zy).toBeGreaterThan(1.6);
+  await three("#board", -150, 0);
+  expect(await page.evaluate(() => view.zx)).toBeLessThan(v.zx);
+  expect(await page.evaluate(() => ui.view)).toBe("draw");  // not Tab
+  await expect(page.locator(".tab-pie")).toHaveCount(0);
+  // Modifica MIDI
+  await page.evaluate(() => editMidi(state.layers[0].id));
+  await page.waitForTimeout(300);
+  const r0 = await page.evaluate(() => ({ ...rollView() }));
+  await three("#roll", 150, 0);
+  expect(await page.evaluate(() => rollView().zx)).toBeGreaterThan(r0.zx * 1.8);
+  // Beat
+  await section(page, "beat");
+  const cw0 = await page.evaluate(() => ui.beatCell || BEAT_CELL[1]);
+  await three("#beatGridCard", 100, 0);
+  expect(await page.evaluate(() => ui.beatCell)).toBeGreaterThan(cw0);
+  await three("#beatGridCard", 0, -80);
+  expect(await page.evaluate(() => ui.beatRow)).toBeGreaterThan(34);
+  // Tracce: wider lanes that scroll, taller rows
+  await section(page, "tracks");
+  const w0 = await page.evaluate(() => trkGeo.w);
+  await three("#trkLanes", 150, 0);
+  expect(await page.evaluate(() => trkGeo.w)).toBeGreaterThan(w0 * 1.8);
+  await three("#trkLanes", 0, -80);
+  expect(await page.evaluate(() => TRK_ROW)).toBeGreaterThan(66);
+  expect(await page.evaluate(() => document.querySelector(".trk-head").getBoundingClientRect().height)).toBeGreaterThan(66);
+  expect(await invariants(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
