@@ -1470,5 +1470,11 @@
  "A tutto schermo": "Pantalla completa",
  "Doppio tocco: a tutto schermo": "Doble toque: pantalla completa",
  "Premi Play: la sabbia si muove con la musica": "Pulsa Play: la arena se mueve con la música",
- "Esporta video: la sabbia con la musica, da In a Out": "Exportar vídeo: la arena con la música, de In a Out"
+ "Esporta video: la sabbia con la musica, da In a Out": "Exportar vídeo: la arena con la música, de In a Out",
+ "Casuale": "Aleatorio",
+ "cambia i tratti delle tracce che lo attraversano": "cambia los trazos de las pistas que pasan por él",
+ "un valore a caso a ogni passo, collegalo ai pallini grigi": "un valor al azar en cada paso, conéctalo a los puntos grises",
+ "un valore a caso a ogni passo": "un valor al azar en cada paso",
+ "suona le note che gli arrivano": "toca las notas que le llegan",
+ "suona queste note": "toca estas notas"
 }
