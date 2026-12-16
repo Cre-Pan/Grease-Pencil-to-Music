@@ -129,6 +129,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
     private var web: WKWebView!
     private var onBundle = false
     private let grip = GripView()
+    private let midi = MidiBridge()
 
     override var prefersStatusBarHidden: Bool { true }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
@@ -142,6 +143,8 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
         let content = WKUserContentController()
         content.add(self, name: "gripRect")
         content.add(self, name: "save")
+        content.add(self, name: "midi")
+        content.addUserScript(WKUserScript(source: MidiBridge.shim, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController = content
 
         web = FullScreenWebView(frame: .zero, configuration: config)
@@ -166,6 +169,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
             web.bottomAnchor.constraint(equalTo: root.bottomAnchor),
         ])
         grip.web = web
+        midi.web = web
         grip.frame = .zero
         root.addSubview(grip)
 
@@ -212,6 +216,8 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
             guard let r = message.body as? [Double], r.count == 4 else { return }
             // a little larger than the button, as a finger is
             grip.frame = r[2] > 0 ? CGRect(x: r[0], y: r[1], width: r[2], height: r[3]).insetBy(dx: -8, dy: -8) : .zero
+        case "midi":
+            midi.start()
         case "save":
             guard let body = message.body as? [String: Any], let name = body["name"] as? String,
                   let b64 = body["data"] as? String, let data = Data(base64Encoded: b64) else { return }
