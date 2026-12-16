@@ -300,6 +300,15 @@ canvas { display: block; }
 .dnode.k-frame .dn-head { pointer-events: auto; border-radius: 18px 18px 0 0; background: color-mix(in srgb, var(--nc) 30%, transparent); }
 .dnode.k-frame.sel { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--nc) 38%, transparent), 0 0 0 2px var(--orange); }
 .dnode.k-frame .dn-body { position: absolute; inset: 38px 0 0 0; padding: 0; }
+.dn-size { position: absolute; right: 0; bottom: 0; width: 26px; height: 26px; cursor: nwse-resize; touch-action: none; z-index: 3; }
+.dn-size.flat { cursor: ew-resize; }
+/* a small arc that follows the node's bottom right corner (same centre, a smaller radius) */
+.dn-size::after { content: ""; position: absolute; right: 4px; bottom: 4px; width: 12px; height: 12px; border-right: 2px solid var(--fg-2); border-bottom: 2px solid var(--fg-2); border-radius: 0 0 12px 0; opacity: 0; transition: opacity 0.15s; }
+/* only under the pointer or on a selected node; hidden, it takes no touch either */
+.dnode:not(.sel):not(:hover) .dn-size { pointer-events: none; }
+@media (hover: hover) { .dnode:hover .dn-size::after { opacity: 0.8; } }
+.dnode.sel .dn-size::after { opacity: 0.9; }
+.dnode.collapsed .dn-size { display: none; }
 .dframe-grip { position: absolute; right: 0; bottom: 0; width: 26px; height: 26px; pointer-events: auto; cursor: nwse-resize; touch-action: none; }
 /* the grip follows the corner of the Cornice: same centre, radius 18 - 5 */
 .dframe-grip::after { content: ""; position: absolute; right: 5px; bottom: 5px; width: 13px; height: 13px; border-right: 2.5px solid var(--nc); border-bottom: 2.5px solid var(--nc); border-radius: 0 0 13px 0; opacity: 0.85; }
@@ -3080,6 +3089,18 @@ function sanitizeDesk(d, tracks, lay = new Set()) {
       if (via.length) q.via = via;
       out.links.push(q); lids.add(l.id);
     }
+    /* the loose ends a knife leaves between two ties: from a node to a tie (from), or from a tie to a node (to) */
+    out.loose = [];
+    for (const l of Array.isArray(d.loose) ? d.loose : []) {
+      const via = (l && Array.isArray(l.via) ? l.via : []).filter(id => ties.has(id));
+      if (!l || !sid(l.id) || lids.has(l.id) || !via.length) continue;
+      const head = ids.has(l.from) && !ties.has(l.from), tail = !head && ids.has(l.to) && !ties.has(l.to) && !tracks.has(l.to);
+      if (!head && !tail) continue;
+      const q = head ? { id: l.id, from: l.from, out: typeof l.out === "string" && /^(o(:.{1,40})?|r)$/.test(l.out) ? l.out : "o", via } : { id: l.id, to: l.to, via };
+      if (tail) { if (l.port === "b") q.port = "b"; if (num(l.vol) && +l.vol !== 1) q.vol = clamp(+l.vol, 0, 1.5); if (num(l.pan) && +l.pan) q.pan = clamp(+l.pan, -1, 1); if (l.mute) q.mute = true; }
+      out.loose.push(q); lids.add(l.id);
+    }
+    if (!out.loose.length) delete out.loose;
     out.seen = [...new Set((Array.isArray(d.seen) ? d.seen : []).filter(id => tracks.has(id)))];
     const auto = {};
     for (const [k, pts] of Object.entries(d.auto && typeof d.auto === "object" ? d.auto : {})) {
@@ -3095,6 +3116,8 @@ function sanitizeDesk(d, tracks, lay = new Set()) {
     const q = num(p.x) && num(p.y) ? { x: clamp(Math.round(+p.x), -1e5, 1e5), y: clamp(Math.round(+p.y), -1e5, 1e5) } : {};
     if (p.c) q.c = true;
     if (p.v === "midi") q.v = "midi";
+    if (num(p.w) && +p.w >= 120) q.w = clamp(Math.round(+p.w), 120, 1600);  // a node scaled with its corner
+    if (num(p.h) && +p.h >= 24) q.h = clamp(Math.round(+p.h), 24, 1200);
     if (p.m && !tracks.has(id)) q.m = true;
     if (Array.isArray(p.at) && sid(p.at[0]) && ["l", "r", "t", "b"].includes(p.at[1]) && (out.ties || []).includes(id) && (out.extra || []).some(x => x.id === p.at[0] && x.kind === "frame")) q.at = [p.at[0], p.at[1]];
     const o = (Array.isArray(p.o) ? p.o : []).filter(k => sid(k)).slice(0, 64);
@@ -7311,6 +7334,25 @@ function keyGrip(el, width, relayout) {
 }
 keyGrip($("#drawKeyGrip"), () => geo ? geo.keyW : null, () => layoutDraw());
 const WHITE_SPLIT = [0, 5 / 3, 10 / 3, 5, 6.75, 8.5, 10.25];  // where the white keys of a real piano meet, in semitones from C
+const WHITE_NOTES = [0, 2, 4, 5, 7, 9, 11];
+const PIANO_BLACK_W = 0.49;  // the black keys: this much of the width of the keyboard, from the side of the grid
+/* The key under a point of a side keyboard drawn by drawPiano: p is the pitch at that height
+   (fractions too), side how far from the grid's edge across the keys (0 at the grid, 1 at the far
+   edge). Over the black keys the black one; elsewhere the white key drawn there, so the half of a
+   white key beside a black one plays that white key. */
+function pianoKeyAt(p, side) {
+  const m = Math.floor(p);
+  if (side <= PIANO_BLACK_W && BLACK.has(((m % 12) + 12) % 12)) return m;
+  const base = Math.floor(p / 12) * 12, a = p - base;
+  let i = WHITE_SPLIT.length - 1;
+  while (i > 0 && a < WHITE_SPLIT[i]) i--;
+  return base + WHITE_NOTES[i];
+}
+// the pitches a key of that keyboard covers, bottom and top: a white key is taller than its row
+function pianoKeySpan(m) {
+  const k = ((m % 12) + 12) % 12, i = WHITE_NOTES.indexOf(k), base = m - k;
+  return i < 0 ? [m, m + 1] : [base + WHITE_SPLIT[i], base + (WHITE_SPLIT[i + 1] ?? 12)];
+}
 
 /* The page's font for canvas text: read once (getComputedStyle on every frame of a hovering
    Pencil made the browser work out the styles again each time). */
@@ -7407,7 +7449,7 @@ function drawPiano(c, kx0, kx1, top, bottom, yOf, pOf, rh, lo, hi, radius) {
     const cy = yOf(base + 5 / 6), dr = Math.min(3.5, rh * 0.45);
     if (base >= lo && base <= hi && cy > top + dr && cy < bottom - dr) { c.beginPath(); c.arc(kx0 + Math.min(8, kw / 4), cy, dr, 0, Math.PI * 2); c.fill(); }
   }
-  const bw = kw * 0.49;
+  const bw = kw * PIANO_BLACK_W;
   c.fillStyle = colors["key-black"];
   for (let m = Math.floor(pOf(bottom)) - 1; m <= Math.ceil(pOf(top)); m++) {
     if (!BLACK.has(((m % 12) + 12) % 12)) continue;
@@ -8330,7 +8372,10 @@ function fingerTaps(el, onTap, blocked = () => false, prevent = () => true) {
     if (e.cancelable && prevent(e)) e.preventDefault();  // no magnifier, text selection or callout on a long press
     const n = fingers(e.touches), pen = [...e.touches].some(t => t.touchType === "stylus");
     if (!tap) {
-      const join = last && e.timeStamp - last.end < 70;  // the same window as the finger dot that waits (pendingTap)
+      /* the same window as the finger dot that waits (pendingTap); but a finger landing where the
+         last one lifted is a second tap of a double tap, not the second finger of an undo */
+      const near = last && last.p && [...e.changedTouches].some(t => Math.hypot(t.clientX - last.p[0], t.clientY - last.p[1]) < 48);
+      const join = last && !near && e.timeStamp - last.end < 70;
       tap = { t: join ? last.t : e.timeStamp, base: join ? last.max : 0, max: 0, moved: false, off: false, at: new Map() };
       last = null;
     }
@@ -8353,7 +8398,9 @@ function fingerTaps(el, onTap, blocked = () => false, prevent = () => true) {
     if (!tap || fingers(e.touches) || [...e.touches].some(t => t.touchType === "stylus" && mine(t))) return;
     const g = tap; tap = null;
     if (g.off || g.moved || e.timeStamp - g.t > 650) return;
-    if (g.max === 1) { last = { t: g.t, end: e.timeStamp, max: 1 }; return; }
+    if (g.max === 1) { last = { t: g.t, end: e.timeStamp, max: 1, p: [...g.at.values()][0] }; return; }
+    const pts = [...g.at.values()];
+    if (pts.length === 2 && Math.hypot(pts[0][0] - pts[1][0], pts[0][1] - pts[1][1]) < 48) return;  // one finger tapping twice, fast: not two fingers
     onTap(g.max);
   };
   el.addEventListener("touchend", end);
@@ -8466,7 +8513,8 @@ function boardDown(e, noEdge) {
     if (pendingTap) {
       clearTimeout(pendingTap.timer);
       const tap = pendingTap; pendingTap = null;
-      if (e.timeStamp - tap.time < 70 && !stylusRecent()) {  // a sloppy two-finger tap: the second finger came just after
+      const again = Math.hypot(p0.x - tap.x, p0.y - tap.y) < 48;  // the same spot: a double tap, two dots, never an undo
+      if (e.timeStamp - tap.time < 70 && !again && !stylusRecent()) {  // a sloppy two-finger tap: the second finger came just after
         gesture.max = Math.max(gesture.max, 2); gesture.start -= 120;
         return;
       }
@@ -8619,14 +8667,14 @@ function endLiveStroke(st) {
    instrument, slide along the keys for a glissando. Nothing is drawn. */
 let keyPress = null;
 const onKeys = (x, y) => !!geo && geo.keyW > 0 && x < geo.left - 1 && x >= geo.left - geo.keyW - 6 && y >= geo.top && y <= geo.bottom;
-const keyPitch = y => clamp(Math.floor(pOf(y)), state.low, state.low + rowsCount() - 1);
+const keyPitch = (y, x) => clamp(x == null ? Math.floor(pOf(y)) : pianoKeyAt(pOf(y), (geo.left - KEY_GAP - x) / Math.max(1, geo.keyW - KEY_GAP)), state.low, state.low + rowsCount() - 1);
 function keyPressStart(e, y) {
   try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* pointer already gone */ }
   keyPress = { pointer: e.pointerId, midi: null, note: null };
   keyPressMove(y, e);
 }
 function keyPressMove(y, e) {
-  const m = keyPitch(y);
+  const m = keyPitch(y, pointerXY(e).x);
   if (m === keyPress.midi) return;
   if (keyPress.note) keyPress.note.stop();
   keyPress.midi = m;
@@ -8763,7 +8811,7 @@ function paintKeyLight(c) {
   else if (keyGlow && performance.now() - keyGlow.t < KEY_GLOW_MS) {
     m = keyGlow.midi; played = true; a = 1 - (performance.now() - keyGlow.t) / KEY_GLOW_MS;
     requestFrame();  // keep fading
-  } else if (hover && onKeys(hover.x, hover.y)) m = keyPitch(hover.y);
+  } else if (hover && onKeys(hover.x, hover.y)) m = keyPitch(hover.y, hover.x);
   for (const h of soundingNotes()) if (!keyPress || h.midi !== keyPress.midi) lightRow(c, h.midi, colorOf(h.inst), 1, true);
   if (m == null) return;
   lightRow(c, m, played ? colorOf(ui.inst) : colors.fg, a, played);
@@ -8772,11 +8820,13 @@ function lightRow(c, m, color, a, played) {
   const y0 = Math.max(geo.top, yOf(m + 1)), y1 = Math.min(geo.bottom, yOf(m));
   if (y1 <= y0) return;
   if (geo.keyW > KEY_GAP) {
+    const [kLo, kHi] = pianoKeySpan(m), kw = geo.keyW - KEY_GAP, black = kHi - kLo === 1;
     c.save();
-    roundRect(c, geo.left - geo.keyW, geo.top, geo.keyW - KEY_GAP, geo.bottom - geo.top, BOARD_R); c.clip();  // inside the rounded corners of the keyboard
+    roundRect(c, geo.left - geo.keyW, geo.top, kw, geo.bottom - geo.top, BOARD_R); c.clip();  // inside the rounded corners of the keyboard
     c.fillStyle = color;
     c.globalAlpha = (played ? 0.55 : 0.22) * a;
-    c.fillRect(geo.left - geo.keyW, y0, geo.keyW - KEY_GAP, y1 - y0);  // the row of that note across the keyboard
+    const kx = black ? geo.left - KEY_GAP - kw * PIANO_BLACK_W : geo.left - geo.keyW;
+    c.fillRect(kx, yOf(kHi), geo.left - KEY_GAP - kx, yOf(kLo) - yOf(kHi));  // the key of that note, as drawn
     c.restore();
   }
   c.save(); c.fillStyle = color;
@@ -8840,7 +8890,8 @@ function finish(e) {
   for (const k of ["pointer", "pred", "finger", "x0", "y0", "heard", "len", "seed", "cell"]) delete st[k];
   if (tap) {  // wait a moment: a second finger turns it into an undo gesture
     const commit = () => { commitStroke(st); if (!activeLayer().muted) previewNote(st.inst, snapScale(Math.floor(st.pts[0][1]), st.pts[0][0] * spb()), 0.7, st.op); };
-    pendingTap = { time: e.timeStamp, commit, timer: setTimeout(() => { pendingTap = null; commit(); }, 90) };
+    const at = pointerXY(e);
+    pendingTap = { time: e.timeStamp, x: at.x, y: at.y, commit, timer: setTimeout(() => { pendingTap = null; commit(); }, 90) };
     requestFrame();
     return;
   }
@@ -10082,7 +10133,8 @@ function drawRoll(rebuild) {
     if (g.keyW > KEY_GAP) {
       c.save(); c.fillStyle = colorOf(h.inst);
       roundRect(c, ROLL_KX, g.top, g.vl - KEY_GAP - ROLL_KX, g.melBottom - g.top, BOARD_R); c.clip();
-      c.globalAlpha = 0.55; c.fillRect(ROLL_KX, y0, g.vl - KEY_GAP - ROLL_KX, y1 - y0); c.restore();
+      const [kLo, kHi] = pianoKeySpan(h.midi), kr = g.vl - KEY_GAP, kx = kHi - kLo === 1 ? kr - (kr - ROLL_KX) * PIANO_BLACK_W : ROLL_KX, ky = p => g.melBottom - (p - g.lo) * g.rowH;
+      c.globalAlpha = 0.55; c.fillRect(kx, ky(kHi), kr - kx, ky(kLo) - ky(kHi)); c.restore();
     }
     c.save(); c.fillStyle = colorOf(h.inst); roundRect(c, g.vl, g.top, g.vr - g.vl, g.bottom - g.top, BOARD_R); c.clip();
     c.globalAlpha = 0.16; c.fillRect(g.vl, y0, g.vr - g.vl, y1 - y0); c.restore();
@@ -10141,6 +10193,7 @@ function rollSelBox() {
 const rollXY = e => { const r = roll.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
 const rollBeat = x => (x - rollGeo.left) / (rollGeo.right - rollGeo.left) * loopBeats();
 const rollPitch = y => Math.floor(rollGeo.lo + (rollGeo.melBottom - y) / rollGeo.rowH);
+const rollKeyPitch = (x, y) => pianoKeyAt(rollGeo.lo + (rollGeo.melBottom - y) / rollGeo.rowH, (rollGeo.vl - KEY_GAP - x) / Math.max(1, rollGeo.vl - KEY_GAP - ROLL_KX));
 function rollNoteAt(x, y) {  // the note under the finger, and which end of it (to stretch)
   const list = rollNotes();
   for (let i = list.length - 1; i >= 0; i--) {
@@ -10294,7 +10347,7 @@ roll.addEventListener("pointerdown", e => {
   const [x, y] = rollXY(e);
   if (onRollKeys(x, y) && !(e.pointerType === "touch" && rollTouches.size)) {  // the keys: play them, slide for a glissando
     try { roll.setPointerCapture(e.pointerId); } catch (err) { /* gone */ }
-    rollKey = { id: e.pointerId, m: null }; rollKeyPlay(rollPitch(y)); return;
+    rollKey = { id: e.pointerId, m: null }; rollKeyPlay(rollKeyPitch(x, y)); return;
   }
   const grip = rollGrips().find(z => z.hit(x, y));
   if (grip && !(e.pointerType === "touch" && rollTouches.size)) {
@@ -10372,7 +10425,7 @@ roll.addEventListener("contextmenu", e => {
 roll.addEventListener("pointermove", e => {
   if (!rollGeo) return;
   const [x, y] = rollXY(e), g = rollGeo;
-  if (rollKey && rollKey.id === e.pointerId) { rollKeyPlay(rollPitch(clamp(y, g.top, g.melBottom - 1))); return; }
+  if (rollKey && rollKey.id === e.pointerId) { rollKeyPlay(rollKeyPitch(x, clamp(y, g.top, g.melBottom - 1))); return; }
   if (rollPts.has(e.pointerId)) rollPts.set(e.pointerId, [x, y]);
   if (rollPinch && rollPts.size >= 2) { rollPinchMove(); return; }
   if (rollPan && rollPan.id === e.pointerId) {
@@ -13966,6 +14019,14 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => setT
      view: { x, y, z }, last }
    A project without links gets the old wiring: every track into a Mixer, Speaker, Esporta. */
 const DESK_W = 248, DESK_X_W = 224, DESK_HEAD = 38, DESK_GAP = 28;
+/* Nodes with a picture worth making bigger have a small arc on their bottom right corner: dragged,
+   it scales them. [sideways, up and down]; the size is kept in the node's place (w, h: the width of
+   the node, the height of its picture). */
+const DESK_SIZABLE = { layer: [1, 1], beat: [1, 1], audio: [1, 1], text: [1, 1], image: [1, 0], spectrum: [1, 1], meter: [1, 0], sand: [1, 0], lfo: [1, 1], env: [1, 1], rand: [1, 1], steps: [1, 1], mixer: [1, 0] };
+const deskW0 = n => n.row || n.kind === "mod" || (n.kind === "fx" && n.x.effect === "filter") ? DESK_W : DESK_X_W;
+const deskW = n => (DESK_SIZABLE[n.kind] && deskPos(n.id).w) || deskW0(n);  // the width of the node
+const deskIW = n => deskW(n) - 16;  // the width of its picture
+const deskVH = (n, h0) => (DESK_SIZABLE[n.kind] && DESK_SIZABLE[n.kind][1] && deskPos(n.id).h) || h0;  // the height of its picture
 const DESK_Z = [0.15, 2.5];
 const deskEl = $("#viewDesk"), deskStage = $("#deskStage"), deskCv = $("#deskBg"), deskWorld = $("#deskWorld");
 let deskNodes = [], deskSel = new Set(), deskActiveId = null, deskStale = true, deskPin = null, deskG = null, deskGrab = null, deskSpace = null, deskMouse = null;
@@ -14406,7 +14467,7 @@ function outColor(idx, node, out = "o") {
 }
 function deskSize(n) {
   if (n.el && n.el.offsetWidth) return { w: n.el.offsetWidth, h: n.el.offsetHeight };
-  return { w: n.row ? DESK_W : DESK_X_W, h: deskPos(n.id).c ? DESK_HEAD : n.row ? 190 : 130 };
+  return { w: deskW(n), h: deskPos(n.id).c ? DESK_HEAD : n.row ? 190 : 130 };
 }
 /* Nodes without a place get one: tracks down a column, then Mixer, Speaker and Esporta to the right. */
 function deskLayout(list) {
@@ -14636,7 +14697,7 @@ function deskMixBody(n, idx, inputs) {
 function deskNodeEl(n, idx) {
   const p = deskPos(n.id), el = document.createElement("div"), color = deskColor(n);
   el.className = "dnode k-" + n.kind; el.dataset.id = n.id;
-  el.style.cssText = `left:${p.x}px;top:${p.y}px;width:${n.row || n.kind === "mod" ? DESK_W : n.kind === "fx" && n.x.effect === "filter" ? DESK_W : DESK_X_W}px`;
+  el.style.cssText = `left:${p.x}px;top:${p.y}px;width:${deskW(n)}px`;
   el.style.setProperty("--nc", color);
   el.classList.toggle("collapsed", !!p.c);
   el.classList.toggle("muted", !deskOn(n));
@@ -14654,17 +14715,21 @@ function deskNodeEl(n, idx) {
   if (n.kind !== "export" && n.kind !== "tie" && n.kind !== "text" && n.kind !== "image") head.append(mute);  // Esporta always exports what reaches it
   const body = document.createElement("div"); body.className = "dn-body";
   el.append(head, body);
+  const ax = DESK_SIZABLE[n.kind];
+  if (ax) {  // the arc on the corner that scales the node
+    const sz = document.createElement("i"); sz.className = "dn-size" + (ax[1] ? "" : " flat"); sz.title = t("Ridimensiona"); el.append(sz);
+  }
   const inputs = idx.links.filter(l => l.to === n.id);
   if (n.row) {
     const port = deskPort(t("Audio"), "out"); port.append(deskSockEl("out:o", outColor(idx, n.id), "r")); body.append(port);
     if (n.kind === "layer") body.append(...deskNotePorts(n, idx));
     const box = document.createElement("div"); box.className = "dn-prev";
-    const h = n.kind === "layer" ? 96 : n.kind === "beat" ? 70 : 46;
+    const h = deskVH(n, n.kind === "layer" ? 96 : n.kind === "beat" ? 70 : 46);
     box.style.height = h + "px";
     const cv = document.createElement("canvas"), ph = document.createElement("i");
     ph.className = "dn-ph"; box.append(cv, ph); body.append(box);
     n.ph = ph;
-    deskPreview(n, cv, DESK_W - 16, h);
+    deskPreview(n, cv, deskIW(n), h);
     if (n.kind === "layer" && n.row.layer.sing) body.append(...deskVoiceBody(n));
     const src = n.kind === "layer" ? n.row.layer : n.kind === "beat" ? n.row.beat : n.row.tr;
     body.append(deskFold(n.id, "o", t("Volume e pan"), () => [
@@ -14715,7 +14780,7 @@ function deskNodeEl(n, idx) {
     if (n.kind === "env") body.append(...deskValueBody(n));
     if (isNoteFx(n.kind)) body.append(...deskNoteControls(n));
     if (n.kind === "spectrum") {
-      const box = document.createElement("div"); box.className = "dn-prev dn-meter"; box.style.height = SPEC_H + "px";
+      const box = document.createElement("div"); box.className = "dn-prev dn-meter"; box.style.height = deskVH(n, SPEC_H) + "px";
       const cv = document.createElement("canvas"); box.append(cv); body.append(box);
       n.spec = { cv, bands: new Float32Array(SPEC_BANDS), hold: new Float32Array(SPEC_BANDS) };
       deskSpecDraw(n);
@@ -14900,11 +14965,11 @@ function deskFilterControls(n) {
 function deskValueBody(n) {
   const x = n.x, out = [], set = (k, v) => { (x.set || (x.set = {}))[k] = v; };
   if (n.kind === "env") {
-    const box = document.createElement("div"); box.className = "dn-prev"; box.style.height = "54px"; box.style.marginTop = "6px";
+    const box = document.createElement("div"); box.className = "dn-prev"; box.style.height = deskVH(n, 54) + "px"; box.style.marginTop = "6px";
     const cv = document.createElement("canvas"), ph = document.createElement("i"); ph.className = "dn-ph";
     box.append(cv, ph); out.push(box); n.ph = ph;
     n.envDraw = () => {
-      const w = DESK_X_W - 16, h = 54, dpr = Math.min(3, (window.devicePixelRatio || 1) * 1.5), d = deskEnvData.get(x.id), a = envValue(x, "amount");
+      const w = deskIW(n), h = deskVH(n, 54), dpr = Math.min(3, (window.devicePixelRatio || 1) * 1.5), d = deskEnvData.get(x.id), a = envValue(x, "amount");
       cv.width = w * dpr; cv.height = h * dpr; cv.style.width = w + "px"; cv.style.height = h + "px";
       const c = cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
       if (!d) return;
@@ -14926,10 +14991,10 @@ function deskValueBody(n) {
     return out;
   }
   if (n.kind === "rand") {
-    const box = document.createElement("div"); box.className = "dn-prev"; box.style.height = "54px"; box.style.marginTop = "6px";
+    const box = document.createElement("div"); box.className = "dn-prev"; box.style.height = deskVH(n, 54) + "px"; box.style.marginTop = "6px";
     const cv = document.createElement("canvas"), ph = document.createElement("i"); ph.className = "dn-ph";
     box.append(cv, ph); out.push(box); n.ph = ph;
-    const w = DESK_X_W - 16, h = 54;
+    const w = deskIW(n), h = deskVH(n, 54);
     const draw = () => {
       const dpr = Math.min(3, (window.devicePixelRatio || 1) * 1.5);
       cv.width = w * dpr; cv.height = h * dpr; cv.style.width = w + "px"; cv.style.height = h + "px";
@@ -14961,10 +15026,10 @@ function deskValueBody(n) {
     return out;
   }
   if (n.kind === "steps") {
-    const box = document.createElement("div"); box.className = "dn-prev dn-steps"; box.style.height = "64px"; box.style.marginTop = "6px";
+    const box = document.createElement("div"); box.className = "dn-prev dn-steps"; box.style.height = deskVH(n, 64) + "px"; box.style.marginTop = "6px";
     const cv = document.createElement("canvas"), ph = document.createElement("i"); ph.className = "dn-ph";
     box.append(cv, ph); out.push(box); n.ph = ph;
-    const w = DESK_X_W - 16, h = 64;
+    const w = deskIW(n), h = deskVH(n, 64);
     const draw = () => {
       const dpr = Math.min(3, (window.devicePixelRatio || 1) * 1.5), k = stepsCount(x), bw = w / k;
       cv.width = w * dpr; cv.height = h * dpr; cv.style.width = w + "px"; cv.style.height = h + "px";
@@ -15016,12 +15081,12 @@ function deskValueBody(n) {
     out.push(info);
     return out;
   }
-  const box = document.createElement("div"); box.className = "dn-prev"; box.style.height = "54px";
+  const box = document.createElement("div"); box.className = "dn-prev"; box.style.height = deskVH(n, 54) + "px";
   const cv = document.createElement("canvas"), ph = document.createElement("i"); ph.className = "dn-ph";
   box.append(cv, ph); out.push(box);
   n.ph = ph;
   const draw = () => {
-    const w = DESK_X_W - 16, h = 54, dpr = Math.min(3, (window.devicePixelRatio || 1) * 1.5);
+    const w = deskIW(n), h = deskVH(n, 54), dpr = Math.min(3, (window.devicePixelRatio || 1) * 1.5);
     cv.width = w * dpr; cv.height = h * dpr; cv.style.width = w + "px"; cv.style.height = h + "px";
     const c = cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
     c.strokeStyle = colors["fg-2"]; c.globalAlpha = 0.3; c.lineWidth = 1; c.beginPath(); c.moveTo(0, h / 2); c.lineTo(w, h / 2); c.stroke();
@@ -15114,8 +15179,8 @@ function deskMeterLive(n, f, dt) {
 }
 function deskMeterDraw(n) {
   if (!n.meter) return;
-  const { cv, lab } = n.meter, d = deskMeterData.get(n.id), w = DESK_X_W - 16, h = METER_H, dpr = Math.min(3, (window.devicePixelRatio || 1) * 1.5);
-  if (cv.width !== Math.round(w * dpr)) { cv.width = w * dpr; cv.height = h * dpr; cv.style.width = w + "px"; cv.style.height = h + "px"; }
+  const { cv, lab } = n.meter, d = deskMeterData.get(n.id), w = deskIW(n), h = METER_H, dpr = Math.min(3, (window.devicePixelRatio || 1) * 1.5);
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = w * dpr; cv.height = h * dpr; cv.style.width = w + "px"; cv.style.height = h + "px"; }
   const c = cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
   const pad = 10, segs = Math.round((METER_HI - METER_LO) / METER_STEP), sw = (w - pad * 2) / segs, dk = darkMode ? 1 : 0;
   const tint = db => db >= 0 ? SYS.red[dk] : db >= -6 ? SYS.yellow[dk] : SYS.green[dk];
@@ -15178,8 +15243,8 @@ function deskSpecLive(n, f, dt) {
   return sp.hold.some(v => v > 0.004);
 }
 function deskSpecDraw(n) {
-  const { cv, bands, hold } = n.spec, w = DESK_X_W - 16, h = SPEC_H, dpr = Math.min(3, (window.devicePixelRatio || 1) * 1.5), dk = darkMode ? 1 : 0;
-  if (cv.width !== Math.round(w * dpr)) { cv.width = w * dpr; cv.height = h * dpr; cv.style.width = w + "px"; cv.style.height = h + "px"; }
+  const { cv, bands, hold } = n.spec, w = deskIW(n), h = deskVH(n, SPEC_H), dpr = Math.min(3, (window.devicePixelRatio || 1) * 1.5), dk = darkMode ? 1 : 0;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = w * dpr; cv.height = h * dpr; cv.style.width = w + "px"; cv.style.height = h + "px"; }
   const c = cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
   const pad = 6, bw = (w - pad * 2) / SPEC_BANDS, top = 6, bot = h - 14, segs = 14, sh = (bot - top) / segs;
   for (let b = 0; b < SPEC_BANDS; b++) {
@@ -15261,7 +15326,7 @@ function sandAdvance(s, mono, f, dt, shake) {
 function sandLive(n, f, dt) {
   const s = sandSim(n.id), d = deskMeterData.get(n.id);
   const moving = sandAdvance(s, ui.playing && d ? d.mono : null, f, dt, sandValue(n.x, "shake"));
-  if (moving || n.sand.dirty) { n.sand.dirty = false; sandDraw(n.sand.cv, s, DESK_X_W - 16, SAND_H); if (sandBig && sandBig.id === n.id) sandDraw(sandBig.cv, s, sandBig.size, sandBig.size); }
+  if (moving || n.sand.dirty) { n.sand.dirty = false; sandDraw(n.sand.cv, s, deskIW(n), deskIW(n) * SAND_H / (DESK_X_W - 16)); if (sandBig && sandBig.id === n.id) sandDraw(sandBig.cv, s, sandBig.size, sandBig.size); }
   return moving;
 }
 /* Each mode as it rings on the plate: the two ways of the pair (n, m) together, in one of four mixes,
@@ -15374,12 +15439,13 @@ async function sandExportVideo(id) {
   await saveFile(fileBase() + " - " + t("Sabbia") + (type.startsWith("video/mp4") ? ".mp4" : ".webm"), new Blob(chunks, { type: type.split(";")[0] }));
 }
 function deskSandBody(n) {
-  const box = document.createElement("div"); box.className = "dn-prev dn-sand"; box.style.height = SAND_H + "px";
+  const sw = deskIW(n), sh = sw * SAND_H / (DESK_X_W - 16);  // the plate keeps its shape
+  const box = document.createElement("div"); box.className = "dn-prev dn-sand"; box.style.height = sh + "px";
   const cv = document.createElement("canvas"); box.append(cv);
   box.title = t("Doppio tocco: a tutto schermo");
   box.ondblclick = e => { e.stopPropagation(); sandOpenBig(n.id); };
   n.sand = { cv, dirty: false };
-  sandDraw(cv, sandSim(n.id), DESK_X_W - 16, SAND_H);
+  sandDraw(cv, sandSim(n.id), sw, sh);
   const row = document.createElement("div"); row.className = "dn-row";
   const mk = (label, icon, fn) => {
     const b = document.createElement("button"); b.className = "dn-preset"; b.innerHTML = icon; b.title = t(label); b.setAttribute("aria-label", b.title);
@@ -15546,7 +15612,7 @@ function deskTextBody(n) {
   const ta = document.createElement("textarea"); ta.className = "dn-text dn-note"; ta.value = n.x.text || "";
   ta.placeholder = t("Scrivi qui…"); ta.setAttribute("aria-label", t("Note"));
   ta.onpointerdown = e => e.stopPropagation(); ta.onkeydown = e => e.stopPropagation();
-  const fit = () => { ta.style.height = "auto"; ta.style.height = Math.max(64, ta.scrollHeight) + "px"; };
+  const fit = () => { ta.style.height = "auto"; ta.style.height = Math.max(deskVH(n, 64), ta.scrollHeight) + "px"; };
   ta.oninput = () => { fit(); drawDeskBg(); };
   ta.onchange = () => { if (ta.value === (n.x.text || "")) return; remember(); n.x.text = ta.value; saveSoon(); deskMeasure(n); };
   requestAnimationFrame(fit);
@@ -15554,7 +15620,7 @@ function deskTextBody(n) {
 }
 function deskVoiceDraw(n) {
   if (!n.voice || !n.voice.cv.isConnected) return;
-  const layer = n.row.layer, { cv, parts } = n.voice, w = DESK_W - 16, h = 34, d = Math.min(window.devicePixelRatio || 1, 2);
+  const layer = n.row.layer, { cv, parts } = n.voice, w = deskIW(n), h = 34, d = Math.min(window.devicePixelRatio || 1, 2);
   cv.width = Math.round(w * d); cv.height = Math.round(h * d);
   const c = cv.getContext("2d"); c.scale(d, d);
   const pk = voicePeaks.get(layer.id), col = colorOf(VOICE_ID), mid = h / 2;
@@ -15572,7 +15638,7 @@ function deskVoiceDraw(n) {
 let deskVoiceT = 0;
 function deskVoiceSoon(id) {
   clearTimeout(deskVoiceT);
-  deskVoiceT = setTimeout(() => { const n = deskNode(id); if (n) { deskVoiceDraw(n); if (n.el) { const cv = n.el.querySelector(".dn-prev canvas"); if (cv) deskPreview(n, cv, DESK_W - 16, 96); } } }, 60);
+  deskVoiceT = setTimeout(() => { const n = deskNode(id); if (n) { deskVoiceDraw(n); if (n.el) { const cv = n.el.querySelector(".dn-prev canvas"); if (cv) deskPreview(n, cv, deskIW(n), deskVH(n, 96)); } } }, 60);
 }
 function deskPreview(n, cv, w, h) {
   const d = Math.min(window.devicePixelRatio || 1, 2);
@@ -16055,40 +16121,77 @@ const deskToWorld = (cx, cy) => { const v = desk().view, r = deskEl.getBoundingC
 /* ---- the wires ---- */
 const deskNode = id => deskNodes.find(n => n.id === id);
 /* The points of every wire on the screen, through its ties. Wires that share a tie leave it side by side. */
+/* Where a loose end that runs into a node meets it: its empty input, else its left edge. */
+function deskLooseEnd(l) {
+  const n = deskNode(l.to);
+  if (!n) return null;
+  const p = deskPos(n.id);
+  return deskSock(n, l.port === "b" ? "in:b" : "in:new") || [p.x, p.y + DESK_HEAD / 2];
+}
+const deskLooseAt = tid => (desk().loose || []).filter(l => l.via[l.from ? l.via.length - 1 : 0] === tid);  // the loose ends hanging from that tie
 function deskWirePaths() {
   const idx = deskIndex(), v = desk().view || { x: 0, y: 0, z: 1 }, S = ([x, y]) => [x * v.z + v.x, y * v.z + v.y];
   const out = [], through = new Map();  // tie -> the links through it, from the top
   const links = idx.links.filter(l => deskNode(l.from) && deskNode(l.to));
-  for (const l of links) for (const tid of l.via || []) if (deskNode(tid)) { if (!through.has(tid)) through.set(tid, []); through.get(tid).push(l); }
-  for (const [, list] of through) list.sort((a, b) => (deskSock(deskNode(a.from), "out:" + a.out) || [0, 0])[1] - (deskSock(deskNode(b.from), "out:" + b.out) || [0, 0])[1]);
+  const loose = (desk().loose || []).filter(l => l.from ? deskNode(l.from) : deskNode(l.to));
+  for (const l of [...links, ...loose]) for (const tid of l.via || []) if (deskNode(tid)) { if (!through.has(tid)) through.set(tid, []); through.get(tid).push(l); }
+  const endY = l => (l.from ? deskSock(deskNode(l.from), "out:" + l.out) : deskLooseEnd(l)) || [0, 0];
+  for (const [, list] of through) list.sort((a, b) => endY(a)[1] - endY(b)[1]);
+  const tiePt = (l, tid) => { const list = through.get(tid), p = deskPos(tid); return [S([p.x, p.y]), (list.indexOf(l) - (list.length - 1) / 2) * DESK_TIE_GAP * v.z]; };
+  for (const l of loose) {  // cut between two ties
+    if (deskG && deskG.loose === l) continue;  // picked up: the wire in the hand is drawn instead: the ends hang from them, they carry nothing
+    const pts = [], offs = [];
+    if (l.from) { const a = deskSock(deskNode(l.from), "out:" + l.out); if (!a) continue; pts.push(S(a)); offs.push(0); }
+    for (const tid of l.via) if (deskNode(tid)) { const [q, o] = tiePt(l, tid); pts.push(q); offs.push(o); }
+    if (!l.from) { const b = deskLooseEnd(l); if (!b) continue; pts.push(S(b)); offs.push(0); }
+    if (pts.length < 2) continue;
+    out.push({ l, pts, offs, lines: wireLines(pts, offs), color: l.from ? outColor(idx, l.from, l.out) : colors["fg-2"], live: false, loose: true });
+  }
   for (const l of links) {
     const a = deskSock(deskNode(l.from), "out:" + l.out), b = deskSock(deskNode(l.to), "in:" + l.id);
     if (!a || !b) continue;
-    const pts = [S(a)];
+    const pts = [S(a)], offs = [0];  // through a tie: its middle, and how far off it this wire runs
     for (const tid of l.via || []) {
       const tn = deskNode(tid); if (!tn) continue;
       const list = through.get(tid), k = list.indexOf(l), p = deskPos(tid);
-      pts.push(S([p.x, p.y + (k - (list.length - 1) / 2) * 7]));
+      pts.push(S([p.x, p.y])); offs.push((k - (list.length - 1) / 2) * DESK_TIE_GAP * v.z);
     }
-    pts.push(S(b));
-    out.push({ l, pts, color: wireColor(idx, l), live: deskLive.links.has(l.id) && !l.mute });
+    pts.push(S(b)); offs.push(0);
+    out.push({ l, pts, offs, lines: wireLines(pts, offs), color: wireColor(idx, l), live: deskLive.links.has(l.id) && !l.mute });
   }
   for (const l of idx.nlinks) {  // indigo: notes
     const fn = deskNode(l.from), tn = deskNode(l.to);
     if (!fn || !tn) continue;
     const a = deskSock(fn, "out:n"), b = deskSock(tn, "in:" + l.id);
     if (!a || !b) continue;
-    out.push({ l, pts: [S(a), S(b)], color: SYS.indigo[darkMode ? 1 : 0], live: deskLive.links.has(l.id) });
+    out.push({ l, pts: [S(a), S(b)], lines: wireLines([S(a), S(b)]), color: SYS.indigo[darkMode ? 1 : 0], live: deskLive.links.has(l.id) });
   }
   for (const l of idx.vlinks) {  // grey: a value into a number
     const fn = deskNode(l.from), tn = deskNode(l.to);
     if (!fn || !tn) continue;
     const a = deskSock(fn, "out:o"), b = deskSock(tn, "pin:" + l.param) || deskPinAt(tn);
     if (!a || !b) continue;
-    out.push({ l, pts: [S(a), S(b)], color: SYS.gray[darkMode ? 1 : 0], live: !deskPos(l.from).m, value: true });
+    out.push({ l, pts: [S(a), S(b)], lines: wireLines([S(a), S(b)]), color: SYS.gray[darkMode ? 1 : 0], live: !deskPos(l.from).m, value: true });
   }
   return out;
 }
+/* Between two ties the wires they hold run side by side, the same distance apart in the curves
+   too: each one is the curve through the middles of the ties, moved along its normal (not just
+   up or down, which squeezes them together where the curve is steep). From a socket to a tie the
+   distance grows from nothing, so they fan in. */
+const DESK_TIE_GAP = 7;
+function offBez(a, b, oa, ob, n) {
+  const out = [];
+  for (let s = 0; s <= n; s++) {
+    const u = s / n, [x, y] = bez(...a, ...b, u);
+    if (!oa && !ob) { out.push([x, y]); continue; }
+    const [x0, y0] = bez(...a, ...b, Math.max(0, u - 0.01)), [x1, y1] = bez(...a, ...b, Math.min(1, u + 0.01));
+    const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1, w = u * u * (3 - 2 * u), o = oa + (ob - oa) * w;
+    out.push([x - dy / len * o, y + dx / len * o]);
+  }
+  return out;
+}
+const wireLines = (pts, offs) => pts.slice(1).map((b, i) => offBez(pts[i], b, offs ? offs[i] : 0, offs ? offs[i + 1] : 0, 32));
 const bez = (x1, y1, x2, y2, u) => { const k = Math.max(24, Math.abs(x2 - x1) * 0.5), m = 1 - u;
   return [m * m * m * x1 + 3 * m * m * u * (x1 + k) + 3 * m * u * u * (x2 - k) + u * u * u * x2, m * m * m * y1 + 3 * m * m * u * y1 + 3 * m * u * u * y2 + u * u * u * y2]; };
 /* Auto-connect, as in Blender: a node with no sound wires yet, dragged over a sound wire, lights it
@@ -16110,10 +16213,7 @@ function deskWireUnder(ids) {
   const x0 = b.left - rr.left, x1 = b.right - rr.left, y0 = b.top - rr.top, y1 = Math.min(b.bottom, b.top + 60) - rr.top;  // the head and the first row
   for (const w of deskWires) {
     if (w.value || w.l.out === "n" || w.l.from === id || w.l.to === id || !idx.links.includes(w.l)) continue;
-    for (let i = 1; i < w.pts.length; i++) for (let k = 1; k < 24; k++) {
-      const [x, y] = bez(...w.pts[i - 1], ...w.pts[i], k / 24);
-      if (x > x0 && x < x1 && y > y0 && y < y1) return w.l;
-    }
+    for (const line of w.lines) for (const [x, y] of line) if (x > x0 && x < x1 && y > y0 && y < y1) return w.l;
   }
   return null;
 }
@@ -16126,8 +16226,6 @@ function deskInsertOn(id, l) {
   changed(); renderDesk();
   return true;
 }
-/* A wire as a polyline (for the knife and the ties). */
-const wirePoly = pts => { const out = [pts[0]]; for (let i = 1; i < pts.length; i++) for (let s = 1; s <= 16; s++) out.push(bez(...pts[i - 1], ...pts[i], s / 16)); return out; };
 function drawDeskBg() {
   const r = deskEl.getBoundingClientRect();
   if (!r.width) return;
@@ -16150,13 +16248,14 @@ function drawDeskBg() {
     c.setLineDash(w.l.mute ? [5, 5] : w.value ? [2, 4] : []);
     c.beginPath(); c.moveTo(...w.pts[0]);
     for (let i = 1; i < w.pts.length; i++) {
+      if (w.offs && (w.offs[i - 1] || w.offs[i])) { for (const q of w.lines[i - 1]) c.lineTo(...q); continue; }  // beside the others through a tie
       const [x1, y1] = w.pts[i - 1], [x2, y2] = w.pts[i], k = Math.max(24, Math.abs(x2 - x1) * 0.5);
       c.bezierCurveTo(x1 + k, y1, x2 - k, y2, x2, y2);
     }
     c.stroke();
     if (w.live && pulse >= 0) {  // while playing, a light runs along the wires that sound, a beat a trip
       const seg = Math.min(w.pts.length - 2, Math.floor(pulse * (w.pts.length - 1))), u = pulse * (w.pts.length - 1) - seg;
-      const [bx, by] = bez(...w.pts[seg], ...w.pts[seg + 1], u);
+      const line = w.lines[seg], [bx, by] = line[Math.round(u * (line.length - 1))];
       c.fillStyle = colors.fg; c.globalAlpha = 0.85;
       c.beginPath(); c.arc(bx, by, 3, 0, Math.PI * 2); c.fill();
     }
@@ -16165,7 +16264,7 @@ function drawDeskBg() {
   // the ties: as tall as the wires they hold
   for (const n of deskNodes) if (n.kind === "tie" && n.el) {
     const k = deskWires.filter(w => (w.l.via || []).includes(n.id)).length;
-    n.el.style.height = (Math.max(1, k) * 7 + 10) + "px";
+    n.el.style.height = (Math.max(1, k) * DESK_TIE_GAP + 10) + "px";
   }
   const g = deskG, S = ([x, y]) => [x * v.z + v.x, y * v.z + v.y];
   if (g && g.kind === "link" && g.at) {  // the wire being pulled
@@ -16217,7 +16316,7 @@ function wiresAcross(p0, p1) {
   const hits = [];
   for (const w of deskWires) {
     for (let s = 1; s < w.pts.length; s++) {
-      const poly = wirePoly([w.pts[s - 1], w.pts[s]]);
+      const poly = w.lines[s - 1];
       let hit = false;
       for (let i = 1; i < poly.length && !hit; i++) hit = segCross(p0, p1, poly[i - 1], poly[i]);
       if (hit) { hits.push({ l: w.l, seg: s - 1 }); break; }
@@ -16225,12 +16324,32 @@ function wiresAcross(p0, p1) {
   }
   return hits;
 }
+/* The knife cuts the part of the wire it crosses: between two ties only that piece goes, and the
+   rest hangs from the ties (a loose end, silent, that can be picked up from its tie and plugged in
+   again). A wire with no ties goes whole, as before. */
 function deskCut(p0, p1) {
   const hits = wiresAcross(p0, p1);
   if (!hits.length) return;
   remember();
-  const gone = new Set(hits.map(h => h.l.id));
-  desk().links = desk().links.filter(l => !gone.has(l.id));
+  const d = desk(), gone = new Set(hits.map(h => h.l.id)), keep = [];
+  for (const h of hits) {
+    const l = h.l, via = (l.via || []).filter(id => deskNode(id)), s = h.seg;
+    if (!via.length || l.param || l.out === "n") continue;
+    if (d.loose && d.loose.includes(l)) {  // a loose end cut again: what still hangs from its tie stays
+      const rest = l.from ? via.slice(0, s) : via.slice(s + 1);
+      if (rest.length) keep.push({ ...l, via: rest });
+      continue;
+    }
+    if (s >= 1) keep.push({ id: newId("w"), from: l.from, out: l.out, via: via.slice(0, s) });  // from the node to the tie before the cut
+    if (s < via.length) {  // from the tie after the cut to the node
+      const q = { id: newId("w"), to: l.to, via: via.slice(s) };
+      for (const k of ["port", "vol", "pan", "mute"]) if (l[k] != null) q[k] = l[k];
+      keep.push(q);
+    }
+  }
+  d.links = d.links.filter(l => !gone.has(l.id));
+  d.loose = [...(d.loose || []).filter(l => !gone.has(l.id)), ...keep];
+  if (!d.loose.length) delete d.loose;
   changed(); renderDesk();
 }
 function deskTie(p0, p1) {
@@ -16240,7 +16359,7 @@ function deskTie(p0, p1) {
   const r = deskEl.getBoundingClientRect(), id = newId("t");
   const [x, y] = deskToWorld((p0[0] + p1[0]) / 2 + r.left, (p0[1] + p1[1]) / 2 + r.top);
   desk().ties.push(id); desk().nodes[id] = { x: Math.round(x), y: Math.round(y) };
-  for (const h of hits) { const via = (h.l.via || []).slice(); via.splice(h.seg, 0, id); h.l.via = via; }
+  for (const h of hits) { const via = (h.l.via || []).slice(); via.splice(h.seg + (h.l.from || !h.l.to ? 0 : 1), 0, id); h.l.via = via; }  // a loose end from a tie starts at its first tie
   saveSoon(); renderDesk(); deskSelect([id]);
 }
 
@@ -16301,6 +16420,11 @@ function deskDelete(ids) {
   // a tie goes, its wires stay; a node goes with its wires (Blender: X; Ctrl+X would reconnect)
   d.ties = d.ties.filter(id => !gone.has(id));
   for (const l of d.links) if (l.via) l.via = l.via.filter(id => !gone.has(id));
+  if (d.loose) {  // a loose end goes with its node, or with the last tie it hung from
+    for (const l of d.loose) l.via = l.via.filter(id => !gone.has(id));
+    d.loose = d.loose.filter(l => l.via.length && !gone.has(l.from) && !gone.has(l.to));
+    if (!d.loose.length) delete d.loose;
+  }
   d.extra = d.extra.filter(x => !gone.has(x.id));
   d.links = d.links.filter(l => !gone.has(l.from) && !gone.has(l.to));
   for (const id of gone) delete d.nodes[id];
@@ -16558,6 +16682,17 @@ setDeskTool(ui.deskTool || "select");
 /* ---- touch, Pencil, mouse ---- */
 const deskPointers = new Map();
 let deskLastTap = { id: null, t: 0 }, deskHold = 0;
+/* A double tap on the empty desk with Seleziona goes to Fascetta, and back (as the Pencil's double tap). */
+let deskEmptyTapAt = null;
+function deskEmptyTap(e) {
+  const now = performance.now(), last = deskEmptyTapAt, tool = ui.deskTool || "select";
+  deskEmptyTapAt = { t: now, x: e.clientX, y: e.clientY };
+  if (!last || now - last.t > 380 || Math.hypot(e.clientX - last.x, e.clientY - last.y) > 40 || (tool !== "select" && tool !== "tie")) return false;
+  deskEmptyTapAt = null;
+  setDeskTool(tool === "select" ? "tie" : "select");
+  toast(t(tool === "select" ? "Fascetta" : "Selezione"));
+  return true;
+}
 const deskSockAt = (x, y) => { const el = document.elementsFromPoint(x, y).find(e => e.classList && e.classList.contains("dn-sock")); return el || null; };
 function deskLinkStart(sock, e) {
   const nodeEl = sock.closest(".dnode"), node = nodeEl.dataset.id, key = sock.dataset.sock, n = deskNode(node);
@@ -16574,7 +16709,32 @@ function deskLinkStart(sock, e) {
   changed(); renderDesk();
   return g;
 }
+function deskLooseGrab(tid, e) {
+  const l = deskLooseAt(tid)[0], p = deskPos(tid);
+  if (!l) return null;
+  const idx = deskIndex();
+  return l.from
+    ? { kind: "link", dir: "out", node: l.from, key: l.out, a: [p.x, p.y], color: outColor(idx, l.from, l.out), via: l.via, loose: l, pointer: e.pointerId, x: e.clientX, y: e.clientY }
+    : { kind: "link", dir: "in", node: l.to, a: [p.x, p.y], color: colors["fg-2"], via: l.via, loose: l, ...(l.port ? { port: l.port } : {}), pointer: e.pointerId, x: e.clientX, y: e.clientY };
+}
+/* A loose end picked up from its tie: plugged in somewhere it becomes a wire again, through its
+   ties; dropped anywhere else it stays where it was. */
 function deskLinkEnd(g, x, y) {
+  if (!g.loose) return deskLinkDrop(g, x, y);
+  const d = deskGraph(), n0 = d.links.length;
+  const sock = deskSockAt(x, y), nodeEl = document.elementsFromPoint(x, y).find(e => e.classList && e.classList.contains("dnode"));
+  if (!sock && !nodeEl) return;  // in the empty: no Aggiungi, the end stays on its tie
+  deskLinkDrop(g, x, y);
+  if (d.links.length > n0) {
+    const l = d.links[d.links.length - 1], was = g.loose;
+    l.via = was.via.slice();
+    if (!was.from) for (const k of ["vol", "pan", "mute"]) if (was[k] != null) l[k] = was[k];
+    d.loose = (d.loose || []).filter(x => x !== was);
+    if (!d.loose.length) delete d.loose;
+    changed(); renderDesk();
+  }
+}
+function deskLinkDrop(g, x, y) {
   const d = deskGraph(), sock = deskSockAt(x, y), nodeEl = document.elementsFromPoint(x, y).find(e => e.classList && e.classList.contains("dnode"));
   const target = sock ? sock.closest(".dnode").dataset.id : nodeEl ? nodeEl.dataset.id : null;
   const tk = target && deskNode(target).kind, sk = deskNode(g.node) && deskNode(g.node).kind;
@@ -16647,6 +16807,12 @@ deskEl.addEventListener("pointerdown", e => {
   if (deskG) return;
   const sock = e.target.closest(".dn-sock");
   if (sock && e.button === 0) { deskG = deskLinkStart(sock, e); return; }
+  const sizer = e.target.closest(".dn-size");
+  if (sizer && e.button === 0) {
+    const n = deskNode(sizer.closest(".dnode").dataset.id), pic = n.el.querySelector(".dn-prev, .dn-text");
+    remember(); deskG = { kind: "nsize", n, x: e.clientX, y: e.clientY, w0: deskW(n), h0: pic ? pic.offsetHeight : 0, pointer: e.pointerId, moved: true };
+    return;
+  }
   const grip = e.target.closest(".dframe-grip");
   if (grip && e.button === 0) {
     const n = deskNode(grip.closest(".dnode").dataset.id);
@@ -16662,7 +16828,7 @@ deskEl.addEventListener("pointerdown", e => {
   }
   if (e.button > 0) return;
   const tool = ui.deskTool || "select";
-  if (tool === "pen" || tool === "inkErase") {  // the pen writes and the eraser rubs out anywhere, over the nodes too
+  if ((tool === "pen" || tool === "inkErase") && !touch) {  // the pen writes and the eraser rubs out anywhere, over the nodes too; a finger never writes, it moves the desk
     e.preventDefault();
     if (tool === "pen") {
       const [wx, wy] = deskToWorld(e.clientX, e.clientY), brush = ui.brush || "smooth";
@@ -16673,6 +16839,10 @@ deskEl.addEventListener("pointerdown", e => {
     else { const g = deskG = { kind: "rub", hit: false }; deskInkErase(e.clientX, e.clientY, () => { remember(); g.hit = true; }); }
     deskG.pointer = e.pointerId; deskG.x = e.clientX; deskG.y = e.clientY;
     return;
+  }
+  if (id && nodeEl.classList.contains("dtie") && !e.shiftKey && !(deskSel.size > 1 && deskSel.has(id))) {
+    const g = deskLooseGrab(id, e);  // a loose end hangs from this tie: dragging it takes the wire, not the tie
+    if (g) { deskG = g; return; }
   }
   if (id && (!touch || onHead)) {
     const add = e.shiftKey || e.ctrlKey || e.metaKey;
@@ -16731,6 +16901,14 @@ deskEl.addEventListener("pointermove", e => {
   }
   if (g.kind === "rub") { deskInkErase(e.clientX, e.clientY, () => { if (!g.hit) remember(); g.hit = true; }); return; }
   const dx = e.clientX - g.x, dy = e.clientY - g.y;
+  if (g.kind === "nsize") {  // a node scaled with its corner: wider, and its picture taller
+    const z = desk().view.z, p = deskPos(g.n.id), ax = DESK_SIZABLE[g.n.kind], w0 = deskW0(g.n);
+    const w = clamp(Math.round(g.w0 + dx / z), Math.round(w0 * 0.75), w0 * 5);
+    if (Math.abs(w - w0) < 4) delete p.w; else p.w = w;
+    if (ax[1] && g.h0) { const h = clamp(Math.round(g.h0 + dy / z), 32, 900); p.h = h; }
+    if (!g.raf) g.raf = requestAnimationFrame(() => { g.raf = 0; renderDesk(); });
+    return;
+  }
   if (g.kind === "fsize") {
     const z = desk().view.z, x = g.n.x;
     x.w = Math.max(160, Math.round(g.w0 + dx / z)); x.h = Math.max(100, Math.round(g.h0 + dy / z));
@@ -16772,11 +16950,13 @@ function deskUp(e) {
   if (e.type === "pointercancel") { $("#deskBox").hidden = true; drawDeskBg(); if (g.kind === "ink") deskInkDraw(); return; }
   if (g.kind === "link") { deskLinkEnd(g, e.clientX, e.clientY); drawDeskBg(); return; }
   if (g.kind === "fsize") { saveSoon(); return; }
+  if (g.kind === "nsize") { cancelAnimationFrame(g.raf); renderDesk(); saveSoon(); return; }
   if (g.kind === "ink") { remember(); (desk().ink = desk().ink || []).push(g.live); deskInkDraw(); saveSoon(); return; }  // as drawn, brush and all
   if (g.kind === "rub") { if (g.hit) saveSoon(); return; }
   if (g.kind === "cut" || g.kind === "tie") {
     const r = deskEl.getBoundingClientRect(), p0 = [g.x - r.left, g.y - r.top], p1 = [e.clientX - r.left, e.clientY - r.top];
     if (g.moved || Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) > 4) (g.kind === "cut" ? deskCut : deskTie)(p0, p1);
+    else if (g.kind === "tie" && !g.right) deskEmptyTap(e);
     drawDeskBg(); return;
   }
   if (g.kind === "node") {
@@ -16791,10 +16971,10 @@ function deskUp(e) {
       const now = performance.now();
       if (deskLastTap.id === g.id && now - deskLastTap.t < 380) { deskLastTap = { id: null, t: 0 }; enterNode(g.id); return; }
       deskLastTap = { id: g.id, t: now }; deskSelect([g.id]);
-    } else deskSelect([]);
+    } else if (!deskEmptyTap(e)) deskSelect([]);
   } else if (g.kind === "box") {
     $("#deskBox").hidden = true;
-    if (!g.moved) { if (g.how === "set") deskSelect([]); return; }
+    if (!g.moved) { if (g.how === "set" && !(e.pointerType !== "mouse" && deskEmptyTap(e))) deskSelect([]); return; }
     const [x0, y0] = deskToWorld(Math.min(g.x, e.clientX), Math.min(g.y, e.clientY)), [x1, y1] = deskToWorld(Math.max(g.x, e.clientX), Math.max(g.y, e.clientY));
     const hit = deskNodes.filter(n => { const p = deskPos(n.id), s = deskSize(n); return n.kind === "frame" ? p.x > x0 && p.x + s.w < x1 && p.y > y0 && p.y + s.h < y1 : p.x < x1 && p.x + s.w > x0 && p.y < y1 && p.y + s.h > y0; }).map(n => n.id);
     deskSelect(hit, g.how);
@@ -17042,9 +17222,9 @@ const PENCIL_TOOLS = {
   midi: { get: () => ui.rollTool || "cursor", set: setRollTool, eraser: "eraser", base: "brush" },
   beat: { get: () => ui.beatTool || "brush", set: v => { ui.beatTool = v; syncBeatTools(); saveSoon(); }, eraser: "eraser", base: "brush" },
   tracks: { get: () => ui.trkTool || "cursor", set: setTrkTool, eraser: "cutter", base: "cursor" },
-  desk: { get: () => ui.deskTool || "select", set: setDeskTool, eraser: "inkErase", base: "pen" },
+  desk: { get: () => ui.deskTool || "select", set: setDeskTool, eraser: "inkErase", base: "pen", pair: { select: "tie", tie: "select" } },  // with Seleziona (or Fascetta) the double tap goes between the two
 };
-const PENCIL_TOOL_NAMES = { brush: "Pennello", eraser: "Gomma", lasso: "Lazo", transform: "Trasforma", cursor: "Cursore", cutter: "Taglierino", pencil: "Matita", select: "Selezione", pen: "Penna", inkErase: "Gomma" };
+const PENCIL_TOOL_NAMES = { brush: "Pennello", eraser: "Gomma", lasso: "Lazo", transform: "Trasforma", cursor: "Cursore", cutter: "Taglierino", pencil: "Matita", select: "Selezione", pen: "Penna", inkErase: "Gomma", tie: "Fascetta" };
 const pencilToolSeen = {};  // per view: the tool in use and the one before it
 function pencilSeeTool() {
   const T = PENCIL_TOOLS[ui.view];
@@ -17059,7 +17239,8 @@ function pencilSwap(mode) {
   if (!T || galleryOpen()) return;
   const cur = T.get(), ok = v => v && v !== cur && (!T.ok || T.ok(v));
   let next;
-  if (mode === "previous") next = ok(s.prev) ? s.prev : cur === T.base ? T.eraser : T.base;
+  if (T.pair && T.pair[cur]) next = T.pair[cur];
+  else if (mode === "previous") next = ok(s.prev) ? s.prev : cur === T.base ? T.eraser : T.base;
   else next = cur === T.eraser ? (ok(s.prev) ? s.prev : T.base) : T.eraser;
   T.set(next);
   s.prev = cur; s.cur = next;
