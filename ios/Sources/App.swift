@@ -225,21 +225,103 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
         }
     }
 
-    // MARK: Apple Pencil: double tap (2nd gen, Pro) toggles CTRL, squeeze (Pro) plays or pauses
+    // MARK: Apple Pencil
+    // Squeeze (Pro): a quick one plays or pauses; held, the Tab pie opens under the Pencil with a
+    // buzz in the Pencil, the hovering Pencil aims and letting go picks.
+    // Double tap (2nd gen, Pro): the tool, as Settings › Apple Pencil says (eraser, or the tool before).
+    // Triple tap: Shift+A, the Add menu of the desk under the Pencil.
+    // The page answers through window.__gp2mPencil; a page from before it falls back to __gp2mGrip.
 
-    private func grip(_ call: String) {
-        web.evaluateJavaScript("window.__gp2mGrip && window.__gp2mGrip.\(call)()", completionHandler: nil)
+    private static let squeezeHold: TimeInterval = 0.42
+    private static let tapWindow: TimeInterval = 0.45
+    private var squeezeTimer: Timer?
+    private var squeezeLong = false
+    private var tapTimer: Timer?
+    private var taps = 0
+    private var lastTapAt: TimeInterval = 0
+    private var pencilHaptics: AnyObject?  // UICanvasFeedbackGenerator, iOS 17.5
+
+    private func pencil(_ call: String, fallback: String? = nil) {
+        let alt = fallback.map { "window.__gp2mGrip && window.__gp2mGrip.\($0)()" } ?? "0"
+        web.evaluateJavaScript("window.__gp2mPencil ? window.__gp2mPencil.\(call) : (\(alt))", completionHandler: nil)
     }
 
-    func pencilInteractionDidTap(_ interaction: UIPencilInteraction) { grip("toggle") }
+    private static func js(_ p: CGPoint?) -> String {
+        guard let p = p else { return "null, null" }
+        return "\(Double(p.x)), \(Double(p.y))"
+    }
+
+    private func buzz(at p: CGPoint?) {
+        if #available(iOS 17.5, *) {
+            let g = (pencilHaptics as? UICanvasFeedbackGenerator) ?? UICanvasFeedbackGenerator(view: view)
+            pencilHaptics = g
+            g.alignmentOccurred(at: p ?? CGPoint(x: view.bounds.midX, y: view.bounds.midY))
+        }
+    }
+
+    /// Settings › Apple Pencil › Double tap: back to the tool before, or the eraser (the default).
+    private var tapMode: String {
+        UIPencilInteraction.preferredTapAction == .switchPrevious ? "previous" : "eraser"
+    }
+
+    private func pencilTapped(at p: CGPoint?) {
+        let now = ProcessInfo.processInfo.systemUptime
+        if now - lastTapAt < 0.08 { return }  // the same tap told twice (old and new delegate calls)
+        lastTapAt = now
+        taps += 1
+        tapTimer?.invalidate()
+        if taps >= 2 {  // a tap again right after: the triple tap
+            taps = 0
+            pencil("add(\(Self.js(p)))")
+            return
+        }
+        let mode = tapMode
+        tapTimer = Timer.scheduledTimer(withTimeInterval: Self.tapWindow, repeats: false) { [weak self] _ in
+            guard let self = self else { return }
+            self.taps = 0
+            self.pencil("swap('\(mode)')", fallback: "toggle")
+        }
+    }
+
+    func pencilInteractionDidTap(_ interaction: UIPencilInteraction) { pencilTapped(at: nil) }
+
+    @available(iOS 17.5, *)
+    func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveTap tap: UIPencilInteraction.Tap) {
+        pencilTapped(at: tap.hoverPose?.location)
+    }
 
     @available(iOS 17.5, *)
     func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveSqueeze squeeze: UIPencilInteraction.Squeeze) {
-        if squeeze.phase == .ended { grip("playPause") }
+        let p = squeeze.hoverPose?.location
+        switch squeeze.phase {
+        case .began:
+            squeezeLong = false
+            squeezeTimer?.invalidate()
+            if #available(iOS 17.5, *) { (pencilHaptics as? UICanvasFeedbackGenerator)?.prepare() }
+            squeezeTimer = Timer.scheduledTimer(withTimeInterval: Self.squeezeHold, repeats: false) { [weak self] _ in
+                guard let self = self else { return }
+                self.squeezeLong = true
+                self.buzz(at: p)
+                self.pencil("pie(\(Self.js(p)))")
+            }
+        case .changed:
+            if squeezeLong, let p = p { pencil("aim(\(Self.js(p)))") }
+        case .ended:
+            squeezeTimer?.invalidate()
+            if squeezeLong {
+                if let p = p { pencil("aim(\(Self.js(p)))") }
+                pencil("release()")
+            } else {
+                pencil("playPause()", fallback: "playPause")
+            }
+            squeezeLong = false
+        case .cancelled:
+            squeezeTimer?.invalidate()
+            squeezeLong = false
+        @unknown default:
+            break
+        }
     }
-
-    @available(iOS 17.5, *)
-    func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveTap tap: UIPencilInteraction.Tap) { grip("toggle") }
 
     // MARK: alert / confirm / prompt from the page
 

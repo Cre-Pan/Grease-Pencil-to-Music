@@ -1025,7 +1025,7 @@ label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; point
 .pads { display: flex; gap: 10px; touch-action: none; }
 .bar { display: flex; gap: var(--gap); }
 .pad {
-  --c: var(--blue); --sq: 9px; flex: 0 0 auto; width: var(--cw); height: 34px; border-radius: min(9px, calc(var(--cw) / 3.5)); background: var(--pad-off);
+  --c: var(--blue); --sq: 9px; flex: 0 0 auto; width: var(--cw); height: var(--rh, 34px); border-radius: min(9px, calc(var(--cw) / 3.5)); background: var(--pad-off);
   transition: background 0.12s, transform 0.18s var(--spring), box-shadow 0.18s, opacity 0.2s;
 }
 .pad.beat { background: var(--pad-beat); }
@@ -1096,7 +1096,7 @@ label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; point
 .trk-ruler-head { height: 30px; padding: 2px 6px; display: flex; align-items: center; border-bottom: 0.5px solid var(--grid-bar); }
 .trk-ruler-head .seg { width: 100%; height: 25px; }
 .trk-ruler-head .seg button { font-size: 11.5px; padding: 0 4px; }
-.trk-head { touch-action: pan-y; height: 66px; padding: 7px 8px 6px 12px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-rows: auto auto; align-items: center; gap: 2px 8px; }
+.trk-head { touch-action: pan-y; height: var(--trk-row, 66px); padding: 7px 8px 6px 12px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-rows: auto auto; align-items: center; gap: 2px 8px; }
 .trk-head:nth-child(odd) { background: var(--row-black); }
 .trk-head.active .trk-name { color: var(--blue); }
 .trk-head.off .trk-main, .trk-head.off .trk-dot { opacity: 0.4; }
@@ -1120,7 +1120,8 @@ label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; point
 .trk-head.dragging { transition: background 0.2s; z-index: 3; background: var(--menu); box-shadow: var(--shadow-lg); }
 .trk-dot { cursor: grab; touch-action: none; box-shadow: 0 0 0 8px transparent; }
 
-.trk-lanes { position: relative; min-width: 0; }
+.trk-lanes { position: relative; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.trk-lanes::-webkit-scrollbar { display: none; }
 #trkLanes { display: block; touch-action: none; }
 @media (max-width: 700px) { .tracks-scroll { --hw: 150px; } .tracks-scroll.mixing { --mw: 170px; } .trk-ruler-head .seg button { font-size: 10.5px; padding: 0 2px; } }
 
@@ -9171,6 +9172,7 @@ $("#btnClock").onclick = e => {
    Pinch, or Ctrl / Alt and the wheel, make the cells wider. */
 let padEls = [], barLbls = [], lastStep = -1, painting = null, beatSel = null, beatColsBuilt = 0, beatTouchedAt = 0;
 const BEAT_CELL = [16, 34, 80];  // min, default, max width of a cell
+const BEAT_ROW = [20, 34, 72];  // min, default, max height of a row (three fingers up and down)
 const BEAT_FADE = 8;
 const beatCols = () => Math.min(BEAT_STEPS_MAX, beatLen() + BEAT_FADE);
 const cellVal = (tr, c, n) => tr.p[c < n ? c : c % n] || 0;
@@ -9180,6 +9182,7 @@ function buildBeatGrid() {
   grid.textContent = "";
   padEls = []; barLbls = []; beatColsBuilt = cols;
   grid.style.setProperty("--cw", (ui.beatCell || BEAT_CELL[1]) + "px");
+  grid.style.setProperty("--rh", (ui.beatRow || BEAT_ROW[1]) + "px");
   if (!beatSel || !b.tracks[beatSel]) beatSel = beatIds()[0];
   const ruler = document.createElement("div"); ruler.className = "beat-ruler";
   const corner = document.createElement("div"); corner.className = "beat-corner";
@@ -9322,6 +9325,7 @@ function zoomBeat(cw, anchorX, left0, cw0) {
 document.addEventListener("pointermove", e => {
   if (gridTouches.has(e.pointerId)) gridTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (beatPinch && gridTouches.size >= 2) {
+    if (gridTouches.size > 2) return;  // three fingers: the timeline scale (tl3)
     const [a, b] = [...gridTouches.values()], g = beatPinch, sv = beatStage();
     const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, d = Math.hypot(a.x - b.x, a.y - b.y);
     zoomBeat(g.cw * d / g.d, mx, g.left + (g.mx - mx), g.cw);
@@ -10322,7 +10326,7 @@ roll.addEventListener("pointerdown", e => {
   if (e.pointerType === "touch") {
     rollTouches.add(e.pointerId); rollPts.set(e.pointerId, [x, y]);
     if (rollTouches.size > 1) {  // two fingers: pinch to zoom and move; a tap of two or three: undo or redo (fingerTaps)
-      if (rollPts.size === 2) rollPinchStart();
+      if (rollPts.size === 2) rollPinchStart(); else rollPinch = null;  // three: the timeline scale (tl3)
       rollPan = null;
       if (scrub && rollScrubFrom != null) { ui.startFrac = rollScrubFrom; scrub = null; }
       clearTimeout(rollHold && rollHold.timer); rollHold = null;
@@ -11412,7 +11416,7 @@ $("#viewMidi").addEventListener("drop", e => { e.preventDefault(); midiFromFile(
    the clips; a saved .json carries the audio too, as the sounds. */
 const audioBuffers = new Map();  // track id -> AudioBuffer, stereo at SR
 const audioPeaks = new Map();    // track id -> { mn, mx }: PEAK_RATE values a second
-const PEAK_RATE = 200, AUDIO_MAX_SEC = 180, TRK_ROW = 66, TRK_RULER = 30, CLIP_GAP = 1, TRK_EDGE = 12;
+const PEAK_RATE = 200, AUDIO_MAX_SEC = 180, TRK_ROW_DEF = 66, TRK_RULER = 30, CLIP_GAP = 1, TRK_EDGE = 12;
 let audioVersion = 0;
 function computePeaks(id) {
   const b = audioBuffers.get(id); if (!b) return;
@@ -11957,10 +11961,20 @@ function audioTrackMenu(tr, anchor, x, y) {
 
 /* The lanes: a ruler of bars, a row per track, the clips. The still part is drawn once into
    trkBg (again when something changes); the clip being dragged and the playhead go on top. */
+/* The height of a track row: three fingers up and down on the timeline make it taller or shorter (tl3). */
+let TRK_ROW = TRK_ROW_DEF;
+function setTrkRow(h) {
+  TRK_ROW = Math.round(clamp(h || TRK_ROW_DEF, 48, 150));
+  ui.trkRow = TRK_ROW;
+  $("#trkScroll").style.setProperty("--trk-row", TRK_ROW + "px");
+}
 function trkLayout(rows, clips) {
-  const cv = $("#trkLanes"), w = cv.parentElement.clientWidth;
+  const cv = $("#trkLanes"), d = Math.min(devicePixelRatio || 1, 2);
+  // three fingers sideways stretch time (ui.trkZx), within what a canvas may hold on the iPad
+  const hh = Math.max(TRK_RULER + rows.length * TRK_ROW + 8, $("#trkScroll").clientHeight - 2);
+  const w = Math.round(cv.parentElement.clientWidth * Math.min(ui.trkZx || 1, 15e6 / (hh * d * d) / Math.max(1, cv.parentElement.clientWidth)));
   // down to the bottom of the card: the empty part takes the pencil (a new track) and the finger taps
-  const h = Math.max(TRK_RULER + rows.length * TRK_ROW + 8, $("#trkScroll").clientHeight - 2);
+  const h = hh;
   const end = Math.max(loopBeats(), ...clips.map(c => c.b));
   const T = Math.max(loopBeats(), Math.ceil((end - 1e-6) / 4) * 4);
   const left = 8, right = Math.max(left + 40, w - 14);
@@ -12017,6 +12031,7 @@ function paintClip(c, g, k, dx = 0, row = k.row, lift = false) {
 }
 function drawTracks(rebuild) {
   if (ui.view !== "tracks") return;
+  if (ui.trkRow && ui.trkRow !== TRK_ROW) setTrkRow(ui.trkRow);
   const cv = $("#trkLanes");
   if (rebuild || trkDirty || !trkGeo) {
     trkDirty = false;
@@ -17003,7 +17018,7 @@ document.addEventListener("keyup", e => {
 let tri = null;
 const triMid = list => { const a = [...list].slice(0, 3); return [a.reduce((s, t) => s + t.clientX, 0) / a.length, a.reduce((s, t) => s + t.clientY, 0) / a.length]; };
 document.addEventListener("touchstart", e => {
-  if (e.touches.length === 3 && !tabPie && !galleryOpen()) tri = { at: triMid(e.touches), on: false };
+  if (e.touches.length === 3 && !tabPie && !galleryOpen() && !tl3Kind(e.touches)) tri = { at: triMid(e.touches), on: false };  // on a timeline three fingers scale it (tl3)
   else if (e.touches.length > 3) tri = null;
 }, { capture: true, passive: true });
 document.addEventListener("touchmove", e => {
@@ -17039,6 +17054,163 @@ document.addEventListener("touchcancel", triEnd, { capture: true });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && tabPie && tabPie.el) { e.preventDefault(); e.stopImmediatePropagation(); tabPieClose(); } }, true);
 document.addEventListener("pointerdown", e => { if (tabPie && tabPie.el && !e.target.closest(".tab-pie")) tabPieClose(); }, true);
 addEventListener("blur", () => { if (tabPie) tabPieClose(); });
+/* The Apple Pencil in the iPad app, which calls these (x, y: where the Pencil hovers, or null).
+   Squeeze: Play / Pause; held, the Tab pie opens under the Pencil (the app buzzes the Pencil Pro),
+   the hovering Pencil aims and letting go picks; with nothing aimed the pie stays for a tap.
+   Double tap: the tool, as the iPad's own setting says (to the eraser and back, or to the
+   tool before). Triple tap: Shift+A, the Add menu of the desk under the Pencil. */
+const PENCIL_TOOLS = {
+  draw: { get: () => ui.tool, set: v => { if (ctrlLocked || ctrl) ctrlUp(); setTool(v); }, eraser: "eraser", base: "brush", ok: v => ["brush", "eraser", "lasso", "transform"].includes(v) },
+  midi: { get: () => ui.rollTool || "cursor", set: setRollTool, eraser: "eraser", base: "brush" },
+  beat: { get: () => ui.beatTool || "brush", set: v => { ui.beatTool = v; syncBeatTools(); saveSoon(); }, eraser: "eraser", base: "brush" },
+  tracks: { get: () => ui.trkTool || "cursor", set: setTrkTool, eraser: "cutter", base: "cursor" },
+  desk: { get: () => ui.deskTool || "select", set: setDeskTool, eraser: "inkErase", base: "pen" },
+};
+const PENCIL_TOOL_NAMES = { brush: "Pennello", eraser: "Gomma", lasso: "Lazo", transform: "Trasforma", cursor: "Cursore", cutter: "Taglierino", pencil: "Matita", select: "Selezione", pen: "Penna", inkErase: "Gomma" };
+const pencilToolSeen = {};  // per view: the tool in use and the one before it
+function pencilSeeTool() {
+  const T = PENCIL_TOOLS[ui.view];
+  if (!T) return null;
+  const cur = T.get(), s = pencilToolSeen[ui.view] || (pencilToolSeen[ui.view] = { cur, prev: null });
+  if (s.cur !== cur) { s.prev = s.cur; s.cur = cur; }
+  return s;
+}
+document.addEventListener("pointerdown", () => { pencilSeeTool(); }, { capture: true, passive: true });
+function pencilSwap(mode) {
+  const T = PENCIL_TOOLS[ui.view], s = pencilSeeTool();
+  if (!T || galleryOpen()) return;
+  const cur = T.get(), ok = v => v && v !== cur && (!T.ok || T.ok(v));
+  let next;
+  if (mode === "previous") next = ok(s.prev) ? s.prev : cur === T.base ? T.eraser : T.base;
+  else next = cur === T.eraser ? (ok(s.prev) ? s.prev : T.base) : T.eraser;
+  T.set(next);
+  s.prev = cur; s.cur = next;
+  toast(t(PENCIL_TOOL_NAMES[next] || next));
+}
+function pencilAt(x, y) { return x != null && y != null && isFinite(x) && isFinite(y) ? [x, y] : null; }
+function pencilPie(x, y) {
+  if (galleryOpen()) return;
+  if (tabPie) tabPieClose();
+  const at = pencilAt(x, y);
+  if (at) pieMouse = at;
+  tabPie = { pencil: true };
+  tabPieOpen();
+  if (tabPie && tabPie.el) tabPieAim(...tabPie.c);  // nothing aimed until the Pencil moves (a pie kept off the edges opens away from it)
+}
+function pencilPieAim(x, y) {
+  const at = pencilAt(x, y);
+  if (!at) return;
+  pieMouse = at;
+  if (tabPie && tabPie.el) tabPieAim(...at);
+}
+function pencilPieRelease() {
+  const p = tabPie;
+  if (!p || !p.pencil || !p.el) return;
+  const it = p.pick && p.items[p.pick];
+  if (!it) return;  // nothing aimed at: it stays open, a tap picks a slice
+  tabPieClose(); it.fn();
+}
+function pencilAdd(x, y) {
+  if (galleryOpen()) return;
+  const at = pencilAt(x, y) || deskMouse || [innerWidth / 2, innerHeight / 2];
+  const open = () => { deskMouse = at; atPoint(...at, a => deskAddMenu(a, deskToWorld(...at))); };
+  if (ui.view === "desk") { closeContextMenu(); open(); return; }
+  showDesk(); setTimeout(open, 380);  // the Add menu belongs to the desk: there first, once it has slid in
+}
+if (nativeApp) window.__gp2mPencil = {
+  playPause: () => togglePlay(),
+  pie: pencilPie, aim: pencilPieAim, release: pencilPieRelease,
+  swap: mode => pencilSwap(mode),
+  add: pencilAdd,
+};
+/* Three fingers on a timeline, as in Procreate Dreams: sliding sideways scales time (to the right
+   less time, closer; to the left more), up and down the content (up: taller rows and notes, down:
+   smaller, more of them on the screen). Here they are not Tab: the pie is on the Pencil's squeeze. */
+const TL3_RATE = 0.006;
+const TL3 = {
+  draw: {
+    el: () => canvas,
+    start(x, y) { const r = canvas.getBoundingClientRect(); x -= r.left; y -= r.top; return { x, y, zx: view.zx, zy: view.zy, b: bOf(x), r: pOf(y) - state.low }; },
+    scale(s, kx, ky) {
+      if (!geo) return;
+      const w = geo.right - geo.left, h = geo.bottom - geo.top;
+      view.zx = clamp(s.zx * kx, 1, 8); view.zy = clamp(s.zy * ky, 1, 8);
+      view.bx = s.b - (s.x - geo.left) / w * visBeats();
+      view.ry = s.r - (geo.bottom - s.y) / h * visRows();
+      viewChanged();
+    },
+  },
+  midi: {
+    el: () => roll,
+    start(x, y) { const r = roll.getBoundingClientRect(), g = rollGeo, V = rollView(); x -= r.left; y -= r.top; return g && { x, y, zx: V.zx, zy: V.zy, b: rollBeat(x), m: g.lo + (g.melBottom - y) / g.rowH }; },
+    scale(s, kx, ky) { const V = rollView(); V.zx = clamp(s.zx * kx, 1, 16); V.zy = clamp(s.zy * ky, 1, 8); rollAnchor(s.b, s.m, s.x, s.y); },
+  },
+  beat: {
+    el: () => beatStage(),
+    start(x, y) { const sv = beatStage(); return { x, y, cw: ui.beatCell || BEAT_CELL[1], rh: ui.beatRow || BEAT_ROW[1], left: sv.scrollLeft }; },
+    scale(s, kx, ky) {
+      zoomBeat(s.cw * kx, s.x, s.left, s.cw);
+      const rh = Math.round(clamp(s.rh * ky, BEAT_ROW[0], BEAT_ROW[2]));
+      if (rh !== (ui.beatRow || BEAT_ROW[1])) { ui.beatRow = rh; $("#beatGrid").style.setProperty("--rh", rh + "px"); }
+    },
+    end: () => saveSoon(),
+  },
+  tracks: {
+    el: () => $("#trkScroll"),
+    start(x, y) {
+      const lanes = trkCv.parentElement, r = lanes.getBoundingClientRect(), vx = x - r.left;
+      return trkGeo && { vx, zx: ui.trkZx || 1, row: ui.trkRow || TRK_ROW_DEF, b: trkGeo.beatOf(lanes.scrollLeft + vx) };
+    },
+    scale(s, kx, ky) {
+      ui.trkZx = clamp(s.zx * kx, 1, 8);
+      setTrkRow(s.row * ky);
+      drawTracks(true);
+      const lanes = trkCv.parentElement;
+      lanes.scrollLeft = Math.max(0, trkGeo.x(s.b) - s.vx);
+    },
+    end: () => saveSoon(),
+  },
+};
+let tl3 = null;
+function tl3Kind(list) {
+  const T = TL3[ui.view];
+  if (!T || galleryOpen() || tabPie) return null;
+  const el = T.el();
+  if (!el || el.closest("[hidden]")) return null;
+  // by where the fingers are: a first finger may have redrawn what it touched (a Beat cell), its target is gone
+  const r = el.getBoundingClientRect();
+  for (const t of [...list].slice(0, 3)) if (t.touchType === "stylus" || t.clientX < r.left || t.clientX > r.right || t.clientY < r.top || t.clientY > r.bottom) return null;
+  return ui.view;
+}
+document.addEventListener("touchstart", e => {
+  if (e.touches.length === 3 && !tl3) {
+    const kind = tl3Kind(e.touches);
+    if (kind) tl3 = { kind, at: triMid(e.touches), axis: null, s: null };
+  } else if (e.touches.length > 3) tl3 = null;
+}, { capture: true, passive: true });
+document.addEventListener("touchmove", e => {
+  if (!tl3 || e.touches.length < 3) return;
+  const m = triMid(e.touches), dx = m[0] - tl3.at[0], dy = m[1] - tl3.at[1];
+  if (!tl3.axis) {
+    if (Math.hypot(dx, dy) < 14) return;
+    const T = TL3[tl3.kind];
+    tl3.s = T.start(...tl3.at);
+    if (!tl3.s) { tl3 = null; return; }
+    tl3.axis = Math.abs(dx) >= Math.abs(dy) ? "x" : "y";  // one axis at a time, as in Dreams
+    tl3.at = m;
+  }
+  if (e.cancelable) e.preventDefault();  // no scrolling of the page under them
+  const d = tl3.axis === "x" ? m[0] - tl3.at[0] : tl3.at[1] - m[1], k = Math.exp(d * TL3_RATE);
+  TL3[tl3.kind].scale(tl3.s, tl3.axis === "x" ? k : 1, tl3.axis === "y" ? k : 1);
+}, { capture: true, passive: false });
+const tl3End = e => {
+  if (!tl3 || e.touches.length) return;
+  const g = tl3; tl3 = null;
+  if (g.axis && TL3[g.kind].end) TL3[g.kind].end();
+};
+document.addEventListener("touchend", tl3End, { capture: true });
+document.addEventListener("touchcancel", tl3End, { capture: true });
+
 /* The keys of the desk (Blender's Node Editor). Returns true when it took the key. */
 function deskKey(e) {
   const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey, sel = [...deskSel];
@@ -19922,9 +20094,9 @@ const NAV = {
   },
   tracks: {
     el: () => $("#trkScroll"),
-    pan(dx, dy) { const sv = $("#trkScroll"); sv.scrollLeft -= dx; sv.scrollTop -= dy; },
-    zoom() {},
-    frame() { const sv = $("#trkScroll"); sv.scrollLeft = 0; sv.scrollTop = 0; },
+    pan(dx, dy) { const sv = $("#trkScroll"); trkCv.parentElement.scrollLeft -= dx; sv.scrollTop -= dy; },
+    zoom(k, cx) { const s = TL3.tracks.start(cx, 0); if (s) { TL3.tracks.scale(s, k, 1); saveSoon(); } },
+    frame() { const sv = $("#trkScroll"); trkCv.parentElement.scrollLeft = 0; sv.scrollTop = 0; if (ui.trkZx > 1 || ui.trkRow) { ui.trkZx = 1; setTrkRow(TRK_ROW_DEF); drawTracks(true); } },
   },
 };
 let navSpace = null, navMouse = null, navDrag = null;
