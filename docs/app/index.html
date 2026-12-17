@@ -11238,8 +11238,9 @@ function midiMessage(ev, dev = "") {
     const to = midiInTargets(dev, ch);
     if (to) for (const id of to) { midiSustained.delete("m" + d1 + "@" + id); noteOn("m" + d1 + "@" + id, d1, d2 / 127, id); }
     else { midiSustained.delete("m" + d1); noteOn("m" + d1, d1, d2 / 127); }
-  } else if (kind === 0x80 || kind === 0x90) for (const k of [...heldNotes.keys()]) if (k === "m" + d1 || k.startsWith("m" + d1 + "@")) releaseKey(k);
-  else if (kind === 0xb0 && d1 === 64) {
+  } else if (kind === 0x80 || kind === 0x90) {
+    for (const k of [...heldNotes.keys()]) if (k === "m" + d1 || k.startsWith("m" + d1 + "@")) releaseKey(k);
+  } else if (kind === 0xb0 && d1 === 64) {  // braces above: without them this else hung on the if in the loop and the pedal was never heard
     midiPedal = d2 >= 64;
     if (!sustaining()) releaseSustained();
   }
