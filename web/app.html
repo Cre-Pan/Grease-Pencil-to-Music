@@ -173,6 +173,12 @@ canvas { display: block; }
 #app.pie-hold :is(.kbd-dock, #deskDock, #sidebar, #topLeft, #topRight, .cap-sections, .cap-bl, #transport, #timeCap, #kbdCallCap, #modsWin, #zoomPill, #drawKeyGrip) { pointer-events: none; }
 #deskInkCv { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
 #viewDesk[data-tool="pen"], #viewDesk[data-tool="inkErase"] { cursor: none; }
+/* While the window is being resized (Stage Manager, Split View) the islands glide to their new
+   places instead of jumping; #app.resizing lasts a moment after the last resize. */
+#app.resizing :is(.cap-bl, .cap-transport, .top-left, .top-right, .cap-sections, #timeCap, #kbdCallCap, .kbd-dock, #sidebar, .gal-prefs) {
+  transition: left 0.32s var(--glide), right 0.32s var(--glide), top 0.32s var(--glide), bottom 0.32s var(--glide), width 0.32s var(--glide), translate 0.42s var(--glide);
+}
+@media (prefers-reduced-motion: reduce) { #app.resizing * { transition: none !important; } }
 /* Narrower windows: the desk tools stand in a column on the left, as Blender's toolbar, Aggiungi at the foot */
 @media (max-width: 1000px) {
   #deskCap { flex-direction: column-reverse; align-items: flex-start; }
@@ -491,9 +497,24 @@ canvas { display: block; }
 .file-btn:active { transform: scale(1.06); background: var(--fill-2); }
 .file-btn[aria-expanded="true"] { background: var(--fill); }
 @media (hover: hover) { .file-btn:hover { background: var(--fill); } }
-.file-menu { width: 270px; }
+/* File and Menu: the same as every other menu (iPadOS 27): rows without lines, an icon in front of
+   the main actions (the others line up with their names), a separator only where the subject changes. */
+.file-menu { width: 280px; padding: 6px; border-radius: 18px; }
 #popMenu { width: 330px; }
-.file-menu .group + .group { margin-top: 10px; }
+.file-menu .group { background: none; border-radius: 0; overflow: visible; }
+.file-menu .group + .group::before { content: ""; display: block; margin: 5px 12px; border-top: 0.5px solid var(--sep); }
+.file-menu .item { min-height: 44px; padding: 10px 12px; border-radius: 12px; justify-content: flex-start; gap: 10px; font-size: 15px; font-weight: 600; }
+.file-menu .item + .item { border-top: 0; }
+.file-menu .item > span:not(.mi-ico) { flex: 1 1 auto; }
+.file-menu .item small { margin-left: auto; font-weight: 500; }
+.file-menu .item-btn:has(small.tip) { flex-wrap: wrap; row-gap: 1px; }
+.file-menu .item-btn small.tip { flex: 1 0 100%; margin: 0 0 0 32px; font-size: 12px; }  /* the explanation (mouse, hovering Pencil) under the name */
+.file-menu .item-row .seg { margin-left: auto; }
+.file-menu .item-row { padding-left: 42px; }  /* lines up with the names after the icons */
+.file-menu .mi-ico { width: 22px; height: 22px; flex: none; display: grid; place-items: center; margin-right: -2px; color: var(--fg); }
+.file-menu .danger .mi-ico { color: var(--red); }
+.file-menu .mi-ico svg { width: 19px; height: 19px; }
+@media (hover: hover) { .file-menu .item-btn:hover { background: var(--fill); } }
 /* Minimal by default: explanations (.tip) show only where a mouse or a hovering Apple Pencil
    rests (.hov, set from pointer events); with touch alone the ? overlay explains everything. */
 .tip { display: none !important; }
@@ -10670,6 +10691,8 @@ function buildPads() {
   fitPads();
 }
 addEventListener("resize", () => { if (ui.view === "beat" && ui.beatMode === "pads") fitPads(); });
+let resizingTimer = 0;
+addEventListener("resize", () => { $("#app").classList.add("resizing"); clearTimeout(resizingTimer); resizingTimer = setTimeout(() => $("#app").classList.remove("resizing"), 450); });
 function hitPad(id, vel) {
   const pad = $(`#livePads [data-track="${id}"]`);
   if (pad) { pad.classList.add("hit"); setTimeout(() => pad.classList.remove("hit"), 110); }
@@ -12861,6 +12884,30 @@ const ICONS = {
   beat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg>',
   file: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9z"/><path d="M13.5 3.5V9H19"/><path d="M12 12v5M9.5 14.5L12 17l2.5-2.5"/></svg>',
 };
+/* The rows of File and Menu: an icon in front of the main actions, an empty one in front of the
+   others so that every name lines up (as fillMenu does for the other menus). */
+const MENU_SVG = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const FILE_MENU_ICONS = {
+  actGallery: MENU_SVG('<rect x="3.5" y="4" width="7" height="7" rx="2"/><rect x="13.5" y="4" width="7" height="7" rx="2"/><rect x="3.5" y="14" width="7" height="7" rx="2"/><rect x="13.5" y="14" width="7" height="7" rx="2"/>'),
+  actNew: MENU_SVG('<path d="M12 5v14M5 12h14"/>'),
+  fileJson2: MENU_SVG('<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.2h7a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>'),
+  actSave: MENU_SVG('<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19.5h14"/>'),
+  fileMidi2: "file", actMidi: "share",
+  fileMedia: MENU_SVG('<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M20.5 15.5l-4.5-4.5-8.5 8.5"/>'),
+  actBgRemove: "trash",
+  actPrefs: MENU_SVG('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
+  actHelp: MENU_SVG('<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.7"/><path d="M12 17h.01"/>'),
+};
+function fileMenuIcons() {
+  for (const pop of document.querySelectorAll(".file-menu")) for (const row of pop.querySelectorAll(".item-btn")) {
+    if (row.querySelector(".mi-ico")) continue;
+    const key = row.id || row.htmlFor, ic = FILE_MENU_ICONS[key];
+    const span = document.createElement("span"); span.className = "mi-ico"; span.setAttribute("aria-hidden", "true");
+    span.innerHTML = !ic ? "" : ic.startsWith("<") ? ic : ICONS[ic];
+    row.prepend(span);
+  }
+}
+fileMenuIcons();
 function renameTrack(l) {
   const name = (prompt(t("Nome della traccia"), l.name) || "").trim().slice(0, 40);
   if (name && name !== l.name) { remember(); l.name = name; changed(); refreshPanels(); trkDirty = true; drawTracks(true); }
