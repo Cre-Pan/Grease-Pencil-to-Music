@@ -40,16 +40,12 @@ test("the white keys beside Disegna and Modifica MIDI play the white key under t
   await expect.poll(async () => { const a = await page.evaluate(() => canvas.getBoundingClientRect().left); await page.waitForTimeout(300); return Math.abs(a - await page.evaluate(() => canvas.getBoundingClientRect().left)); }).toBeLessThan(0.5);
   const at = await page.evaluate(() => {
     const r = canvas.getBoundingClientRect(), m = Math.round((pOf(geo.top) + pOf(geo.bottom)) / 2 / 12) * 12, y = yOf(m + 3.6);
-    return { white: [r.left + geo.left - geo.keyW + 4, r.top + y], black: [r.left + geo.left - KEY_GAP - 22, r.top + y], m };
+    return { white: [r.left + geo.left - geo.keyW + 4, r.top + y], black: [r.left + geo.left - KEY_GAP - geo.keyW * PIANO_BLACK_W / 2, r.top + y], m };
   });
   await page.mouse.click(...at.white);
   expect(await page.evaluate(() => keyGlow && keyGlow.midi)).toBe(at.m + 4);
-  const probe = () => page.evaluate(b => { const r = canvas.getBoundingClientRect(), e = document.elementFromPoint(...b); return JSON.stringify({ r: [r.left, r.top, r.width], geo: [geo.left, geo.keyW, geo.top, geo.bottom], low: state.low, oct: state.octaves, el: e && (e.id || e.className), fx: b[0] - r.left, p: pOf(b[1] - r.top) }); }, at.black);
-  const before = await probe();
   await page.mouse.click(...at.black);
-  const got = await page.evaluate(() => keyGlow && keyGlow.midi);
-  if (got !== at.m + 3) console.log("SIDEKEYS", JSON.stringify(at), before, await probe());
-  expect(got).toBe(at.m + 3);
+  expect(await page.evaluate(() => keyGlow && keyGlow.midi)).toBe(at.m + 3);
   // Modifica MIDI: the same keys
   await page.evaluate(() => editMidi(state.layers[0].id));
   await expect.poll(() => page.evaluate(() => ui.view)).toBe("midi");
