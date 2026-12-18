@@ -4,6 +4,13 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Sfondo animato della scrivania:** in **Preferenze › Interfaccia › Sfondo della scrivania** la
+  musica diventa immagine dietro i nodi, in ogni stile e tema: **Nebbia** (nuvole morbide, una per
+  registro, che si gonfiano e vagano con la musica), **Fluido** (inchiostro nell'acqua: ogni colpo di
+  cassa lancia una goccia del colore di una traccia, i medi la rimescolano), **Sabbia** (la piastra di
+  Chladni del nodo Sabbia, grande come la scrivania). Ascolta quello che esce dagli altoparlanti, con i
+  colori delle tracce sotto una grana forte; **Intensità** dice quanto si muove. Fermo con Animazioni ›
+  Nessuna o Riduci movimento.
 - **Stile Giocoso:** in **Preferenze › Interfaccia › Stile** accanto a *Vetro* c'è *Giocoso*, un'interfaccia
   piatta e sperimentale alla Fortunato Depero: carta con una grana forte e nuvole leggere di colore,
   tasti pieni a supercerchio (ogni isola con i colori della tavolozza, il tasto scelto in inchiostro),

@@ -36,3 +36,24 @@ test("Giocoso style: the pickers in Preferenze", async ({ page }) => {
   await expect(page.locator("#palRow .pal").nth(2)).toHaveAttribute("aria-pressed", "true");
   expect(errors).toEqual([]);
 });
+
+/* Sfondo della scrivania: each animated background shows on the desk only, and the choices survive a reload. */
+test("animated desk background: Nebbia, Fluido, Sabbia, kept after reload", async ({ page }) => {
+  const errors = await openApp(page, true);
+  for (const kind of ["fog", "fluid", "sand"]) {
+    await page.evaluate(k => { ui.bgViz = k; bgvWake(); }, kind);
+    await page.waitForTimeout(400);
+    const vis = await page.evaluate(() => ({ gl: !$("#deskViz").hidden, sand: !$("#deskVizSand").hidden, on: $("#viewDesk").classList.contains("viz-on") }));
+    expect(vis.on).toBe(true);
+    expect(kind === "sand" ? vis.sand : vis.gl || ui.bgViz === "sand").toBe(true);  // without WebGL 2 it falls back to the sand
+  }
+  await page.evaluate(() => { ui.style = "depero"; ui.palette = "notturno"; ui.bgViz = "fog"; ui.bgVizAmt = 0.3; save(); });
+  await page.reload();
+  await page.locator(".gal-item:not(.folder) .gal-tile").first().dblclick();
+  await expect.poll(() => page.evaluate(() => ui.view)).toBe("desk");
+  expect(await page.evaluate(() => [ui.style, ui.palette, ui.bgViz, ui.bgVizAmt, document.documentElement.dataset.style])).toEqual(["depero", "notturno", "fog", 0.3, "depero"]);
+  await page.evaluate(() => { ui.bgViz = "off"; bgvWake(); });
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => $("#deskViz").hidden && $("#deskVizSand").hidden)).toBe(true);
+  expect(errors).toEqual([]);
+});

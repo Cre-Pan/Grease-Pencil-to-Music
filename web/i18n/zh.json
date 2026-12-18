@@ -1561,5 +1561,11 @@
  "colorato": "着色",
  "Stile": "风格",
  "Giocoso": "趣味",
- "Tavolozza": "调色板"
+ "Tavolozza": "调色板",
+ "Sfondo della scrivania": "桌面背景",
+ "Sfondo animato": "动态背景",
+ "Nebbia": "薄雾",
+ "Fluido": "流体",
+ "Intensità": "强度",
+ "Lo sfondo ascolta quello che esce dagli altoparlanti: bassi, medi, alti e colpi lo muovono, con i colori delle tracce sotto una grana forte. Nebbia: nuvole morbide; Fluido: inchiostro nell'acqua; Sabbia: la piastra di Chladni grande come la scrivania.": "背景会聆听扬声器发出的声音：低音、中音、高音和鼓点让它动起来，以轨道的颜色呈现，覆盖强烈的颗粒。薄雾：柔和的云；流体：水中的墨；沙：与桌面一样大的克拉尼板。"
 }
