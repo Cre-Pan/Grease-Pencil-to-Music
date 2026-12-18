@@ -4,6 +4,22 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Motore: affidabilità, velocità, effetti nuovi:**
+  - **Voce più veloce:** quello che la Voce ha cantato resta sul dispositivo. Riaprire una
+    composizione con la Voce (o riavviare l'app) non la fa cantare di nuovo: il progetto di prova è
+    pronto in 4,5 s invece di 20.
+  - **App iPad più affidabile:** dopo una telefonata, Siri, una sveglia o le cuffie staccate l'audio
+    riparte da solo (prima restava muto fino alla chiusura dell'app); se iPadOS chiude la pagina per
+    memoria, l'app la riapre con la composizione com'era; con poca memoria le cache si riducono
+    invece di far chiudere l'app.
+  - **Effetti nuovi** (nel pannello Effetti e come nodi Effetto, anche nell'add-on): **EQ** a tre
+    bande (bassi, medi con frequenza, alti), **Compressore** (soglia, rapporto, attacco, rilascio,
+    quantità per la compressione parallela) nel nuovo gruppo *Dinamica*, e **Stereo** (larghezza e
+    autopan a tempo) in *Spazio*. Web app e add-on suonano uguale e il .json li porta in tutte e due
+    le direzioni.
+  - **Visualizzatore Fase:** il goniometro stereo dei mixer (Aggiungi › Uscite › Fase): mono, largo
+    o in controfase, con correlazione e larghezza.
+
 - **Stile iPadOS 27 (Liquid Glass):** il vetro delle isole diffonde di più quello che c'è sotto, ha
   un bordo scuro sottile tutto intorno e una luce più viva sul bordo in alto. In **Preferenze ›
   Interfaccia › Vetro** scegli da trasparente a colorato (la scrivania cambia mentre lo muovi). Con
