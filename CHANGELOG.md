@@ -24,6 +24,14 @@ Allineata all'add-on 0.2.0.
     del volume; *Nastro*: un nastro spesso che vaga, più veloce quando il suono è forte, a pezzi di
     colore; *Tessuto*: un intreccio, una striscia per passo del loop e una trama per registro.
     Sfondo carta crema o nero, Grana regolabile.
+  - **Colori e texture** (Aggiungi › Colori e texture), su cavi rosa "immagine": **Colore** come in
+    Blender (quadrato, barra della tinta, Saturazione, Alpha, Luminosità, o qualsiasi colore),
+    **Gradiente** (Color Ramp: fino a 8 colori, Lineare/Radiale/Conica, Angolo, Scorri) e
+    **Texture** (Grana, Righe, Scacchi, Puntini, Tratteggio, Onde, Carta; Scala, Spessore, Angolo,
+    Movimento). Anche **Immagine** ha un'uscita. Ogni visualizzatore ha "Colori e texture": ogni suo
+    colore e il suo Sfondo prendono un colore, una sfumatura, una texture, un'immagine o un video;
+    gli ingressi Texture si sovrappongono con Fusione e Opacità. Ogni visualizzatore ha un'uscita
+    **Video**, verso Esporta o dentro un altro nodo. Ogni numero è animabile (Rec o un Oscillatore).
   - **Generatori** (Aggiungi › Generatori): suoni che nessuno suona, per il cinema e il sound
     design, in loop con il brano: **Onda** (un'onda all'infinito, da sinusoide a quadra, senza
     click dove il loop ricomincia), **Woosh**, **Salita**, **Pale** (ventilatore, elicottero),
