@@ -4,6 +4,12 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Interfaccia, passata di coerenza:** i menu **File** e **Menu** sono ora come tutti gli altri
+  menu dell'app: niente righe tra le voci, un'icona davanti alle azioni principali (Progetti, Nuova,
+  Apri, Salva, Importa/Esporta MIDI, Importa immagine, Preferenze, Aiuto), le altre allineate col
+  nome, un separatore solo dove cambia argomento; le spiegazioni (col mouse o la Pencil sospesa)
+  stanno sotto il nome. Quando la finestra cambia misura (Stage Manager, Split View) le isole
+  scivolano al loro nuovo posto invece di saltare.
 - **Stile iPadOS 27 (Liquid Glass):** il vetro delle isole diffonde di più quello che c'è sotto, ha
   un bordo scuro sottile tutto intorno e una luce più viva sul bordo in alto. In **Preferenze ›
   Interfaccia › Vetro** scegli da trasparente a colorato (la scrivania cambia mentre lo muovi). Con
