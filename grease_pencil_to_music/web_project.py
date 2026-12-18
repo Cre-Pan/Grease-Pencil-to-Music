@@ -583,6 +583,13 @@ FX_NUMBERS = {
     "grain_pitch": (0.0, -24.0, 24.0), "grain_spray": (0.3, 0.0, 1.0), "grain_feedback": (0.3, 0.0, 0.9),
     "freeze_mix": (1.0, 0.0, 1.0), "freeze_beats": (4.0, 0.25, 32.0), "freeze_smear": (0.3, 0.0, 1.0),
     "canon_voices": (2, 1, 4), "canon_delay": (4.0, 0.25, 32.0), "canon_transpose": (0, -24, 24),
+    "eq_low": (0.0, -15.0, 15.0), "eq_mid": (0.0, -15.0, 15.0), "eq_high": (0.0, -15.0, 15.0),
+    "eq_mid_hz": (1000.0, 200.0, 5000.0),
+    "comp_threshold": (-18.0, -48.0, 0.0), "comp_ratio": (4.0, 1.0, 20.0),
+    "comp_attack": (10.0, 0.5, 100.0), "comp_release": (150.0, 20.0, 1000.0),
+    "comp_mix": (1.0, 0.0, 1.0),
+    "stereo_width": (1.5, 0.0, 2.0), "stereo_pan": (0.0, 0.0, 1.0),
+    "stereo_pan_beats": (2.0, 0.0625, 4.0),
 }
 FX_INTS = ("canon_voices", "canon_transpose")
 FX_CHOICES = {
@@ -605,11 +612,15 @@ FX_SWITCHES = {
                   "grain_feedback"),
     "use_freeze": ("freeze_mix", "freeze_beats", "freeze_smear"),
     "use_canon": ("canon_voices", "canon_delay", "canon_transpose"),
+    "use_eq": ("eq_low", "eq_mid", "eq_high", "eq_mid_hz"),
+    "use_comp": ("comp_threshold", "comp_ratio", "comp_attack", "comp_release", "comp_mix"),
+    "use_stereo": ("stereo_width", "stereo_pan", "stereo_pan_beats"),
 }
 # An effect switched on with its amount at zero would be silent: it starts from the default
 # (as props._switch_on).
 FX_AMOUNTS = {"use_echo": "delay_mix", "use_lofi": "lofi", "use_vinyl": "vinyl_amount",
-              "use_repeat": "repeat_mix", "use_gate": "gate_depth", "use_canon": "canon_voices"}
+              "use_repeat": "repeat_mix", "use_gate": "gate_depth", "use_canon": "canon_voices",
+              "use_comp": "comp_mix"}
 
 
 def _fx_value(name, value):

@@ -77,7 +77,7 @@ test("menus: icons on the main actions, separators between subjects, no Rinomina
   await page.keyboard.press("Escape"); await page.evaluate(() => closeContextMenu());
   // Shift+A: Ingressi and Uscite, the families, then Teletrasporto and Appunti; Cornice is a tool now
   await page.evaluate(() => atPoint(400, 300, a => deskAddMenu(a, [0, 0])));
-  expect(await menuItems(page)).toEqual(["◆Ingressi", "◆Uscite", "|", "◆Mixer", "◆Effetti", "◆Modificatori", "◆Note", "◆Valori", "|", "◆Teletrasporto", "◆Appunti"]);
+  expect(await menuItems(page)).toEqual(["◆Ingressi", "◆Uscite", "|", "◆Mixer", "◆Effetti", "◆Modificatori", "◆Note", "◆Generatori", "◆Colori e texture", "◆Valori", "|", "◆Teletrasporto", "◆Appunti"]);
   await page.locator(".ctx-menu .menu-item", { hasText: "Ingressi" }).click();
   const sub = await page.evaluate(() => [...document.querySelectorAll(".ctx-sub > .menu-item, .ctx-sub > .ctx-sep")].map(e => e.classList.contains("ctx-sep") ? "|" : e.querySelector("span:not(.mi-ico)").textContent));
   expect(sub).toEqual(["Traccia", "Beat", "Strumento", "|", "Audio…", "Voce", "Importa MIDI…", "|", "Ingresso MIDI", "Immagine…"]);

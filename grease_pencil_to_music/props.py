@@ -788,6 +788,45 @@ class GP2M_LayerSettings(bpy.types.PropertyGroup):
                                 subtype="FACTOR", update=_sound_changed,
                                 description="Fonde nella foto anche l'istante prima: un "
                                 "suono tenuto più morbido e meno ronzante")
+    # Dinamica e Stereo (effects.eq, effects.compressor, effects.stereo), as in the web app.
+    eq_low: FloatProperty(name="Bassi", default=0.0, min=-15.0, max=15.0, step=50, precision=1,
+                          update=_sound_changed,
+                          description="Più o meno bassi (dB): uno scaffale sotto i 200 Hz")
+    eq_mid: FloatProperty(name="Medi", default=0.0, min=-15.0, max=15.0, step=50, precision=1,
+                          update=_sound_changed,
+                          description="Più o meno medi (dB), attorno alla Frequenza dei medi")
+    eq_mid_hz: FloatProperty(name="Frequenza dei medi", default=1000.0, min=200.0, max=5000.0,
+                             step=5000, precision=0, update=_sound_changed,
+                             description="Dove agiscono i Medi, in Hz")
+    eq_high: FloatProperty(name="Alti", default=0.0, min=-15.0, max=15.0, step=50, precision=1,
+                           update=_sound_changed,
+                           description="Più o meno alti (dB): uno scaffale sopra i 5 kHz")
+    comp_threshold: FloatProperty(name="Soglia", default=-18.0, min=-48.0, max=0.0, step=50,
+                                  precision=1, update=_sound_changed,
+                                  description="Sopra questo livello (dB) il suono viene abbassato")
+    comp_ratio: FloatProperty(name="Rapporto", default=4.0, min=1.0, max=20.0, step=10,
+                              precision=1, update=_sound_changed,
+                              description="Quanto viene abbassato: 4 = per 4 dB sopra la soglia "
+                              "ne esce 1")
+    comp_attack: FloatProperty(name="Attacco (ms)", default=10.0, min=0.5, max=100.0,
+                               precision=1, update=_sound_changed,
+                               description="Quanto in fretta interviene")
+    comp_release: FloatProperty(name="Rilascio (ms)", default=150.0, min=20.0, max=1000.0,
+                                precision=0, update=_sound_changed,
+                                description="Quanto in fretta lascia andare")
+    comp_mix: FloatProperty(name="Quantità", default=1.0, min=0.0, max=1.0, subtype="FACTOR",
+                            update=_sound_changed,
+                            description="Quanto suono compresso si sente (sotto il 100%: "
+                            "compressione parallela)")
+    stereo_width: FloatProperty(name="Larghezza", default=1.5, min=0.0, max=2.0,
+                                subtype="FACTOR", update=_sound_changed,
+                                description="0 = mono, 1 = com'è, 2 = due volte più largo")
+    stereo_pan: FloatProperty(name="Autopan", default=0.0, min=0.0, max=1.0, subtype="FACTOR",
+                              update=_sound_changed,
+                              description="Il suono va da un lato all'altro e torna, a tempo")
+    stereo_pan_beats: FloatProperty(name="Giro (battiti)", default=2.0, min=0.0625, max=4.0,
+                                    update=_sound_changed,
+                                    description="Ogni quanti battiti l'autopan fa un giro")
     harmony: EnumProperty(name="Armonia", items=[(i, l, d) for i, l, d, _ in music.HARMONIES],
                           default="OFF", update=_sound_changed,
                           description="Aggiunge voci che accompagnano le note disegnate, "
@@ -880,6 +919,14 @@ class GP2M_LayerSettings(bpy.types.PropertyGroup):
     use_freeze: BoolProperty(name="Freeze", default=False, update=_sound_changed,
                              description="Congela lo spettro del suono e lo tiene sospeso, "
                              "con una nuova foto ogni tot battiti")
+    use_eq: BoolProperty(name="EQ", default=False, update=_sound_changed,
+                         description="Equalizzatore a tre bande: più o meno bassi, medi e alti")
+    use_comp: BoolProperty(name="Compressore", default=False,
+                           update=_switch_on("use_comp", "comp_mix", 1.0),
+                           description="Avvicina i suoni forti e quelli piano: più presente e "
+                           "più uniforme")
+    use_stereo: BoolProperty(name="Stereo", default=False, update=_sound_changed,
+                             description="Più largo o più stretto, e l'autopan a tempo")
     use_canon: BoolProperty(name="Canone", default=False,
                             update=_switch_on("use_canon", "canon_voices", 2),
                             description="Il livello si ripete in altre voci che entrano una "
