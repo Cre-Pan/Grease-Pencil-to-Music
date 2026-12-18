@@ -27,9 +27,17 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let scene = scene as? UIWindowScene else { return }
         scene.sizeRestrictions?.minimumSize = CGSize(width: 500, height: 400)
         let window = UIWindow(windowScene: scene)
-        window.rootViewController = WebViewController()
+        let controller = WebViewController()
+        window.rootViewController = controller
         window.makeKeyAndVisible()
         self.window = window
+        // opened from a file (Files, Mail, AirDrop): the page takes it once it's ready
+        for context in connectionOptions.urlContexts { controller.open(context.url) }
+    }
+
+    func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        guard let controller = window?.rootViewController as? WebViewController else { return }
+        for context in URLContexts { controller.open(context.url) }
     }
 }
 
@@ -149,6 +157,10 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
     private var onBundle = false
     private let grip = GripView()
     private let midi = MidiBridge()
+    /// The launch logo, as the launch screen shows it, until the page's own logo is in its place.
+    private let cover = UIView()
+    private var pageReady = false
+    private var pendingFiles: [URL] = []
 
     override var prefersStatusBarHidden: Bool { true }
     override var editingInteractionConfiguration: UIEditingInteractionConfiguration { .none }
@@ -165,6 +177,9 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
         content.add(self, name: "save")
         content.add(self, name: "midi")
         content.add(self, name: "pencil")
+        content.add(self, name: "ready")
+        content.add(self, name: "snap")
+        content.add(self, name: "appIcon")
         content.addUserScript(WKUserScript(source: MidiBridge.shim, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController = content
 
@@ -198,7 +213,54 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
         let pencil = UIPencilInteraction()
         pencil.delegate = self
         root.addInteraction(pencil)
+
+        // the same picture as the launch screen (LaunchLogo on LaunchBackground, 93 × 120 pt in the middle)
+        cover.backgroundColor = UIColor(named: "LaunchBackground") ?? .black
+        cover.translatesAutoresizingMaskIntoConstraints = false
+        let logo = UIImageView(image: UIImage(named: "LaunchLogo"))
+        logo.contentMode = .scaleAspectFit
+        logo.translatesAutoresizingMaskIntoConstraints = false
+        cover.addSubview(logo)
+        root.addSubview(cover)
+        NSLayoutConstraint.activate([
+            cover.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            cover.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            cover.topAnchor.constraint(equalTo: root.topAnchor),
+            cover.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            logo.centerXAnchor.constraint(equalTo: cover.centerXAnchor),
+            logo.centerYAnchor.constraint(equalTo: cover.centerYAnchor),
+            logo.widthAnchor.constraint(equalToConstant: 93),
+            logo.heightAnchor.constraint(equalToConstant: 120),
+        ])
         view = root
+    }
+
+    /// The page shows its own launch logo (or, a page from before it, has simply loaded).
+    private func showPage() {
+        if !pageReady {
+            pageReady = true
+            let files = pendingFiles
+            pendingFiles = []
+            files.forEach(send)
+        }
+        guard cover.superview != nil else { return }
+        UIView.animate(withDuration: 0.12, animations: { self.cover.alpha = 0 }) { _ in self.cover.removeFromSuperview() }
+    }
+
+    // MARK: files opened with the app
+
+    func open(_ url: URL) {
+        if pageReady { send(url) } else { pendingFiles.append(url) }
+    }
+
+    private func send(_ url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url) else { return }
+        let name = (try? JSONSerialization.data(withJSONObject: [url.lastPathComponent])).flatMap { String(data: $0, encoding: .utf8) } ?? "[\"file\"]"
+        let js = "window.__gp2mOpenFile && window.__gp2mOpenFile(\(name)[0], \"\(data.base64EncodedString())\")"
+        web.evaluateJavaScript(js, completionHandler: nil)
+        if url.path.hasPrefix(FileManager.default.temporaryDirectory.path) || url.path.contains("/Inbox/") { try? FileManager.default.removeItem(at: url) }
     }
 
     override func viewDidLoad() {
@@ -212,6 +274,10 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
         web.load(URLRequest(url: Self.bundled))
     }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { fallBack() }
+    // A page from before the launch logo never says it's ready: shown a moment after it loads.
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.showPage() }
+    }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
         if (error as NSError).code != NSURLErrorCancelled, webView.url?.scheme != "app" { fallBack() }
     }
@@ -245,6 +311,23 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
             if let body = message.body as? [String: Any], let hold = body["squeezeHold"] as? Double, hold.isFinite {
                 UserDefaults.standard.set(min(1, max(0.2, hold)), forKey: Self.squeezeHoldKey)
             }
+        case "ready":
+            showPage()
+        case "snap":
+            // the screen as it is: the cover of the composition in the library
+            let config = WKSnapshotConfiguration()
+            config.snapshotWidth = NSNumber(value: (message.body as? [String: Any])?["width"] as? Double ?? 640)
+            config.afterScreenUpdates = false
+            web.takeSnapshot(with: config) { [weak self] image, _ in
+                guard let self = self else { return }
+                let url = image?.jpegData(compressionQuality: 0.78).map { "data:image/jpeg;base64," + $0.base64EncodedString() } ?? ""
+                self.web.evaluateJavaScript("window.__gp2mSnap && window.__gp2mSnap(\"\(url)\")", completionHandler: nil)
+            }
+        case "appIcon":
+            // Preferenze › Interfaccia › Icona dell'app: the icons are in the app (iPadOS takes no other)
+            guard UIApplication.shared.supportsAlternateIcons, let choice = message.body as? String else { return }
+            let name: String? = choice == "black" ? "AppIcon-Black" : nil
+            if UIApplication.shared.alternateIconName != name { UIApplication.shared.setAlternateIconName(name, completionHandler: nil) }
         case "save":
             guard let body = message.body as? [String: Any], let name = body["name"] as? String,
                   let b64 = body["data"] as? String, let data = Data(base64Encoded: b64) else { return }

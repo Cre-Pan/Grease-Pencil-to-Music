@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Open and save the web app's project (.json) in Blender.
+"""Open and save the app's projects (.doodle, and the older .json) in Blender.
 
 The same drawing moves between the iPad and Blender: layers with their reading
 (Q, QL, O, OL, G), volume and reverb, strokes with instrument, width, opacity and
@@ -16,7 +16,7 @@ import numpy as np
 from bpy.props import BoolProperty, StringProperty
 from bpy_extras.io_utils import ExportHelper, ImportHelper
 
-from . import board, engine, music, props, reader, synth, web_project
+from . import board, doodle_file, engine, music, props, reader, synth, web_project
 from .operators import active_composition, append_instrument
 
 
@@ -104,9 +104,8 @@ def _unique_layer(gp, name):
 
 
 def import_project(context, path):
-    """Open a web project as a new composition; returns (object, project)."""
-    with open(path, encoding="utf-8") as handle:
-        text = handle.read()
+    """Open a project (.doodle or .json) as a new composition; returns (object, project)."""
+    text, _manifest = doodle_file.read(path)
     available = set(synth.INSTRUMENT_BY_ID)
     project = web_project.parse(text, available)  # validates before anything is created
     if context.mode != "OBJECT" and context.active_object is not None:
@@ -294,19 +293,24 @@ def collect_project(comp, scene):
 # --- Operators --------------------------------------------------------------------------
 
 class GP2M_OT_import_web(bpy.types.Operator, ImportHelper):
-    """Apri un progetto della web app (.json) come nuova composizione"""
+    """Apri un progetto di Doodle Music (.doodle, o il vecchio .json) come nuova composizione"""
 
     bl_idname = "gp2m.import_web"
-    bl_label = "Apri progetto web"
+    bl_label = "Apri progetto Doodle Music"
     bl_options = {"REGISTER", "UNDO"}
 
-    filename_ext = ".json"
-    filter_glob: StringProperty(default="*.json", options={"HIDDEN"})
+    filename_ext = ".doodle"
+    filter_glob: StringProperty(default="*.doodle;*.json", options={"HIDDEN"})
+
+    def invoke(self, context, event):
+        if self.filepath and os.path.isfile(self.filepath):  # dropped on Blender: open it straight away
+            return self.execute(context)
+        return super().invoke(context, event)
 
     def execute(self, context):
         try:
             comp, project = import_project(context, self.filepath)
-        except (OSError, UnicodeDecodeError, web_project.ProjectError) as error:
+        except (OSError, UnicodeDecodeError, web_project.ProjectError, doodle_file.DoodleError) as error:
             self.report({"ERROR"}, f"Progetto non leggibile: {error}")
             return {"CANCELLED"}
         count = sum(len(layer.strokes) for layer in project.layers)
@@ -354,17 +358,70 @@ class GP2M_OT_export_web(bpy.types.Operator, ExportHelper):
         return {"FINISHED"}
 
 
+class GP2M_OT_export_doodle(bpy.types.Operator, ExportHelper):
+    """Salva la composizione come progetto Doodle Music (.doodle): si apre nell'app iPad e nella
+    web app, con i campioni dentro e il disegno come copertina"""
+
+    bl_idname = "gp2m.export_doodle"
+    bl_label = "Salva progetto Doodle Music"
+
+    filename_ext = doodle_file.EXTENSION
+    filter_glob: StringProperty(default="*.doodle", options={"HIDDEN"})
+    include_sounds: BoolProperty(name="Includi i campioni", default=True,
+                                 description="Gli strumenti Campione entrano nel file come "
+                                 "suoni dell'app")
+
+    @classmethod
+    def poll(cls, context):
+        return active_composition(context) is not None
+
+    def invoke(self, context, event):
+        comp = active_composition(context)
+        if comp is not None and not self.filepath:
+            self.filepath = bpy.path.clean_name(comp.name) + doodle_file.EXTENSION
+        return super().invoke(context, event)
+
+    def execute(self, context):
+        comp = active_composition(context)
+        project = collect_project(comp, context.scene)
+        if not self.include_sounds:
+            project.sounds = []
+        try:
+            doodle_file.write(self.filepath, web_project.dump(project))
+        except OSError as error:
+            self.report({"ERROR"}, f"Salvataggio non riuscito: {error}")
+            return {"CANCELLED"}
+        self.report({"INFO"}, f"Salvato: {os.path.basename(self.filepath)}")
+        return {"FINISHED"}
+
+
+class GP2M_FH_doodle(bpy.types.FileHandler):
+    """A .doodle dragged onto Blender opens as a new composition."""
+
+    bl_idname = "GP2M_FH_doodle"
+    bl_label = "Progetto Doodle Music"
+    bl_import_operator = "gp2m.import_web"
+    bl_export_operator = "gp2m.export_doodle"
+    bl_file_extensions = ".doodle"
+
+    @classmethod
+    def poll_drop(cls, context):
+        return context.area is not None and context.area.type in {"VIEW_3D", "OUTLINER", "PROPERTIES"}
+
+
 def menu_import(self, _context):
     self.layout.operator(GP2M_OT_import_web.bl_idname,
-                         text="Progetto Doodle Music web (.json)", icon="URL")
+                         text="Progetto Doodle Music (.doodle, .json)", icon="URL")
 
 
 def menu_export(self, _context):
+    self.layout.operator(GP2M_OT_export_doodle.bl_idname,
+                         text="Progetto Doodle Music (.doodle)", icon="URL")
     self.layout.operator(GP2M_OT_export_web.bl_idname,
                          text="Progetto Doodle Music web (.json)", icon="URL")
 
 
-classes = (GP2M_OT_import_web, GP2M_OT_export_web)
+classes = (GP2M_OT_import_web, GP2M_OT_export_web, GP2M_OT_export_doodle, GP2M_FH_doodle)
 
 
 def register():

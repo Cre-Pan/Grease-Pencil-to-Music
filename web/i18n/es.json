@@ -1546,5 +1546,14 @@
  "Microfono non consentito: attivalo in Impostazioni › Doodle Music.": "Micrófono no permitido: actívalo en Ajustes › Doodle Music.",
  "Microfono non consentito: attivalo nelle impostazioni del browser.": "Micrófono no permitido: actívalo en los ajustes del navegador.",
  "Ripeti nota": "Repetir nota",
- "Sfuma": "Desvanecer"
+ "Sfuma": "Desvanecer",
+ "file .doodle": "archivo .doodle",
+ "Icona dell'app": "Icono de la app",
+ "Bianca": "Blanco",
+ "Nera": "Negro",
+ "L'icona sulla schermata Home. Un'immagine tua non si può usare: iPadOS accetta solo le icone che sono già dentro l'app.": "El icono de la pantalla de inicio. No se puede usar una imagen propia: iPadOS solo acepta los iconos que ya están dentro de la app.",
+ "Importa progetti (.doodle, .json, .zip), audio, video, immagini e MIDI": "Importar proyectos (.doodle, .json, .zip), audio, vídeo, imágenes y MIDI",
+ "non è un file zip": "no es un archivo zip",
+ "manca project.json": "falta project.json",
+ "Nuova composizione (tieni premuto: nuova cartella)": "Nueva composición (mantén pulsado: nueva carpeta)"
 }
