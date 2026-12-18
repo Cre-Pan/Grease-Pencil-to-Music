@@ -33,3 +33,21 @@ test("Reduce Transparency (from the iPad app) makes the glass solid", async ({ p
   expect(await page.evaluate(() => getComputedStyle(document.querySelector(".glass")).backdropFilter)).toBe("none");
   expect(errors).toEqual([]);
 });
+
+test("File and Menu look like every other menu: icons in front, names lined up, no row lines", async ({ page }) => {
+  const errors = await openApp(page, true);
+  await page.click("#btnActions");
+  const rows = await page.evaluate(() => [...document.querySelectorAll("#popActions .item-btn:not([hidden])")].map(r => ({ ico: !!r.querySelector(".mi-ico svg"), x: r.querySelector(".mi-ico + span").getBoundingClientRect().left, line: getComputedStyle(r).borderTopWidth })));
+  expect(rows.filter(r => r.ico).length).toBeGreaterThanOrEqual(6);
+  expect(new Set(rows.map(r => Math.round(r.x))).size).toBe(1);
+  expect(rows.every(r => r.line === "0px")).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test("resizing the window lets the islands glide, then stops", async ({ page }) => {
+  const errors = await openApp(page, true);
+  await page.setViewportSize({ width: 900, height: 800 });
+  await expect.poll(() => page.evaluate(() => $("#app").classList.contains("resizing"))).toBe(true);
+  await expect.poll(() => page.evaluate(() => $("#app").classList.contains("resizing"))).toBe(false);
+  expect(errors).toEqual([]);
+});
