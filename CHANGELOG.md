@@ -4,6 +4,42 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Sfondo animato della scrivania:** in **Preferenze › Interfaccia › Sfondo della scrivania** la
+  musica diventa immagine dietro i nodi, in ogni stile e tema: **Nebbia** (nuvole morbide, una per
+  registro, che si gonfiano e vagano con la musica), **Fluido** (inchiostro nell'acqua: ogni colpo di
+  cassa lancia una goccia del colore di una traccia, i medi la rimescolano), **Sabbia** (la piastra di
+  Chladni del nodo Sabbia, grande come la scrivania). Ascolta quello che esce dagli altoparlanti, con i
+  colori delle tracce sotto una grana forte; **Intensità** dice quanto si muove. Fermo con Animazioni ›
+  Nessuna o Riduci movimento.
+- **Nebbia e Fluido, nodi a sé** (Aggiungi › Uscite, accanto a Sabbia): la musica come immagine in
+  movimento, con Intensità, Sensibilità, Dimensione, Velocità, Grana (automatizzabili) e, in *Colori e
+  texture*, il Fondo e quattro colori (quelli delle tracce finché non li scegli, o un colore collegato).
+  Con dei cavi audio seguono solo le tracce collegate, senza ascoltano gli altoparlanti. Uscita **Video**.
+- **Nodo Sfondo, un'uscita** come il Backdrop di Blender (Aggiungi › Uscite): l'immagine che arriva nel
+  suo ingresso *Immagine* (Nebbia, Fluido, Sabbia, una texture, un'immagine, con gli effetti in mezzo) è
+  lo sfondo della scrivania, con la sua Opacità. Doppio tocco sull'anteprima: solo lo sfondo.
+  Le regolazioni veloci restano in Preferenze › Interfaccia › Sfondo della scrivania.
+- **Barre colore:** l'etichetta sta fuori, a sinistra, e il riquadro del colore col suo codice di lato;
+  gli ingressi Immagine e Texture sono solo ingressi, senza riquadro; un Gradiente collegato a un colore
+  si vede come gradiente.
+- **Cavi al centro dei pallini:** quando un nodo cresce dopo essere stato disegnato (un'anteprima, un'immagine
+  caricata) i suoi pallini si rimisurano, e i cavi arrivano giusti. Più cavi nello stesso punto (un gruppo
+  chiuso, la barra del Gradiente) entrano in un **pallino allungato** con le punte tonde, distanziati, come in
+  Blender. I cavi rosa hanno tutti lo stesso colore, anche quelli che escono da Colore e Gradiente.
+- **Scalare un nodo** ridisegna solo quel nodo: le anteprime degli altri non sfarfallano più e i tasti
+  delle sezioni in alto restano al loro posto.
+- **Effetti immagine, un nodo ciascuno** (Aggiungi › Effetti immagine, o dal capo libero di un cavo rosa):
+  **Dithering** (retino Bayer o a caso, fino a quattro colori, e ogni colore può essere un'immagine o una
+  texture), **Pixel**, **Rumore** (grigio o a colori), **Sfocatura a grana**. Prendono qualunque
+  immagine (Immagine, Texture, Gradiente, il Video di un visualizzatore o dello Sfondo, un altro effetto)
+  e la mandano avanti; in fila prima dello Sfondo sono quello che si vede sulla scrivania. Muto: lasciano
+  passare l'immagine com'è. Dimensioni in pixel di un'immagine alta 720, così l'anteprima è uguale alla scrivania.
+- **Stile Giocoso:** in **Preferenze › Interfaccia › Stile** accanto a *Vetro* c'è *Giocoso*, un'interfaccia
+  piatta e sperimentale alla Fortunato Depero: carta con una grana forte e nuvole leggere di colore,
+  tasti pieni a supercerchio (ogni isola con i colori della tavolozza, il tasto scelto in inchiostro),
+  nodi con la testata a colore pieno, animazioni più elastiche, niente vetro. Cinque **tavolozze**
+  (Bottega, Carosello, Balli plastici, Notturno, Tascabile), chiare e scure: tracce, strumenti, cavi e
+  nodi prendono il colore più vicino della tavolozza, e i cavi di tipo diverso restano distinti.
 - **Motore: affidabilità, velocità, effetti nuovi:**
   - **Voce più veloce:** quello che la Voce ha cantato resta sul dispositivo. Riaprire una
     composizione con la Voce (o riavviare l'app) non la fa cantare di nuovo: il progetto di prova è
