@@ -4,6 +4,27 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Scrivania, giro 13 (gesti, menu, preferenze):** in **Preferenze › Interfaccia** ci sono ora i
+  cavi (spessore, forma, movimento, colore per tipo) e i nodi (larghezza, animazioni fluide /
+  ridotte / nessuna, colore per famiglia): la scrivania cambia mentre li tocchi; il secondo tocco su
+  Taglia o Fascetta apre lì. I **cavi** hanno la stessa forma e lo stesso spessore a ogni zoom. Gli
+  **slider dei nodi** non si muovono più per sbaglio: da lontano sono bloccati al dito e alla Pencil,
+  col dito si muovono solo quelli del nodo scelto (il primo tocco lo sceglie) e un secondo dito ne
+  fa uno zoom, rimettendo il valore com'era. **Menu tutti uguali:** icona davanti alle azioni
+  principali, un separatore solo dove cambia argomento, niente Apri nella libreria e niente
+  Rinomina su filtri ed effetti. **Maiusc+A:** Ingressi e Uscite in cima, poi le famiglie con le
+  loro icone, poi Teletrasporto e Appunti. **Cornice** è uno strumento (accanto a Taglia e
+  Fascetta): trascina un riquadro; un tocco sul nome la rinomina lì, il pallino in alto a destra ne
+  cambia il colore, l'archetto è fuori dall'angolo. Le **Note** sono ora **Appunti** in Markdown
+  (titoli, grassetto, elenchi, caselle da spuntare); un tocco su un appunto scelto lo scrive. L'**archetto**
+  che ridimensiona è più spesso, più staccato e segue l'angolo a supercerchio. Scegliendo un nodo,
+  le **sezioni** (Disegna, Beat, Tracce, Esporta) escono come icone dal tasto Scrivania. Un cavo
+  portato sopra Mixer, Speaker o un effetto **fa spazio** dove andrà. L'orologio in secondi non
+  mostra più `0:010.0`.
+- **App iPad:** lo squeeze lasciato senza mirare chiude la torta di Tab; il tempo dello squeeze
+  tenuto si sceglie in Preferenze › Pennello e Pencil. Il tocco a tre dita non apre più la barra di
+  sistema Taglia / Copia / Annulla.
+
 - **Scrivania, giro 12:** i tasti bianchi accanto a Disegna e Modifica MIDI suonano anche nella
   metà sotto un nero; due tocchi veloci nello stesso punto non annullano più (due dita sì); il dito
   non scrive gli appunti, sposta la scrivania; un **archetto** fuori dall'angolo in basso a destra

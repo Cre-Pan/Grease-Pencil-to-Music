@@ -1507,5 +1507,21 @@
  "un valore a caso a ogni passo, collegalo ai pallini grigi",
  "un valore a caso a ogni passo",
  "suona le note che gli arrivano",
- "suona queste note"
+ "suona queste note",
+ "Animazioni",
+ "Appunti",
+ "Cavi della scrivania",
+ "Cornice: trascina un riquadro sulla scrivania per una cornice nuova (Ctrl+J: attorno ai nodi scelti)",
+ "Da lontano gli slider sono bloccati: avvicinati per muoverli",
+ "Fluide",
+ "La scrivania si aggiorna mentre cambi. I cavi restano dello stesso spessore a ogni zoom. Il colore di ogni traccia si sceglie sulla traccia.",
+ "Larghezza dei nodi",
+ "Niente",
+ "Riattiva",
+ "Ridotte",
+ "Scrivi",
+ "Scrivi qui… (Markdown: # titolo, **grassetto**, - elenco, - [ ] da fare)",
+ "Squeeze tenuto: Tab dopo",
+ "Visualizzatori",
+ "un foglietto in Markdown"
 ]

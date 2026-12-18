@@ -773,7 +773,7 @@ test("Round 10: Ingresso MIDI plays and records into the tracks it is wired to",
 test("Round 10: Immagine from Aggiungi, one undo step takes it away", async ({ page }) => {
   const errors = await openApp(page, true);
   await page.click("#crumbAdd");
-  await page.locator(".ctx-menu .menu-item").filter({ hasText: /^(Organizza|Organize)/ }).first().hover();
+  await page.locator(".ctx-menu .menu-item").filter({ hasText: /^(Ingressi|Inputs?)/ }).first().hover();
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
   const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.locator(".ctx-menu .menu-item").filter({ hasText: /^(Picture|Immagine)/ }).last().click()]);
   await fc.setFiles({ name: "schizzo.png", mimeType: "image/png", buffer: png });
@@ -981,11 +981,17 @@ test("Apple Pencil in the app: double tap swaps the tool, held squeeze opens the
   await P("release");
   await expect(page.locator(".tab-pie")).toHaveCount(0);
   expect(await page.evaluate(() => ui.view)).toBe("midi");
-  // nothing aimed: it stays open for a tap
+  // nothing aimed: letting go closes it, nothing done (Ale, round 13)
   await P("pie", null, null);
-  await P("release");
   await expect(page.locator(".tab-pie .pie-item").first()).toBeVisible();
-  await page.locator('.tab-pie .pie-item[data-dir="s"]').click();
+  await P("release");
+  await expect(page.locator(".tab-pie .pie-item")).toHaveCount(0);
+  expect(await page.evaluate(() => ui.view)).toBe("midi");
+  // the squeeze cancelled by the system: the pie goes too
+  await P("pie", null, null);
+  await P("cancel");
+  await expect(page.locator(".tab-pie .pie-item")).toHaveCount(0);
+  await page.click("#crumbDesk");
   await expect.poll(() => page.evaluate(() => ui.view)).toBe("desk");
   // triple tap: Shift+A, the Add menu
   await P("add", 400, 300);

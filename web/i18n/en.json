@@ -1494,5 +1494,20 @@
  "Movimento": "Motion",
  "Colori": "Colours",
  "Una traccia": "One track",
- "Più tracce": "Several tracks"
+ "Più tracce": "Several tracks",
+ "Animazioni": "Animations",
+ "Appunti": "Notes",
+ "Cavi della scrivania": "Desk wires",
+ "Cornice: trascina un riquadro sulla scrivania per una cornice nuova (Ctrl+J: attorno ai nodi scelti)": "Frame: drag a box on the desk for a new frame (Ctrl+J: around the chosen nodes)",
+ "Da lontano gli slider sono bloccati: avvicinati per muoverli": "From far away the sliders are locked: zoom in to move them",
+ "Fluide": "Smooth",
+ "La scrivania si aggiorna mentre cambi. I cavi restano dello stesso spessore a ogni zoom. Il colore di ogni traccia si sceglie sulla traccia.": "The desk updates as you change things. Wires keep the same thickness at any zoom. Each track’s colour is chosen on the track.",
+ "Larghezza dei nodi": "Node width",
+ "Riattiva": "Unmute",
+ "Ridotte": "Reduced",
+ "Scrivi": "Write",
+ "Scrivi qui… (Markdown: # titolo, **grassetto**, - elenco, - [ ] da fare)": "Write here… (Markdown: # title, **bold**, - list, - [ ] to do)",
+ "Squeeze tenuto: Tab dopo": "Squeeze held: Tab after",
+ "Visualizzatori": "Visualizers",
+ "un foglietto in Markdown": "a sticky note in Markdown"
 }

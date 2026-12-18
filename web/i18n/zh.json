@@ -1494,5 +1494,20 @@
  "Movimento": "动态",
  "Colori": "颜色",
  "Una traccia": "单条轨道",
- "Più tracce": "多条轨道"
+ "Più tracce": "多条轨道",
+ "Animazioni": "动画",
+ "Appunti": "笔记",
+ "Cavi della scrivania": "桌面连线",
+ "Cornice: trascina un riquadro sulla scrivania per una cornice nuova (Ctrl+J: attorno ai nodi scelti)": "框架：在桌面上拖出一个方框来新建框架（Ctrl+J：围住所选节点）",
+ "Da lontano gli slider sono bloccati: avvicinati per muoverli": "远看时滑块已锁定：放大后才能移动",
+ "Fluide": "流畅",
+ "La scrivania si aggiorna mentre cambi. I cavi restano dello stesso spessore a ogni zoom. Il colore di ogni traccia si sceglie sulla traccia.": "修改时桌面会即时更新。连线在任何缩放下粗细不变。每条音轨的颜色在音轨上选择。",
+ "Larghezza dei nodi": "节点宽度",
+ "Riattiva": "取消静音",
+ "Ridotte": "减少",
+ "Scrivi": "书写",
+ "Scrivi qui… (Markdown: # titolo, **grassetto**, - elenco, - [ ] da fare)": "在此书写…（Markdown：# 标题，**粗体**，- 列表，- [ ] 待办）",
+ "Squeeze tenuto: Tab dopo": "按住挤压：多久后打开 Tab",
+ "Visualizzatori": "可视化",
+ "un foglietto in Markdown": "一张 Markdown 便签"
 }

@@ -1494,5 +1494,20 @@
  "Movimento": "Mouvement",
  "Colori": "Couleurs",
  "Una traccia": "Une piste",
- "Più tracce": "Plusieurs pistes"
+ "Più tracce": "Plusieurs pistes",
+ "Animazioni": "Animations",
+ "Appunti": "Notes",
+ "Cavi della scrivania": "Câbles du bureau",
+ "Cornice: trascina un riquadro sulla scrivania per una cornice nuova (Ctrl+J: attorno ai nodi scelti)": "Cadre : faites glisser un rectangle sur le bureau pour un nouveau cadre (Ctrl+J : autour des nœuds choisis)",
+ "Da lontano gli slider sono bloccati: avvicinati per muoverli": "De loin les curseurs sont bloqués : rapprochez-vous pour les bouger",
+ "Fluide": "Fluides",
+ "La scrivania si aggiorna mentre cambi. I cavi restano dello stesso spessore a ogni zoom. Il colore di ogni traccia si sceglie sulla traccia.": "Le bureau se met à jour pendant que vous modifiez. Les câbles gardent la même épaisseur à tout zoom. La couleur de chaque piste se choisit sur la piste.",
+ "Larghezza dei nodi": "Largeur des nœuds",
+ "Riattiva": "Réactiver",
+ "Ridotte": "Réduites",
+ "Scrivi": "Écrire",
+ "Scrivi qui… (Markdown: # titolo, **grassetto**, - elenco, - [ ] da fare)": "Écrivez ici… (Markdown : # titre, **gras**, - liste, - [ ] à faire)",
+ "Squeeze tenuto: Tab dopo": "Pression maintenue : Tab après",
+ "Visualizzatori": "Visualiseurs",
+ "un foglietto in Markdown": "une note en Markdown"
 }

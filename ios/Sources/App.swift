@@ -42,6 +42,25 @@ final class FullScreenWebView: WKWebView {
         insets.bottom = 0
         return insets
     }
+    /// No system editing gestures on the page: a three-finger tap would bring up the Cut / Copy /
+    /// Paste / Undo / Redo bar and three-finger swipes would undo and redo text, over the app's own
+    /// three-finger gestures (the timelines' scale, the Tab pie).
+    override var editingInteractionConfiguration: UIEditingInteractionConfiguration { .none }
+}
+
+/// WebKit's content view is the first responder that UIKit asks for its editing gestures, and it
+/// answers .default (the three-finger bar). It is a private class, so its answer is replaced at run
+/// time with the one above. If WebKit ever renames it, nothing happens and the bar comes back.
+enum EditingGestures {
+    static func turnOff() {
+        let none: @convention(block) (AnyObject) -> Int = { _ in UIEditingInteractionConfiguration.none.rawValue }
+        let sel = #selector(getter: UIResponder.editingInteractionConfiguration)
+        for name in ["WKContentView", "WKApplicationStateTrackingView"] {
+            guard let cls = NSClassFromString(name),
+                  let method = class_getInstanceMethod(UIResponder.self, sel) else { continue }
+            class_replaceMethod(cls, sel, imp_implementationWithBlock(none), method_getTypeEncoding(method))
+        }
+    }
 }
 
 /// Serves the bundled web app (the "app" folder, a copy of docs/app) at app://local/.
@@ -132,6 +151,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
     private let midi = MidiBridge()
 
     override var prefersStatusBarHidden: Bool { true }
+    override var editingInteractionConfiguration: UIEditingInteractionConfiguration { .none }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
     override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { .all }
 
@@ -144,9 +164,11 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
         content.add(self, name: "gripRect")
         content.add(self, name: "save")
         content.add(self, name: "midi")
+        content.add(self, name: "pencil")
         content.addUserScript(WKUserScript(source: MidiBridge.shim, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController = content
 
+        EditingGestures.turnOff()
         web = FullScreenWebView(frame: .zero, configuration: config)
         web.uiDelegate = self
         web.navigationDelegate = self
@@ -218,6 +240,11 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
             grip.frame = r[2] > 0 ? CGRect(x: r[0], y: r[1], width: r[2], height: r[3]).insetBy(dx: -8, dy: -8) : .zero
         case "midi":
             midi.start()
+        case "pencil":
+            // Preferenze › Pennello e Pencil: how long a squeeze is held before the Tab pie opens
+            if let body = message.body as? [String: Any], let hold = body["squeezeHold"] as? Double, hold.isFinite {
+                UserDefaults.standard.set(min(1, max(0.2, hold)), forKey: Self.squeezeHoldKey)
+            }
         case "save":
             guard let body = message.body as? [String: Any], let name = body["name"] as? String,
                   let b64 = body["data"] as? String, let data = Data(base64Encoded: b64) else { return }
@@ -232,13 +259,18 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
     }
 
     // MARK: Apple Pencil
-    // Squeeze (Pro): a quick one plays or pauses; held, the Tab pie opens under the Pencil with a
-    // buzz in the Pencil, the hovering Pencil aims and letting go picks.
+    // Squeeze (Pro): a quick one plays or pauses; held (0.42 s, or as Preferenze › Pennello e Pencil
+    // says), the Tab pie opens under the Pencil with a buzz in the Pencil, the hovering Pencil aims
+    // and letting go picks; let go with nothing aimed, the pie closes (the page decides).
     // Double tap (2nd gen, Pro): the tool, as Settings › Apple Pencil says (eraser, or the tool before).
     // Triple tap: Shift+A, the Add menu of the desk under the Pencil.
     // The page answers through window.__gp2mPencil; a page from before it falls back to __gp2mGrip.
 
-    private static let squeezeHold: TimeInterval = 0.42
+    private static let squeezeHoldKey = "squeezeHold"
+    private static var squeezeHold: TimeInterval {
+        let v = UserDefaults.standard.double(forKey: squeezeHoldKey)
+        return v > 0 ? v : 0.42
+    }
     private static let tapWindow: TimeInterval = 0.45
     private var squeezeTimer: Timer?
     private var squeezeLong = false
@@ -323,6 +355,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
             squeezeLong = false
         case .cancelled:
             squeezeTimer?.invalidate()
+            if squeezeLong { pencil("cancel && window.__gp2mPencil.cancel()") }
             squeezeLong = false
         @unknown default:
             break
