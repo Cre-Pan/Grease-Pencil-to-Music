@@ -1584,5 +1584,20 @@
  "satura",
  "1/8 terzina",
  "Su",
- "suona le note che gli arrivano"
+ "suona le note che gli arrivano",
+ "Animazioni",
+ "Appunti",
+ "Cavi della scrivania",
+ "Cornice: trascina un riquadro sulla scrivania per una cornice nuova (Ctrl+J: attorno ai nodi scelti)",
+ "Da lontano gli slider sono bloccati: avvicinati per muoverli",
+ "Fluide",
+ "La scrivania si aggiorna mentre cambi. I cavi restano dello stesso spessore a ogni zoom. Il colore di ogni traccia si sceglie sulla traccia.",
+ "Larghezza dei nodi",
+ "Riattiva",
+ "Ridotte",
+ "Scrivi",
+ "Scrivi qui… (Markdown: # titolo, **grassetto**, - elenco, - [ ] da fare)",
+ "Squeeze tenuto: Tab dopo",
+ "Visualizzatori",
+ "un foglietto in Markdown"
 ]

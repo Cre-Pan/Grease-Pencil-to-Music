@@ -1518,5 +1518,20 @@
  "lo strumento e il colore di un livello": "инструмент и цвет слоя",
  "capovolge un valore (un Oscillatore al contrario)": "переворачивает значение (Осциллятор наоборот)",
  "lo stesso valore più tardi o più in alto": "то же значение позже или выше",
- "il video della sabbia": "видео песка"
+ "il video della sabbia": "видео песка",
+ "Animazioni": "Анимация",
+ "Appunti": "Заметки",
+ "Cavi della scrivania": "Провода стола",
+ "Cornice: trascina un riquadro sulla scrivania per una cornice nuova (Ctrl+J: attorno ai nodi scelti)": "Рамка: проведите прямоугольник на столе, чтобы создать рамку (Ctrl+J: вокруг выбранных узлов)",
+ "Da lontano gli slider sono bloccati: avvicinati per muoverli": "Издалека ползунки заблокированы: приблизьтесь, чтобы их двигать",
+ "Fluide": "Плавные",
+ "La scrivania si aggiorna mentre cambi. I cavi restano dello stesso spessore a ogni zoom. Il colore di ogni traccia si sceglie sulla traccia.": "Стол обновляется, пока вы меняете настройки. Провода одной толщины при любом масштабе. Цвет каждой дорожки выбирается на самой дорожке.",
+ "Larghezza dei nodi": "Ширина узлов",
+ "Riattiva": "Включить звук",
+ "Ridotte": "Меньше",
+ "Scrivi": "Писать",
+ "Scrivi qui… (Markdown: # titolo, **grassetto**, - elenco, - [ ] da fare)": "Пишите здесь… (Markdown: # заголовок, **жирный**, - список, - [ ] задача)",
+ "Squeeze tenuto: Tab dopo": "Удержание сжатия: Tab через",
+ "Visualizzatori": "Визуализаторы",
+ "un foglietto in Markdown": "заметка в Markdown"
 }
