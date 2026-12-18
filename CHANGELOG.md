@@ -11,6 +11,11 @@ Allineata all'add-on 0.2.0.
   Chladni del nodo Sabbia, grande come la scrivania). Ascolta quello che esce dagli altoparlanti, con i
   colori delle tracce sotto una grana forte; **Intensità** dice quanto si muove. Fermo con Animazioni ›
   Nessuna o Riduci movimento.
+- **Nodo Sfondo** (Aggiungi › Visualizzatori): lo sfondo animato con tutto da regolare: stile, Intensità,
+  Sensibilità, Dimensione, Velocità, Grana (tutti automatizzabili), colori delle tracce o scelti, fondo
+  (come il tema, carta, bianco, nero o un colore). Con dei cavi si muove solo con le tracce collegate,
+  senza ascolta gli altoparlanti. **Effetti:** Pixel, Dithering (Bayer o a rumore, con il fondo e i
+  colori scelti come tavolozza), Rumore, Sfocatura a grana. Le regolazioni principali anche in Preferenze.
 - **Stile Giocoso:** in **Preferenze › Interfaccia › Stile** accanto a *Vetro* c'è *Giocoso*, un'interfaccia
   piatta e sperimentale alla Fortunato Depero: carta con una grana forte e nuvole leggere di colore,
   tasti pieni a supercerchio (ogni isola con i colori della tavolozza, il tasto scelto in inchiostro),

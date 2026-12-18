@@ -1567,5 +1567,19 @@
  "Nebbia": "Mist",
  "Fluido": "Fluid",
  "Intensità": "Intensity",
- "Lo sfondo ascolta quello che esce dagli altoparlanti: bassi, medi, alti e colpi lo muovono, con i colori delle tracce sotto una grana forte. Nebbia: nuvole morbide; Fluido: inchiostro nell'acqua; Sabbia: la piastra di Chladni grande come la scrivania.": "The background listens to what comes out of the speakers: lows, mids, highs and hits move it, in the colours of the tracks under a strong grain. Mist: soft clouds; Fluid: ink in water; Sand: the Chladni plate as big as the desk."
+ "Come il tema": "Like the theme",
+ "Bayer": "Bayer",
+ "Rumore": "Noise",
+ "Grana": "Grain",
+ "Fondo": "Ground",
+ "Un colore…": "A colour…",
+ "Scelti": "Chosen",
+ "Pixel": "Pixel",
+ "Dithering": "Dithering",
+ "Forza del dithering": "Dithering strength",
+ "Sfocatura a grana": "Grain blur",
+ "la musica dietro la scrivania: nebbia, fluido, sabbia": "the music behind the desk: mist, fluid, sand",
+ "Si muove con quello che entra; i colori del dithering sono il fondo e i colori qui sopra.": "It moves with what comes in; the dithering colours are the ground and the colours above.",
+ "Senza cavi ascolta gli altoparlanti. Collega delle tracce per farlo muovere solo con loro.": "With no wires it listens to the speakers. Connect tracks to make it move with them only.",
+ "Lo sfondo ascolta quello che esce dagli altoparlanti: bassi, medi, alti e colpi lo muovono, con i colori delle tracce sotto una grana forte. Nebbia: nuvole morbide; Fluido: inchiostro nell'acqua; Sabbia: la piastra di Chladni grande come la scrivania. Con un nodo Sfondo (Aggiungi › Visualizzatori) scegli anche colori, fondo, effetti e quali tracce lo muovono.": "The background listens to what comes out of the speakers: lows, mids, highs and hits move it, in the colours of the tracks under a strong grain. Mist: soft clouds; Fluid: ink in water; Sand: the Chladni plate as big as the desk. With a Background node (Add › Visualizers) you also choose colours, ground, effects and which tracks move it."
 }

@@ -1567,5 +1567,19 @@
  "Nebbia": "薄雾",
  "Fluido": "流体",
  "Intensità": "强度",
- "Lo sfondo ascolta quello che esce dagli altoparlanti: bassi, medi, alti e colpi lo muovono, con i colori delle tracce sotto una grana forte. Nebbia: nuvole morbide; Fluido: inchiostro nell'acqua; Sabbia: la piastra di Chladni grande come la scrivania.": "背景会聆听扬声器发出的声音：低音、中音、高音和鼓点让它动起来，以轨道的颜色呈现，覆盖强烈的颗粒。薄雾：柔和的云；流体：水中的墨；沙：与桌面一样大的克拉尼板。"
+ "Come il tema": "跟随主题",
+ "Bayer": "Bayer",
+ "Rumore": "噪点",
+ "Grana": "颗粒",
+ "Fondo": "底色",
+ "Un colore…": "一种颜色…",
+ "Scelti": "自选",
+ "Pixel": "像素",
+ "Dithering": "抖动",
+ "Forza del dithering": "抖动强度",
+ "Sfocatura a grana": "颗粒模糊",
+ "la musica dietro la scrivania: nebbia, fluido, sabbia": "桌面背后的音乐：薄雾、流体、沙",
+ "Si muove con quello che entra; i colori del dithering sono il fondo e i colori qui sopra.": "随输入而动；抖动颜色为底色和上面的颜色。",
+ "Senza cavi ascolta gli altoparlanti. Collega delle tracce per farlo muovere solo con loro.": "没有连线时它聆听扬声器。连接轨道，让它只随这些轨道而动。",
+ "Lo sfondo ascolta quello che esce dagli altoparlanti: bassi, medi, alti e colpi lo muovono, con i colori delle tracce sotto una grana forte. Nebbia: nuvole morbide; Fluido: inchiostro nell'acqua; Sabbia: la piastra di Chladni grande come la scrivania. Con un nodo Sfondo (Aggiungi › Visualizzatori) scegli anche colori, fondo, effetti e quali tracce lo muovono.": "背景会聆听扬声器发出的声音：低音、中音、高音和鼓点让它动起来，以轨道的颜色呈现，覆盖强烈的颗粒。薄雾：柔和的云；流体：水中的墨；沙：与桌面一样大的克拉尼板。 使用背景节点（添加 › 可视化）还可选择颜色、底色、效果以及驱动它的轨道。"
 }

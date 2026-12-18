@@ -45,7 +45,7 @@ test("animated desk background: Nebbia, Fluido, Sabbia, kept after reload", asyn
     await page.waitForTimeout(400);
     const vis = await page.evaluate(() => ({ gl: !$("#deskViz").hidden, sand: !$("#deskVizSand").hidden, on: $("#viewDesk").classList.contains("viz-on") }));
     expect(vis.on).toBe(true);
-    expect(kind === "sand" ? vis.sand : vis.gl || ui.bgViz === "sand").toBe(true);  // without WebGL 2 it falls back to the sand
+    expect(vis.gl || vis.sand).toBe(true);  // WebGL 2 draws all three (with effects); without it, only the sand, on its own canvas
   }
   await page.evaluate(() => { ui.style = "depero"; ui.palette = "notturno"; ui.bgViz = "fog"; ui.bgVizAmt = 0.3; save(); });
   await page.reload();
@@ -55,5 +55,23 @@ test("animated desk background: Nebbia, Fluido, Sabbia, kept after reload", asyn
   await page.evaluate(() => { ui.bgViz = "off"; bgvWake(); });
   await page.waitForTimeout(200);
   expect(await page.evaluate(() => $("#deskViz").hidden && $("#deskVizSand").hidden)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+/* The Sfondo node: it takes over the background, with its own look and effects, and keeps its wires to sound. */
+test("Sfondo node: drives the background, settings and effects", async ({ page }) => {
+  const errors = await openApp(page, true);
+  await page.evaluate(() => {
+    const d = desk(); d.extra.push({ id: "bgt", kind: "bg", set: { style: "fog", pix: 8, dither: "bayer", noise: 0.3, cols: "custom", col_a: "red", col_b: "navy" } });
+    d.nodes.bgt = { x: 6000, y: 6000 }; ui.bgViz = "off"; changed(); renderDesk();
+  });
+  await page.waitForTimeout(400);
+  const got = await page.evaluate(() => { const c = bgvConfig(); return { node: c.node && c.node.id, style: c.style, pix: c.fx.pix, mode: c.fx.mode, shown: !$("#deskViz").hidden || !$("#deskVizSand").hidden, cols: bgvPalette(c).length }; });
+  expect(got).toEqual({ node: "bgt", style: "fog", pix: 8, mode: 1, shown: true, cols: 3 });  // two chosen, a third added (at least three)
+  await expect(page.locator('.dnode[data-id="bgt"] .dn-select').first()).toBeAttached();
+  // muted: back to Preferenze (off)
+  await page.evaluate(() => { deskPos("bgt").m = true; renderDesk(); });
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => bgvConfig().node)).toBe(null);
   expect(errors).toEqual([]);
 });
