@@ -1710,5 +1710,9 @@
  "a pochi colori scelti, o a texture, con un retino Bayer o a caso": "в несколько выбранных цветов или текстур, растр Байера или случайный",
  "a blocchi, come un vecchio schermo": "блоками, как старый экран",
  "grana sopra l'immagine, grigia o a colori": "зерно поверх изображения, серое или цветное",
- "sfoca a grana fine, come un vetro smerigliato": "мелкозернистое размытие, как матовое стекло"
+ "sfoca a grana fine, come un vetro smerigliato": "мелкозернистое размытие, как матовое стекло",
+ "l'immagine che arriva qui è lo sfondo della scrivania": "изображение, пришедшее сюда, становится фоном стола",
+ "nuvole morbide di colore, una per registro": "мягкие цветные облака, по одному на регистр",
+ "inchiostro nell'acqua: ogni colpo una goccia": "чернила в воде: каждый удар — капля",
+ "Collega Nebbia, Fluido, Sabbia o un'immagine a Immagine: sarà lo sfondo della scrivania.": "Подключите Туман, Жидкость, Песок или картинку к «Изображение»: это станет фоном стола."
 }

@@ -1710,5 +1710,9 @@
  "a pochi colori scelti, o a texture, con un retino Bayer o a caso": "en quelques couleurs choisies ou textures, trame Bayer ou aléatoire",
  "a blocchi, come un vecchio schermo": "en blocs, comme un vieil écran",
  "grana sopra l'immagine, grigia o a colori": "du grain sur l'image, gris ou en couleur",
- "sfoca a grana fine, come un vetro smerigliato": "un flou à grain fin, comme du verre dépoli"
+ "sfoca a grana fine, come un vetro smerigliato": "un flou à grain fin, comme du verre dépoli",
+ "l'immagine che arriva qui è lo sfondo della scrivania": "l'image qui arrive ici devient le fond du bureau",
+ "nuvole morbide di colore, una per registro": "des nuages doux de couleur, un par registre",
+ "inchiostro nell'acqua: ogni colpo una goccia": "de l'encre dans l'eau : chaque coup, une goutte",
+ "Collega Nebbia, Fluido, Sabbia o un'immagine a Immagine: sarà lo sfondo della scrivania.": "Branchez Brume, Fluide, Sable ou une image sur Image : ce sera le fond du bureau."
 }
