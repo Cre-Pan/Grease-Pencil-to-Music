@@ -721,6 +721,105 @@ def dj_filter(buffer, sample_rate, kind="LOWPASS", cutoff=1.0, resonance=0.0, mi
     return out.astype(np.float32)
 
 
+# --- Dinamica e Stereo: EQ, Compressore, Stereo (the web app's LayerFX eq / compressor / stereo)
+
+EQ_LOW_HZ = 200.0
+EQ_HIGH_HZ = 5000.0
+EQ_MID_Q = 0.9
+
+
+def eq_coefficients(kind, rate, hz, q, db):
+    """``(b0, b1, b2, a1, a2)`` of a shelf or a peak of the Audio EQ Cookbook (R.
+    Bristow-Johnson), normalised by a0: LOWSHELF / HIGHSHELF (slope 1) or PEAKING."""
+    w0 = 2.0 * np.pi * min(max(hz, 1.0), 0.49 * rate) / rate
+    cos, sin, a = np.cos(w0), np.sin(w0), 10.0 ** (db / 40.0)
+    if kind == "PEAKING":
+        alpha = sin / (2.0 * q)
+        b = (1 + alpha * a, -2 * cos, 1 - alpha * a)
+        den = (1 + alpha / a, -2 * cos, 1 - alpha / a)
+    else:
+        sq = 2.0 * np.sqrt(a) * (sin / 2.0 * np.sqrt(2.0))
+        if kind == "LOWSHELF":
+            b = (a * ((a + 1) - (a - 1) * cos + sq), 2 * a * ((a - 1) - (a + 1) * cos),
+                 a * ((a + 1) - (a - 1) * cos - sq))
+            den = ((a + 1) + (a - 1) * cos + sq, -2 * ((a - 1) + (a + 1) * cos),
+                   (a + 1) + (a - 1) * cos - sq)
+        else:
+            b = (a * ((a + 1) + (a - 1) * cos + sq), -2 * a * ((a - 1) + (a + 1) * cos),
+                 a * ((a + 1) + (a - 1) * cos - sq))
+            den = ((a + 1) - (a - 1) * cos + sq, 2 * ((a - 1) - (a + 1) * cos),
+                   (a + 1) - (a - 1) * cos - sq)
+    return (b[0] / den[0], b[1] / den[0], b[2] / den[0], den[1] / den[0], den[2] / den[0])
+
+
+def eq(buffer, sample_rate, low=0.0, mid=0.0, high=0.0, mid_hz=1000.0):
+    """Three bands in dB: a low shelf at 200 Hz, a peak at ``mid_hz`` and a high shelf at
+    5 kHz. The biquads' own (causal) response, applied in one FFT: the same sound as the
+    web app, which runs them sample by sample. Same length as ``buffer``."""
+    bands = [(k, hz, float(db)) for k, hz, db in (("LOWSHELF", EQ_LOW_HZ, low),
+                                                 ("PEAKING", mid_hz, mid),
+                                                 ("HIGHSHELF", EQ_HIGH_HZ, high))
+             if abs(float(db)) > 0.01]
+    x = np.asarray(buffer)
+    if not bands or len(x) == 0:
+        return buffer
+    n = len(x)
+    size = _fast_size(n + int(0.25 * sample_rate))
+    spectrum = np.fft.rfft(np.ascontiguousarray(np.asarray(x, dtype=np.float64).T), size, axis=-1)
+    z1 = np.exp(-2j * np.pi * np.fft.rfftfreq(size, 1.0 / sample_rate) / sample_rate)
+    z2 = z1 * z1
+    for kind, hz, db in bands:
+        b0, b1, b2, a1, a2 = eq_coefficients(kind, sample_rate, float(hz), EQ_MID_Q, db)
+        spectrum *= ((b0 + b1 * z1 + b2 * z2) / (1.0 + a1 * z1 + a2 * z2))[None, :]
+    return np.fft.irfft(spectrum, size, axis=-1)[:, :n].T.astype(np.float32)
+
+
+COMP_KNEE_DB = 6.0
+
+
+def compressor(buffer, sample_rate, threshold_db=-18.0, ratio=4.0, attack_ms=10.0,
+               release_ms=150.0, mix=1.0):
+    """The Compressore of a layer: :func:`compress_gain` with its settings, then a make-up
+    gain for half of what it takes at the threshold; ``mix`` below 1 is parallel
+    compression."""
+    x = np.asarray(buffer)
+    mix = float(mix)
+    if mix <= 0.0 or ratio <= 1.0 or len(x) == 0:
+        return buffer
+    gain = compress_gain(x, sample_rate, threshold_db, ratio, COMP_KNEE_DB,
+                         attack_ms / 1000.0, release_ms / 1000.0)
+    makeup = 10.0 ** (-threshold_db * (1.0 - 1.0 / ratio) * 0.5 / 20.0)
+    k = 1.0 - mix + mix * gain * makeup
+    return (x * k[:, None]).astype(np.float32)
+
+
+def stereo(buffer, sample_rate, width=1.0, pan=0.0, bpm=120.0, pan_beats=2.0):
+    """Larghezza (mid/side: 0 mono, 1 as it is, 2 twice as wide) and Autopan (from one side
+    to the other and back every ``pan_beats``, equal power)."""
+    x = np.asarray(buffer)
+    width = min(max(float(width), 0.0), 2.0)
+    pan = min(max(float(pan), 0.0), 1.0)
+    if (abs(width - 1.0) < 1e-3 and pan <= 0.0) or len(x) == 0:
+        return buffer
+    mid = (x[:, 0] + x[:, 1]) * 0.5
+    side = (x[:, 0] - x[:, 1]) * 0.5 * width
+    left, right = mid + side, mid - side
+    if pan > 0.0:
+        beat = 60.0 / bpm if bpm > 0 else 0.5
+        period = max(float(pan_beats), 1.0 / 16.0) * beat * sample_rate
+        angle = (pan * np.sin(2.0 * np.pi * np.arange(len(x)) / period) + 1.0) * np.pi / 4.0
+        left = left * np.cos(angle) * np.sqrt(2.0)
+        right = right * np.sin(angle) * np.sqrt(2.0)
+    return np.stack((left, right), axis=1).astype(np.float32)
+
+
+def _plain(value, default):
+    """A number for the effects that take no curves (an Automation: its loudest value)."""
+    if isinstance(value, Automation):
+        return float(peak(value))
+    return default if value is None else float(value)
+
+
 def apply_chain(buffer, sample_rate, settings, bpm, room="HALL", offset=0.0):
     """``settings``: object with delay_mix, delay_beats, delay_feedback,
     reverb_mix, reverb_size and lofi attributes (and optionally the performance
@@ -735,6 +834,12 @@ def apply_chain(buffer, sample_rate, settings, bpm, room="HALL", offset=0.0):
     out = apply_performance(buffer, sample_rate, settings, bpm, offset)
     out = color_fx.apply(out, sample_rate, settings, offset)
     out = lofi(out, sample_rate, settings.lofi, offset=offset)
+    get = lambda name, default: _plain(getattr(settings, name, default), default)  # noqa: E731
+    out = eq(out, sample_rate, get("eq_low", 0.0), get("eq_mid", 0.0), get("eq_high", 0.0),
+             get("eq_mid_hz", 1000.0))
+    out = compressor(out, sample_rate, get("comp_threshold", -18.0), get("comp_ratio", 4.0),
+                     get("comp_attack", 10.0), get("comp_release", 150.0),
+                     get("comp_mix", 0.0))
     from . import grain_fx
     out = grain_fx.apply(out, sample_rate, settings, bpm, offset)  # Freeze, Grani
     beat = 60.0 / bpm if bpm > 0 else 0.5
@@ -742,6 +847,8 @@ def apply_chain(buffer, sample_rate, settings, bpm, room="HALL", offset=0.0):
     seconds = beats.mapped(lambda v: v * beat) if isinstance(beats, Automation) else beats * beat
     out = delay(out, sample_rate, seconds, settings.delay_feedback, settings.delay_mix,
                 offset=offset)
+    out = stereo(out, sample_rate, get("stereo_width", 1.0), get("stereo_pan", 0.0), bpm,
+                 get("stereo_pan_beats", 2.0))
     out = reverb(out, sample_rate, settings.reverb_mix, settings.reverb_size, room=room,
                  offset=offset)
     filter_mix = getattr(settings, "filter_mix", 0.0)

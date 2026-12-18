@@ -756,6 +756,32 @@ def draw_fx_gate(layout, s):
     sub.prop(s, "gate_beats")
 
 
+def draw_fx_stereo(layout, s):
+    col = _split(layout)
+    col.prop(s, "stereo_width", slider=True)
+    col.prop(s, "stereo_pan", slider=True)
+    sub = col.column()
+    sub.active = s.stereo_pan > 0
+    sub.prop(s, "stereo_pan_beats")
+
+
+def draw_fx_eq(layout, s):
+    col = _split(layout)
+    col.prop(s, "eq_low")
+    col.prop(s, "eq_mid")
+    col.prop(s, "eq_mid_hz")
+    col.prop(s, "eq_high")
+
+
+def draw_fx_comp(layout, s):
+    col = _split(layout)
+    col.prop(s, "comp_mix", text=AMOUNT, slider=True)
+    col.prop(s, "comp_threshold")
+    col.prop(s, "comp_ratio")
+    col.prop(s, "comp_attack")
+    col.prop(s, "comp_release")
+
+
 def draw_fx_perform(layout, _s):
     """The live pad: the performance effects keyed while the composition plays."""
     col = layout.column()
@@ -880,6 +906,10 @@ LAYER_PANELS = (
     ("fx_space", "Spazio", "fx", None, None, None),
     ("fx_echo", "Eco", "fx_space", draw_fx_echo, "use_echo", None),
     ("fx_reverb", "Riverbero", "fx_space", draw_fx_reverb, "use_reverb", None),
+    ("fx_stereo", "Stereo", "fx_space", draw_fx_stereo, "use_stereo", None),
+    ("fx_dynamics", "Dinamica", "fx", None, None, None),
+    ("fx_eq", "EQ", "fx_dynamics", draw_fx_eq, "use_eq", None),
+    ("fx_comp", "Compressore", "fx_dynamics", draw_fx_comp, "use_comp", None),
     ("fx_colour", "Colore", "fx", None, None, None),
     ("fx_lofi", "Lo-fi", "fx_colour", draw_fx_lofi, "use_lofi", None),
     ("fx_pitch", "Intonazione", "fx_colour", draw_fx_pitch, "use_pitch", None),

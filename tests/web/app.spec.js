@@ -343,7 +343,8 @@ test("Scrivania: effect nodes, signal colours, Rec writes volume moves into the 
   });
   expect(await page.evaluate(id => [...deskRoutes(null).values()].every(r => r.fx.join() === id), fx)).toBe(true);
   const colors = await page.evaluate(() => { const idx = deskIndex(); return { one: wireColor(idx, idx.links.find(l => l.to === "mixer")), mix: wireColor(idx, idx.links.find(l => l.from === "mixer")) }; });
-  expect(colors.one).not.toBe(colors.mix);
+  expect(colors.one).not.toBe(colors.mix);  // several tracks: the same green, darker
+  expect(await page.evaluate(() => flowColor(2) === shade(typeColor("audio"), darkMode ? 0.25 : 0.38))).toBe(true);
   expect(await page.locator(`.dnode[data-id="${fx}"] .num`).count()).toBeGreaterThan(1);
   expect(await page.evaluate(async () => (await collectParts(true)).every(p => p.buf && p.buf.length > 0))).toBe(true);
   // Rec while playing: a Mixer row volume moved is written along the loop
@@ -793,11 +794,12 @@ test("Round 10: on a phone the desk tools stay under the top bar and Inquadra av
   const r = await page.evaluate(() => {
     deskFit(deskNodes, true);
     const top = document.querySelector("#topLeft").getBoundingClientRect(), cap = document.querySelector("#deskCap").getBoundingClientRect();
-    const tools = cap.right, nodes = deskNodes.map(n => n.el.getBoundingClientRect());
-    return { gap: cap.top - top.bottom, left: Math.min(...nodes.map(b => b.left)) - tools };
+    const nodes = deskNodes.map(n => n.el.getBoundingClientRect());
+    // on a phone the tools are a row at the bottom left: no node under them
+    return { gap: cap.top - top.bottom, under: nodes.filter(b => b.left < cap.right && b.right > cap.left && b.bottom > cap.top && b.top < cap.bottom).length };
   });
   expect(r.gap).toBeGreaterThan(0);
-  expect(r.left).toBeGreaterThanOrEqual(0);
+  expect(r.under).toBe(0);
   expect(errors).toEqual([]);
 });
 

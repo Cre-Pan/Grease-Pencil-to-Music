@@ -197,6 +197,15 @@ def _layer_fx(settings, timing=None, curves=None):
         grain_spray=s.grain_spray,
         grain_feedback=s.grain_feedback,
     )
+    if getattr(s, "use_eq", False):
+        values.update(eq_low=s.eq_low, eq_mid=s.eq_mid, eq_high=s.eq_high, eq_mid_hz=s.eq_mid_hz)
+    if getattr(s, "use_comp", False):
+        values.update(comp_threshold=s.comp_threshold, comp_ratio=s.comp_ratio,
+                      comp_attack=s.comp_attack, comp_release=s.comp_release,
+                      comp_mix=s.comp_mix)
+    if getattr(s, "use_stereo", False):
+        values.update(stereo_width=s.stereo_width, stereo_pan=s.stereo_pan,
+                      stereo_pan_beats=s.stereo_pan_beats)
     values.update(animix.performance_values(s, timing, curves))
     values.update(animix.color_values(s, timing, curves))
     return mixer.LayerFx(**values)

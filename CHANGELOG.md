@@ -12,16 +12,80 @@ Allineata all'add-on 0.2.0.
   colori delle tracce sotto una grana forte; **Intensità** dice quanto si muove. Fermo con Animazioni ›
   Nessuna o Riduci movimento.
 - **Nodo Sfondo** (Aggiungi › Visualizzatori): lo sfondo animato con tutto da regolare: stile, Intensità,
-  Sensibilità, Dimensione, Velocità, Grana (tutti automatizzabili), colori delle tracce o scelti, fondo
-  (come il tema, carta, bianco, nero o un colore). Con dei cavi si muove solo con le tracce collegate,
-  senza ascolta gli altoparlanti. **Effetti:** Pixel, Dithering (Bayer o a rumore, con il fondo e i
-  colori scelti come tavolozza), Rumore, Sfocatura a grana. Le regolazioni principali anche in Preferenze.
+  Sensibilità, Dimensione, Velocità, Grana (tutti automatizzabili). In *Colori e texture* il Fondo e
+  quattro colori sono barre col codice, come negli altri visualizzatori: il colore del tema e delle tracce
+  finché non li scegli, o un colore collegato. Con dei cavi audio si muove solo con le tracce collegate,
+  senza ascolta gli altoparlanti. Ha un'uscita **Video** (rosa). Le regolazioni principali anche in Preferenze.
+- **Effetti immagine, un nodo ciascuno** (Aggiungi › Effetti immagine, o dal capo libero di un cavo rosa):
+  **Dithering** (retino Bayer o a caso, fino a quattro colori, e ogni colore può essere un'immagine o una
+  texture), **Pixel**, **Rumore** (grigio o a colori), **Sfocatura a grana**. Prendono qualunque
+  immagine (Immagine, Texture, Gradiente, il Video di un visualizzatore o dello Sfondo, un altro effetto)
+  e la mandano avanti; in fila dopo lo Sfondo sono quello che si vede sulla scrivania. Muto: lasciano
+  passare l'immagine com'è. Dimensioni in pixel di un'immagine alta 720, così l'anteprima è uguale alla scrivania.
 - **Stile Giocoso:** in **Preferenze › Interfaccia › Stile** accanto a *Vetro* c'è *Giocoso*, un'interfaccia
   piatta e sperimentale alla Fortunato Depero: carta con una grana forte e nuvole leggere di colore,
   tasti pieni a supercerchio (ogni isola con i colori della tavolozza, il tasto scelto in inchiostro),
   nodi con la testata a colore pieno, animazioni più elastiche, niente vetro. Cinque **tavolozze**
   (Bottega, Carosello, Balli plastici, Notturno, Tascabile), chiare e scure: tracce, strumenti, cavi e
   nodi prendono il colore più vicino della tavolozza, e i cavi di tipo diverso restano distinti.
+- **Motore: affidabilità, velocità, effetti nuovi:**
+  - **Voce più veloce:** quello che la Voce ha cantato resta sul dispositivo. Riaprire una
+    composizione con la Voce (o riavviare l'app) non la fa cantare di nuovo: il progetto di prova è
+    pronto in 4,5 s invece di 20.
+  - **App iPad più affidabile:** dopo una telefonata, Siri, una sveglia o le cuffie staccate l'audio
+    riparte da solo (prima restava muto fino alla chiusura dell'app); se iPadOS chiude la pagina per
+    memoria, l'app la riapre con la composizione com'era; con poca memoria le cache si riducono
+    invece di far chiudere l'app.
+  - **Effetti nuovi** (nel pannello Effetti e come nodi Effetto, anche nell'add-on): **EQ** a tre
+    bande (bassi, medi con frequenza, alti), **Compressore** (soglia, rapporto, attacco, rilascio,
+    quantità per la compressione parallela) nel nuovo gruppo *Dinamica*, e **Stereo** (larghezza e
+    autopan a tempo) in *Spazio*. Web app e add-on suonano uguale e il .json li porta in tutte e due
+    le direzioni.
+  - **Visualizzatore Fase:** il goniometro stereo dei mixer (Aggiungi › Uscite › Fase): mono, largo
+    o in controfase, con correlazione e larghezza.
+  - **Trama** (Aggiungi › Uscite): la musica come immagine stampata, dalle reference di Ale.
+    *Nebbia*: nuvole di colore per bassi, medi e alti sotto una grana forte, con una linea sottile
+    del volume; *Nastro*: un nastro spesso che vaga, più veloce quando il suono è forte, a pezzi di
+    colore; *Tessuto*: un intreccio, una striscia per passo del loop e una trama per registro.
+    Sfondo carta crema o nero, Grana regolabile.
+  - **Colori e texture** (Aggiungi › Colori e texture), su cavi rosa "immagine": **Colore** come in
+    Blender (quadrato, barra della tinta, Saturazione, Alpha, Luminosità, o qualsiasi colore),
+    **Gradiente** (Color Ramp: fino a 8 colori, Lineare/Radiale/Conica, Angolo, Scorri) e
+    **Texture** (Grana, Righe, Scacchi, Puntini, Tratteggio, Onde, Carta; Scala, Spessore, Angolo,
+    Movimento). Anche **Immagine** ha un'uscita. Ogni visualizzatore ha "Colori e texture": ogni suo
+    colore e il suo Sfondo prendono un colore, una sfumatura, una texture, un'immagine o un video;
+    gli ingressi Texture si sovrappongono con Fusione e Opacità. Ogni visualizzatore ha un'uscita
+    **Video**, verso Esporta o dentro un altro nodo. Ogni numero è animabile (Rec o un Oscillatore).
+  - **Generatori** (Aggiungi › Generatori): suoni che nessuno suona, per il cinema e il sound
+    design, in loop con il brano: **Onda** (un'onda all'infinito, da sinusoide a quadra, senza
+    click dove il loop ricomincia), **Woosh**, **Salita**, **Pale** (ventilatore, elicottero),
+    **Ronzio** (corrente, neon) e **Vento**. Ogni numero si registra o si collega a un Oscillatore.
+  - **Progressione** (Aggiungi › Note): accordi che seguono le note che entrano (una nota tenuta o
+    una sequenza disegnata o registrata in una Traccia), nella scala del brano; senza note suona un
+    giro (Pop, Canone, Jazz, Blues, Minore, Andalusa, Pedale). Triadi, settime o none vicine tra
+    loro come le suona un pianista, col basso, tenute o a ritmo. Aggiunta da sola crea la Traccia
+    *Accordi* che la suona; davanti a un Arpeggiatore diventa un arpeggio.
+- **Colori per tipo di dato:** un colore ora è un tipo di dato (Audio, Note, Strumento, Valori,
+  Video e immagini). Un cavo ha il colore di quello che porta, un nodo quello di ciò che produce
+  (Traccia e Beat sono Note, Mixer, Effetti e Speaker sono Audio, Esporta è neutro); il colore della
+  traccia resta come pallino nel titolo. L'audio di più tracce non è più rosso ma dello stesso
+  verde, più scuro. In **Preferenze › Interfaccia** c'è la **Tavolozza** (Sistema, Ocra, Corallo, Girasole,
+  Crepuscolo) e un colore a mano per ogni tipo.
+- **iPhone, interfaccia compatta:** sul telefono (in orizzontale e in verticale) le isole si
+  riducono a icone che aprono il resto. **File** sta nel menu ☰; un tocco sulla posizione (1.1)
+  mostra tempo e battute, tenendola premuta scegli battute o secondi; gli strumenti in basso a
+  sinistra si raccolgono in quello scelto: un tocco li mostra tutti, tenerlo premuto apre le sue
+  impostazioni. Sulla Scrivania il percorso sta al centro in alto e *Inquadra* in alto a destra.
+- **Logo = libreria:** il logo in alto a sinistra torna alla libreria (l'icona dei progetti non
+  c'è più); le informazioni sull'app si aprono toccando il logo dentro la libreria.
+- **Now Playing:** nel Centro di controllo e sulla schermata di blocco compaiono il nome del
+  progetto e la sua copertina (o l'icona dell'app) invece dell'indirizzo del sito, con Play e Pausa.
+- **Nodi:** il cavo dello **Strumento** è arancio come il suo tipo di dato, non più del colore dello
+  strumento (che resta nel pallino); i cavi video sono rosa come Immagine. Più spazio tra le sezioni
+  dei nodi; *Ripeti nota* ha una sezione sua sotto i livelli. Un progetto nuovo con tante tracce le
+  mette su due colonne, senza nodi sovrapposti. L'icona **Cornice** è un quadrato intero con la riga
+  del titolo, e nell'esportazione dei nodi la Cornice si vede (fondo e bordo).
+
 - **Interfaccia, passata di coerenza:** i menu **File** e **Menu** sono ora come tutti gli altri
   menu dell'app: niente righe tra le voci, un'icona davanti alle azioni principali (Progetti, Nuova,
   Apri, Salva, Importa/Esporta MIDI, Importa immagine, Preferenze, Aiuto), le altre allineate col

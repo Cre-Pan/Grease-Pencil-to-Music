@@ -5,10 +5,15 @@ import WebKit
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Sound even with the silent switch, like a music app.
+        Self.startAudioSession()
+        return true
+    }
+
+    /// Sound even with the silent switch, like a music app. Called again when iPadOS resets its
+    /// media services (the session's settings are lost then).
+    static func startAudioSession() {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [])
         try? AVAudioSession.sharedInstance().setActive(true)
-        return true
     }
 
     func application(_ application: UIApplication, configurationForConnecting session: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
@@ -272,6 +277,50 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
                 self?.web.evaluateJavaScript(Self.accessibilityScript(), completionHandler: nil)
             }
         }
+        watchAudioSession()
+    }
+
+    // MARK: sound and memory
+
+    /// What iPadOS does to the sound, told to the page (window.__gp2mAudio), which wakes its
+    /// AudioContext or makes a new one: after a call, Siri or an alarm WebKit often leaves it
+    /// "interrupted" and the app stays silent until it is closed.
+    private func watchAudioSession() {
+        let center = NotificationCenter.default
+        let session = AVAudioSession.sharedInstance()
+        center.addObserver(forName: AVAudioSession.interruptionNotification, object: session, queue: .main) { [weak self] note in
+            guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  AVAudioSession.InterruptionType(rawValue: raw) == .ended else { return }
+            self?.wakeAudio("interruzione")
+        }
+        center.addObserver(forName: AVAudioSession.routeChangeNotification, object: session, queue: .main) { [weak self] note in
+            // headphones or a speaker came out: the sound moves to the iPad's own speakers
+            guard let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+                  let reason = AVAudioSession.RouteChangeReason(rawValue: raw),
+                  reason == .oldDeviceUnavailable || reason == .newDeviceAvailable else { return }
+            self?.wakeAudio("uscita audio")
+        }
+        center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: session, queue: .main) { [weak self] _ in
+            AppDelegate.startAudioSession()
+            self?.web.evaluateJavaScript("window.__gp2mAudio && window.__gp2mAudio.reset()", completionHandler: nil)
+        }
+        center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.wakeAudio("ritorno")
+        }
+        center.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.web.evaluateJavaScript("window.__gp2mAudio && window.__gp2mAudio.memory()", completionHandler: nil)
+        }
+    }
+
+    private func wakeAudio(_ why: String) {
+        try? AVAudioSession.sharedInstance().setActive(true)
+        web.evaluateJavaScript("window.__gp2mAudio && window.__gp2mAudio.wake('\(why)')", completionHandler: nil)
+    }
+
+    /// iPadOS closed the page's process (memory, or a WebKit crash): the screen would stay blank.
+    /// The page is loaded again; it saves at every change, so the composition comes back as it was.
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        webView.load(URLRequest(url: onBundle ? Self.bundled : Self.live, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 8))
     }
 
     /// Settings › Accessibility › Reduce Transparency and Increase Contrast, for the page's Liquid Glass

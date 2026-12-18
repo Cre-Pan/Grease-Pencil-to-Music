@@ -2898,3 +2898,55 @@ def test_doodle_rejects_other_zips(tmp_path):
         zf.writestr("ciao.txt", "ciao")
     with pytest.raises(doodle_file.DoodleError):
         doodle_file.read(str(path))
+
+
+# --- Dinamica e Stereo: EQ, Compressore, Stereo (the web app's LayerFX eq / compressor / stereo)
+
+def test_eq_bands_boost_and_cut():
+    low, high = _tone(80, 0.5), _tone(9000, 0.5)
+    assert _gain_db(effects.eq(low, SR, low=12.0), low) > 9
+    assert abs(_gain_db(effects.eq(high, SR, low=12.0), high)) < 1
+    assert _gain_db(effects.eq(high, SR, high=-12.0), high) < -10
+    mid = _tone(1000, 0.5)
+    assert _gain_db(effects.eq(mid, SR, mid=6.0, mid_hz=1000.0), mid) == pytest.approx(6.0, abs=0.5)
+    assert effects.eq(mid, SR) is mid  # every band at 0 dB: off
+
+
+def test_compressor_evens_out_the_level():
+    loud, soft = _tone(440, 0.5) * 0.9, _tone(440, 0.5) * 0.05
+    x = np.concatenate((loud, soft)).astype(np.float32)
+    out = effects.compressor(x, SR, threshold_db=-24.0, ratio=8.0, attack_ms=2.0, release_ms=50.0)
+    rms = lambda y: float(np.sqrt(np.mean(y ** 2)))  # noqa: E731
+    n = len(loud)
+    before = rms(x[:n]) / rms(x[n:])
+    after = rms(out[n // 2:n]) / rms(out[n + n // 2:])
+    assert after < before / 4
+    assert effects.compressor(x, SR, mix=0.0) is x
+
+
+def test_stereo_width_and_autopan():
+    x = np.stack((_tone(440, 0.5)[:, 0], _tone(660, 0.5)[:, 0]), axis=1).astype(np.float32)
+    mono = effects.stereo(x, SR, width=0.0)
+    assert np.allclose(mono[:, 0], mono[:, 1])
+    assert effects.stereo(x, SR, width=1.0) is x
+    centre = np.ones((SR, 2), dtype=np.float32) * 0.5
+    panned = effects.stereo(centre, SR, width=1.0, pan=1.0, bpm=120.0, pan_beats=2.0)
+    quarter = SR // 4  # a quarter of the 1 s cycle: all on one side
+    assert panned[quarter, 0] == pytest.approx(0.0, abs=1e-3)
+    assert panned[quarter, 1] == pytest.approx(np.sqrt(2.0) * 0.5, abs=1e-3)
+
+
+def test_new_effects_in_the_layer_chain_and_web_round_trip():
+    x = _tone(80, 0.4)
+    out = effects.apply_chain(x, SR, mixer.LayerFx(eq_low=12.0, stereo_width=0.0), 120)
+    assert _gain_db(out, x) > 9
+    assert np.allclose(out[:, 0], out[:, 1], atol=1e-5)
+    squeezed = effects.apply_chain(x * 0.1, SR, mixer.LayerFx(comp_mix=1.0, comp_threshold=-40.0), 120)
+    assert _gain_db(squeezed, x * 0.1) != pytest.approx(0.0, abs=0.5)
+    raw = {"use_eq": True, "eq_low": 40, "eq_mid_hz": 1200, "use_comp": True, "comp_mix": 0,
+           "use_stereo": True, "stereo_pan": 0.5}
+    read = web_project.read_fx(raw)
+    assert read["eq_low"] == 15.0 and read["eq_mid_hz"] == 1200.0
+    assert read["comp_mix"] == 1.0  # switched on at zero: from its default
+    assert read["stereo_width"] == 1.5 and read["stereo_pan"] == 0.5
+    assert web_project.write_fx(read) == read
