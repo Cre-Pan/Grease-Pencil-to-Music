@@ -35,10 +35,12 @@ test("the white keys beside Disegna and Modifica MIDI play the white key under t
   const errors = await openApp(page);
   // the half of E beside D sharp: by the grid it is the black key, away from it the white one
   expect(await page.evaluate(() => [pianoKeyAt(60 + 3.6, 0.2), pianoKeyAt(60 + 3.6, 0.8), pianoKeyAt(60 + 1.2, 0.8), pianoKeyAt(60 + 0.5, 0.2), pianoKeyAt(60 + 10.6, 0.9), pianoKeyAt(60 + 11.5, 0.1)])).toEqual([63, 64, 60, 60, 71, 71]);
-  // a click there, on the real keys
+  // a click there, on the real keys, once the board has stopped sliding in
+  await page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.effect && a.effect.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => {}))));
+  await expect.poll(async () => { const a = await page.evaluate(() => canvas.getBoundingClientRect().left); await page.waitForTimeout(300); return Math.abs(a - await page.evaluate(() => canvas.getBoundingClientRect().left)); }).toBeLessThan(0.5);
   const at = await page.evaluate(() => {
     const r = canvas.getBoundingClientRect(), m = Math.round((pOf(geo.top) + pOf(geo.bottom)) / 2 / 12) * 12, y = yOf(m + 3.6);
-    return { white: [r.left + geo.left - geo.keyW + 4, r.top + y], black: [r.left + geo.left - KEY_GAP - 22, r.top + y], m };
+    return { white: [r.left + geo.left - geo.keyW + 4, r.top + y], black: [r.left + geo.left - KEY_GAP - geo.keyW * PIANO_BLACK_W / 2, r.top + y], m };
   });
   await page.mouse.click(...at.white);
   expect(await page.evaluate(() => keyGlow && keyGlow.midi)).toBe(at.m + 4);
@@ -73,7 +75,7 @@ test("two quick taps on the same spot are not an undo; two fingers still are", a
   expect(errors).toEqual([]);
 });
 
-test("Scrivania: a finger never writes, the Pencil double tap and a double tap go Seleziona <-> Fascetta", async ({ page }) => {
+test("Scrivania: a finger never writes, the Pencil double tap goes Seleziona <-> Fascetta, a finger double tap does not", async ({ page }) => {
   const errors = await openApp(page, true);
   const T = await touch(page), d = await page.locator("#viewDesk").boundingBox();
   await page.evaluate(() => setDeskTool("pen"));
@@ -93,13 +95,11 @@ test("Scrivania: a finger never writes, the Pencil double tap and a double tap g
   expect(await page.evaluate(() => ui.deskTool)).toBe("tie");
   await page.evaluate(() => pencilSwap("switchEraser"));
   expect(await page.evaluate(() => ui.deskTool)).toBe("select");
-  // a finger double tap on the empty desk does the same
+  // a finger double tap on the empty desk leaves the tool as it is (Ale)
   const [ex, ey] = await emptyDesk(page);
   await T.tap(ex, ey); await page.waitForTimeout(60); await T.tap(ex + 3, ey);
-  await expect.poll(() => page.evaluate(() => ui.deskTool)).toBe("tie");
-  await page.waitForTimeout(450);
-  await T.tap(ex, ey); await page.waitForTimeout(60); await T.tap(ex + 3, ey);
-  await expect.poll(() => page.evaluate(() => ui.deskTool)).toBe("select");
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => ui.deskTool)).toBe("select");
   expect(errors).toEqual([]);
 });
 
@@ -108,10 +108,16 @@ test("Scrivania: the corner arc scales a node, sideways and its picture taller",
   const id = await page.evaluate(() => { const id = state.layers[0].id; deskFit([deskNode(id)], true); return id; });
   await page.waitForTimeout(300);
   await page.evaluate(id => deskSelect([id]), id);
-  const z = await page.evaluate(() => state.desk.view.z), sz = await page.locator(`.dnode[data-id="${id}"] .dn-size`).boundingBox();
+  // the middle of the arc, on the screen (it runs just outside the corner)
+  const z = await page.evaluate(() => state.desk.view.z), sz = await page.evaluate(id => {
+    const path = deskNode(id).el.querySelector(".dn-size .arc"), q = path.getPointAtLength(path.getTotalLength() / 2), m = path.getScreenCTM();
+    return { x: m.a * q.x + m.c * q.y + m.e, y: m.b * q.x + m.d * q.y + m.f };
+  }, id);
+  const out = await page.evaluate(([id, p]) => { const b = deskNode(id).el.getBoundingClientRect(); return p.x > b.right - 12 && p.y > b.bottom - 12; }, [id, sz]);
+  expect(out).toBe(true);
   const h0 = await page.evaluate(id => deskNode(id).el.querySelector(".dn-prev").offsetHeight, id);
-  await page.mouse.move(sz.x + sz.width / 2, sz.y + sz.height / 2); await page.mouse.down();
-  await page.mouse.move(sz.x + sz.width / 2 + 60 * z, sz.y + sz.height / 2 + 40 * z, { steps: 6 }); await page.mouse.up();
+  await page.mouse.move(sz.x, sz.y); await page.mouse.down();
+  await page.mouse.move(sz.x + 60 * z, sz.y + 40 * z, { steps: 6 }); await page.mouse.up();
   const p = await page.evaluate(id => ({ ...state.desk.nodes[id] }), id);
   expect(p.w).toBeGreaterThan(DESK_W_EXPECT() + 50); expect(p.w).toBeLessThan(DESK_W_EXPECT() + 70);
   expect(p.h).toBeGreaterThan(h0 + 30);
@@ -213,23 +219,24 @@ test("Scrivania: an empty tie goes, a node dropped on a wire makes room, a wire 
   expect(errors).toEqual([]);
 });
 
-test("Scrivania: wires look as chosen in the menu of the knife and the tie", async ({ page }) => {
+test("Scrivania: wires look as chosen in Preferenze › Interfaccia (a second tap on the knife or the tie opens it)", async ({ page }) => {
   const errors = await openApp(page, true);
+  await page.evaluate(() => setLanguage("it"));
   await page.click("#deskCap [data-dtool=tie]"); await page.click("#deskCap [data-dtool=tie]");
-  await expect(page.locator(".ctx-menu")).toBeVisible();
-  await page.locator(".ctx-menu .menu-item", { hasText: "A griglia" }).click();
+  await expect(page.locator("#segWireShape")).toBeVisible();
+  await page.locator("#segWireShape button", { hasText: /A griglia|On the grid/ }).click();
   expect(await page.evaluate(() => ui.wires.shape)).toBe("grid");
   // on the grid a wire goes across, then up or down, then across
   const ok = await page.evaluate(() => deskWires.filter(w => !w.value).every(w => w.lines.every(line => line.every((p, i) => !i || Math.abs(p[0] - line[i - 1][0]) < 0.01 || Math.abs(p[1] - line[i - 1][1]) < 0.01 || Math.hypot(p[0] - line[i - 1][0], p[1] - line[i - 1][1]) < 40))));
   expect(ok).toBe(true);
-  for (const label of ["Frecce", "Spessi", "Dritti"]) {
-    await page.click("#deskCap [data-dtool=tie]");
-    await page.locator(".ctx-menu .menu-item", { hasText: label }).first().click();
-  }
+  await page.locator("#segWireFlow button", { hasText: /Frecce|Arrows/ }).click();
+  await page.locator("#segWireShape button", { hasText: /Dritti|Straight/ }).click();
+  await page.evaluate(() => { const r = $("#inWireW"); r.value = 1.6; r.dispatchEvent(new Event("input")); });
   expect(await page.evaluate(() => wireOpt())).toMatchObject({ w: 1.6, shape: "line", flow: "arrows" });
-  await page.click("#deskCap [data-dtool=tie]");
-  await page.locator(".ctx-menu .menu-item", { hasText: "Una traccia" }).click();
-  await page.locator(".ctx-sub .ctx-swatch").nth(1).click();
-  expect(await page.evaluate(() => [ui.wires.c.one, flowColor(1) === SYS.blue[darkMode ? 1 : 0]])).toEqual(["blue", true]);
+  await page.locator("#wireColors .pref-dot").first().click();
+  await page.locator(".swatch-menu .swatch-sq").nth(1).click();
+  const one = await page.evaluate(() => ui.wires.c.one);
+  expect(one).toBeTruthy();
+  expect(await page.evaluate(h => flowColor(1) === SYS[h][darkMode ? 1 : 0], one)).toBe(true);
   expect(errors).toEqual([]);
 });

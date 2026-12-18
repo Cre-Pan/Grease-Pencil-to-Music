@@ -257,6 +257,7 @@ class Layer:
     filter: dict = None  # DJ filter: {"type", "cutoff", "res", "mix"} (read_filter), None = off
     fx: dict = field(default_factory=dict)  # effects of the layer: the add-on's settings (read_fx)
     voice: dict = field(default_factory=dict)  # the Voce: the add-on's voice_* settings (read_voice)
+    repeat: dict = field(default_factory=dict)  # "Ripeti nota": note_repeat* settings (read_repeat)
 
 
 @dataclass
@@ -284,6 +285,15 @@ class Project:
     # Key changes: [(bar from 1, add-on scale, root 0-11)], heard when use_key_changes is on
     key_changes: list = field(default_factory=list)
     use_key_changes: bool = False
+
+
+def _levels(raw):
+    """The levels of a web track ({instrument: gain}): one per instrument, 0 when muted."""
+    out = {}
+    for v in _list(raw.get("levels")):
+        if isinstance(v, dict) and isinstance(v.get("inst"), str):
+            out[v["inst"]] = 0.0 if v.get("muted") else _clamp(_num(v.get("vol"), 1.0), 0.0, 1.5)
+    return out
 
 
 def _clamp(value, low, high):
@@ -445,8 +455,8 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
     if data.get("version", VERSION) == 1 and "length" in state:  # oldest saves: seconds
         bars = int(_clamp(round(_num(state["length"], 8) / (60 / bpm) / 4), 1, 32))
     board = Board(bpm=bpm, length=_clamp(bars * 4 * 60.0 / bpm, 1.0, 300.0),
-                  low_note=int(_clamp(round(_num(state.get("low"), 48)), 12, 96)),
-                  octaves=int(_clamp(round(_num(state.get("octaves"), 3)), 1, 7)),
+                  low_note=int(_clamp(round(_num(state.get("low"), 48)), 9, 96)),
+                  octaves=int(_clamp(round(_num(state.get("octaves"), 3)), 1, 8)),
                   row_height=row_height, seconds_width=seconds_width)
     project = Project(
         name=str(state.get("name") or "Composizione")[:60], board=board,
@@ -465,7 +475,7 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
                 data=_decode_sound(sounds[meta["id"]]) if meta["id"] in sounds else None))
     sound_ids = {s.ident for s in project.sounds if s.data is not None}
 
-    by_id = {}
+    by_id, levels = {}, {}
     for raw in state["layers"]:
         if not isinstance(raw, dict):
             continue
@@ -481,6 +491,7 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
             filter=read_filter(raw.get("filter")),
             fx=read_fx(raw.get("fx")),
             voice=read_voice(raw.get("voice")),
+            repeat=read_repeat(raw.get("repeat")),
             mods=mods_to_settings((raw.get("mods") if isinstance(raw.get("mods"), list) else [])
                                   + desk_mods(state, raw.get("id"))
                                   + (state.get("mods") if isinstance(state.get("mods"), list)
@@ -488,9 +499,15 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
         )
         project.layers.append(layer)
         by_id[_ident(raw.get("id"))] = layer
+        levels[_ident(raw.get("id"))] = _levels(raw)
     for st in _list(state.get("strokes")):
         if not isinstance(st, dict) or _ident(st.get("layer")) not in by_id:
             continue
+        level = levels[_ident(st["layer"])].get(str(st.get("inst") or "EPIANO"))
+        if level is not None:  # the track's level of this instrument: muted, or quieter
+            if level <= 0:
+                continue
+            st = {**st, "op": _clamp(_num(st.get("op"), 1.0) * level, 0.05, 1.0)}
         web_inst = str(st.get("inst") or "EPIANO")
         if web_inst in sound_ids:
             inst = web_inst
@@ -679,6 +696,28 @@ def write_key_changes(changes):
              "root": int(root) % 12} for bar, scale, root in list(changes)[:KEY_CHANGES_MAX]]
 
 
+REPEAT_BEATS = ("0.125", "0.25", "0.5", "1", "2")
+
+
+def read_repeat(raw):
+    """The web layer's "Ripeti nota" ({on, every, fade}) as the add-on's settings, or {}
+    (off, the default in both)."""
+    if not isinstance(raw, dict) or not raw.get("on"):
+        return {}
+    every = _num(raw.get("every"), 0.5)
+    beats = min(REPEAT_BEATS, key=lambda b: abs(float(b) - every))
+    return {"note_repeat": True, "note_repeat_beats": beats,
+            "note_repeat_fade": _clamp(_num(raw.get("fade"), 0.0), 0.0, 1.0)}
+
+
+def write_repeat(values):
+    """The add-on's note_repeat* settings (a dict) as the web layer's "repeat", or None."""
+    if not values or not values.get("note_repeat"):
+        return None
+    return {"on": True, "every": float(values.get("note_repeat_beats", "0.5")),
+            "fade": round(_clamp(_num(values.get("note_repeat_fade"), 0.0), 0.0, 1.0), 3)}
+
+
 def desk_mods(state, layer_id):
     """The modifiers of the Modificatore nodes on the wire of a track, on the web app's desk.
 
@@ -858,6 +897,9 @@ def dump(project):
         voice = write_voice(layer.voice or layer.mods)
         if voice:
             entry["voice"] = voice
+        repeat = write_repeat(layer.repeat or layer.mods)
+        if repeat:
+            entry["repeat"] = repeat
         layers.append(entry)
         for stroke in layer.strokes:
             if len(stroke.x) == 0:
@@ -874,7 +916,7 @@ def dump(project):
                        "reverb": 0.25})
     state = {
         "name": project.name, "example": False, "bpm": int(round(_clamp(board.bpm, 40, 220))),
-        "bars": bars, "low": int(board.low_note), "octaves": int(_clamp(board.octaves, 1, 5)),
+        "bars": bars, "low": int(board.low_note), "octaves": int(_clamp(board.octaves, 1, 8)),
         "scale": SCALE_TO_WEB.get(project.scale, "MAJOR"), "root": int(project.root) % 12,
         "grid": grid_beats(project.grid), "layers": layers, "active": layers[-1]["id"],
         "strokes": strokes, "beat": _blank_beat(), "samples": samples, "waves": [],

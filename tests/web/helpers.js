@@ -15,7 +15,7 @@ function watch(page) {
 async function openApp(page, desk) {
   const errors = watch(page);
   await page.goto("/");
-  await page.locator(".gal-item:not(.folder) .gal-tile").first().click();
+  await page.locator(".gal-item:not(.folder) .gal-tile").first().dblclick();
   await expect(page.locator("#gallery")).toBeHidden();
   await expect.poll(() => page.evaluate(() => ui.view)).toBe("desk");
   await page.waitForTimeout(300);

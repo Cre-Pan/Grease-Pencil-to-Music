@@ -213,6 +213,7 @@ class LayerInput:
     legato_gap: float = 1.0  # beats: in the legato modes closer strokes become one voice
     legato_strength: float = 1.0  # 1 = no new attack between legato notes, 0 = every note
     harmony: str = "OFF"  # music.HARMONIES: voices added in the scale
+    note_repeat: tuple = None  # (beats, fade): a held note plucked again ("Ripeti nota"), None = off
     mods: layer_mods.Stack = field(default_factory=layer_mods.Stack)  # modifiers that are on
     rows: int = 36  # semitones on the board (the centre of Simmetria in pitch)
     envelope: Envelope = None  # volume / pan animated in time (applied to the layer's sound)
@@ -352,14 +353,16 @@ class _Errors:
             self.count += other.count
 
 
-def _render_voices(voices, sample_rate, mapping, errors, bpm=120.0):
-    """Render each voice on its own: one broken voice does not silence the rest."""
+def _render_voices(voices, sample_rate, mapping, errors, bpm=120.0, repeat=None):
+    """Render each voice on its own: one broken voice does not silence the rest.
+    ``repeat``: the layer's (beats, fade) "Ripeti nota", or None."""
     out = []
-    pulse = synth.repeat_pulse(bpm)
+    pulse = synth.repeat_pulse(bpm, repeat[0]) if repeat else None
+    fade = float(repeat[1]) if repeat else 0.0
     for voice in voices:
         try:
             out.append(synth.render_voice(voice, sample_rate, mapping.vibrato_rate,
-                                          mapping.on_time, pulse))
+                                          mapping.on_time, pulse, fade))
         except Exception as error:  # noqa: BLE001 - keep the other voices
             errors.add(error, "voice")
     return out
@@ -517,8 +520,11 @@ def _scaled(rendered, gain):
 
 
 def _render_stroke(stroke, spec, mapping, mode, fill_mode, radius_ref, sample_rate,
-                   context_key, glide=0.12, transpose=0, errors=None, harmony="OFF"):
+                   context_key, glide=0.12, transpose=0, errors=None, harmony="OFF",
+                   repeat=None):
     errors = errors or _Errors()
+    if repeat:  # another sound for the same stroke: another key
+        context_key = (context_key, "repeat", tuple(round(float(x), 4) for x in repeat))
     args = (spec, mapping, mode, fill_mode, radius_ref, context_key, glide, transpose,
             errors, harmony)
     key, interp = _interpret_stroke(stroke, *args)
@@ -534,14 +540,14 @@ def _render_stroke(stroke, spec, mapping, mode, fill_mode, radius_ref, sample_ra
         if rendered is None:
             before = errors.count
             voices = _render_voices(unit_interp.voices, sample_rate, mapping,
-                                    errors, spec.bpm)
+                                    errors, spec.bpm, repeat)
             rendered = (voices, unit_interp.notes, _curves_of(unit_interp.voices))
             if errors.count == before:
                 _stroke_cache.put(unit_key, rendered)
         return key, (_scaled(rendered[0], stroke.gain), interp.notes,
                      _curves_of(interp.voices))
     before = errors.count
-    rendered = _render_voices(interp.voices, sample_rate, mapping, errors, spec.bpm)
+    rendered = _render_voices(interp.voices, sample_rate, mapping, errors, spec.bpm, repeat)
     value = (rendered, interp.notes, _curves_of(interp.voices))
     if errors.count == before:
         _stroke_cache.put(key, value)
@@ -599,7 +605,8 @@ def _render_legato(layer, spec, mapping, radius_ref, sample_rate, context_key, t
         for members, voice in interpret.legato_join(voices, gap, _joinable, hold):
             voice = interpret.articulate(voice, strength)
             vkey = hashlib.blake2b(repr(([tags[i] for i in members], round(gap, 6),
-                                         layer.harmony, hold, strength)).encode(),
+                                         layer.harmony, hold, strength,
+                                         layer.note_repeat)).encode(),
                                    digest_size=16).hexdigest()
             value = _stroke_cache.get(vkey)
             if value is None:
@@ -607,7 +614,8 @@ def _render_legato(layer, spec, mapping, radius_ref, sample_rate, context_key, t
                 drawn = any(tags[i][0] not in filled for i in members)
                 with_harmony = harmonize(interpret.Interpretation([voice], []),
                                          layer.harmony if drawn else "OFF", spec).voices
-                value = _render_voices(with_harmony, sample_rate, mapping, errors, spec.bpm)
+                value = _render_voices(with_harmony, sample_rate, mapping, errors, spec.bpm,
+                                       layer.note_repeat)
                 if errors.count == before:
                     _stroke_cache.put(vkey, value)
             rendered.extend(value if scale is None else _scaled(value, scale))
@@ -893,7 +901,8 @@ def _render_layers(layers, spec, mapping, sample_rate, loop, master_volume, room
             for stroke in layer.strokes:
                 key, (rendered, stroke_notes, stroke_curves) = _render_stroke(
                     stroke, spec, mapping, layer.mode, layer.fill_mode, radius_ref,
-                    sample_rate, ctx_key, layer.glide, transpose, errors, layer.harmony)
+                    sample_rate, ctx_key, layer.glide, transpose, errors, layer.harmony,
+                    layer.note_repeat)
                 stroke_keys.append((key, shift))
                 add(stroke.fx, rendered, stroke_notes, stroke_curves, shift)
 

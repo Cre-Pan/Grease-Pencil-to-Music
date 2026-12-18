@@ -785,6 +785,21 @@ class GP2M_LayerSettings(bpy.types.PropertyGroup):
                           default="OFF", update=_sound_changed,
                           description="Aggiunge voci che accompagnano le note disegnate, "
                           "sempre dentro la scala della composizione")
+    note_repeat: BoolProperty(name="Ripeti nota", default=False, update=_sound_changed,
+                              description="Una nota tenuta di uno strumento registrato (chitarre, "
+                              "arpe...) viene pizzicata di nuovo a tempo, come nella web app. "
+                              "Spento: suona una volta sola, come è stata registrata")
+    note_repeat_beats: EnumProperty(name="Ogni", default="0.5", update=_sound_changed,
+                                    items=[("0.125", "1/32", "Un trentaduesimo di battuta"),
+                                           ("0.25", "1/16", "Un sedicesimo di battuta"),
+                                           ("0.5", "1/8", "Un ottavo di battuta"),
+                                           ("1", "1/4", "Un battito"),
+                                           ("2", "1/2", "Due battiti")],
+                                    description="Ogni quanto la nota tenuta si ripete")
+    note_repeat_fade: FloatProperty(name="Sfuma", default=0.0, min=0.0, max=1.0,
+                                    subtype="FACTOR", update=_sound_changed,
+                                    description="Ogni ripetizione un po' più piano, fino al "
+                                    "silenzio alla fine della nota")
     canon_voices: IntProperty(name="Voci del canone", default=1, min=1, max=4,
                               description="Il livello si ripete in altre voci che entrano una "
                               "dopo l'altra (1 = nessun canone)", update=_sound_changed)

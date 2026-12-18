@@ -80,7 +80,7 @@ test("the composition and the settings survive a reload", async ({ page }) => {
   await drag(page, "#board", [0.3, 0.5], [0.5, 0.5]);
   const before = await page.evaluate(() => { ui.trkSnap = 0.25; ui.rollSnap = 0.5; save(); return state.strokes.map(s => s.id); });
   await page.reload();
-  await page.locator(".gal-item:not(.folder) .gal-tile").first().click();
+  await page.locator(".gal-item:not(.folder) .gal-tile").first().dblclick();
   await expect.poll(() => page.evaluate(() => ui.view)).toBe("desk");
   const after = await page.evaluate(() => ({ ids: state.strokes.map(s => s.id), trkSnap: ui.trkSnap, rollSnap: ui.rollSnap }));
   expect(after.ids).toEqual(before);
@@ -533,7 +533,7 @@ test("Scrivania: timeline dock draws curves and moves the cursor; notes go from 
   expect(got.into).toBeGreaterThanOrEqual(got.own * 3);  // a chord of three on each note
   expect(got.part).toBe(true);
   expect(got.saved).toBe(2);
-  expect(await page.locator(`.dnode[data-id="${ids.b}"] .dn-opt select`).count()).toBe(1);  // its Strumento
+  expect(await page.locator(`.dnode[data-id="${ids.b}"] [data-sock="in:lv"]`).count()).toBe(1);  // a socket for its Strumento
   expect(await invariants(page)).toEqual([]);
   expect(errors).toEqual([]);
 });
@@ -609,7 +609,7 @@ test("Scrivania round 8: Tab pie, sectioned Aggiungi, pen and eraser, Voce node,
   // the Voce: a node of its own, its strokes sing
   const vid = await page.evaluate(() => { deskAdd("voice", [900, 500]); return state.active; });
   expect(await page.evaluate(id => [state.layers.find(x => x.id === id).sing, strokeInst(id)], vid)).toEqual([true, "VOICE"]);
-  await expect(page.locator(`.dnode[data-id="${vid}"] .dn-text`)).toHaveCount(1);
+  await expect(page.locator(`.dnode[data-id="${vid}"] .dn-chip`)).not.toHaveCount(0);
   // playing and dragging over the desk's keys leaves the view where it was
   if (await page.evaluate(() => keysFolded())) { await page.click("#kbdCall"); await page.waitForTimeout(500); }
   const v0 = await page.evaluate(() => JSON.stringify(state.desk.view)), k = await page.locator("#kbdDock .key").nth(8).boundingBox();
@@ -773,7 +773,7 @@ test("Round 10: Ingresso MIDI plays and records into the tracks it is wired to",
 test("Round 10: Immagine from Aggiungi, one undo step takes it away", async ({ page }) => {
   const errors = await openApp(page, true);
   await page.click("#crumbAdd");
-  await page.locator(".ctx-menu .menu-item").filter({ hasText: /^(Organizza|Organize)/ }).first().hover();
+  await page.locator(".ctx-menu .menu-item").filter({ hasText: /^(Ingressi|Inputs?)/ }).first().hover();
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
   const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.locator(".ctx-menu .menu-item").filter({ hasText: /^(Picture|Immagine)/ }).last().click()]);
   await fc.setFiles({ name: "schizzo.png", mimeType: "image/png", buffer: png });
@@ -898,22 +898,25 @@ test("Round 11: a Modificatore after the Mixer works on every track, Casuale mov
   expect(errors).toEqual([]);
 });
 
-test("Round 11: Strumento from a note wire plays those notes with its instrument", async ({ page }) => {
+test("Round 11: a Traccia from a note wire plays those notes with the instrument of its Strumento", async ({ page }) => {
   const errors = await openApp(page, true);
   const r = await page.evaluate(() => {
     const L = state.layers.find(l => l.name === "Melody"), n0 = state.layers.length;
-    deskAdd("inst", [900, 300], { dir: "out", node: L.id, key: "n" });
-    const I = state.layers[state.layers.length - 1], mix = state.desk.extra.find(x => x.kind === "mixer").id;
-    return { made: state.layers.length - n0, inst: I.inst, id: I.id, notes: state.desk.links.some(l => l.out === "n" && l.from === L.id && l.to === I.id), mixed: state.desk.links.some(l => l.from === I.id && l.to === mix) };
+    deskAdd("track", [900, 300], { dir: "out", node: L.id, key: "n" });
+    const T = state.layers[state.layers.length - 1], mix = state.desk.extra.find(x => x.kind === "mixer").id;
+    deskAdd("inst", [600, 300], { dir: "in", node: T.id, level: "new" });
+    const I = state.desk.extra.at(-1);
+    return { made: state.layers.length - n0, id: T.id, inst: I.id, kind: I.kind, notes: state.desk.links.some(l => l.out === "n" && l.from === L.id && l.to === T.id), mixed: state.desk.links.some(l => l.from === T.id && l.to === mix), wired: state.desk.links.some(l => l.out === "i" && l.from === I.id && l.to === T.id) };
   });
   expect(r.made).toBe(1);
-  expect(r.inst).toBeTruthy();
+  expect(r.kind).toBe("inst");
   expect(r.notes).toBe(true);
   expect(r.mixed).toBe(true);
-  await expect(page.locator(`.dnode[data-id="${r.id}"] select.dn-select`)).toHaveCount(1);
-  await page.locator(`.dnode[data-id="${r.id}"] select.dn-select`).selectOption("FLUTE");
-  expect(await page.evaluate(id => state.layers.find(l => l.id === id).inst, r.id)).toBe("FLUTE");
-  expect(await page.evaluate(id => sanitize(JSON.parse(JSON.stringify(state))).layers.find(l => l.id === id).inst, r.id)).toBe("FLUTE");
+  expect(r.wired).toBe(true);
+  await expect(page.locator(`.dnode[data-id="${r.inst}"] select.dn-select`)).toHaveCount(1);
+  await page.locator(`.dnode[data-id="${r.inst}"] select.dn-select`).selectOption("FLUTE");
+  expect(await page.evaluate(id => layerInst(state.layers.find(l => l.id === id)), r.id)).toBe("FLUTE");
+  expect(await page.evaluate(id => sanitize(JSON.parse(JSON.stringify(state))).layers.find(l => l.id === id).levels.map(v => v.inst), r.id)).toContain("FLUTE");
   expect(await invariants(page)).toEqual([]);
   expect(errors).toEqual([]);
 });
@@ -923,15 +926,15 @@ test("Sabbia: the music shakes the sand into figures, exports a video, full scre
   const errors = await openApp(page, true);
   const id = await page.evaluate(() => {
     const mix = deskGraph().extra.find(x => x.kind === "mixer");
-    deskAdd("sand", [0, 0], { dir: "out", node: mix.id, key: "o" });
-    return deskGraph().extra.at(-1).id;
+    deskAdd("sand", [6000, 6000], { dir: "out", node: mix.id, key: "o" });
+    const id = deskGraph().extra.at(-1).id; deskFit([deskNode(id)], true); return id;
   });
   expect(await page.evaluate(id => state.desk.links.some(l => l.to === id), id)).toBe(true);
-  const before = await page.evaluate(id => Array.from(sandSims.get(id).x.slice(0, 50)), id);
+  const before = await page.evaluate(id => Array.from(sandSims.get(id).groups[0].x.slice(0, 50)), id);
   await page.evaluate(() => togglePlay());
-  await expect.poll(() => page.evaluate(id => sandSims.get(id).modes.size, id), { timeout: 15000 }).toBeGreaterThan(0);
+  await expect.poll(() => page.evaluate(id => sandSims.get(id).groups.reduce((a, g) => a + g.modes.size, 0), id), { timeout: 15000 }).toBeGreaterThan(0);
   await page.waitForTimeout(800);
-  const after = await page.evaluate(id => Array.from(sandSims.get(id).x.slice(0, 50)), id);
+  const after = await page.evaluate(id => Array.from(sandSims.get(id).groups[0].x.slice(0, 50)), id);
   expect(after.some((v, i) => Math.abs(v - before[i]) > 1e-4)).toBe(true);
   expect(after.every(v => v >= 0 && v <= 1)).toBe(true);
   await page.locator(`.dnode[data-id="${id}"] .dn-preset`).last().click();
@@ -981,11 +984,17 @@ test("Apple Pencil in the app: double tap swaps the tool, held squeeze opens the
   await P("release");
   await expect(page.locator(".tab-pie")).toHaveCount(0);
   expect(await page.evaluate(() => ui.view)).toBe("midi");
-  // nothing aimed: it stays open for a tap
+  // nothing aimed: letting go closes it, nothing done (Ale, round 13)
   await P("pie", null, null);
-  await P("release");
   await expect(page.locator(".tab-pie .pie-item").first()).toBeVisible();
-  await page.locator('.tab-pie .pie-item[data-dir="s"]').click();
+  await P("release");
+  await expect(page.locator(".tab-pie .pie-item")).toHaveCount(0);
+  expect(await page.evaluate(() => ui.view)).toBe("midi");
+  // the squeeze cancelled by the system: the pie goes too
+  await P("pie", null, null);
+  await P("cancel");
+  await expect(page.locator(".tab-pie .pie-item")).toHaveCount(0);
+  await page.click("#crumbDesk");
   await expect.poll(() => page.evaluate(() => ui.view)).toBe("desk");
   // triple tap: Shift+A, the Add menu
   await P("add", 400, 300);

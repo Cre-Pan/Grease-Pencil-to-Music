@@ -4,6 +4,93 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Nodi rifatti (giro 13):**
+  - **Traccia:** Disegna e MIDI sono un nodo solo, *Traccia*, con un interruttore Disegno / MIDI per
+    l'anteprima. Dentro ha i **livelli**, uno per strumento, come le righe del Mixer: ognuno ha
+    muto, volume e un ingresso **Strumento**. Il nodo **Strumento** sceglie strumento e colore del
+    livello (in Disegna e in Modifica MIDI). Le note suonate dalla Scrivania non danno più
+    «fuori dalla tavola»: la tavola si allarga fino ai tasti di un pianoforte, e l'anteprima MIDI si
+    aggiorna mentre suoni.
+  - **Valori › Inverti e Trasla:** Inverti capovolge un valore (un Oscillatore al contrario), Trasla
+    lo sposta più tardi (anche di sedicesimi di battuta, per un eco tra due tracce) o più in alto.
+  - **Ingressi ovunque:** ogni cursore che può avere un ingresso ora ha il suo pallino grigio
+    (Oscillatore, Passi, Casuale, Inviluppo, Inverti, Trasla, Quantizza, Trasponi, Umano, Arpeggio,
+    Sabbia).
+  - **Sabbia:** uscita **Video** da collegare a Esporta, un colore per ogni ingresso, sfondo,
+    zoom, luce e numero di grani; i pulsanti ora funzionano col dito su iPad.
+  - **Voce:** Canto / Parlato è la prima scelta e cambia i comandi; il testo diventa una fila di
+    **blocchi** da toccare e scrivere uno alla volta (Invio passa al successivo, la tastiera resta
+    aperta); l'anteprima mostra le note senza lettere; i pallini di Pan e Volume restano allineati.
+    In Modifica MIDI le sillabe sono scritte sulle note e un doppio tocco le modifica.
+  - **Penna MIDI:** trascinando allunga la nota da cui sei partito, senza dipingere altre note
+    quando cambi riga.
+  - **Esporta** non ha più il menu Audio / Video / Immagine. Nuovo export **Nodi**: l'albero dei
+    nodi come immagine PNG o video con la musica, su sfondo trasparente, della scrivania o
+    un'immagine.
+  - Il doppio tocco del dito sul vuoto della Scrivania non cambia più strumento (quello della
+    Pencil sì).
+  - Add-on: legge i livelli (muto e volume) e tavole fino a 8 ottave.
+- **Scrivania, giro 13 (gesti, menu, preferenze):** in **Preferenze › Interfaccia** ci sono ora i
+  cavi (spessore, forma, movimento, colore per tipo) e i nodi (larghezza, animazioni fluide /
+  ridotte / nessuna, colore per famiglia): la scrivania cambia mentre li tocchi; il secondo tocco su
+  Taglia o Fascetta apre lì. I **cavi** hanno la stessa forma e lo stesso spessore a ogni zoom. Gli
+  **slider dei nodi** non si muovono più per sbaglio: da lontano sono bloccati al dito e alla Pencil,
+  col dito si muovono solo quelli del nodo scelto (il primo tocco lo sceglie) e un secondo dito ne
+  fa uno zoom, rimettendo il valore com'era. **Menu tutti uguali:** icona davanti alle azioni
+  principali, un separatore solo dove cambia argomento, niente Apri nella libreria e niente
+  Rinomina su filtri ed effetti. **Maiusc+A:** Ingressi e Uscite in cima, poi le famiglie con le
+  loro icone, poi Teletrasporto e Appunti. **Cornice** è uno strumento (accanto a Taglia e
+  Fascetta): trascina un riquadro; un tocco sul nome la rinomina lì, il pallino in alto a destra ne
+  cambia il colore, l'archetto è fuori dall'angolo. Le **Note** sono ora **Appunti** in Markdown
+  (titoli, grassetto, elenchi, caselle da spuntare); un tocco su un appunto scelto lo scrive. L'**archetto**
+  che ridimensiona è più spesso, più staccato e segue l'angolo a supercerchio. Scegliendo un nodo,
+  le **sezioni** (Disegna, Beat, Tracce, Esporta) escono come icone dal tasto Scrivania. Un cavo
+  portato sopra Mixer, Speaker o un effetto **fa spazio** dove andrà. L'orologio in secondi non
+  mostra più `0:010.0`.
+- **App iPad:** lo squeeze lasciato senza mirare chiude la torta di Tab; il tempo dello squeeze
+  tenuto si sceglie in Preferenze › Pennello e Pencil. Il tocco a tre dita non apre più la barra di
+  sistema Taglia / Copia / Annulla.
+- **Mixing e audio live:** una traccia collegata a più strade (diretta nel Mixer e anche dentro un
+  effetto, o in due Mixer) ora si sente su **tutte**: prima suonava solo la prima strada trovata, e
+  con tante tracce effetti, strumenti e audio sparivano (nel progetto di prova la Voce passava solo
+  dal Varispeed al 4% e due rami di «Via Carlo 2» erano muti). Gli **slider di volume e pan** (tracce
+  e righe del Mixer) si sentono **subito mentre li trascini**, anche con Rec: le tracce sotto lo
+  slider suonano a parte, in sincrono, e al rilascio il loop si ricalcola. Gli strumenti registrati
+  in arrivo non fanno più ricalcolare tutto (la Voce restava ferma 15 s): si ricalcola solo chi li
+  usa; quelli del progetto si caricano all'apertura e il primo Play li aspetta un attimo.
+- **Ripeti nota (sustain)**, nel nodo Strumento e nelle tracce con chitarre, arpe…: **spento di
+  default** (la nota tenuta suona una volta, come registrata); acceso scegli ogni quanto (1/32…1/2) e
+  **Sfuma**. Anche nell'add-on (Lettura del livello), e passa tra web e Blender.
+- **Sustain:** le righe illuminate in Disegna e Modifica MIDI si dissolvono come i tasti a schermo,
+  invece di accumularsi.
+- **Metronomo:** il tasto apre acceso/spento, **volume** e **suono** (Click, Legno, Campanaccio,
+  Charleston, Bip), anche per il conteggio.
+- **Aggiungi › Audio:** **Registra** dal microfono (col loop che suona, la ripresa va a tempo, al
+  netto della latenza) oppure Importa file. Da Memo Vocali: Condividi › Doodle Music.
+- **App iPad:** strumenti, stanze e dizionario della Voce letti dall'interno dell'app (niente
+  download), e cache dei suoni molto più grande: un progetto lungo non si ricalcola a ogni modifica.
+- **File .doodle:** un progetto è ora un file solo, `.doodle` (uno zip): dentro il progetto
+  (`project.json`, lo stesso dei vecchi .json), la copertina (`cover.jpg`, l'ultima schermata in cui
+  eri), i tuoi suoni (`sounds/`, WAV), le tracce audio (`audio/`, WAV), le immagini e i video della
+  tavola (`media/`) e le immagini dei nodi Immagine (`images/`). File › Salva e Condividi nella
+  libreria danno un .doodle; una cartella diventa uno .zip di .doodle. I vecchi .json si aprono
+  ancora. Si apre anche nell'add-on per Blender, e l'add-on salva .doodle che si aprono sull'iPad.
+- **Libreria:** il logo in alto a sinistra (un tocco: torna a Progetti); la prima scheda è sempre
+  **+** (nuova composizione; tenuta premuta: nuova cartella); in alto a destra restano Seleziona e
+  Importa. **Un tocco** illumina una scheda e, dopo un attimo, ne fa partire la musica; **due
+  tocchi** la aprono (una cartella: ci entra); un tocco sul vuoto spegne. La **copertina** di ogni
+  composizione è l'ultima schermata in cui eri. **Preferenze** anche qui, col tondo in basso a destra.
+- **Trascina dentro:** progetti (.doodle, .json), .zip (di progetti: arrivano in una cartella con le
+  sue sottocartelle; di file: si aprono), audio, video, immagini e MIDI, sia sulla libreria (i file
+  che non sono progetti fanno una composizione nuova, con loro sulla Scrivania) sia sulla Scrivania
+  (immagini = nodi Immagine dove le lasci, video = finestra, audio = tracce, MIDI = importazione,
+  progetti = in libreria).
+- **Avvio:** il logo al centro si ingrandisce appena e vola al suo posto in alto a sinistra mentre
+  appare la libreria; nell'app iPad la schermata di avvio ha lo stesso logo nello stesso punto.
+- **App iPad:** i .doodle si aprono con Doodle Music da File, Mail, AirDrop (e audio, video,
+  immagini, MIDI, zip con «Apri con»); in File il .doodle ha la sua copertina come icona;
+  Preferenze › Interfaccia › **Icona dell'app**: Bianca o Nera (un'immagine tua iPadOS non la permette).
+
 - **Scrivania, giro 12:** i tasti bianchi accanto a Disegna e Modifica MIDI suonano anche nella
   metà sotto un nero; due tocchi veloci nello stesso punto non annullano più (due dita sì); il dito
   non scrive gli appunti, sposta la scrivania; un **archetto** fuori dall'angolo in basso a destra
@@ -794,6 +881,10 @@ Allineata all'add-on 0.2.0.
   piccolo ritmo per le percussioni.
 
 ## Non ancora rilasciato
+
+- **Progetti .doodle** (File › Importa / Esporta › *Progetto Doodle Music*): l'add-on apre e salva
+  il file dell'app iPad, coi campioni dentro come WAV e il disegno come copertina. Un .doodle
+  **trascinato** sulla Vista 3D (o sull'Outliner) si apre come nuova composizione. I .json restano.
 
 - **Controller MIDI, tasti di trasporto**: Play, Stop, Pausa e Registra che mandano MIDI
   Machine Control (SysEx) o Start / Stop ora funzionano anche senza impararli, e si possono

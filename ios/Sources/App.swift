@@ -27,9 +27,17 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let scene = scene as? UIWindowScene else { return }
         scene.sizeRestrictions?.minimumSize = CGSize(width: 500, height: 400)
         let window = UIWindow(windowScene: scene)
-        window.rootViewController = WebViewController()
+        let controller = WebViewController()
+        window.rootViewController = controller
         window.makeKeyAndVisible()
         self.window = window
+        // opened from a file (Files, Mail, AirDrop): the page takes it once it's ready
+        for context in connectionOptions.urlContexts { controller.open(context.url) }
+    }
+
+    func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        guard let controller = window?.rootViewController as? WebViewController else { return }
+        for context in URLContexts { controller.open(context.url) }
     }
 }
 
@@ -41,6 +49,25 @@ final class FullScreenWebView: WKWebView {
         var insets = super.safeAreaInsets
         insets.bottom = 0
         return insets
+    }
+    /// No system editing gestures on the page: a three-finger tap would bring up the Cut / Copy /
+    /// Paste / Undo / Redo bar and three-finger swipes would undo and redo text, over the app's own
+    /// three-finger gestures (the timelines' scale, the Tab pie).
+    override var editingInteractionConfiguration: UIEditingInteractionConfiguration { .none }
+}
+
+/// WebKit's content view is the first responder that UIKit asks for its editing gestures, and it
+/// answers .default (the three-finger bar). It is a private class, so its answer is replaced at run
+/// time with the one above. If WebKit ever renames it, nothing happens and the bar comes back.
+enum EditingGestures {
+    static func turnOff() {
+        let none: @convention(block) (AnyObject) -> Int = { _ in UIEditingInteractionConfiguration.none.rawValue }
+        let sel = #selector(getter: UIResponder.editingInteractionConfiguration)
+        for name in ["WKContentView", "WKApplicationStateTrackingView"] {
+            guard let cls = NSClassFromString(name),
+                  let method = class_getInstanceMethod(UIResponder.self, sel) else { continue }
+            class_replaceMethod(cls, sel, imp_implementationWithBlock(none), method_getTypeEncoding(method))
+        }
     }
 }
 
@@ -130,8 +157,13 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
     private var onBundle = false
     private let grip = GripView()
     private let midi = MidiBridge()
+    /// The launch logo, as the launch screen shows it, until the page's own logo is in its place.
+    private let cover = UIView()
+    private var pageReady = false
+    private var pendingFiles: [URL] = []
 
     override var prefersStatusBarHidden: Bool { true }
+    override var editingInteractionConfiguration: UIEditingInteractionConfiguration { .none }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
     override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { .all }
 
@@ -144,9 +176,14 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
         content.add(self, name: "gripRect")
         content.add(self, name: "save")
         content.add(self, name: "midi")
+        content.add(self, name: "pencil")
+        content.add(self, name: "ready")
+        content.add(self, name: "snap")
+        content.add(self, name: "appIcon")
         content.addUserScript(WKUserScript(source: MidiBridge.shim, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController = content
 
+        EditingGestures.turnOff()
         web = FullScreenWebView(frame: .zero, configuration: config)
         web.uiDelegate = self
         web.navigationDelegate = self
@@ -176,7 +213,54 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
         let pencil = UIPencilInteraction()
         pencil.delegate = self
         root.addInteraction(pencil)
+
+        // the same picture as the launch screen (LaunchLogo on LaunchBackground, 93 × 120 pt in the middle)
+        cover.backgroundColor = UIColor(named: "LaunchBackground") ?? .black
+        cover.translatesAutoresizingMaskIntoConstraints = false
+        let logo = UIImageView(image: UIImage(named: "LaunchLogo"))
+        logo.contentMode = .scaleAspectFit
+        logo.translatesAutoresizingMaskIntoConstraints = false
+        cover.addSubview(logo)
+        root.addSubview(cover)
+        NSLayoutConstraint.activate([
+            cover.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            cover.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            cover.topAnchor.constraint(equalTo: root.topAnchor),
+            cover.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            logo.centerXAnchor.constraint(equalTo: cover.centerXAnchor),
+            logo.centerYAnchor.constraint(equalTo: cover.centerYAnchor),
+            logo.widthAnchor.constraint(equalToConstant: 93),
+            logo.heightAnchor.constraint(equalToConstant: 120),
+        ])
         view = root
+    }
+
+    /// The page shows its own launch logo (or, a page from before it, has simply loaded).
+    private func showPage() {
+        if !pageReady {
+            pageReady = true
+            let files = pendingFiles
+            pendingFiles = []
+            files.forEach(send)
+        }
+        guard cover.superview != nil else { return }
+        UIView.animate(withDuration: 0.12, animations: { self.cover.alpha = 0 }) { _ in self.cover.removeFromSuperview() }
+    }
+
+    // MARK: files opened with the app
+
+    func open(_ url: URL) {
+        if pageReady { send(url) } else { pendingFiles.append(url) }
+    }
+
+    private func send(_ url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url) else { return }
+        let name = (try? JSONSerialization.data(withJSONObject: [url.lastPathComponent])).flatMap { String(data: $0, encoding: .utf8) } ?? "[\"file\"]"
+        let js = "window.__gp2mOpenFile && window.__gp2mOpenFile(\(name)[0], \"\(data.base64EncodedString())\")"
+        web.evaluateJavaScript(js, completionHandler: nil)
+        if url.path.hasPrefix(FileManager.default.temporaryDirectory.path) || url.path.contains("/Inbox/") { try? FileManager.default.removeItem(at: url) }
     }
 
     override func viewDidLoad() {
@@ -190,6 +274,10 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
         web.load(URLRequest(url: Self.bundled))
     }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { fallBack() }
+    // A page from before the launch logo never says it's ready: shown a moment after it loads.
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.showPage() }
+    }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
         if (error as NSError).code != NSURLErrorCancelled, webView.url?.scheme != "app" { fallBack() }
     }
@@ -218,6 +306,28 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
             grip.frame = r[2] > 0 ? CGRect(x: r[0], y: r[1], width: r[2], height: r[3]).insetBy(dx: -8, dy: -8) : .zero
         case "midi":
             midi.start()
+        case "pencil":
+            // Preferenze › Pennello e Pencil: how long a squeeze is held before the Tab pie opens
+            if let body = message.body as? [String: Any], let hold = body["squeezeHold"] as? Double, hold.isFinite {
+                UserDefaults.standard.set(min(1, max(0.2, hold)), forKey: Self.squeezeHoldKey)
+            }
+        case "ready":
+            showPage()
+        case "snap":
+            // the screen as it is: the cover of the composition in the library
+            let config = WKSnapshotConfiguration()
+            config.snapshotWidth = NSNumber(value: (message.body as? [String: Any])?["width"] as? Double ?? 640)
+            config.afterScreenUpdates = false
+            web.takeSnapshot(with: config) { [weak self] image, _ in
+                guard let self = self else { return }
+                let url = image?.jpegData(compressionQuality: 0.78).map { "data:image/jpeg;base64," + $0.base64EncodedString() } ?? ""
+                self.web.evaluateJavaScript("window.__gp2mSnap && window.__gp2mSnap(\"\(url)\")", completionHandler: nil)
+            }
+        case "appIcon":
+            // Preferenze › Interfaccia › Icona dell'app: the icons are in the app (iPadOS takes no other)
+            guard UIApplication.shared.supportsAlternateIcons, let choice = message.body as? String else { return }
+            let name: String? = choice == "black" ? "AppIcon-Black" : nil
+            if UIApplication.shared.alternateIconName != name { UIApplication.shared.setAlternateIconName(name, completionHandler: nil) }
         case "save":
             guard let body = message.body as? [String: Any], let name = body["name"] as? String,
                   let b64 = body["data"] as? String, let data = Data(base64Encoded: b64) else { return }
@@ -232,13 +342,18 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
     }
 
     // MARK: Apple Pencil
-    // Squeeze (Pro): a quick one plays or pauses; held, the Tab pie opens under the Pencil with a
-    // buzz in the Pencil, the hovering Pencil aims and letting go picks.
+    // Squeeze (Pro): a quick one plays or pauses; held (0.42 s, or as Preferenze › Pennello e Pencil
+    // says), the Tab pie opens under the Pencil with a buzz in the Pencil, the hovering Pencil aims
+    // and letting go picks; let go with nothing aimed, the pie closes (the page decides).
     // Double tap (2nd gen, Pro): the tool, as Settings › Apple Pencil says (eraser, or the tool before).
     // Triple tap: Shift+A, the Add menu of the desk under the Pencil.
     // The page answers through window.__gp2mPencil; a page from before it falls back to __gp2mGrip.
 
-    private static let squeezeHold: TimeInterval = 0.42
+    private static let squeezeHoldKey = "squeezeHold"
+    private static var squeezeHold: TimeInterval {
+        let v = UserDefaults.standard.double(forKey: squeezeHoldKey)
+        return v > 0 ? v : 0.42
+    }
     private static let tapWindow: TimeInterval = 0.45
     private var squeezeTimer: Timer?
     private var squeezeLong = false
@@ -323,6 +438,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
             squeezeLong = false
         case .cancelled:
             squeezeTimer?.invalidate()
+            if squeezeLong { pencil("cancel && window.__gp2mPencil.cancel()") }
             squeezeLong = false
         @unknown default:
             break

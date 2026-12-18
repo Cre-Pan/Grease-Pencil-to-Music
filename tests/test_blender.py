@@ -552,6 +552,7 @@ def test_panels_menus_and_preferences_draw(comp):
             "gp2m.add_layer", "gp2m.remove_layer", "hide", "gp2m_library_path",
             "gp2m_sample", "gp2m_sample_root", "gp2m.load_sample", "gp2m.play_keyboard",
             "channel", "new_bpm", "volume_feedback", "gp2m.import_midi", "gp2m.export_web",
+            "gp2m.export_doodle",
             "GP2M_PT_help_main", "GP2M_PT_help_reading", "GP2M_PT_help_instrument",
             "GP2M_PT_help_export", "GP2M_UL_layers", "preview_instruments",
             "gp2m.set_instrument", ui.CHANGE_FAMILY_MENUS[0].bl_idname,
@@ -1950,6 +1951,44 @@ def test_composition_saves_for_the_web_app(addon, tmp_path):
         assert len(project.layers) == 3 and len(project.sounds) == 1
     finally:
         sub("engine")._state.pop(comp.name, None)
+
+
+def test_composition_goes_to_and_from_a_doodle_file(addon, tmp_path):
+    import zipfile
+    doodle_file = sub("doodle_file")
+    source = tmp_path / "in.json"
+    source.write_text(_web_project_json(), encoding="utf-8")
+    # the iPad's .doodle: the same project, its sound as a WAV file
+    text, _ = doodle_file.read(str(source))
+    ipad = tmp_path / "ipad.doodle"
+    doodle_file.write(str(ipad), text)
+    assert bpy.ops.gp2m.import_web(filepath=str(ipad)) == {"FINISHED"}
+    comp = bpy.context.view_layer.objects.active
+    out = tmp_path / "out.doodle"
+    try:
+        gp = comp.data
+        voce = gp.layers["Voce"]
+        sample_mat = gp.materials[voce.frames[0].drawing.strokes[0].material_index]
+        assert sample_mat.gp2m_instrument == "SAMPLE" and sample_mat.gp2m_sample is not None
+        assert bpy.ops.gp2m.export_doodle(filepath=str(out)) == {"FINISHED"}
+        with zipfile.ZipFile(out) as zf:
+            names = zf.namelist()
+            assert names[:3] == ["cover.png", "doodle.json", "project.json"]
+            assert zf.getinfo("cover.png").compress_type == zipfile.ZIP_STORED
+            assert any(n.startswith("sounds/") and n.endswith(".wav") for n in names)
+        text, manifest = doodle_file.read(str(out))
+        assert manifest["format"] == "doodle" and manifest["bpm"] == 120
+        project = sub("web_project").parse(text, set(sub("synth").INSTRUMENT_BY_ID))
+        assert [layer.name for layer in project.layers] == ["Melodia", "Voce", "Beat"]
+        assert len(project.sounds) == 1 and project.sounds[0].data is not None
+    finally:
+        sub("engine")._state.pop(comp.name, None)
+
+
+def test_doodle_file_handler_takes_dropped_files(addon):
+    handler = sub("web_io").GP2M_FH_doodle
+    assert handler.bl_file_extensions == ".doodle"
+    assert handler.bl_import_operator == "gp2m.import_web"
 
 
 def test_web_project_rejects_other_files(addon, tmp_path):

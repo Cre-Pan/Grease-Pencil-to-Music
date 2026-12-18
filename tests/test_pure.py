@@ -9,7 +9,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from grease_pencil_to_music import effects, interpret, midi, mixer, music, synth, web_project
+from grease_pencil_to_music import doodle_file, effects, interpret, midi, mixer, music, synth, web_project
 
 # The recorded instruments and rooms are read with Blender's audio module (aud), as in the
 # add-on (samples.register does this when the add-on is enabled).
@@ -1937,6 +1937,23 @@ def test_held_guitar_notes_are_plucked_again_in_time():
     assert all(t < 0.05 for t in _onsets(short, SR))
     # Faster tempo, faster plucks; never faster than a tremolo.
     assert synth.repeat_pulse(60.0) == 0.5 and synth.repeat_pulse(400.0) == 0.12
+    # "Ripeti nota" is off by default: a held note rings once, as recorded.
+    _offset, plain = synth.render_voice(voice("S_GUITAR_AC", 52, 2.0), SR)
+    assert all(t < 0.05 for t in _onsets(plain, SR))
+    # On, with its own rate (a quarter note at 120 BPM) and Sfuma: softer plucks toward the end.
+    assert synth.repeat_pulse(120.0, 1) == pytest.approx(0.5)
+    _offset, faded = synth.render_voice(voice("S_GUITAR_AC", 52, 2.0), SR, pulse=0.5, fade=0.9)
+    first = np.abs(faded[: int(0.4 * SR), 0]).max()
+    late = np.abs(faded[int(1.5 * SR): int(1.9 * SR), 0]).max()
+    assert late < 0.6 * first
+
+
+def test_web_note_repeat_round_trips():
+    assert web_project.read_repeat(None) == {} and web_project.read_repeat({"on": False}) == {}
+    got = web_project.read_repeat({"on": True, "every": 0.25, "fade": 0.4})
+    assert got == {"note_repeat": True, "note_repeat_beats": "0.25", "note_repeat_fade": 0.4}
+    assert web_project.write_repeat(got) == {"on": True, "every": 0.25, "fade": 0.4}
+    assert web_project.write_repeat({}) is None
 
 
 @pytest.mark.parametrize("ident", ["S_GUITAR_AC", "S_LYRE", "S_BANJO", "S_VIOLA",
@@ -2803,3 +2820,81 @@ def test_fast_fft_lengths():
     signal = np.random.default_rng(0).standard_normal(1009)
     assert len(synth._lowpass(signal, SR, 2000.0)) == 1009
     assert len(synth._highpass(signal, SR, 200.0)) == 1009
+
+
+def test_web_track_levels_mute_and_scale_their_strokes():
+    available = set(synth.INSTRUMENT_BY_ID)
+    text = _web(octaves=8, low=21, layers=[
+        {"id": "a", "name": "Traccia", "levels": [
+            {"id": "v1", "inst": "STRINGS", "vol": 0.5}, {"id": "v2", "inst": "FLUTE", "muted": True}]}],
+        strokes=[{"id": "s", "layer": "a", "inst": "STRINGS", "op": 0.8, "pts": [[0, 64.5, 0.5, 0]]},
+                 {"id": "t", "layer": "a", "inst": "FLUTE", "pts": [[1, 66.5, 0.5, 0]]},
+                 {"id": "u", "layer": "a", "inst": "EPIANO", "pts": [[2, 67.5, 0.5, 0]]}])
+    project = web_project.parse(text, available)
+    assert (project.board.octaves, project.board.low_note) == (8, 21)
+    strokes = project.layers[0].strokes
+    assert len(strokes) == 2  # the muted Flute level is left out
+    assert strokes[0].opacity == pytest.approx(0.4)
+    assert json.loads(web_project.dump(project))["state"]["octaves"] == 8
+
+
+# --- .doodle ---------------------------------------------------------------------------------
+
+def _doodle_json():
+    tone = (np.sin(np.arange(4410) / 7) * 12000).astype("<i2")
+    left, right = np.full(300, 1000, "<i2"), np.full(300, -1000, "<i2")
+    b64 = lambda a: __import__("base64").b64encode(a.tobytes()).decode()  # noqa: E731
+    state = {"name": "Prova", "bpm": 100, "bars": 2, "low": 48, "octaves": 3,
+             "layers": [{"id": "l1", "name": "Uno"}],
+             "strokes": [{"id": "s1", "layer": "l1", "inst": "SMP:a", "pts": [[0, 60, 1, 0], [2, 64, 1, 500]]}],
+             "samples": [{"id": "SMP:a", "name": "Campione", "root": 60}],
+             "audio": [{"id": "AUD:b", "name": "Clip", "clips": []}]}
+    return json.dumps({"app": "grease-pencil-to-music-web", "version": 3, "state": state,
+                       "sounds": {"SMP:a": b64(tone)}, "audio": {"AUD:b": [b64(left), b64(right)]}}), tone
+
+
+def test_doodle_round_trip_keeps_sounds_and_audio(tmp_path):
+    import zipfile
+    text, tone = _doodle_json()
+    path = tmp_path / "prova.doodle"
+    manifest = doodle_file.write(str(path), text)
+    assert {a["kind"] for a in manifest["assets"]} == {"sound", "audio"}
+    with zipfile.ZipFile(path) as zf:
+        assert zf.namelist()[0] == "cover.png"
+        assert zf.read("cover.png")[:8] == b"\x89PNG\r\n\x1a\n"
+        assert "sounds/SMP-a.wav" in zf.namelist() and "audio/AUD-b.wav" in zf.namelist()
+        assert "sounds" not in json.loads(zf.read("project.json"))
+    back, read_manifest = doodle_file.read(str(path))
+    data = json.loads(back)
+    assert read_manifest["name"] == "Prova"
+    sound = np.frombuffer(__import__("base64").b64decode(data["sounds"]["SMP:a"]), "<i2")
+    assert np.array_equal(sound, tone)
+    right = np.frombuffer(__import__("base64").b64decode(data["audio"]["AUD:b"][1]), "<i2")
+    assert right[0] == -1000 and len(right) == 300
+    project = web_project.parse(back, set(synth.INSTRUMENT_BY_ID))
+    assert project.sounds[0].data is not None and len(project.layers[0].strokes) == 1
+    cover, ext = doodle_file.read_cover(str(path))
+    assert ext == "png" and cover[:4] == b"\x89PNG"
+
+
+def test_doodle_reads_wav_of_other_rates_and_widths():
+    import io
+    import wave
+    out = io.BytesIO()
+    with wave.open(out, "wb") as handle:
+        handle.setnchannels(1)
+        handle.setsampwidth(3)
+        handle.setframerate(22050)
+        handle.writeframes(b"".join(int(v).to_bytes(3, "little", signed=True) for v in [0, 4194304, -4194304, 0] * 50))
+    (mono,) = doodle_file.read_wav(out.getvalue())
+    assert len(mono) == 400  # 22.05 kHz -> 44.1 kHz
+    assert abs(int(mono.max()) - 16383) < 200
+
+
+def test_doodle_rejects_other_zips(tmp_path):
+    import zipfile
+    path = tmp_path / "altro.doodle"
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr("ciao.txt", "ciao")
+    with pytest.raises(doodle_file.DoodleError):
+        doodle_file.read(str(path))
