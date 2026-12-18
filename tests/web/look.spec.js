@@ -101,3 +101,31 @@ test("a visualizer's video is drawn off screen for Esporta, with the pictures th
   expect(got.lit).toBeGreaterThan(1000);
   expect(errors).toEqual([]);
 });
+
+test("Texture takes a picture (tiled or once) and Gradiente shows only its chosen stop", async ({ page }) => {
+  const errors = await openApp(page, true);
+  const ids = await page.evaluate(setup);
+  const got = await page.evaluate(async ids => {
+    const d = deskGraph(), cv = Object.assign(document.createElement("canvas"), { width: 8, height: 8 }), g = cv.getContext("2d");
+    g.fillStyle = "#ff0000"; g.fillRect(0, 0, 8, 8); g.fillStyle = "#0000ff"; g.fillRect(0, 0, 4, 4);
+    deskAdd("image", [5600, 6800]); const img = d.extra[d.extra.length - 1]; img.src = cv.toDataURL();
+    const tex = d.extra.find(e => e.id === ids.tex);
+    lookLink(d, img.id, "c", tex.id, lookFirstSlot(tex, "image"));
+    changed(); renderDesk();
+    await new Promise(r => setTimeout(r, 200)); lookImg(img); await new Promise(r => setTimeout(r, 200));
+    const out = Object.assign(document.createElement("canvas"), { width: 64, height: 64 }), c = out.getContext("2d");
+    texFill(c, tex, 64, 64, 0);
+    const tiled = [...c.getImageData(0, 0, 64, 64).data].filter((v, i) => i % 4 === 2 && v > 200).length;
+    tex.set.repeat = "off"; c.clearRect(0, 0, 64, 64); texFill(c, tex, 64, 64, 0);
+    const once = [...c.getImageData(0, 0, 64, 64).data].filter((v, i) => i % 4 === 3 && v > 0).length;
+    const ramp = deskNode(ids.ramp).el;
+    return { type: tex.set.type, slots: lookSlots(tex).map(s => s[0]), tiled, once, rows: ramp.querySelectorAll(".look-row").length, pos: ramp.querySelectorAll(".num").length };
+  }, ids);
+  expect(got.type).toBe("image");
+  expect(got.slots).toEqual(["img", "paper"]);
+  expect(got.tiled).toBeGreaterThan(50);
+  expect(got.once).toBeGreaterThan(1000); expect(got.once).toBeLessThan(64 * 64);  // laid once: the edges are not repeated
+  expect(got.rows).toBe(1);  // the chosen stop only
+  expect(got.pos).toBe(3);  // its Posizione, Angolo, Scorri
+  expect(errors).toEqual([]);
+});

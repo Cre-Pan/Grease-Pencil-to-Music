@@ -1559,6 +1559,17 @@
  "Colorato": "着色",
  "trasparente": "透明",
  "colorato": "着色",
+ "Video e immagini": "视频和图像",
+ "File…": "文件…",
+ "progetti, apri, salva, esporta": "项目、打开、保存、导出",
+ "Tavolozza": "调色板",
+ "Cavi e nodi della scrivania": "桌面的连线和节点",
+ "La scrivania si aggiorna mentre cambi. Un colore è un tipo di dato: un cavo ha il colore di quello che porta, un nodo il colore di quello che produce. Il pallino nel titolo di una traccia è il suo colore, che si sceglie sulla traccia.": "更改时桌面会立即更新。一种颜色代表一种数据类型：连线是它所传送内容的颜色，节点是它所产生内容的颜色。音轨标题中的圆点是音轨自己的颜色，在音轨上选择。",
+ "Sistema": "系统",
+ "Ocra": "赭石",
+ "Corallo": "珊瑚",
+ "Girasole": "向日葵",
+ "Crepuscolo": "暮色",
  "Fase": "相位",
  "Correlazione": "相关性",
  "Larghezza": "宽度",
@@ -1657,5 +1668,9 @@
  "come in Blender: quadrato, tinta, alpha": "与 Blender 相同：方块、色相、透明度",
  "una sfumatura di colori (Color Ramp)": "一组颜色渐变（Color Ramp）",
  "grana, righe, scacchi, puntini, carta": "颗粒、线条、棋盘格、圆点、纸张",
- "il video di questo visualizzatore": "此可视化器的视频"
+ "il video di questo visualizzatore": "此可视化器的视频",
+ "nessuno": "无",
+ "Ripeti bordi": "重复边缘",
+ "Aggiungi un colore": "添加颜色",
+ "Togli il colore scelto": "移除所选颜色"
 }

@@ -1559,6 +1559,17 @@
  "Colorato": "Tintado",
  "trasparente": "transparente",
  "colorato": "tintado",
+ "Video e immagini": "Vídeo e imágenes",
+ "File…": "Archivo…",
+ "progetti, apri, salva, esporta": "proyectos, abrir, guardar, exportar",
+ "Tavolozza": "Paleta",
+ "Cavi e nodi della scrivania": "Cables y nodos del escritorio",
+ "La scrivania si aggiorna mentre cambi. Un colore è un tipo di dato: un cavo ha il colore di quello che porta, un nodo il colore di quello che produce. Il pallino nel titolo di una traccia è il suo colore, che si sceglie sulla traccia.": "El escritorio se actualiza mientras cambias. Un color es un tipo de dato: un cable tiene el color de lo que lleva, un nodo el color de lo que produce. El punto en el título de una pista es su color, que se elige en la pista.",
+ "Sistema": "Sistema",
+ "Ocra": "Ocre",
+ "Corallo": "Coral",
+ "Girasole": "Girasol",
+ "Crepuscolo": "Crepúsculo",
  "Fase": "Fase",
  "Correlazione": "Correlación",
  "Larghezza": "Anchura",
@@ -1657,5 +1668,9 @@
  "come in Blender: quadrato, tinta, alpha": "como en Blender: cuadrado, tono, alfa",
  "una sfumatura di colori (Color Ramp)": "un degradado de colores (Color Ramp)",
  "grana, righe, scacchi, puntini, carta": "grano, líneas, cuadros, puntos, papel",
- "il video di questo visualizzatore": "el vídeo de este visualizador"
+ "il video di questo visualizzatore": "el vídeo de este visualizador",
+ "nessuno": "ninguno",
+ "Ripeti bordi": "Repetir bordes",
+ "Aggiungi un colore": "Añadir un color",
+ "Togli il colore scelto": "Quitar el color elegido"
 }

@@ -1559,6 +1559,17 @@
  "Colorato": "Tinted",
  "trasparente": "clear",
  "colorato": "tinted",
+ "Video e immagini": "Video and images",
+ "File…": "File…",
+ "progetti, apri, salva, esporta": "projects, open, save, export",
+ "Tavolozza": "Palette",
+ "Cavi e nodi della scrivania": "Desk wires and nodes",
+ "La scrivania si aggiorna mentre cambi. Un colore è un tipo di dato: un cavo ha il colore di quello che porta, un nodo il colore di quello che produce. Il pallino nel titolo di una traccia è il suo colore, che si sceglie sulla traccia.": "The desk updates as you change these. A colour is a type of data: a wire has the colour of what it carries, a node the colour of what it produces. The dot in a track's title is the track's own colour, chosen on the track.",
+ "Sistema": "System",
+ "Ocra": "Ochre",
+ "Corallo": "Coral",
+ "Girasole": "Sunflower",
+ "Crepuscolo": "Twilight",
  "Fase": "Phase",
  "Correlazione": "Correlation",
  "Larghezza": "Width",
@@ -1657,5 +1668,9 @@
  "come in Blender: quadrato, tinta, alpha": "as in Blender: square, hue, alpha",
  "una sfumatura di colori (Color Ramp)": "a ramp of colours (Color Ramp)",
  "grana, righe, scacchi, puntini, carta": "grain, lines, checks, dots, paper",
- "il video di questo visualizzatore": "this visualizer's video"
+ "il video di questo visualizzatore": "this visualizer's video",
+ "nessuno": "none",
+ "Ripeti bordi": "Repeat edges",
+ "Aggiungi un colore": "Add a colour",
+ "Togli il colore scelto": "Remove the chosen colour"
 }
