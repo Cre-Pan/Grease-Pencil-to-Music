@@ -1611,5 +1611,12 @@
  "segue le note che entrano (una nota, una sequenza): senza, suona il giro": "следует за входящими нотами (одна нота, последовательность); без них играет последовательность аккордов",
  "accordi che seguono le note che entrano, o un giro": "аккорды за входящими нотами или последовательность",
  "Minore (i–VI–III–VII)": "Минор (i–VI–III–VII)",
- "Pedale (I sempre)": "Педаль (всегда I)"
+ "Pedale (I sempre)": "Педаль (всегда I)",
+ "Trama": "Фактура",
+ "nebbia di colore, un nastro, un tessuto: la musica come immagine": "цветной туман, лента, плетение: музыка как картинка",
+ "Stile": "Стиль",
+ "Nebbia": "Туман",
+ "Nastro": "Лента",
+ "Tessuto": "Плетение",
+ "Grana": "Зерно"
 }

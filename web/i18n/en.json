@@ -1611,5 +1611,12 @@
  "segue le note che entrano (una nota, una sequenza): senza, suona il giro": "follows the notes coming in (one note, a sequence): with none, plays the progression",
  "accordi che seguono le note che entrano, o un giro": "chords that follow the notes coming in, or a progression",
  "Minore (i–VI–III–VII)": "Minor (i–VI–III–VII)",
- "Pedale (I sempre)": "Pedal (always I)"
+ "Pedale (I sempre)": "Pedal (always I)",
+ "Trama": "Texture",
+ "nebbia di colore, un nastro, un tessuto: la musica come immagine": "colour fog, a ribbon, a weave: music as a picture",
+ "Stile": "Style",
+ "Nebbia": "Fog",
+ "Nastro": "Ribbon",
+ "Tessuto": "Weave",
+ "Grana": "Grain"
 }

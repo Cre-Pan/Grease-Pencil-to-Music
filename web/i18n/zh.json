@@ -1611,5 +1611,12 @@
  "segue le note che entrano (una nota, una sequenza): senza, suona il giro": "跟随输入的音符（一个音或一段序列）；没有输入时演奏和弦进行",
  "accordi che seguono le note che entrano, o un giro": "跟随输入音符的和弦，或一段和弦进行",
  "Minore (i–VI–III–VII)": "小调 (i–VI–III–VII)",
- "Pedale (I sempre)": "持续音 (始终 I)"
+ "Pedale (I sempre)": "持续音 (始终 I)",
+ "Trama": "纹理",
+ "nebbia di colore, un nastro, un tessuto: la musica come immagine": "彩色雾、丝带、编织：把音乐变成图像",
+ "Stile": "风格",
+ "Nebbia": "雾",
+ "Nastro": "丝带",
+ "Tessuto": "编织",
+ "Grana": "颗粒"
 }

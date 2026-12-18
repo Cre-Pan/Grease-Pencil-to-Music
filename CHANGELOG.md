@@ -19,6 +19,11 @@ Allineata all'add-on 0.2.0.
     le direzioni.
   - **Visualizzatore Fase:** il goniometro stereo dei mixer (Aggiungi › Uscite › Fase): mono, largo
     o in controfase, con correlazione e larghezza.
+  - **Trama** (Aggiungi › Uscite): la musica come immagine stampata, dalle reference di Ale.
+    *Nebbia*: nuvole di colore per bassi, medi e alti sotto una grana forte, con una linea sottile
+    del volume; *Nastro*: un nastro spesso che vaga, più veloce quando il suono è forte, a pezzi di
+    colore; *Tessuto*: un intreccio, una striscia per passo del loop e una trama per registro.
+    Sfondo carta crema o nero, Grana regolabile.
   - **Generatori** (Aggiungi › Generatori): suoni che nessuno suona, per il cinema e il sound
     design, in loop con il brano: **Onda** (un'onda all'infinito, da sinusoide a quadra, senza
     click dove il loop ricomincia), **Woosh**, **Salita**, **Pale** (ventilatore, elicottero),

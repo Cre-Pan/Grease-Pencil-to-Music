@@ -1611,5 +1611,12 @@
  "segue le note che entrano (una nota, una sequenza): senza, suona il giro": "suit les notes qui entrent (une note, une séquence) : sans elles, joue la grille",
  "accordi che seguono le note che entrano, o un giro": "des accords qui suivent les notes qui entrent, ou une grille",
  "Minore (i–VI–III–VII)": "Mineur (i–VI–III–VII)",
- "Pedale (I sempre)": "Pédale (toujours I)"
+ "Pedale (I sempre)": "Pédale (toujours I)",
+ "Trama": "Trame",
+ "nebbia di colore, un nastro, un tessuto: la musica come immagine": "brume de couleur, un ruban, un tissage : la musique en image",
+ "Stile": "Style",
+ "Nebbia": "Brume",
+ "Nastro": "Ruban",
+ "Tessuto": "Tissage",
+ "Grana": "Grain"
 }

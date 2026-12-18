@@ -150,3 +150,28 @@ test("Progressione plays a giro, or chords that follow the notes coming in", asy
   expect(await invariants(page)).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+test("Trama draws the music as fog, a ribbon or a weave", async ({ page }) => {
+  const errors = await openApp(page, true);
+  const id = await page.evaluate(() => {
+    const d = deskGraph();
+    deskAdd("weave", [6000, 6000]); const w = d.extra[d.extra.length - 1].id;
+    d.links.push({ id: "wtr", from: "mixer", out: "o", to: w });
+    changed(); renderDesk(); deskFit([deskNode(w)], true);
+    return w;
+  });
+  await expect(page.locator(`.dnode[data-id="${id}"] canvas`)).toBeVisible();
+  await page.evaluate(() => play());
+  for (const style of ["fog", "ribbon", "weave"]) {
+    await page.evaluate(([id, style]) => { deskGraph().extra.find(x => x.id === id).set.style = style; renderDesk(); }, [id, style]);
+    await page.waitForTimeout(1500);
+    const st = await page.evaluate(id => { const w = deskNode(id).weave; return { level: w.level, path: w.path.length, cells: w.cells.size }; }, id);
+    expect(st.level, style).toBeGreaterThan(0);
+    if (style === "ribbon") expect(st.path).toBeGreaterThan(5);
+    if (style === "weave") expect(st.cells).toBeGreaterThan(0);
+  }
+  await page.evaluate(() => stop());
+  expect(await page.evaluate(() => sanitize(JSON.parse(JSON.stringify(state))).desk.extra.find(x => x.kind === "weave").set.style)).toBe("weave");
+  expect(await invariants(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
