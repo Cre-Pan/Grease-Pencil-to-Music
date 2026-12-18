@@ -57,11 +57,13 @@ test("Preferenze › Interfaccia holds how the desk looks, and the desk changes 
   const w0 = await page.evaluate(() => deskNode("mixer").el.offsetWidth);
   await page.evaluate(() => { const r = $("#inNodeSize"); r.value = 1.4; r.dispatchEvent(new Event("input")); });
   expect(await page.evaluate(() => deskNode("mixer").el.offsetWidth)).toBeGreaterThan(w0 * 1.3);
-  // the colour of a family of nodes
-  await page.locator("#nodeColors .pref-dot").first().click();
-  await page.locator(".swatch-menu .swatch-sq").nth(3).click();
-  expect(await page.evaluate(() => Object.keys(ui.nodeHue || {}))).toEqual(["mixer"]);
-  expect(await page.evaluate(() => deskNode("mixer").el.style.getPropertyValue("--nc"))).not.toBe("");
+  // a palette for the types of data: nodes and wires change with it
+  const nc0 = await page.evaluate(() => deskNode("mixer").el.style.getPropertyValue("--nc"));
+  await page.click('.pal-btn[data-v="girasole"]');
+  expect(await page.evaluate(() => ui.palette)).toBe("girasole");
+  const nc1 = await page.evaluate(() => deskNode("mixer").el.style.getPropertyValue("--nc"));
+  expect(nc1).not.toBe(nc0);
+  expect(nc1.toUpperCase()).toBe(await page.evaluate(() => typeColor("audio").toUpperCase()));
   expect(errors).toEqual([]);
 });
 

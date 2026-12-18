@@ -107,3 +107,19 @@ test("iPhone: File in the menu, tempo and length behind the position, the tools 
   expect(mid).toBeLessThan(4);
   expect(errors).toEqual([]);
 });
+
+test("a colour is a type of data: nodes wear the type they give, wires the type they carry", async ({ page }) => {
+  const errors = await openApp(page, true);
+  const c = await page.evaluate(() => {
+    deskAdd("inst", [6000, 6000]); deskAdd("lfo", [6400, 6000]); renderDesk();
+    const nc = id => deskNode(id).el.style.getPropertyValue("--nc").toUpperCase(), x = k => state.desk.extra.find(e => e.kind === k).id;
+    return { track: nc(state.layers[0].id), mixer: nc("mixer"), speaker: nc("speaker"), inst: nc(x("inst")), lfo: nc(x("lfo")),
+      notes: typeColor("notes").toUpperCase(), audio: typeColor("audio").toUpperCase(), instC: typeColor("inst").toUpperCase(), value: typeColor("value").toUpperCase(),
+      dot: !!deskNode(state.layers[0].id).el.querySelector(".dn-head .dn-tdot") };
+  });
+  expect(c.track).toBe(c.notes);
+  expect(c.mixer).toBe(c.audio); expect(c.speaker).toBe(c.audio);
+  expect(c.inst).toBe(c.instC); expect(c.lfo).toBe(c.value);
+  expect(c.dot).toBe(true);  // the track's own colour stays, as a dot
+  expect(errors).toEqual([]);
+});

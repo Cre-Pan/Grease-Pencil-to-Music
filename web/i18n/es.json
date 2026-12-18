@@ -1561,5 +1561,13 @@
  "colorato": "tintado",
  "Video e immagini": "Vídeo e imágenes",
  "File…": "Archivo…",
- "progetti, apri, salva, esporta": "proyectos, abrir, guardar, exportar"
+ "progetti, apri, salva, esporta": "proyectos, abrir, guardar, exportar",
+ "Tavolozza": "Paleta",
+ "Cavi e nodi della scrivania": "Cables y nodos del escritorio",
+ "La scrivania si aggiorna mentre cambi. Un colore è un tipo di dato: un cavo ha il colore di quello che porta, un nodo il colore di quello che produce. Il pallino nel titolo di una traccia è il suo colore, che si sceglie sulla traccia.": "El escritorio se actualiza mientras cambias. Un color es un tipo de dato: un cable tiene el color de lo que lleva, un nodo el color de lo que produce. El punto en el título de una pista es su color, que se elige en la pista.",
+ "Sistema": "Sistema",
+ "Ocra": "Ocre",
+ "Corallo": "Coral",
+ "Girasole": "Girasol",
+ "Crepuscolo": "Crepúsculo"
 }

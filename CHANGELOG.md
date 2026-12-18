@@ -4,6 +4,12 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Colori per tipo di dato:** un colore ora è un tipo di dato (Audio, Note, Strumento, Valori,
+  Video e immagini). Un cavo ha il colore di quello che porta, un nodo quello di ciò che produce
+  (Traccia e Beat sono Note, Mixer, Effetti e Speaker sono Audio, Esporta è neutro); il colore della
+  traccia resta come pallino nel titolo. L'audio di più tracce non diventa più rosso: il cavo è più
+  spesso. In **Preferenze › Interfaccia** c'è la **Tavolozza** (Sistema, Ocra, Corallo, Girasole,
+  Crepuscolo) e un colore a mano per ogni tipo.
 - **iPhone, interfaccia compatta:** sul telefono (in orizzontale e in verticale) le isole si
   riducono a icone che aprono il resto. **File** sta nel menu ☰; un tocco sulla posizione (1.1)
   mostra tempo e battute, tenendola premuta scegli battute o secondi; gli strumenti in basso a

@@ -1627,5 +1627,13 @@
  "colorato",
  "Video e immagini",
  "File…",
- "progetti, apri, salva, esporta"
+ "progetti, apri, salva, esporta",
+ "Tavolozza",
+ "Cavi e nodi della scrivania",
+ "La scrivania si aggiorna mentre cambi. Un colore è un tipo di dato: un cavo ha il colore di quello che porta, un nodo il colore di quello che produce. Il pallino nel titolo di una traccia è il suo colore, che si sceglie sulla traccia.",
+ "Sistema",
+ "Ocra",
+ "Corallo",
+ "Girasole",
+ "Crepuscolo"
 ]
