@@ -16,7 +16,7 @@ import numpy as np
 from bpy.props import BoolProperty, StringProperty
 from bpy_extras.io_utils import ExportHelper, ImportHelper
 
-from . import board, doodle_file, engine, music, props, reader, synth, web_project
+from . import board, doodle_file, engine, music, node_tree, props, reader, synth, web_project
 from .operators import active_composition, append_instrument
 
 
@@ -185,10 +185,14 @@ def import_project(context, path):
         gp_layer.hide = not layer.visible
         if settings is not None:
             settings.mute = layer.muted
+            settings.web_id = layer.ident  # the Traccia of the web desk is this layer
     layers = board.user_layers(gp)
     if layers:
         gp.layers.active = layers[-1]
     comp.name = project.name
+    node_tree.ensure_ids(gp)
+    if project.desk is not None:  # the desk of the web app: the Scrivania of the composition
+        node_tree.ensure_tree(comp, project.desk)
     board.rebuild(comp, context.scene)
     engine.regenerate_safe(comp, context.scene, force=True)
     return comp, project
@@ -244,6 +248,7 @@ def collect_project(comp, scene):
             repeat={"note_repeat": True, "note_repeat_beats": settings.note_repeat_beats,
                     "note_repeat_fade": float(settings.note_repeat_fade)}
             if settings and settings.note_repeat else {})
+        out.ident = settings.web_id if settings is not None else ""
         project.layers.append(out)
         drawing = reader.drawing_at(layer, scene.frame_start)
         curves = len(drawing.strokes) if drawing is not None else 0
@@ -287,6 +292,9 @@ def collect_project(comp, scene):
                 times=None if times is None else times[a:c].astype(np.float64),
                 instrument=ident, filled=bool(fill_id[i]) and c - a >= 3,
                 softness=float(softness[i])))
+    tree = node_tree.tree_of(gp)
+    if tree is not None:  # the Scrivania goes with the project, as the desk of the web app
+        project.desk = node_tree.to_desk(tree)
     return project
 
 

@@ -915,6 +915,15 @@ Allineata all'add-on 0.2.0.
 
 ## Non ancora rilasciato
 
+- **Scrivania a nodi in Blender** (primo passo): *Apri la Scrivania* nel pannello Doodle Music
+  apre un albero a nodi *Doodle Music* nel Node Editor, la stessa Scrivania della web app. Ogni
+  livello è un nodo **Traccia** (con Muto e Volume), i cavi vanno nel **Mixer** (volume, pan e muto
+  per ingresso), poi allo **Speaker** (quello che arriva qui si sente) e all'**Esporta** (WAV, MP3,
+  MIDI, tracce separate). Un livello che non arriva a uno Speaker tace; un livello nuovo entra da
+  solo nel Mixer. Un progetto .doodle aperto in Blender porta con sé i suoi nodi e i suoi cavi, e
+  salvandolo di nuovo non perde nulla: i nodi che in Blender non suonano ancora (effetti,
+  Oscillatori, note…) restano come *nodi della web app*, coi loro dati.
+
 - **Progetti .doodle** (File › Importa / Esporta › *Progetto Doodle Music*): l'add-on apre e salva
   il file dell'app iPad, coi campioni dentro come WAV e il disegno come copertina. Un .doodle
   **trascinato** sulla Vista 3D (o sull'Outliner) si apre come nuova composizione. I .json restano.

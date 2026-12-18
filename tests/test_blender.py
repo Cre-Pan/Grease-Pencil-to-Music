@@ -5452,3 +5452,90 @@ def test_midi_controller_learn_knobs_pads_and_buttons(comp):
     assert len(p.midi_bindings) == 0
     mc.stop()
     p.use_midi_controller = False
+
+
+# --- Scrivania (node tree) -----------------------------------------------------------------
+
+def test_scrivania_tree_routes_the_layers(comp):
+    node_tree, props, engine = sub("node_tree"), sub("props"), sub("engine")
+    gp = comp.data
+    names = [layer.name for layer in sub("board").user_layers(gp)]
+    assert len(names) == 3
+    tree = node_tree.ensure_tree(comp)
+    assert gp.gp2m_tree == tree and tree.bl_idname == "DoodleMusicTree"
+    kinds = sorted(n.bl_idname for n in tree.nodes)
+    assert kinds.count("DoodleTrackNode") == 3
+    assert {"DoodleMixerNode", "DoodleSpeakerNode", "DoodleExportNode"} <= set(kinds)
+    mixer = next(n for n in tree.nodes if n.bl_idname == "DoodleMixerNode")
+    assert len(mixer.inputs) == 4 and not mixer.inputs[-1].is_linked  # 3 rows + a free one
+    assert not any(props.layer_silent(gp, n) for n in names)
+    # A row of the Mixer at half volume, panned left: the layer's bus.
+    first = names[0]
+    row = next(s for s in mixer.inputs if s.is_linked and s.links[0].from_node.layer == first)
+    row.vol, row.pan = 0.5, -0.5
+    assert node_tree.route_gain(gp, first) == pytest.approx((0.5, -0.5))
+    assert engine.layer_bus(comp, first) == pytest.approx((0.5, -0.5))
+    # Its wire cut: the layer is silent, the others are not.
+    tree.links.remove(row.links[0])
+    assert props.layer_silent(gp, first) and not props.layer_silent(gp, names[1])
+    desk = node_tree.to_desk(tree)
+    ident = props.find_layer_settings(gp, first).web_id
+    assert ident in desk["seen"] and not any(l["from"] == ident for l in desk["links"])
+    # A muted Speaker silences everything.
+    speaker = next(n for n in tree.nodes if n.bl_idname == "DoodleSpeakerNode")
+    speaker.mute = True
+    assert all(props.layer_silent(gp, n) for n in names)
+    speaker.mute = False
+    # A new layer gets a Traccia wired into the Mixer.
+    gp.layers.new("Nuovo")
+    props.ensure_layer_settings(gp)
+    node_tree.sync_tracks(gp)
+    new = next(n for n in tree.nodes if n.bl_idname == "DoodleTrackNode" and n.layer == "Nuovo")
+    assert new.outputs[0].is_linked and not props.layer_silent(gp, "Nuovo")
+
+
+def test_scrivania_goes_both_ways_with_the_web_desk(addon, tmp_path):
+    import json
+    data = json.loads(_web_project_json())
+    data["state"]["desk"] = {
+        "nodes": {"la": {"x": 0, "y": 0}, "m": {"x": 300, "y": 0},
+                  "f": {"x": 300, "y": 200}, "s": {"x": 600, "y": 0}},
+        "extra": [{"id": "m", "kind": "mixer", "name": "Il mio mixer"},
+                  {"id": "f", "kind": "fx", "effect": "filter", "set": {"cutoff": 0.3}},
+                  {"id": "s", "kind": "speaker"}, {"id": "e", "kind": "export", "what": "audio"},
+                  {"id": "o", "kind": "lfo", "rate": 2}],
+        "links": [{"id": "w1", "from": "la", "out": "o", "to": "m", "vol": 0.7},
+                  {"id": "w2", "from": "m", "out": "o", "to": "s"},
+                  {"id": "w3", "from": "lb", "out": "o", "to": "f"},
+                  {"id": "w4", "from": "f", "out": "o", "to": "e"},
+                  {"id": "w5", "from": "o", "to": "f", "param": "f:f:cutoff"}],
+        "seen": ["la", "lb"], "auto": {"v:la": [[0, 0.5]]}}
+    source = tmp_path / "desk.json"
+    source.write_text(json.dumps(data), encoding="utf-8")
+    assert bpy.ops.gp2m.import_web(filepath=str(source)) == {"FINISHED"}
+    comp = bpy.context.view_layer.objects.active
+    node_tree, props = sub("node_tree"), sub("props")
+    try:
+        gp = comp.data
+        tree = node_tree.tree_of(gp)
+        assert tree is not None
+        assert props.find_layer_settings(gp, "Melodia").web_id == "la"
+        by_id = {n.web_id: n for n in tree.nodes}
+        assert by_id["m"].label == "Il mio mixer" and by_id["f"].bl_idname == "DoodleWebNode"
+        assert by_id["f"].kind == "fx" and tuple(by_id["m"].location) == (300.0, 0.0)
+        assert node_tree.route_gain(gp, "Melodia") == pytest.approx((0.7, 0.0))
+        # The Beat is a new track for this desk: it went into the Mixer and is heard.
+        assert not props.layer_silent(gp, "Beat")
+        out = tmp_path / "out.json"
+        assert bpy.ops.gp2m.export_web(filepath=str(out)) == {"FINISHED"}
+        desk = json.loads(out.read_text(encoding="utf-8"))["state"]["desk"]
+        extra = {x["id"]: x for x in desk["extra"]}
+        assert extra["f"] == {"id": "f", "kind": "fx", "effect": "filter", "set": {"cutoff": 0.3}}
+        assert extra["o"]["rate"] == 2 and extra["m"]["name"] == "Il mio mixer"
+        links = {(l["from"], l["to"]): l for l in desk["links"]}
+        assert links[("la", "m")]["vol"] == pytest.approx(0.7) and links[("la", "m")]["id"] == "w1"
+        assert links[("o", "f")]["param"] == "f:f:cutoff"  # a value wire, kept as it was
+        assert ("lb", "f") in links and ("f", "e") in links
+        assert desk["auto"] == {"v:la": [[0, 0.5]]} and desk["nodes"]["s"] == {"x": 600, "y": 0}
+    finally:
+        sub("engine")._state.pop(comp.name, None)

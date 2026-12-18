@@ -9,7 +9,8 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from grease_pencil_to_music import doodle_file, effects, interpret, midi, mixer, music, synth, web_project
+from grease_pencil_to_music import (desk_graph, doodle_file, effects, interpret, midi, mixer, music,
+                                    synth, web_project)
 
 # The recorded instruments and rooms are read with Blender's audio module (aud), as in the
 # add-on (samples.register does this when the add-on is enabled).
@@ -2898,3 +2899,77 @@ def test_doodle_rejects_other_zips(tmp_path):
         zf.writestr("ciao.txt", "ciao")
     with pytest.raises(doodle_file.DoodleError):
         doodle_file.read(str(path))
+
+
+# --- Scrivania (desk graph shared with the web app) ---------------------------------------
+
+def _desk(*links, extra=(), nodes=None):
+    return {"nodes": nodes or {}, "extra": list(extra),
+            "links": [dict(zip(("id", "from", "to"), link[:3]), out=link[3] if len(link) > 3
+                           else "o", **(link[4] if len(link) > 4 else {})) for link in links]}
+
+
+def test_desk_old_project_gets_mixer_speaker_export():
+    desk = desk_graph.wired(None, [("a", "layer"), ("b", "beat")])
+    kinds = [x["kind"] for x in desk["extra"]]
+    assert kinds == ["mixer", "speaker", "export"] and desk["seen"] == ["a", "b"]
+    routes = desk_graph.routes(None, [("a", "layer"), ("b", "beat")])
+    assert set(routes) == {"a", "b"} and routes["a"]["vol"] == 1.0
+
+
+def test_desk_routes_follow_the_wires():
+    extra = [{"id": "m", "kind": "mixer"}, {"id": "s", "kind": "speaker"},
+             {"id": "e", "kind": "export"}, {"id": "f", "kind": "fx"}]
+    desk = _desk(("w1", "a", "m", "o", {"vol": 0.5, "pan": -0.4}), ("w2", "b", "m", "o", {"mute": True}),
+                 ("w3", "m", "s"), ("w4", "c", "f"), ("w5", "f", "s", "o", {"vol": 0.8}),
+                 ("w6", "d", "e"), extra=extra)
+    desk["seen"] = ["a", "b", "c", "d"]
+    tracks = [("a", "layer"), ("b", "layer"), ("c", "layer"), ("d", "layer")]
+    heard = desk_graph.routes(desk, tracks)
+    assert set(heard) == {"a", "c"}  # b: muted wire; d: only to Esporta
+    assert heard["a"]["vol"] == pytest.approx(0.5) and heard["a"]["pan"] == pytest.approx(-0.4)
+    assert heard["c"]["ways"][0]["fx"] == ["f"] and heard["c"]["vol"] == pytest.approx(0.8)
+    assert set(desk_graph.routes(desk, tracks, target="e")) == {"d"}
+    desk["nodes"]["m"] = {"x": 0, "y": 0, "m": True}  # a muted Mixer
+    assert set(desk_graph.routes(desk, tracks)) == {"c"}
+    assert set(desk_graph.routes(desk, tracks, muted=["c"])) == set()
+
+
+def test_desk_two_ways_sum_and_mix_ab():
+    extra = [{"id": "s", "kind": "speaker"}, {"id": "x", "kind": "mix", "set": {"fac": 0.25}}]
+    desk = _desk(("w1", "a", "s", "o", {"vol": 0.5}), ("w2", "a", "x"),
+                 ("w3", "b", "x", "o", {"port": "b"}), ("w4", "x", "s"), extra=extra)
+    desk["seen"] = ["a", "b"]
+    heard = desk_graph.routes(desk, [("a", "layer"), ("b", "layer")])
+    assert len(heard["a"]["ways"]) == 2 and heard["a"]["vol"] == pytest.approx(0.5 + 0.75)
+    assert heard["b"]["vol"] == pytest.approx(0.25)
+
+
+def test_desk_mixer_row_outputs_and_teleport():
+    extra = [{"id": "m", "kind": "mixer"}, {"id": "s", "kind": "speaker"},
+             {"id": "t1", "kind": "tele", "ch": 2}, {"id": "t2", "kind": "tele", "ch": 2}]
+    desk = _desk(("w1", "a", "m"), ("w2", "b", "m"), ("w3", "m", "t1", "o:w1"),
+                 ("w4", "t2", "s"), extra=extra)
+    desk["seen"] = ["a", "b"]
+    assert set(desk_graph.routes(desk, [("a", "layer"), ("b", "layer")])) == {"a"}
+
+
+def test_desk_new_track_joins_the_first_mixer_and_layout_places_it():
+    desk = desk_graph.wired(None, [("a", "layer")])
+    desk = desk_graph.layout(desk, [("a", "layer"), ("n", "layer")])
+    assert "n" in desk["seen"] and any(l["from"] == "n" and l["to"] == "mixer"
+                                       for l in desk["links"])
+    xs = {i: desk["nodes"][i]["x"] for i in ("a", "mixer", "speaker", "export")}
+    assert xs["a"] < xs["mixer"] < xs["speaker"] < xs["export"]
+    assert desk["nodes"]["a"]["y"] != desk["nodes"]["n"]["y"]
+
+
+def test_web_project_keeps_track_ids_and_the_desk():
+    available = set(synth.INSTRUMENT_BY_ID)
+    desk = {"nodes": {"l1": {"x": 10, "y": 20}}, "extra": [{"id": "s", "kind": "speaker"}],
+            "links": [{"id": "w", "from": "l1", "out": "o", "to": "s"}], "seen": ["l1"]}
+    text = _web(layers=[{"id": "l1", "name": "Uno"}], strokes=[], desk=desk)
+    project = web_project.parse(text, available)
+    assert project.layers[0].ident == "l1" and project.desk == desk
+    state = json.loads(web_project.dump(project))["state"]
+    assert state["layers"][0]["id"] == "l1" and state["desk"] == desk

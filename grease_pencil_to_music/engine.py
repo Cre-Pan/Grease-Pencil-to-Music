@@ -1109,7 +1109,9 @@ def layer_bus(obj, layer_name):
             volume *= animix.static_volume(item)
             pan += animix.static_pan(item)
         group = group.parent_group
-    return volume, pan
+    from .node_tree import route_gain  # the wires of the Scrivania
+    wire_volume, wire_pan = route_gain(obj.data, layer_name)
+    return volume * wire_volume, pan + wire_pan
 
 
 def strip_bus(scene, obj, layer_name=None):
