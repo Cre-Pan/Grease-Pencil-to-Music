@@ -148,7 +148,7 @@ test("the sections of the chosen nodes slide out of Scrivania, and a tap goes in
 test("sliders keep still far away, and a finger moves only those of a chosen node", async ({ page }) => {
   const errors = await openApp(page, true);
   // a Mixer row opened: its Volume
-  const lid = await page.evaluate(() => { const l = deskGraph().links.find(l => l.to === "mixer"); deskPos("mixer").o = [l.id]; renderDesk(); deskFit([deskNode("mixer")], true); return l.id; });
+  const lid = await page.evaluate(() => { const l = deskGraph().links.find(l => l.to === "mixer"); deskPos("mixer").o = [l.id]; Object.assign(deskPos("mixer"), { x: 6000, y: 6000 }); renderDesk(); deskFit([deskNode("mixer")], true); return l.id; });
   const vol = () => page.evaluate(id => deskGraph().links.find(l => l.id === id).vol ?? 1, lid);
   const box = async () => page.locator('.dnode[data-id="mixer"] .dn-fold-body .num').first().boundingBox();
   // a finger on a node not chosen: the node is chosen, the number stays

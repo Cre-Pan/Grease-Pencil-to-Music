@@ -51,3 +51,59 @@ test("resizing the window lets the islands glide, then stops", async ({ page }) 
   await expect.poll(() => page.evaluate(() => $("#app").classList.contains("resizing"))).toBe(false);
   expect(errors).toEqual([]);
 });
+
+test("the logo goes back to the library; the library's logo shows who made the app", async ({ page }) => {
+  const errors = await openApp(page, true);
+  await expect(page.locator("#btnGallery")).toHaveCount(0);
+  await page.click("#btnBrand");
+  await expect(page.locator("#gallery")).toBeVisible();
+  await page.click("#galLogo");
+  await expect(page.locator("#popAbout")).toBeVisible();
+  // over the library, not under it
+  expect(await page.evaluate(() => +getComputedStyle($("#popAbout")).zIndex > +getComputedStyle($("#gallery")).zIndex)).toBe(true);
+  await page.click("#galLogo");
+  await expect(page.locator("#popAbout")).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test("Now Playing shows the project's name and an artwork, not the web address", async ({ page }) => {
+  const errors = await openApp(page, true);
+  const md = await page.evaluate(() => navigator.mediaSession && navigator.mediaSession.metadata && { title: navigator.mediaSession.metadata.title, artist: navigator.mediaSession.metadata.artist, art: navigator.mediaSession.metadata.artwork.length });
+  test.skip(!md, "no Media Session here");
+  expect(md.title).toBe(await page.evaluate(() => state.name));
+  expect(md.artist).toBe("Doodle Music");
+  expect(md.art).toBeGreaterThan(0);
+  await page.evaluate(() => { state.name = "Prova"; syncChrome(); });
+  expect(await page.evaluate(() => navigator.mediaSession.metadata.title)).toBe("Prova");
+  expect(errors).toEqual([]);
+});
+
+test("iPhone: File in the menu, tempo and length behind the position, the tools folded into the current one", async ({ page }) => {
+  await page.setViewportSize({ width: 932, height: 430 });
+  const errors = await openApp(page, true);
+  expect(await page.evaluate(() => isPhone())).toBe(true);
+  await expect(page.locator("#btnActions")).toBeHidden();
+  await expect(page.locator("#timeCap")).toBeHidden();
+  // the position: a tap shows tempo and length, another hides them
+  await page.click("#btnClock");
+  await expect(page.locator("#timeCap")).toBeVisible();
+  await page.click("#btnClock");
+  await expect(page.locator("#timeCap")).toBeHidden();
+  // the desk tools: only the current one, a tap shows them all, another tool picks it and folds them
+  const shown = () => page.evaluate(() => [...document.querySelectorAll("#deskCap [data-dtool]")].filter(b => b.offsetParent).map(b => b.dataset.dtool));
+  expect(await shown()).toEqual(["select"]);
+  await page.click("#deskCap [data-dtool=select]");
+  expect((await shown()).length).toBeGreaterThan(3);
+  await page.click("#deskCap [data-dtool=cut]");
+  expect(await page.evaluate(() => ui.deskTool)).toBe("cut");
+  expect(await shown()).toEqual(["cut"]);
+  // File from the menu
+  await page.click("#btnMenu");
+  await page.click("#actFile");
+  await expect(page.locator("#popActions")).toBeVisible();
+  // the path in the middle of the top
+  await page.keyboard.press("Escape");
+  const mid = await page.evaluate(() => { const r = $(".cap-sections").getBoundingClientRect(); return Math.abs(r.left + r.width / 2 - innerWidth / 2); });
+  expect(mid).toBeLessThan(4);
+  expect(errors).toEqual([]);
+});

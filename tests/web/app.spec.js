@@ -793,11 +793,12 @@ test("Round 10: on a phone the desk tools stay under the top bar and Inquadra av
   const r = await page.evaluate(() => {
     deskFit(deskNodes, true);
     const top = document.querySelector("#topLeft").getBoundingClientRect(), cap = document.querySelector("#deskCap").getBoundingClientRect();
-    const tools = cap.right, nodes = deskNodes.map(n => n.el.getBoundingClientRect());
-    return { gap: cap.top - top.bottom, left: Math.min(...nodes.map(b => b.left)) - tools };
+    const nodes = deskNodes.map(n => n.el.getBoundingClientRect());
+    // on a phone the tools are a row at the bottom left: no node under them
+    return { gap: cap.top - top.bottom, under: nodes.filter(b => b.left < cap.right && b.right > cap.left && b.bottom > cap.top && b.top < cap.bottom).length };
   });
   expect(r.gap).toBeGreaterThan(0);
-  expect(r.left).toBeGreaterThanOrEqual(0);
+  expect(r.under).toBe(0);
   expect(errors).toEqual([]);
 });
 
