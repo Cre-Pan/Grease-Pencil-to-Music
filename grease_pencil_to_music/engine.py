@@ -211,6 +211,33 @@ def _layer_fx(settings, timing=None, curves=None):
     return mixer.LayerFx(**values)
 
 
+class _Defaults:
+    """Layer settings at their defaults, with some values changed: the settings of one
+    effect node of the Scrivania, read by :func:`_layer_fx` as a layer's."""
+
+    _values = None
+
+    def __init__(self, **values):
+        if _Defaults._values is None:
+            _Defaults._values = {
+                p.identifier: (tuple(p.default_array) if getattr(p, "is_array", False)
+                               else p.default)
+                for p in props.GP2M_LayerSettings.bl_rna.properties
+                if p.type in ("BOOLEAN", "INT", "FLOAT", "ENUM", "STRING")
+                and not getattr(p, "is_enum_flag", False)}
+        self.__dict__.update(_Defaults._values)
+        self.__dict__.update(values)
+
+
+def desk_fx(gp_data, layer_name):
+    """The effects of the effect nodes on the wire of a layer (Scrivania), in order."""
+    from .node_tree import route_effects
+    out = []
+    for values in route_effects(gp_data, layer_name):
+        out.append(_layer_fx(_Defaults(**values), None, {}))
+    return tuple(out)
+
+
 def fx_timing(obj, scene):
     """``(first frame, seconds, fps)`` the animated effect parameters are read for:
     the span of the animated volume and pan (the whole piece). None without a scene."""
@@ -359,6 +386,7 @@ def _layer_inputs(obj, reads, scene=None, envelopes=None, use_modifiers=None):
             rows=rows,
             envelope=envelopes.get(read.name),
             voice=voice_settings(settings),
+            desk_fx=desk_fx(obj.data, read.name),
         ))
     return layers
 

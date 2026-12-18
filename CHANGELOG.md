@@ -960,6 +960,10 @@ Allineata all'add-on 0.2.0.
   solo nel Mixer. Un progetto .doodle aperto in Blender porta con sé i suoi nodi e i suoi cavi, e
   salvandolo di nuovo non perde nulla: i nodi che in Blender non suonano ancora (effetti,
   Oscillatori, note…) restano come *nodi della web app*, coi loro dati.
+  Ci sono anche i nodi **Effetto** (Filtro, Riverbero, Eco, Lo-fi, EQ, Compressore, Stereo, Grani…
+  con le stesse impostazioni degli effetti di livello: messo dopo un Mixer vale per tutte le tracce
+  che ci passano), **Mix A/B** (sfuma tra due ingressi) e **Cornice** / **Appunti** della web app,
+  che in Blender sono Frame (gli Appunti con il loro testo).
 
 - **Progetti .doodle** (File › Importa / Esporta › *Progetto Doodle Music*): l'add-on apre e salva
   il file dell'app iPad, coi campioni dentro come WAV e il disegno come copertina. Un .doodle

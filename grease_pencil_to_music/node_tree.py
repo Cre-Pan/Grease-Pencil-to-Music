@@ -17,15 +17,34 @@ import hashlib
 import json
 
 import bpy
-from bpy.props import BoolProperty, FloatProperty, PointerProperty, StringProperty
+from bpy.props import BoolProperty, EnumProperty, FloatProperty, PointerProperty, StringProperty
 
-from . import board, desk_graph, props
+from . import board, desk_graph, props, web_project
 
 TREE = "DoodleMusicTree"
 AUDIO = "DoodleSocketAudio"
 TRACK, MIXER, SPEAKER, EXPORT, WEB = ("DoodleTrackNode", "DoodleMixerNode", "DoodleSpeakerNode",
                                        "DoodleExportNode", "DoodleWebNode")
-KIND_OF = {MIXER: "mixer", SPEAKER: "speaker", EXPORT: "export"}
+FX, MIX = "DoodleFxNode", "DoodleMixNode"
+KIND_OF = {MIXER: "mixer", SPEAKER: "speaker", EXPORT: "export", FX: "fx", MIX: "mix"}
+OURS = (TRACK, MIXER, SPEAKER, EXPORT, WEB, FX, MIX)
+FRAME_KINDS = ("frame", "text")  # Cornice and Appunti: Blender's own Frame node
+
+# The effects a node can be (deskFxDefs of the web app): the DJ filter, a reverb send, and the
+# effects of a layer (not the canon, read from the notes), each with the layer settings it uses.
+FX_NAMES = {"filter": "Filtro", "reverb": "Riverbero", "use_echo": "Eco", "use_lofi": "Lo-fi",
+            "use_varispeed": "Varispeed", "use_vinyl": "Stop disco", "use_repeat": "Ripetitore",
+            "use_gate": "Gate / Tremolo", "use_distortion": "Distorsione",
+            "use_modulation": "Modulazione", "use_vocal": "Voce", "use_pitch": "Intonazione",
+            "use_grain": "Grani", "use_freeze": "Freeze", "use_eq": "EQ",
+            "use_comp": "Compressore", "use_stereo": "Stereo"}
+FX_PARAMS = {"filter": ("filter_type", "filter_cutoff", "filter_resonance", "filter_mix"),
+             "reverb": ("reverb_mix",),
+             **{k: v for k, v in web_project.FX_SWITCHES.items() if k != "use_canon"}}
+WEB_FILTER = {"type": "filter_type", "cutoff": "filter_cutoff", "res": "filter_resonance",
+              "mix": "filter_mix"}
+FX_WEB_DEFAULTS = {"filter_type": "LOWPASS", "filter_cutoff": 0.5, "filter_resonance": 0.2,
+                   "filter_mix": 1.0, "reverb_mix": 0.5}  # DESK_FX_DEFAULT of the web app
 NODE_OF = {kind: idname for idname, kind in KIND_OF.items()}
 
 # The colours of the web app's wires (one colour per type of data): audio green, the audio
@@ -115,8 +134,55 @@ def _link_id(link, a, b):
 
 
 def _ours(node):
-    return getattr(node, "web_id", None) is not None and node.bl_idname in (
-        TRACK, MIXER, SPEAKER, EXPORT, WEB)
+    return getattr(node, "web_id", None) is not None and node.bl_idname in OURS
+
+
+def _frame_id(node):
+    return node.get("gp2m_web") if node.bl_idname == "NodeFrame" else None
+
+
+def _fx_set(node):
+    """The web app's ``set`` of an effect node."""
+    fx, effect = node.fx, node.effect
+    if effect == "filter":
+        return {web: (getattr(fx, name) if name == "filter_type"
+                      else round(float(getattr(fx, name)), 4))
+                for web, name in WEB_FILTER.items()}
+    if effect == "reverb":
+        return {"amount": round(float(fx.reverb_mix), 4)}
+    out = {}
+    for name in FX_PARAMS[effect]:
+        value = getattr(fx, name)
+        out[name] = value if isinstance(value, str) else round(float(value), 4) \
+            if isinstance(value, float) else value
+    return out
+
+
+def _fx_load(node, effect, values):
+    """Set an effect node from the web app's ``effect`` and ``set``."""
+    node.effect = effect
+    fx = node.fx
+    values = values if isinstance(values, dict) else {}
+    if effect == "filter":
+        for web, name in WEB_FILTER.items():
+            value = values.get(web, FX_WEB_DEFAULTS[name])
+            try:
+                setattr(fx, name, value if name == "filter_type" else float(value))
+            except (TypeError, ValueError):
+                pass
+        return
+    if effect == "reverb":
+        amount = values.get("amount", FX_WEB_DEFAULTS["reverb_mix"])
+        fx.reverb_mix = min(max(float(amount), 0.0), 1.0) \
+            if isinstance(amount, (int, float)) else 0.5
+        return
+    checked = web_project.read_fx({**values, effect: True})
+    for name in FX_PARAMS[effect]:
+        if name in checked:
+            try:
+                setattr(fx, name, checked[name])
+            except (TypeError, ValueError):
+                pass
 
 
 def to_desk(tree):
@@ -126,6 +192,26 @@ def to_desk(tree):
     nodes = {k: v for k, v in (base.get("nodes") or {}).items() if isinstance(v, dict)}
     extra, links, here = [], [], set()
     for node in tree.nodes:
+        ident = _frame_id(node)
+        if ident:  # a Cornice or Appunti: Blender's Frame
+            here.add(ident)
+            pos = dict(nodes.get(ident) or {})
+            pos["x"], pos["y"] = round(node.location.x), round(-node.location.y)
+            nodes[ident] = pos
+            try:
+                x = json.loads(node.get("gp2m_data") or "{}")
+            except ValueError:
+                x = {}
+            kind = node.get("gp2m_kind") or "frame"
+            x.update(id=ident, kind=kind)
+            if node.label:
+                x["name"] = node.label
+            if kind == "frame":
+                x["w"], x["h"] = round(node.width), round(node.height)
+            elif node.text is not None:
+                x["text"] = node.text.as_string()[:8000]
+            extra.append(x)
+            continue
         if not _ours(node) or not node.web_id:
             continue
         here.add(node.web_id)
@@ -141,6 +227,11 @@ def to_desk(tree):
         x = _data(node)
         x["id"] = node.web_id
         x["kind"] = node.kind if node.bl_idname == WEB else KIND_OF[node.bl_idname]
+        if node.bl_idname == FX:
+            x["effect"], x["set"] = node.effect, _fx_set(node)
+        elif node.bl_idname == MIX:
+            x["set"] = {**(x.get("set") if isinstance(x.get("set"), dict) else {}),
+                        "fac": round(node.fac, 4)}
         if node.label:
             x["name"] = node.label
         else:
@@ -193,14 +284,26 @@ def from_desk(tree, desk, gp_data):
             node.web_id = ident
             node.layer = names[ident]
             made[ident] = node
+    frames = {}
     for x in desk["extra"]:
+        if x["kind"] in FRAME_KINDS:
+            frames[x["id"]] = _frame_from(tree, x)
+            continue
         idname = NODE_OF.get(x["kind"], WEB)
+        if idname == FX and x.get("effect") not in FX_PARAMS:
+            idname = WEB  # an effect this add-on does not know: kept as it is
         node = tree.nodes.new(idname)
         node.web_id = x["id"]
         if idname == WEB:
             node.kind = x["kind"]
             node.setup()
-        data = {k: v for k, v in x.items() if k not in ("id", "kind", "name")}
+        elif idname == FX:
+            _fx_load(node, x["effect"], x.get("set"))
+        elif idname == MIX:
+            fac = (x.get("set") or {}).get("fac") if isinstance(x.get("set"), dict) else None
+            node.fac = float(fac) if isinstance(fac, (int, float)) else 0.5
+        data = {k: v for k, v in x.items()
+                if k not in ("id", "kind", "name") and not (idname == FX and k in ("effect", "set"))}
         node.data_json = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
         if isinstance(x.get("name"), str):
             node.label = x["name"]
@@ -234,10 +337,34 @@ def from_desk(tree, desk, gp_data):
             new = tree.links.new(a.outputs[0], sock)
             if link.get("mute"):
                 new.is_muted = True
+    for ident, frame in frames.items():
+        pos = desk["nodes"].get(ident) or {}
+        frame.location = (float(pos.get("x", 0)), -float(pos.get("y", 0)))
     base = {k: v for k, v in desk.items() if k not in ("extra", "links", "nodes")}
-    base["nodes"] = {k: v for k, v in desk["nodes"].items() if k not in made}
+    base["nodes"] = {k: v for k, v in desk["nodes"].items() if k not in made and k not in frames}
     base["kept"] = kept
     tree.desk_json = json.dumps(base, ensure_ascii=False, separators=(",", ":"))
+
+
+def _frame_from(tree, x):
+    """A Cornice (a box around nodes) or Appunti (a note) of the web desk as a Frame."""
+    frame = tree.nodes.new("NodeFrame")
+    frame["gp2m_web"], frame["gp2m_kind"] = x["id"], x["kind"]
+    data = {k: v for k, v in x.items() if k not in ("id", "kind", "name", "w", "h", "text")}
+    frame["gp2m_data"] = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    if isinstance(x.get("name"), str):
+        frame.label = x["name"]
+    frame.shrink = False
+    if x["kind"] == "frame":
+        frame.width = float(x.get("w") or 480)
+        frame.height = float(x.get("h") or 300)
+    else:
+        frame.width, frame.height = 320.0, 200.0
+        text = bpy.data.texts.new(x.get("name") or "Appunti")
+        text.write(x.get("text") if isinstance(x.get("text"), str) else "")
+        frame.text = text
+        frame.label = frame.label or "Appunti"
+    return frame
 
 
 def ensure_tree(comp, desk=None):
@@ -298,7 +425,7 @@ _routes = {}
 
 def _signature(tree, tracks):
     nodes = tuple((n.web_id, n.bl_idname, n.mute, getattr(n, "kind", ""),
-                   getattr(n, "data_json", ""),
+                   getattr(n, "data_json", ""), getattr(n, "effect", ""), getattr(n, "fac", 0.0),
                    tuple((s.identifier, s.vol, s.pan, s.mute) for s in n.inputs
                          if s.bl_idname == AUDIO))
                   for n in tree.nodes if _ours(n))
@@ -337,6 +464,37 @@ def routed_off(gp_data, layer_name):
     return found is not None and item.web_id not in found
 
 
+def route_effects(gp_data, layer_name):
+    """``[{setting: value}]``: what the effect nodes on the wire of a layer do (its first way
+    to a Speaker, in order), as layer settings: ``use_echo``, ``delay_mix``..."""
+    tree = tree_of(gp_data)
+    if tree is None:
+        return []
+    item = props.find_layer_settings(gp_data, layer_name)
+    try:
+        found = routes(gp_data) if item is not None and item.web_id else None
+    except Exception:
+        return []
+    route = found.get(item.web_id) if found else None
+    if not route or not route["ways"][0]["fx"]:
+        return []
+    nodes = {n.web_id: n for n in tree.nodes if n.bl_idname == FX}
+    out = []
+    for ident in route["ways"][0]["fx"]:
+        node = nodes.get(ident)
+        if node is None:
+            continue
+        values = {name: getattr(node.fx, name) for name in FX_PARAMS[node.effect]}
+        if node.effect == "filter":
+            values["use_filter"] = True
+        elif node.effect == "reverb":
+            values["use_reverb"] = True
+        else:
+            values[node.effect] = True
+        out.append(values)
+    return out
+
+
 def route_gain(gp_data, layer_name):
     """``(volume, pan)`` the wires of the Scrivania give a layer (1, 0 without tree)."""
     if tree_of(gp_data) is None:
@@ -355,7 +513,7 @@ def route_gain(gp_data, layer_name):
 def _changed(self, _context):
     tree = self.id_data
     gp = _gp_of(tree) if tree is not None else None
-    if gp is not None:
+    if gp is not None and hasattr(bpy.types.Object, "gp2m"):  # not while the add-on goes away
         from . import handlers
         handlers.mark_data_dirty(gp)
 
@@ -412,6 +570,8 @@ class DoodleSocketAudio(bpy.types.NodeSocket):
             return GREEN
         if node.bl_idname == WEB and node.kind in desk_graph.VALUES and self.is_output:
             return GREY
+        if node.bl_idname in (FX, MIX):
+            return GREEN
         return GREEN if node.bl_idname == MIXER and not self.is_output else DARK_GREEN
 
 
@@ -586,6 +746,82 @@ class DoodleWebNode(DoodleNode, bpy.types.Node):
         layout.label(text="Si modifica nella web app", icon="INFO")
 
 
+def _fx_group():
+    """The settings an effect node can have: the layer settings of the effects (same names,
+    limits and texts), each with an update that plays the composition again."""
+    annotations = {}
+    for cls in reversed(props.GP2M_LayerSettings.__mro__):
+        annotations.update(getattr(cls, "__annotations__", {}))
+    wanted = {name for names in FX_PARAMS.values() for name in names}
+    out = {}
+    for name in sorted(wanted):
+        deferred = annotations.get(name)
+        if deferred is None or not hasattr(deferred, "keywords"):
+            continue
+        keywords = {k: v for k, v in deferred.keywords.items() if k not in ("update", "get", "set")}
+        if name in FX_WEB_DEFAULTS:
+            keywords["default"] = FX_WEB_DEFAULTS[name]
+        out[name] = deferred.function(**keywords, update=_changed)
+    return type("GP2M_DeskFx", (bpy.types.PropertyGroup,), {"__annotations__": out,
+                                                             "__module__": __name__})
+
+
+GP2M_DeskFx = _fx_group()
+
+
+def _effect_changed(self, context):
+    if self.effect == "reverb" and self.fx.reverb_mix <= 0:
+        self.fx.reverb_mix = 0.5
+    _changed(self, context)
+
+
+class DoodleFxNode(DoodleNode, bpy.types.Node):
+    """Un effetto sul cavo: tutto il suono che passa di qui (una traccia o un Mixer intero)"""
+
+    bl_idname = FX
+    bl_label = "Effetto"
+    bl_icon = "SHADERFX"
+    bl_width_default = 220
+
+    effect: EnumProperty(name="Effetto", items=[(k, v, "") for k, v in FX_NAMES.items()],
+                         default="filter", update=_effect_changed,
+                         description="Quale effetto fa questo nodo")
+    fx: PointerProperty(type=GP2M_DeskFx)
+
+    def setup(self):
+        self.inputs.new(AUDIO, "Audio", use_multi_input=True)
+        self.outputs.new(AUDIO, "Audio")
+
+    def draw_buttons(self, _context, layout):
+        layout.prop(self, "effect", text="")
+        col = layout.column(align=True)
+        for name in FX_PARAMS[self.effect]:
+            if hasattr(self.fx, name):
+                col.prop(self.fx, name)
+
+    def draw_label(self):
+        return self.label or FX_NAMES.get(self.effect, "Effetto")
+
+
+class DoodleMixNode(DoodleNode, bpy.types.Node):
+    """Sfuma tra due ingressi, come il nodo Mix di Blender: Fattore 0 = tutto A, 1 = tutto B"""
+
+    bl_idname = MIX
+    bl_label = "Mix A/B"
+    bl_icon = "MOD_MASK"
+
+    fac: FloatProperty(name="Fattore", default=0.5, min=0.0, max=1.0, subtype="FACTOR",
+                       update=_changed, description="0 = solo A, 1 = solo B")
+
+    def setup(self):
+        self.inputs.new(AUDIO, "A")
+        self.inputs.new(AUDIO, "B")
+        self.outputs.new(AUDIO, "Audio")
+
+    def draw_buttons(self, _context, layout):
+        layout.prop(self, "fac", slider=True)
+
+
 # --- Operators and menus ---------------------------------------------------------------
 
 def _composition(context):
@@ -613,6 +849,7 @@ class GP2M_OT_desk_open(bpy.types.Operator):
                      and a.ui_type == TREE), None)
         if area is None:
             area = next((a for a in context.screen.areas if a.type == "NODE_EDITOR"), None)
+        new_window = area is None
         if area is None:
             bpy.ops.wm.window_new()
             window = context.window_manager.windows[-1]
@@ -621,6 +858,8 @@ class GP2M_OT_desk_open(bpy.types.Operator):
         area.ui_type = TREE
         space = area.spaces.active
         space.node_tree = tree
+        if new_window:  # the Scrivania alone, without the sidebar of node groups
+            space.show_region_ui = False
         return {"FINISHED"}
 
 
@@ -650,16 +889,20 @@ def _add_menu(self, context):
         return
     layout = self.layout
     for idname, label, icon in ((TRACK, "Traccia", "OUTLINER_DATA_GP_LAYER"),
-                                (MIXER, "Mixer", "SOUND"), (SPEAKER, "Speaker", "SPEAKER"),
+                                (MIXER, "Mixer", "SOUND"), (MIX, "Mix A/B", "MOD_MASK"),
+                                (FX, "Effetto", "SHADERFX"), (SPEAKER, "Speaker", "SPEAKER"),
                                 (EXPORT, "Esporta", "EXPORT")):
         op = layout.operator("node.add_node", text=label, icon=icon)
         op.type = idname
         op.use_transform = True
+    layout.separator()
+    op = layout.operator("node.add_node", text="Cornice", icon="NODE")
+    op.type, op.use_transform = "NodeFrame", True
 
 
-classes = (DoodleMusicTree, DoodleSocketAudio, DoodleTrackNode, DoodleMixerNode,
-           DoodleSpeakerNode, DoodleExportNode, DoodleWebNode, GP2M_OT_desk_open,
-           GP2M_OT_desk_reset)
+classes = (GP2M_DeskFx, DoodleMusicTree, DoodleSocketAudio, DoodleTrackNode, DoodleMixerNode,
+           DoodleSpeakerNode, DoodleExportNode, DoodleWebNode, DoodleFxNode, DoodleMixNode,
+           GP2M_OT_desk_open, GP2M_OT_desk_reset)
 
 
 def _tree_poll(_self, tree):

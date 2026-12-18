@@ -232,6 +232,7 @@ class LayerInput:
     rows: int = 36  # semitones on the board (the centre of Simmetria in pitch)
     envelope: Envelope = None  # volume / pan animated in time (applied to the layer's sound)
     voice: "voice.VoiceSettings" = None  # how its Voce strokes sing (None: the defaults)
+    desk_fx: tuple = ()  # LayerFx of the effect nodes on its wire (Scrivania), after its own
 
 
 def mods_board(spec, rows):
@@ -922,7 +923,8 @@ def _render_layers(layers, spec, mapping, sample_rate, loop, master_volume, room
 
         fx_offset = round(float(time_offset), 6) if fx_animated(layer) else None
         layer_key = hashlib.blake2b(
-            repr((stroke_keys, astuple(layer.fx), spec.bpm, sample_rate, room, fx_offset,
+            repr((stroke_keys, astuple(layer.fx), tuple(astuple(f) for f in layer.desk_fx),
+                  spec.bpm, sample_rate, room, fx_offset,
                   (round(layer.legato_gap, 4), round(layer.legato_strength, 4)) if legato
                   else None, layer.harmony,
                   voice_settings if voice_strokes else None)).encode(),
@@ -943,6 +945,9 @@ def _render_layers(layers, spec, mapping, sample_rate, loop, master_volume, room
             # ...then the layer effects.
             buffer = effects.apply_chain(buffer, sample_rate, layer.fx, spec.bpm, room,
                                          offset=time_offset)
+            for fx in layer.desk_fx:  # ...and those of the effect nodes on its wire
+                buffer = effects.apply_chain(buffer, sample_rate, fx, spec.bpm, room,
+                                             offset=time_offset)
             if errors.count == errors_before:  # incomplete layers are rendered again
                 _layer_cache.put(layer_key, buffer)
 

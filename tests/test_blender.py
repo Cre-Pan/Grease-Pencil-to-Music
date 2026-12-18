@@ -5503,7 +5503,9 @@ def test_scrivania_goes_both_ways_with_the_web_desk(addon, tmp_path):
         "extra": [{"id": "m", "kind": "mixer", "name": "Il mio mixer"},
                   {"id": "f", "kind": "fx", "effect": "filter", "set": {"cutoff": 0.3}},
                   {"id": "s", "kind": "speaker"}, {"id": "e", "kind": "export", "what": "audio"},
-                  {"id": "o", "kind": "lfo", "rate": 2}],
+                  {"id": "o", "kind": "lfo", "rate": 2},
+                  {"id": "c", "kind": "frame", "name": "Idee", "w": 500, "h": 260},
+                  {"id": "t", "kind": "text", "text": "# Ritornello\nPiù forte"}],
         "links": [{"id": "w1", "from": "la", "out": "o", "to": "m", "vol": 0.7},
                   {"id": "w2", "from": "m", "out": "o", "to": "s"},
                   {"id": "w3", "from": "lb", "out": "o", "to": "f"},
@@ -5520,9 +5522,12 @@ def test_scrivania_goes_both_ways_with_the_web_desk(addon, tmp_path):
         tree = node_tree.tree_of(gp)
         assert tree is not None
         assert props.find_layer_settings(gp, "Melodia").web_id == "la"
-        by_id = {n.web_id: n for n in tree.nodes}
-        assert by_id["m"].label == "Il mio mixer" and by_id["f"].bl_idname == "DoodleWebNode"
-        assert by_id["f"].kind == "fx" and tuple(by_id["m"].location) == (300.0, 0.0)
+        by_id = {getattr(n, "web_id", None) or n.get("gp2m_web"): n for n in tree.nodes}
+        assert by_id["m"].label == "Il mio mixer"
+        assert by_id["f"].bl_idname == "DoodleFxNode" and by_id["f"].effect == "filter"
+        assert by_id["f"].fx.filter_cutoff == pytest.approx(0.3)
+        assert by_id["o"].bl_idname == "DoodleWebNode" and by_id["o"].kind == "lfo"
+        assert tuple(by_id["m"].location) == (300.0, 0.0)
         assert node_tree.route_gain(gp, "Melodia") == pytest.approx((0.7, 0.0))
         # The Beat is a new track for this desk: it went into the Mixer and is heard.
         assert not props.layer_silent(gp, "Beat")
@@ -5530,12 +5535,46 @@ def test_scrivania_goes_both_ways_with_the_web_desk(addon, tmp_path):
         assert bpy.ops.gp2m.export_web(filepath=str(out)) == {"FINISHED"}
         desk = json.loads(out.read_text(encoding="utf-8"))["state"]["desk"]
         extra = {x["id"]: x for x in desk["extra"]}
-        assert extra["f"] == {"id": "f", "kind": "fx", "effect": "filter", "set": {"cutoff": 0.3}}
+        assert extra["f"] == {"id": "f", "kind": "fx", "effect": "filter",
+                              "set": {"type": "LOWPASS", "cutoff": 0.3, "res": 0.2, "mix": 1.0}}
         assert extra["o"]["rate"] == 2 and extra["m"]["name"] == "Il mio mixer"
         links = {(l["from"], l["to"]): l for l in desk["links"]}
         assert links[("la", "m")]["vol"] == pytest.approx(0.7) and links[("la", "m")]["id"] == "w1"
         assert links[("o", "f")]["param"] == "f:f:cutoff"  # a value wire, kept as it was
         assert ("lb", "f") in links and ("f", "e") in links
         assert desk["auto"] == {"v:la": [[0, 0.5]]} and desk["nodes"]["s"] == {"x": 600, "y": 0}
+        assert extra["c"]["name"] == "Idee" and (extra["c"]["w"], extra["c"]["h"]) == (500, 260)
+        assert extra["t"]["text"] == "# Ritornello\nPiù forte"
     finally:
         sub("engine")._state.pop(comp.name, None)
+
+
+def test_scrivania_effect_and_mix_nodes_play(comp):
+    node_tree, engine = sub("node_tree"), sub("engine")
+    gp = comp.data
+    tree = node_tree.ensure_tree(comp)
+    names = [layer.name for layer in sub("board").user_layers(gp)]
+    mixer = next(n for n in tree.nodes if n.bl_idname == "DoodleMixerNode")
+    speaker = next(n for n in tree.nodes if n.bl_idname == "DoodleSpeakerNode")
+    tree.links.remove(speaker.inputs[0].links[0])
+    echo = tree.nodes.new("DoodleFxNode")
+    echo.effect = "use_echo"
+    echo.fx.delay_mix = 0.4
+    tree.links.new(mixer.outputs[0], echo.inputs[0])
+    tree.links.new(echo.outputs[0], speaker.inputs[0])
+    found = node_tree.route_effects(gp, names[0])
+    assert len(found) == 1 and found[0]["use_echo"] and found[0]["delay_mix"] == pytest.approx(0.4)
+    fx = engine.desk_fx(gp, names[0])
+    assert len(fx) == 1 and fx[0].delay_mix == pytest.approx(0.4)
+    desk = node_tree.to_desk(tree)
+    x = next(e for e in desk["extra"] if e["kind"] == "fx")
+    assert x["effect"] == "use_echo" and x["set"]["delay_mix"] == pytest.approx(0.4)
+    echo.mute = True  # a muted node lets nothing through, as on the web desk
+    assert sub("props").layer_silent(gp, names[0])
+    echo.mute = False
+    mix = tree.nodes.new("DoodleMixNode")
+    tree.links.remove(echo.outputs[0].links[0])
+    tree.links.new(echo.outputs[0], mix.inputs["B"])
+    tree.links.new(mix.outputs[0], speaker.inputs[0])
+    mix.fac = 0.25
+    assert node_tree.route_gain(gp, names[0])[0] == pytest.approx(0.25)
