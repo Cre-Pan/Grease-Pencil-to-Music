@@ -14267,16 +14267,17 @@ const SWIPE = 128;
 function closeSwipes(keep) { for (const el of document.querySelectorAll(".gal-item.swiped")) if (el !== keep) el.classList.remove("swiped"); }
 /* A tap lights a card up (one at a time) and, after a moment, plays its music: it becomes the
    open composition, behind the library. A double tap opens it (a folder: goes in). */
-let galHot = null, galHotTimer = 0, galLastTap = { id: null, t: 0 };
-const GAL_PREVIEW_MS = 900, GAL_DOUBLE_MS = 380;
+let galHot = null, galHotTimer = 0, galLastTap = { id: null, t: -1e9 }, galPlayTap = null;  // galPlayTap: the tap whose preview plays
+const GAL_PREVIEW_MS = 900, GAL_DOUBLE_MS = 420;
 function galUnhot() {
   clearTimeout(galHotTimer);
   if (galHot && ui.playing) stop();
   galHot = null;
   for (const el of document.querySelectorAll(".gal-item.hot")) el.classList.remove("hot", "loading", "playing");
 }
-function galHighlight(id, el) {
+function galHighlight(id, el, at) {
   clearTimeout(galHotTimer);
+  galPlayTap = null;
   if (ui.playing) stop();
   galHot = id;
   for (const x of document.querySelectorAll(".gal-item.hot")) if (x !== el) x.classList.remove("hot", "loading", "playing");
@@ -14290,26 +14291,28 @@ function galHighlight(id, el) {
     await libOpen(id, true);
     if (galHot !== id || !galleryOpen()) return;
     ui.startFrac = 0;
+    galPlayTap = at;
     await play();
     renderGallery();
   }, GAL_PREVIEW_MS);
 }
-function galOpen(id, el) {
+function galOpen(id, el, firstTap) {
   const r = lib.get(id);
   if (!r) return;
   clearTimeout(galHotTimer);
+  if (galPlayTap !== null && galPlayTap === firstTap && ui.playing) stop();  // a busy moment let the preview start between the two taps
   if (isFolder(r)) { galUnhot(); galFolder = id; $("#galFind").value = ""; renderGallery(); $("#galScroll").scrollTop = 0; return; }
   el.classList.add("lifted");
   galHot = null;  // what plays goes on playing in the composition
   libOpen(id);
 }
-function galTap(id, el) {
+function galTap(id, el, at = performance.now()) {  // at: when the tap happened (the event, not when it is handled)
   const r = lib.get(id);
   if (!r) return;
   if (galSelecting) { galPicked.has(id) ? galPicked.delete(id) : galPicked.add(id); renderGallery(); return; }
-  const now = performance.now(), double = galLastTap.id === id && now - galLastTap.t < GAL_DOUBLE_MS;
-  galLastTap = { id: double ? null : id, t: now };
-  if (double) galOpen(id, el); else galHighlight(id, el);
+  const first = galLastTap.t, double = galLastTap.id === id && at - first < GAL_DOUBLE_MS;
+  galLastTap = { id: double ? null : id, t: at };
+  if (double) galOpen(id, el, first); else galHighlight(id, el, at);
 }
 /* Touch and hold a card: it lifts. Let go for its menu, or drag it onto a folder (or onto a
    folder of the path at the top) to move it there; with Seleziona, every picked card goes. */
@@ -14402,7 +14405,7 @@ $("#gallery").addEventListener("pointerup", e => {
     renderGallery();
     if (n) toast(n === 1 ? "Spostato" : `Spostati: ${n}`);
   } else if (lifted && !galSelecting) itemMenu(id, el.querySelector(".gal-tile"));
-  else galTap(id, el);
+  else galTap(id, el, e.timeStamp);
 });
 $("#gallery").addEventListener("pointercancel", () => {
   if (gp && gp.swipe) { gp.el.querySelector(".gal-tile").style.transform = ""; gp.el.classList.remove("swiping"); }
