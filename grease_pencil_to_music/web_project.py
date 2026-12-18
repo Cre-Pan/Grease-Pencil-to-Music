@@ -257,6 +257,7 @@ class Layer:
     filter: dict = None  # DJ filter: {"type", "cutoff", "res", "mix"} (read_filter), None = off
     fx: dict = field(default_factory=dict)  # effects of the layer: the add-on's settings (read_fx)
     voice: dict = field(default_factory=dict)  # the Voce: the add-on's voice_* settings (read_voice)
+    repeat: dict = field(default_factory=dict)  # "Ripeti nota": note_repeat* settings (read_repeat)
 
 
 @dataclass
@@ -481,6 +482,7 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
             filter=read_filter(raw.get("filter")),
             fx=read_fx(raw.get("fx")),
             voice=read_voice(raw.get("voice")),
+            repeat=read_repeat(raw.get("repeat")),
             mods=mods_to_settings((raw.get("mods") if isinstance(raw.get("mods"), list) else [])
                                   + desk_mods(state, raw.get("id"))
                                   + (state.get("mods") if isinstance(state.get("mods"), list)
@@ -679,6 +681,28 @@ def write_key_changes(changes):
              "root": int(root) % 12} for bar, scale, root in list(changes)[:KEY_CHANGES_MAX]]
 
 
+REPEAT_BEATS = ("0.125", "0.25", "0.5", "1", "2")
+
+
+def read_repeat(raw):
+    """The web layer's "Ripeti nota" ({on, every, fade}) as the add-on's settings, or {}
+    (off, the default in both)."""
+    if not isinstance(raw, dict) or not raw.get("on"):
+        return {}
+    every = _num(raw.get("every"), 0.5)
+    beats = min(REPEAT_BEATS, key=lambda b: abs(float(b) - every))
+    return {"note_repeat": True, "note_repeat_beats": beats,
+            "note_repeat_fade": _clamp(_num(raw.get("fade"), 0.0), 0.0, 1.0)}
+
+
+def write_repeat(values):
+    """The add-on's note_repeat* settings (a dict) as the web layer's "repeat", or None."""
+    if not values or not values.get("note_repeat"):
+        return None
+    return {"on": True, "every": float(values.get("note_repeat_beats", "0.5")),
+            "fade": round(_clamp(_num(values.get("note_repeat_fade"), 0.0), 0.0, 1.0), 3)}
+
+
 def desk_mods(state, layer_id):
     """The modifiers of the Modificatore nodes on the wire of a track, on the web app's desk.
 
@@ -858,6 +882,9 @@ def dump(project):
         voice = write_voice(layer.voice or layer.mods)
         if voice:
             entry["voice"] = voice
+        repeat = write_repeat(layer.repeat or layer.mods)
+        if repeat:
+            entry["repeat"] = repeat
         layers.append(entry)
         for stroke in layer.strokes:
             if len(stroke.x) == 0:

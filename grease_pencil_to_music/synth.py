@@ -648,14 +648,19 @@ REPEAT_DAMP = 0.03  # seconds: the string is damped under the next pluck
 REPEAT_UP = 0.8  # the up strokes are a little softer than the down strokes
 
 
-def repeat_pulse(bpm):
-    """Seconds between two plucks of a held note: an eighth note, within reason."""
+def repeat_pulse(bpm, beats=None):
+    """Seconds between two plucks of a held note. Without ``beats``: an eighth note, within
+    reason (the old default). With ``beats`` (the layer's "Ripeti nota" choice, 1/32 to 1/2
+    of a beat... as in the web app): that many beats, at least 0.06 s."""
+    if beats is not None:
+        return float(max(60.0 / max(float(bpm), 1e-6) * float(beats), 0.06))
     return float(min(max(30.0 / max(float(bpm), 1e-6), 0.12), 0.5))
 
 
-def _replucked(zone, ratio, ts, sample_rate, lead, duration, pulse):
+def _replucked(zone, ratio, ts, sample_rate, lead, duration, pulse, fade=0.0):
     """A held note plucked again on every ``pulse`` (from the start of the voice, so on
-    the beat when the note is), each pluck damping the one before."""
+    the beat when the note is), each pluck damping the one before. ``fade`` (0..1): each
+    pluck a little softer, toward silence at the end of the note."""
     data = zone.data
     grid = np.arange(len(data))
     travelled = np.concatenate(([0.0], np.cumsum(ratio[:-1])))
@@ -675,11 +680,11 @@ def _replucked(zone, ratio, ts, sample_rate, lead, duration, pulse):
         if not last:
             m = min(damp, len(part))
             part[len(part) - m:] *= np.linspace(1.0, 0.0, m)
-        out[i0:i1] += part * (REPEAT_UP if k % 2 else 1.0)
+        out[i0:i1] += part * (REPEAT_UP if k % 2 else 1.0) * (1.0 - fade * k / len(times))
     return out
 
 
-def _recorded(voice, inst, freq, ts, sample_rate, brightness, lead=0.0, pulse=0.25):
+def _recorded(voice, inst, freq, ts, sample_rate, brightness, lead=0.0, pulse=None, fade=0.0):
     """A recorded instrument: the nearest recorded note retuned to follow the line, or one
     recorded hit (as long as the line for scrapes and rolls). ``ts`` starts with the
     sound, ``lead`` seconds before the voice (see :func:`attack_lead`)."""
@@ -702,8 +707,8 @@ def _recorded(voice, inst, freq, ts, sample_rate, brightness, lead=0.0, pulse=0.
     if len(zone.data) < 2:
         return np.zeros(len(ts))
     ratio = freq / float(music.midi_to_freq(zone.root)) * (zone.rate / sample_rate)
-    if rec.repeat and voice.duration > REPEAT_MIN * pulse:
-        signal = _replucked(zone, ratio, ts, sample_rate, lead, voice.duration, pulse)
+    if pulse and voice.duration > REPEAT_MIN * pulse:  # "Ripeti nota" on its layer
+        signal = _replucked(zone, ratio, ts, sample_rate, lead, voice.duration, pulse, fade)
         signal = _lowpass(signal, sample_rate, 1500.0 + float(np.mean(brightness)) * 16000.0)
         return signal * zone.gain
     position = zone.offset + np.concatenate(([0.0], np.cumsum(ratio[:-1])))
@@ -906,12 +911,14 @@ def voice_length(voice, sample_rate):
     return max(1, int(round(voice.duration * sample_rate))) + int(inst.release * sample_rate)
 
 
-def render_voice(voice, sample_rate=44100, vibrato_rate=5.5, on_time=True, pulse=0.25):
+def render_voice(voice, sample_rate=44100, vibrato_rate=5.5, on_time=True, pulse=None,
+                 fade=0.0):
     """Return ``(offset_in_samples, stereo_float32_buffer)``.
 
     With ``on_time`` slow attacks start before the voice (:func:`attack_lead`): the
-    offset is earlier, and the note is heard at ``voice.start``. ``pulse``: seconds of an
-    eighth note, how often the re-plucked instruments (guitars...) pluck a held note."""
+    offset is earlier, and the note is heard at ``voice.start``. ``pulse``: seconds between
+    two plucks of a held note of a recorded instrument ("Ripeti nota" on its layer, off by
+    default: None), ``fade`` how much they die away over the note."""
     inst = get_instrument(voice.instrument)
     lead = attack_lead(voice, sample_rate) if on_time else 0.0
     pre = int(round(lead * sample_rate))
@@ -981,7 +988,7 @@ def render_voice(voice, sample_rate=44100, vibrato_rate=5.5, on_time=True, pulse
     elif inst.ident in ("SAMPLE", "LIBRARY"):
         signal = _sample(voice, freq, sample_rate)
     elif inst.ident in RECORDINGS:
-        signal = _recorded(voice, inst, freq, ts, sample_rate, brightness, lead, pulse)
+        signal = _recorded(voice, inst, freq, ts, sample_rate, brightness, lead, pulse, fade)
     elif inst.ident == "ORGAN":
         signal = _organ(freq, ts, sample_rate, brightness, rng)
     elif inst.ident in ("CHOIR", "VOICE"):

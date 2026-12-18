@@ -1494,5 +1494,18 @@
  "Movimento": "Motion",
  "Colori": "Colours",
  "Una traccia": "One track",
- "Più tracce": "Several tracks"
+ "Più tracce": "Several tracks",
+ "Legno": "Wood",
+ "Charleston": "Hi-hat",
+ "Bip": "Beep",
+ "Click": "Click",
+ "Acceso": "On",
+ "Ferma": "Stop",
+ "Importa file…": "Import file…",
+ "Suona il loop mentre registri": "Play the loop while recording",
+ "Da Memo Vocali: Condividi › Doodle Music, oppure Salva su File e poi Importa file.": "From Voice Memos: Share › Doodle Music, or Save to Files and then Import file.",
+ "Microfono non consentito: attivalo in Impostazioni › Doodle Music.": "Microphone not allowed: turn it on in Settings › Doodle Music.",
+ "Microfono non consentito: attivalo nelle impostazioni del browser.": "Microphone not allowed: turn it on in the browser settings.",
+ "Ripeti nota": "Repeat note",
+ "Sfuma": "Fade"
 }

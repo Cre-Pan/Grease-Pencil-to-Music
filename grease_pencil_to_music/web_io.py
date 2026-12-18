@@ -172,7 +172,7 @@ def import_project(context, path):
                 settings.filter_mix = layer.filter["mix"]
                 settings.use_filter = True
             # modifiers, then the effects and the Voce (the add-on's own names)
-            for key, value in {**layer.mods, **layer.fx, **layer.voice}.items():
+            for key, value in {**layer.mods, **layer.fx, **layer.voice, **layer.repeat}.items():
                 try:
                     setattr(settings, key, value)
                 except (AttributeError, TypeError, ValueError):
@@ -241,7 +241,10 @@ def collect_project(comp, scene):
             filter={"type": settings.filter_type, "cutoff": settings.filter_cutoff,
                     "res": settings.filter_resonance, "mix": settings.filter_mix}
             if settings and settings.use_filter else None,
-            mods=props.layer_values(settings) if settings else {})
+            mods=props.layer_values(settings) if settings else {},
+            repeat={"note_repeat": True, "note_repeat_beats": settings.note_repeat_beats,
+                    "note_repeat_fade": float(settings.note_repeat_fade)}
+            if settings and settings.note_repeat else {})
         project.layers.append(out)
         drawing = reader.drawing_at(layer, scene.frame_start)
         curves = len(drawing.strokes) if drawing is not None else 0

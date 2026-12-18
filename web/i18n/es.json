@@ -1494,5 +1494,18 @@
  "Movimento": "Movimiento",
  "Colori": "Colores",
  "Una traccia": "Una pista",
- "Più tracce": "Varias pistas"
+ "Più tracce": "Varias pistas",
+ "Legno": "Madera",
+ "Charleston": "Charles",
+ "Bip": "Bip",
+ "Click": "Clic",
+ "Acceso": "Activado",
+ "Ferma": "Detener",
+ "Importa file…": "Importar archivo…",
+ "Suona il loop mentre registri": "Reproducir el bucle mientras grabas",
+ "Da Memo Vocali: Condividi › Doodle Music, oppure Salva su File e poi Importa file.": "Desde Notas de Voz: Compartir › Doodle Music, o Guardar en Archivos y luego Importar archivo.",
+ "Microfono non consentito: attivalo in Impostazioni › Doodle Music.": "Micrófono no permitido: actívalo en Ajustes › Doodle Music.",
+ "Microfono non consentito: attivalo nelle impostazioni del browser.": "Micrófono no permitido: actívalo en los ajustes del navegador.",
+ "Ripeti nota": "Repetir nota",
+ "Sfuma": "Desvanecer"
 }

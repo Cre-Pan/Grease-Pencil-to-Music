@@ -1494,5 +1494,18 @@
  "Movimento": "动态",
  "Colori": "颜色",
  "Una traccia": "单条轨道",
- "Più tracce": "多条轨道"
+ "Più tracce": "多条轨道",
+ "Legno": "木鱼",
+ "Charleston": "踩镲",
+ "Bip": "哔声",
+ "Click": "咔嗒",
+ "Acceso": "开",
+ "Ferma": "停止",
+ "Importa file…": "导入文件…",
+ "Suona il loop mentre registri": "录音时播放循环",
+ "Da Memo Vocali: Condividi › Doodle Music, oppure Salva su File e poi Importa file.": "从语音备忘录：共享 › Doodle Music，或存储到“文件”，然后导入文件。",
+ "Microfono non consentito: attivalo in Impostazioni › Doodle Music.": "未允许使用麦克风：请在 设置 › Doodle Music 中开启。",
+ "Microfono non consentito: attivalo nelle impostazioni del browser.": "未允许使用麦克风：请在浏览器设置中开启。",
+ "Ripeti nota": "重复音符",
+ "Sfuma": "渐弱"
 }

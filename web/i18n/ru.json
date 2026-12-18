@@ -1494,5 +1494,18 @@
  "Movimento": "Движение",
  "Colori": "Цвета",
  "Una traccia": "Одна дорожка",
- "Più tracce": "Несколько дорожек"
+ "Più tracce": "Несколько дорожек",
+ "Legno": "Дерево",
+ "Charleston": "Хай-хэт",
+ "Bip": "Бип",
+ "Click": "Щелчок",
+ "Acceso": "Вкл.",
+ "Ferma": "Стоп",
+ "Importa file…": "Импорт файла…",
+ "Suona il loop mentre registri": "Играть луп во время записи",
+ "Da Memo Vocali: Condividi › Doodle Music, oppure Salva su File e poi Importa file.": "Из Диктофона: Поделиться › Doodle Music или Сохранить в Файлы, затем Импорт файла.",
+ "Microfono non consentito: attivalo in Impostazioni › Doodle Music.": "Микрофон не разрешён: включите его в Настройки › Doodle Music.",
+ "Microfono non consentito: attivalo nelle impostazioni del browser.": "Микрофон не разрешён: включите его в настройках браузера.",
+ "Ripeti nota": "Повтор ноты",
+ "Sfuma": "Затухание"
 }

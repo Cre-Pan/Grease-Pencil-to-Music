@@ -641,6 +641,11 @@ def draw_layer_reading(layout, s):
         sub.prop(s, "legato_strength", slider=True)
     col.prop(s, "fill_mode")
     col.prop(s, "harmony")
+    col.prop(s, "note_repeat")
+    sub = col.column()
+    sub.active = s.note_repeat
+    sub.prop(s, "note_repeat_beats")
+    sub.prop(s, "note_repeat_fade", slider=True)
 
 
 def _unit_row(col, s, amount, unit, text):
