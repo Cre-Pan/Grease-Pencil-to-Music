@@ -44,8 +44,12 @@ test("the white keys beside Disegna and Modifica MIDI play the white key under t
   });
   await page.mouse.click(...at.white);
   expect(await page.evaluate(() => keyGlow && keyGlow.midi)).toBe(at.m + 4);
+  const probe = () => page.evaluate(b => { const r = canvas.getBoundingClientRect(), e = document.elementFromPoint(...b); return JSON.stringify({ r: [r.left, r.top, r.width], geo: [geo.left, geo.keyW, geo.top, geo.bottom], low: state.low, oct: state.octaves, el: e && (e.id || e.className), fx: b[0] - r.left, p: pOf(b[1] - r.top) }); }, at.black);
+  const before = await probe();
   await page.mouse.click(...at.black);
-  expect(await page.evaluate(() => keyGlow && keyGlow.midi)).toBe(at.m + 3);
+  const got = await page.evaluate(() => keyGlow && keyGlow.midi);
+  if (got !== at.m + 3) console.log("SIDEKEYS", JSON.stringify(at), before, await probe());
+  expect(got).toBe(at.m + 3);
   // Modifica MIDI: the same keys
   await page.evaluate(() => editMidi(state.layers[0].id));
   await expect.poll(() => page.evaluate(() => ui.view)).toBe("midi");
