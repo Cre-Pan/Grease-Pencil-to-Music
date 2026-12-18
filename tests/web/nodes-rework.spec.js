@@ -24,6 +24,7 @@ test("Traccia: one level per instrument; a Strumento wired in changes its instru
     const l = state.layers[0];
     state.strokes = state.strokes.filter(s => s.layer !== l.id);
     for (const [inst, m] of [["PIANO", 60], ["FLUTE", 67], ["PIANO", 64]]) state.strokes.push(makeStroke(l.id, inst, [[0.5, m + 0.5, 0.5, 0], [1.5, m + 0.5, 0.5, 100]], 0.6, 1, state.bpm));
+    Object.assign(deskPos(l.id), { x: 6000, y: 6000 });  // away from the others (their nodes are wider now)
     changed({ ink: true }); renderDesk(); deskFit([deskNode(l.id)], true);
     return l.id;
   });
