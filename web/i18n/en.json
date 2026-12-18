@@ -1494,5 +1494,14 @@
  "Movimento": "Motion",
  "Colori": "Colours",
  "Una traccia": "One track",
- "Più tracce": "Several tracks"
+ "Più tracce": "Several tracks",
+ "file .doodle": ".doodle file",
+ "Icona dell'app": "App icon",
+ "Bianca": "White",
+ "Nera": "Black",
+ "L'icona sulla schermata Home. Un'immagine tua non si può usare: iPadOS accetta solo le icone che sono già dentro l'app.": "The icon on the Home Screen. A picture of your own can't be used: iPadOS only accepts icons that are already inside the app.",
+ "Importa progetti (.doodle, .json, .zip), audio, video, immagini e MIDI": "Import projects (.doodle, .json, .zip), audio, video, images and MIDI",
+ "non è un file zip": "not a zip file",
+ "manca project.json": "project.json is missing",
+ "Nuova composizione (tieni premuto: nuova cartella)": "New composition (hold: new folder)"
 }

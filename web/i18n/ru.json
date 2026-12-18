@@ -1494,5 +1494,14 @@
  "Movimento": "Движение",
  "Colori": "Цвета",
  "Una traccia": "Одна дорожка",
- "Più tracce": "Несколько дорожек"
+ "Più tracce": "Несколько дорожек",
+ "file .doodle": "файл .doodle",
+ "Icona dell'app": "Значок приложения",
+ "Bianca": "Белый",
+ "Nera": "Чёрный",
+ "L'icona sulla schermata Home. Un'immagine tua non si può usare: iPadOS accetta solo le icone che sono già dentro l'app.": "Значок на экране «Домой». Свою картинку поставить нельзя: iPadOS принимает только значки, которые уже есть в приложении.",
+ "Importa progetti (.doodle, .json, .zip), audio, video, immagini e MIDI": "Импорт проектов (.doodle, .json, .zip), аудио, видео, изображений и MIDI",
+ "non è un file zip": "это не zip-файл",
+ "manca project.json": "нет project.json",
+ "Nuova composizione (tieni premuto: nuova cartella)": "Новая композиция (удерживайте: новая папка)"
 }

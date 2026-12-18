@@ -1383,6 +1383,7 @@ def draw_export(layout):
     for fmt in ("WAV", "MP3", "MIDI"):
         op = row.operator("gp2m.export", text=f"{fmt} stem", icon="NLA")
         op.format, op.stems = fmt, True
+    layout.operator("gp2m.export_doodle", text="App iPad (.doodle)", icon="URL")
     layout.operator("gp2m.export_web", text="Web app (.json)", icon="URL")
 
 
@@ -1736,7 +1737,7 @@ class GP2M_PT_main(_Panel, bpy.types.Panel):
             col = layout.column()
             col.operator("gp2m.add_composition", icon="ADD")
             col.operator("gp2m.import_midi", text="Importa MIDI…", icon="IMPORT")
-            col.operator("gp2m.import_web", text="Apri progetto web…", icon="URL")
+            col.operator("gp2m.import_web", text="Apri progetto Doodle Music…", icon="URL")
             return
         draw_actions(layout, comp)
         draw_status(layout, comp)
@@ -1770,7 +1771,7 @@ class VIEW3D_MT_gp2m_add(bpy.types.Menu):
         self.layout.operator("gp2m.add_composition", text="Composizione Voce",
                              **composition_icon()).voice = True
         self.layout.operator("gp2m.import_midi", text="Composizione da MIDI…", icon="IMPORT")
-        self.layout.operator("gp2m.import_web", text="Composizione dalla web app…", icon="URL")
+        self.layout.operator("gp2m.import_web", text="Composizione dall'app (.doodle)…", icon="URL")
 
 
 def draw_add_menu(self, _context):

@@ -4,6 +4,28 @@
 
 Allineata all'add-on 0.2.0.
 
+- **File .doodle:** un progetto è ora un file solo, `.doodle` (uno zip): dentro il progetto
+  (`project.json`, lo stesso dei vecchi .json), la copertina (`cover.jpg`, l'ultima schermata in cui
+  eri), i tuoi suoni (`sounds/`, WAV), le tracce audio (`audio/`, WAV), le immagini e i video della
+  tavola (`media/`) e le immagini dei nodi Immagine (`images/`). File › Salva e Condividi nella
+  libreria danno un .doodle; una cartella diventa uno .zip di .doodle. I vecchi .json si aprono
+  ancora. Si apre anche nell'add-on per Blender, e l'add-on salva .doodle che si aprono sull'iPad.
+- **Libreria:** il logo in alto a sinistra (un tocco: torna a Progetti); la prima scheda è sempre
+  **+** (nuova composizione; tenuta premuta: nuova cartella); in alto a destra restano Seleziona e
+  Importa. **Un tocco** illumina una scheda e, dopo un attimo, ne fa partire la musica; **due
+  tocchi** la aprono (una cartella: ci entra); un tocco sul vuoto spegne. La **copertina** di ogni
+  composizione è l'ultima schermata in cui eri. **Preferenze** anche qui, col tondo in basso a destra.
+- **Trascina dentro:** progetti (.doodle, .json), .zip (di progetti: arrivano in una cartella con le
+  sue sottocartelle; di file: si aprono), audio, video, immagini e MIDI, sia sulla libreria (i file
+  che non sono progetti fanno una composizione nuova, con loro sulla Scrivania) sia sulla Scrivania
+  (immagini = nodi Immagine dove le lasci, video = finestra, audio = tracce, MIDI = importazione,
+  progetti = in libreria).
+- **Avvio:** il logo al centro si ingrandisce appena e vola al suo posto in alto a sinistra mentre
+  appare la libreria; nell'app iPad la schermata di avvio ha lo stesso logo nello stesso punto.
+- **App iPad:** i .doodle si aprono con Doodle Music da File, Mail, AirDrop (e audio, video,
+  immagini, MIDI, zip con «Apri con»); in File il .doodle ha la sua copertina come icona;
+  Preferenze › Interfaccia › **Icona dell'app**: Bianca o Nera (un'immagine tua iPadOS non la permette).
+
 - **Scrivania, giro 12:** i tasti bianchi accanto a Disegna e Modifica MIDI suonano anche nella
   metà sotto un nero; due tocchi veloci nello stesso punto non annullano più (due dita sì); il dito
   non scrive gli appunti, sposta la scrivania; un **archetto** fuori dall'angolo in basso a destra
@@ -794,6 +816,10 @@ Allineata all'add-on 0.2.0.
   piccolo ritmo per le percussioni.
 
 ## Non ancora rilasciato
+
+- **Progetti .doodle** (File › Importa / Esporta › *Progetto Doodle Music*): l'add-on apre e salva
+  il file dell'app iPad, coi campioni dentro come WAV e il disegno come copertina. Un .doodle
+  **trascinato** sulla Vista 3D (o sull'Outliner) si apre come nuova composizione. I .json restano.
 
 - **Controller MIDI, tasti di trasporto**: Play, Stop, Pausa e Registra che mandano MIDI
   Machine Control (SysEx) o Start / Stop ora funzionano anche senza impararli, e si possono

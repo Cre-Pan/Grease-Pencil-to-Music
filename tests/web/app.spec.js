@@ -80,7 +80,7 @@ test("the composition and the settings survive a reload", async ({ page }) => {
   await drag(page, "#board", [0.3, 0.5], [0.5, 0.5]);
   const before = await page.evaluate(() => { ui.trkSnap = 0.25; ui.rollSnap = 0.5; save(); return state.strokes.map(s => s.id); });
   await page.reload();
-  await page.locator(".gal-item:not(.folder) .gal-tile").first().click();
+  await page.locator(".gal-item:not(.folder) .gal-tile").first().dblclick();
   await expect.poll(() => page.evaluate(() => ui.view)).toBe("desk");
   const after = await page.evaluate(() => ({ ids: state.strokes.map(s => s.id), trkSnap: ui.trkSnap, rollSnap: ui.rollSnap }));
   expect(after.ids).toEqual(before);

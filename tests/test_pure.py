@@ -9,7 +9,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from grease_pencil_to_music import effects, interpret, midi, mixer, music, synth, web_project
+from grease_pencil_to_music import doodle_file, effects, interpret, midi, mixer, music, synth, web_project
 
 # The recorded instruments and rooms are read with Blender's audio module (aud), as in the
 # add-on (samples.register does this when the add-on is enabled).
@@ -2803,3 +2803,65 @@ def test_fast_fft_lengths():
     signal = np.random.default_rng(0).standard_normal(1009)
     assert len(synth._lowpass(signal, SR, 2000.0)) == 1009
     assert len(synth._highpass(signal, SR, 200.0)) == 1009
+
+
+# --- .doodle ---------------------------------------------------------------------------------
+
+def _doodle_json():
+    tone = (np.sin(np.arange(4410) / 7) * 12000).astype("<i2")
+    left, right = np.full(300, 1000, "<i2"), np.full(300, -1000, "<i2")
+    b64 = lambda a: __import__("base64").b64encode(a.tobytes()).decode()  # noqa: E731
+    state = {"name": "Prova", "bpm": 100, "bars": 2, "low": 48, "octaves": 3,
+             "layers": [{"id": "l1", "name": "Uno"}],
+             "strokes": [{"id": "s1", "layer": "l1", "inst": "SMP:a", "pts": [[0, 60, 1, 0], [2, 64, 1, 500]]}],
+             "samples": [{"id": "SMP:a", "name": "Campione", "root": 60}],
+             "audio": [{"id": "AUD:b", "name": "Clip", "clips": []}]}
+    return json.dumps({"app": "grease-pencil-to-music-web", "version": 3, "state": state,
+                       "sounds": {"SMP:a": b64(tone)}, "audio": {"AUD:b": [b64(left), b64(right)]}}), tone
+
+
+def test_doodle_round_trip_keeps_sounds_and_audio(tmp_path):
+    import zipfile
+    text, tone = _doodle_json()
+    path = tmp_path / "prova.doodle"
+    manifest = doodle_file.write(str(path), text)
+    assert {a["kind"] for a in manifest["assets"]} == {"sound", "audio"}
+    with zipfile.ZipFile(path) as zf:
+        assert zf.namelist()[0] == "cover.png"
+        assert zf.read("cover.png")[:8] == b"\x89PNG\r\n\x1a\n"
+        assert "sounds/SMP-a.wav" in zf.namelist() and "audio/AUD-b.wav" in zf.namelist()
+        assert "sounds" not in json.loads(zf.read("project.json"))
+    back, read_manifest = doodle_file.read(str(path))
+    data = json.loads(back)
+    assert read_manifest["name"] == "Prova"
+    sound = np.frombuffer(__import__("base64").b64decode(data["sounds"]["SMP:a"]), "<i2")
+    assert np.array_equal(sound, tone)
+    right = np.frombuffer(__import__("base64").b64decode(data["audio"]["AUD:b"][1]), "<i2")
+    assert right[0] == -1000 and len(right) == 300
+    project = web_project.parse(back, set(synth.INSTRUMENT_BY_ID))
+    assert project.sounds[0].data is not None and len(project.layers[0].strokes) == 1
+    cover, ext = doodle_file.read_cover(str(path))
+    assert ext == "png" and cover[:4] == b"\x89PNG"
+
+
+def test_doodle_reads_wav_of_other_rates_and_widths():
+    import io
+    import wave
+    out = io.BytesIO()
+    with wave.open(out, "wb") as handle:
+        handle.setnchannels(1)
+        handle.setsampwidth(3)
+        handle.setframerate(22050)
+        handle.writeframes(b"".join(int(v).to_bytes(3, "little", signed=True) for v in [0, 4194304, -4194304, 0] * 50))
+    (mono,) = doodle_file.read_wav(out.getvalue())
+    assert len(mono) == 400  # 22.05 kHz -> 44.1 kHz
+    assert abs(int(mono.max()) - 16383) < 200
+
+
+def test_doodle_rejects_other_zips(tmp_path):
+    import zipfile
+    path = tmp_path / "altro.doodle"
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr("ciao.txt", "ciao")
+    with pytest.raises(doodle_file.DoodleError):
+        doodle_file.read(str(path))
