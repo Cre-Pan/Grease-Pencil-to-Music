@@ -67,6 +67,20 @@ class LayerFx:
     grain_pitch: float = 0.0
     grain_spray: float = 0.3
     grain_feedback: float = 0.3
+    # Dinamica e Stereo (effects.eq / compressor / stereo): gains at 0 dB, a mix at zero and a
+    # width of 1 with no autopan are off.
+    eq_low: float = 0.0
+    eq_mid: float = 0.0
+    eq_high: float = 0.0
+    eq_mid_hz: float = 1000.0
+    comp_threshold: float = -18.0
+    comp_ratio: float = 4.0
+    comp_attack: float = 10.0
+    comp_release: float = 150.0
+    comp_mix: float = 0.0
+    stereo_width: float = 1.0
+    stereo_pan: float = 0.0
+    stereo_pan_beats: float = 2.0
 
 
 @dataclass

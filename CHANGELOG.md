@@ -4,6 +4,43 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Motore: affidabilità, velocità, effetti nuovi:**
+  - **Voce più veloce:** quello che la Voce ha cantato resta sul dispositivo. Riaprire una
+    composizione con la Voce (o riavviare l'app) non la fa cantare di nuovo: il progetto di prova è
+    pronto in 4,5 s invece di 20.
+  - **App iPad più affidabile:** dopo una telefonata, Siri, una sveglia o le cuffie staccate l'audio
+    riparte da solo (prima restava muto fino alla chiusura dell'app); se iPadOS chiude la pagina per
+    memoria, l'app la riapre con la composizione com'era; con poca memoria le cache si riducono
+    invece di far chiudere l'app.
+  - **Effetti nuovi** (nel pannello Effetti e come nodi Effetto, anche nell'add-on): **EQ** a tre
+    bande (bassi, medi con frequenza, alti), **Compressore** (soglia, rapporto, attacco, rilascio,
+    quantità per la compressione parallela) nel nuovo gruppo *Dinamica*, e **Stereo** (larghezza e
+    autopan a tempo) in *Spazio*. Web app e add-on suonano uguale e il .json li porta in tutte e due
+    le direzioni.
+  - **Visualizzatore Fase:** il goniometro stereo dei mixer (Aggiungi › Uscite › Fase): mono, largo
+    o in controfase, con correlazione e larghezza.
+  - **Trama** (Aggiungi › Uscite): la musica come immagine stampata, dalle reference di Ale.
+    *Nebbia*: nuvole di colore per bassi, medi e alti sotto una grana forte, con una linea sottile
+    del volume; *Nastro*: un nastro spesso che vaga, più veloce quando il suono è forte, a pezzi di
+    colore; *Tessuto*: un intreccio, una striscia per passo del loop e una trama per registro.
+    Sfondo carta crema o nero, Grana regolabile.
+  - **Colori e texture** (Aggiungi › Colori e texture), su cavi rosa "immagine": **Colore** come in
+    Blender (quadrato, barra della tinta, Saturazione, Alpha, Luminosità, o qualsiasi colore),
+    **Gradiente** (Color Ramp: fino a 8 colori, Lineare/Radiale/Conica, Angolo, Scorri) e
+    **Texture** (Grana, Righe, Scacchi, Puntini, Tratteggio, Onde, Carta; Scala, Spessore, Angolo,
+    Movimento). Anche **Immagine** ha un'uscita. Ogni visualizzatore ha "Colori e texture": ogni suo
+    colore e il suo Sfondo prendono un colore, una sfumatura, una texture, un'immagine o un video;
+    gli ingressi Texture si sovrappongono con Fusione e Opacità. Ogni visualizzatore ha un'uscita
+    **Video**, verso Esporta o dentro un altro nodo. Ogni numero è animabile (Rec o un Oscillatore).
+  - **Generatori** (Aggiungi › Generatori): suoni che nessuno suona, per il cinema e il sound
+    design, in loop con il brano: **Onda** (un'onda all'infinito, da sinusoide a quadra, senza
+    click dove il loop ricomincia), **Woosh**, **Salita**, **Pale** (ventilatore, elicottero),
+    **Ronzio** (corrente, neon) e **Vento**. Ogni numero si registra o si collega a un Oscillatore.
+  - **Progressione** (Aggiungi › Note): accordi che seguono le note che entrano (una nota tenuta o
+    una sequenza disegnata o registrata in una Traccia), nella scala del brano; senza note suona un
+    giro (Pop, Canone, Jazz, Blues, Minore, Andalusa, Pedale). Triadi, settime o none vicine tra
+    loro come le suona un pianista, col basso, tenute o a ritmo. Aggiunta da sola crea la Traccia
+    *Accordi* che la suona; davanti a un Arpeggiatore diventa un arpeggio.
 - **Colori per tipo di dato:** un colore ora è un tipo di dato (Audio, Note, Strumento, Valori,
   Video e immagini). Un cavo ha il colore di quello che porta, un nodo quello di ciò che produce
   (Traccia e Beat sono Note, Mixer, Effetti e Speaker sono Audio, Esporta è neutro); il colore della
