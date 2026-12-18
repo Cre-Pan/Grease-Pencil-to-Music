@@ -266,6 +266,8 @@ canvas { display: block; }
 /* Sockets sit on the edges of a node (inputs left, outputs right), wires go from one to the other. */
 .dnode.slotting .dn-body > * { transition: transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1); }
 .dnode.slotting { z-index: 4; }
+/* each node paints its own sockets and arcs: a node over another hides the other's sockets */
+.dnode { isolation: isolate; }
 .dn-port { position: relative; min-height: 28px; display: flex; align-items: center; gap: 7px; padding: 0 6px; font-size: 12.5px; color: var(--fg-2); }
 .dn-port span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dn-port.out span { text-align: right; }
@@ -795,8 +797,7 @@ input[type="range"]:active::-webkit-slider-thumb {
 .menu-item.checked .mi-ico { color: var(--blue); }
 .menu-item .mi-ico svg { width: 19px; height: 19px; }
 .menu-item > span:not(.mi-ico) { flex: 1; min-width: 0; }
-.ctx-sep { height: 0; margin: 5px 10px; border-top: 6px solid color-mix(in srgb, var(--fg) 7%, transparent); border-radius: 3px; }
-.ctx-sub .ctx-sep { margin: 4px 8px; border-top-width: 4px; }
+.ctx-sep { height: 0; margin: 5px 12px; border-top: 0.5px solid var(--sep); }
 .ctx-group + .ctx-sep, .ctx-sep + .ctx-group { display: none; }
 .menu-item small { font-size: 12.5px; font-weight: 500; color: var(--fg-2); }
 .menu-item.danger { color: var(--red); }

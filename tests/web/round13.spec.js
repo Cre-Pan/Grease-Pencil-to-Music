@@ -227,3 +227,11 @@ test("the squeeze pie: let go with nothing aimed, it closes", async ({ page }) =
   expect(await page.evaluate(() => !!(tabPie && tabPie.el))).toBe(false);
   expect(errors).toEqual([]);
 });
+
+/* A node over another hides that one's sockets (each node paints its own). */
+test("appunti sopra il mixer coprono i suoi ingressi", async ({ page }) => {
+  await openApp(page, true);
+  const id = await page.evaluate(() => { const m = deskPos("mixer"); deskAdd("text", [m.x + 60, m.y + 120]); const id = [...deskSel][0]; document.activeElement.blur(); Object.assign(deskPos(id), { x: m.x - 40, y: m.y + 40 }); renderDesk(); deskFit([deskNode("mixer")], true); return id; });
+  const hit = await page.evaluate(id => { const s = [...deskNode("mixer").el.querySelectorAll(".dn-sock")].find(s => { const r = s.getBoundingClientRect(), b = deskNode(id).el.getBoundingClientRect(); return r.left > b.left && r.right < b.right && r.top > b.top + 40 && r.bottom < b.bottom; }); if (!s) return "none"; const r = s.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2).closest(".dnode").dataset.id; }, id);
+  expect(hit).toBe(id);
+});
