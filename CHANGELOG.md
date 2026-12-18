@@ -4,6 +4,32 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Nodi rifatti (giro 13):**
+  - **Traccia:** Disegna e MIDI sono un nodo solo, *Traccia*, con un interruttore Disegno / MIDI per
+    l'anteprima. Dentro ha i **livelli**, uno per strumento, come le righe del Mixer: ognuno ha
+    muto, volume e un ingresso **Strumento**. Il nodo **Strumento** sceglie strumento e colore del
+    livello (in Disegna e in Modifica MIDI). Le note suonate dalla Scrivania non danno più
+    «fuori dalla tavola»: la tavola si allarga fino ai tasti di un pianoforte, e l'anteprima MIDI si
+    aggiorna mentre suoni.
+  - **Valori › Inverti e Trasla:** Inverti capovolge un valore (un Oscillatore al contrario), Trasla
+    lo sposta più tardi (anche di sedicesimi di battuta, per un eco tra due tracce) o più in alto.
+  - **Ingressi ovunque:** ogni cursore che può avere un ingresso ora ha il suo pallino grigio
+    (Oscillatore, Passi, Casuale, Inviluppo, Inverti, Trasla, Quantizza, Trasponi, Umano, Arpeggio,
+    Sabbia).
+  - **Sabbia:** uscita **Video** da collegare a Esporta, un colore per ogni ingresso, sfondo,
+    zoom, luce e numero di grani; i pulsanti ora funzionano col dito su iPad.
+  - **Voce:** Canto / Parlato è la prima scelta e cambia i comandi; il testo diventa una fila di
+    **blocchi** da toccare e scrivere uno alla volta (Invio passa al successivo, la tastiera resta
+    aperta); l'anteprima mostra le note senza lettere; i pallini di Pan e Volume restano allineati.
+    In Modifica MIDI le sillabe sono scritte sulle note e un doppio tocco le modifica.
+  - **Penna MIDI:** trascinando allunga la nota da cui sei partito, senza dipingere altre note
+    quando cambi riga.
+  - **Esporta** non ha più il menu Audio / Video / Immagine. Nuovo export **Nodi**: l'albero dei
+    nodi come immagine PNG o video con la musica, su sfondo trasparente, della scrivania o
+    un'immagine.
+  - Il doppio tocco del dito sul vuoto della Scrivania non cambia più strumento (quello della
+    Pencil sì).
+  - Add-on: legge i livelli (muto e volume) e tavole fino a 8 ottave.
 - **Scrivania, giro 12:** i tasti bianchi accanto a Disegna e Modifica MIDI suonano anche nella
   metà sotto un nero; due tocchi veloci nello stesso punto non annullano più (due dita sì); il dito
   non scrive gli appunti, sposta la scrivania; un **archetto** fuori dall'angolo in basso a destra

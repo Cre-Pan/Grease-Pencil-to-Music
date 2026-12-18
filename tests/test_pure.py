@@ -2803,3 +2803,19 @@ def test_fast_fft_lengths():
     signal = np.random.default_rng(0).standard_normal(1009)
     assert len(synth._lowpass(signal, SR, 2000.0)) == 1009
     assert len(synth._highpass(signal, SR, 200.0)) == 1009
+
+
+def test_web_track_levels_mute_and_scale_their_strokes():
+    available = set(synth.INSTRUMENT_BY_ID)
+    text = _web(octaves=8, low=21, layers=[
+        {"id": "a", "name": "Traccia", "levels": [
+            {"id": "v1", "inst": "STRINGS", "vol": 0.5}, {"id": "v2", "inst": "FLUTE", "muted": True}]}],
+        strokes=[{"id": "s", "layer": "a", "inst": "STRINGS", "op": 0.8, "pts": [[0, 64.5, 0.5, 0]]},
+                 {"id": "t", "layer": "a", "inst": "FLUTE", "pts": [[1, 66.5, 0.5, 0]]},
+                 {"id": "u", "layer": "a", "inst": "EPIANO", "pts": [[2, 67.5, 0.5, 0]]}])
+    project = web_project.parse(text, available)
+    assert (project.board.octaves, project.board.low_note) == (8, 21)
+    strokes = project.layers[0].strokes
+    assert len(strokes) == 2  # the muted Flute level is left out
+    assert strokes[0].opacity == pytest.approx(0.4)
+    assert json.loads(web_project.dump(project))["state"]["octaves"] == 8

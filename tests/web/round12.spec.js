@@ -73,7 +73,7 @@ test("two quick taps on the same spot are not an undo; two fingers still are", a
   expect(errors).toEqual([]);
 });
 
-test("Scrivania: a finger never writes, the Pencil double tap and a double tap go Seleziona <-> Fascetta", async ({ page }) => {
+test("Scrivania: a finger never writes, the Pencil double tap goes Seleziona <-> Fascetta, a finger double tap does not", async ({ page }) => {
   const errors = await openApp(page, true);
   const T = await touch(page), d = await page.locator("#viewDesk").boundingBox();
   await page.evaluate(() => setDeskTool("pen"));
@@ -93,13 +93,11 @@ test("Scrivania: a finger never writes, the Pencil double tap and a double tap g
   expect(await page.evaluate(() => ui.deskTool)).toBe("tie");
   await page.evaluate(() => pencilSwap("switchEraser"));
   expect(await page.evaluate(() => ui.deskTool)).toBe("select");
-  // a finger double tap on the empty desk does the same
+  // a finger double tap on the empty desk leaves the tool as it is (Ale)
   const [ex, ey] = await emptyDesk(page);
   await T.tap(ex, ey); await page.waitForTimeout(60); await T.tap(ex + 3, ey);
-  await expect.poll(() => page.evaluate(() => ui.deskTool)).toBe("tie");
-  await page.waitForTimeout(450);
-  await T.tap(ex, ey); await page.waitForTimeout(60); await T.tap(ex + 3, ey);
-  await expect.poll(() => page.evaluate(() => ui.deskTool)).toBe("select");
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => ui.deskTool)).toBe("select");
   expect(errors).toEqual([]);
 });
 
