@@ -22,6 +22,10 @@ Allineata all'add-on 0.2.0.
 - **Barre colore:** l'etichetta sta fuori, a sinistra, e il riquadro del colore col suo codice di lato;
   gli ingressi Immagine e Texture sono solo ingressi, senza riquadro; un Gradiente collegato a un colore
   si vede come gradiente.
+- **Cavi al centro dei pallini:** quando un nodo cresce dopo essere stato disegnato (un'anteprima, un'immagine
+  caricata) i suoi pallini si rimisurano, e i cavi arrivano giusti. Più cavi nello stesso punto (un gruppo
+  chiuso, la barra del Gradiente) entrano in un **pallino allungato** con le punte tonde, distanziati, come in
+  Blender. I cavi rosa hanno tutti lo stesso colore, anche quelli che escono da Colore e Gradiente.
 - **Scalare un nodo** ridisegna solo quel nodo: le anteprime degli altri non sfarfallano più e i tasti
   delle sezioni in alto restano al loro posto.
 - **Effetti immagine, un nodo ciascuno** (Aggiungi › Effetti immagine, o dal capo libero di un cavo rosa):

@@ -327,6 +327,8 @@ canvas { display: block; }
 .dn-sock { position: absolute; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; box-shadow: 0 0 0 2.5px var(--dn-body), 0 1px 3px 2.5px rgba(0, 0, 0, 0.25); cursor: crosshair; touch-action: none; z-index: 1; transition: transform 0.15s var(--ease); }
 .dn-sock::after { content: ""; position: absolute; inset: -11px; border-radius: 50%; }
 .dn-sock.l { left: -14px; }
+.dn-pill { position: absolute; left: -14px; width: 12px; border-radius: 6px; box-shadow: 0 0 0 2.5px var(--dn-body), 0 1px 3px 2.5px rgba(0, 0, 0, 0.25); pointer-events: none; }
+.dn-sock.in-multi { width: 8px; height: 8px; margin-top: -4px; left: -12px; background: rgba(255, 255, 255, 0.55) !important; box-shadow: none; }
 .dn-sock.r { right: -14px; }
 
 .dn-sock:hover { transform: scale(1.25); }
@@ -16644,6 +16646,19 @@ function deskPruneTies() {
   for (const id of gone) { delete d.nodes[id]; deskSel.delete(id); }
   saveSoon();
 }
+/* A node that grows after it was laid out (a preview sized in the next frame, a picture loaded):
+   its sockets measured again, so the wires end on them. */
+let deskRO = null;
+function deskWatchSize() {
+  if (!window.ResizeObserver) return;
+  if (deskRO) deskRO.disconnect();
+  deskRO = new ResizeObserver(es => {
+    let any = false;
+    for (const e of es) { const n = deskNodes.find(m => m.el === e.target); if (n) { deskMeasure(n); any = true; } }
+    if (any) drawDeskBg();
+  });
+  for (const n of deskNodes) if (n.el && n.kind !== "tie") deskRO.observe(n.el);
+}
 function renderDesk() {
   deskStale = false;
   if (ui.view !== "desk") return;
@@ -16660,6 +16675,7 @@ function renderDesk() {
   for (const n of [...deskNodes.filter(m => m.kind === "frame"), ...deskNodes.filter(m => m.kind !== "frame")]) deskWorld.append(n.el = n.kind === "tie" ? deskTieEl(n) : n.kind === "frame" ? deskFrameEl(n, idx) : deskNodeEl(n, idx));
   deskInkDraw();
   for (const n of deskNodes) deskMeasure(n);
+  deskWatchSize();
   deskUnstack();
   if (!desk().view) deskFit(deskNodes, true);
   deskApply();
@@ -16673,6 +16689,7 @@ function deskRenderOne(n) {
   n.lookSw = [];
   const el = deskNodeEl(n, deskIndex());
   old.replaceWith(el); n.el = el;
+  if (deskRO) { deskRO.unobserve(old); deskRO.observe(el); }
   deskMeasure(n); drawDeskBg();
 }
 /* Track nodes in a column that grew into each other (a new row, a fold opened) make room: a small
@@ -16689,6 +16706,14 @@ function deskUnstack() {
   deskAutoPlaced.clear();
   const moved = pushed.size > 0;
   if (moved) saveSoon();
+}
+/* Several wires into one place (a folded group, the bar of a Gradiente): as in Blender, the socket
+   grows into a little pill with round ends and the wires come in side by side, 8 px apart. */
+function deskMultiSock(box, links, top) {
+  if (!links.length) return;
+  const k = links.length, h = 12 + (k - 1) * 8;
+  if (k > 1) { const pill = document.createElement("i"); pill.className = "dn-pill l"; pill.style.cssText = `top:${top - h / 2}px;height:${h}px;background:${wireTint("video")}`; box.append(pill); }
+  links.forEach((l, i) => { const s = deskSockEl("in:" + l.id, wireTint("video"), "l"); s.style.top = top - (k - 1) * 4 + i * 8 + "px"; if (k > 1) s.classList.add("in-multi"); box.append(s); });
 }
 const deskSockEl = (key, color, side) => { const s = document.createElement("i"); s.className = "dn-sock " + side; s.dataset.sock = key; s.style.background = color; return s; };
 function deskPort(label, cls) { const r = document.createElement("div"); r.className = "dn-port " + (cls || ""); if (label != null) { const s = document.createElement("span"); s.dataset.notr = ""; s.textContent = label; r.append(s); } return r; }
@@ -17948,12 +17973,7 @@ function visLayers(c, n, w, h, f) {
     }
   } finally { lookDepth--; }
 }
-function lookWireColor(x) {
-  if (!x) return wireTint("video");
-  if (x.kind === "color") return rgbCss([...colorAt(x, headFrac()).slice(0, 3), 1]);
-  if (x.kind === "ramp") return rgbCss([...rampAt(x, 0.5, headFrac()).slice(0, 3), 1]);
-  return wireTint("video");
-}
+function lookWireColor(x) { return wireTint("video"); }  // a picture is a picture: one colour for every pink wire (Ale)
 /* Colore: as Blender's colour picker: a square (saturation across, brightness up), the hue under it,
    then Saturazione, Alpha and Luminosità. Each one animatable (its grey socket). */
 const COLOR_DEFAULT = { h: 0.58, s: 0.7, v: 0.9, a: 1 };
@@ -18247,7 +18267,7 @@ function deskLookFold(n, idx) {
   h.onclick = e => { e.stopPropagation(); deskToggleFold(n.id, "look"); };
   box.append(h);
   if (!open) {
-    for (const l of idx.looks.filter(q => q.to === n.id)) { const s = deskSockEl("in:" + l.id, lookWireColor(lookSrc(l.from)), "l"); s.style.top = "14px"; box.append(s); }
+    deskMultiSock(box, idx.looks.filter(q => q.to === n.id), 14);
     const s = deskSockEl("look:head", wireTint("video"), "l"); s.style.top = "14px"; s.classList.add("look-head"); box.append(s);
   } else { const b = document.createElement("div"); b.className = "dn-fold-body"; b.append(...lookSlotRows(n, idx, lookSlots(n.x))); box.append(b); }
   return box;
@@ -18345,7 +18365,7 @@ function deskRampBody(n, idx) {
   }, x.stops.length >= 8), which, btn("Togli il colore scelto", ICONS.trash, () => { remember(); rampRemoveStop(x, sel); rampSel.set(x.id, Math.max(0, sel - 1)); changed(); renderDesk(); }, x.stops.length <= 2));
   const wrap = document.createElement("div"); wrap.className = "look-ramp-wrap";
   const bar = document.createElement("canvas"); bar.className = "dn-ramp"; wrap.append(bar);
-  for (const l of idx.looks.filter(q => q.to === x.id && q.port !== "s" + sel)) { const s = deskSockEl("in:" + l.id, lookWireColor(lookSrc(l.from)), "l"); s.style.top = "15px"; wrap.append(s); }  // the other stops' wires end on the bar
+  deskMultiSock(wrap, idx.looks.filter(q => q.to === x.id && q.port !== "s" + sel), 15);  // the other stops' wires end on the bar
   const BH = 30, HH = 15;
   const draw = () => {
     const w = deskIW(n), dpr = Math.min(2, window.devicePixelRatio || 1), f = headFrac();
@@ -19504,7 +19524,6 @@ function deskGenVisBody(n, idx) {
   const vals = document.createElement("div"); vals.className = "dn-vals";
   vals.append(sl("Intensità", "amt", 0, 1, pct), sl("Sensibilità", "sens", 0, 3, times, 1), sl("Dimensione", "size", 0.3, 2.5, times, 1), sl("Velocità", "speed", 0, 3, times, 1), sl("Grana", "grain", 0, 1, pct));
   const out = [vp, box, vals, deskLookFold(n, idx)];
-  if (!sandInputs(n.id).length) { const note = document.createElement("div"); note.className = "dn-info"; note.textContent = t("Ascolta gli altoparlanti: collega delle tracce per seguire solo loro."); out.push(note); }
   bgvWake();
   return out;
 }
