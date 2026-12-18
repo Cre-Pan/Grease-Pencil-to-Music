@@ -36,7 +36,8 @@ test("the white keys beside Disegna and Modifica MIDI play the white key under t
   // the half of E beside D sharp: by the grid it is the black key, away from it the white one
   expect(await page.evaluate(() => [pianoKeyAt(60 + 3.6, 0.2), pianoKeyAt(60 + 3.6, 0.8), pianoKeyAt(60 + 1.2, 0.8), pianoKeyAt(60 + 0.5, 0.2), pianoKeyAt(60 + 10.6, 0.9), pianoKeyAt(60 + 11.5, 0.1)])).toEqual([63, 64, 60, 60, 71, 71]);
   // a click there, on the real keys, once the board has stopped sliding in
-  await expect.poll(async () => { const a = await page.evaluate(() => canvas.getBoundingClientRect().left); await page.waitForTimeout(150); return Math.abs(a - await page.evaluate(() => canvas.getBoundingClientRect().left)); }).toBeLessThan(0.5);
+  await page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.effect && a.effect.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => {}))));
+  await expect.poll(async () => { const a = await page.evaluate(() => canvas.getBoundingClientRect().left); await page.waitForTimeout(300); return Math.abs(a - await page.evaluate(() => canvas.getBoundingClientRect().left)); }).toBeLessThan(0.5);
   const at = await page.evaluate(() => {
     const r = canvas.getBoundingClientRect(), m = Math.round((pOf(geo.top) + pOf(geo.bottom)) / 2 / 12) * 12, y = yOf(m + 3.6);
     return { white: [r.left + geo.left - geo.keyW + 4, r.top + y], black: [r.left + geo.left - KEY_GAP - 22, r.top + y], m };
