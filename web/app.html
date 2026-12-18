@@ -14304,7 +14304,20 @@ function galOpen(id, el, firstTap) {
   if (isFolder(r)) { galUnhot(); galFolder = id; $("#galFind").value = ""; renderGallery(); $("#galScroll").scrollTop = 0; return; }
   el.classList.add("lifted");
   galHot = null;  // what plays goes on playing in the composition
-  libOpen(id);
+  swallowClicks(); libOpen(id);
+}
+/* The click (and dblclick) that the browser sends after the second tap would land on what
+   the library uncovers, the desk: they go nowhere. */
+function swallowClicks(ms = 250) {
+  const from = performance.now(), left = new Set(["click", "dblclick"]);
+  const off = () => { for (const t of ["click", "dblclick"]) document.removeEventListener(t, eat, true); };
+  const eat = e => {
+    if (e.timeStamp - from > ms) { off(); return; }  // a click of its own, later
+    e.stopPropagation(); e.preventDefault();
+    left.delete(e.type); if (!left.size) off();  // one of each
+  };
+  for (const t of left) document.addEventListener(t, eat, true);
+  setTimeout(off, ms);
 }
 function galTap(id, el, at = performance.now()) {  // at: when the tap happened (the event, not when it is handled)
   const r = lib.get(id);
