@@ -9,7 +9,9 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from grease_pencil_to_music import doodle_file, effects, interpret, midi, mixer, music, synth, web_project
+from grease_pencil_to_music import (desk_graph, doodle_file, effects, interpret, midi, mixer, music,
+                                    note_nodes,
+                                    synth, web_project)
 
 # The recorded instruments and rooms are read with Blender's audio module (aud), as in the
 # add-on (samples.register does this when the add-on is enabled).
@@ -2900,6 +2902,80 @@ def test_doodle_rejects_other_zips(tmp_path):
         doodle_file.read(str(path))
 
 
+# --- Scrivania (desk graph shared with the web app) ---------------------------------------
+
+def _desk(*links, extra=(), nodes=None):
+    return {"nodes": nodes or {}, "extra": list(extra),
+            "links": [dict(zip(("id", "from", "to"), link[:3]), out=link[3] if len(link) > 3
+                           else "o", **(link[4] if len(link) > 4 else {})) for link in links]}
+
+
+def test_desk_old_project_gets_mixer_speaker_export():
+    desk = desk_graph.wired(None, [("a", "layer"), ("b", "beat")])
+    kinds = [x["kind"] for x in desk["extra"]]
+    assert kinds == ["mixer", "speaker", "export"] and desk["seen"] == ["a", "b"]
+    routes = desk_graph.routes(None, [("a", "layer"), ("b", "beat")])
+    assert set(routes) == {"a", "b"} and routes["a"]["vol"] == 1.0
+
+
+def test_desk_routes_follow_the_wires():
+    extra = [{"id": "m", "kind": "mixer"}, {"id": "s", "kind": "speaker"},
+             {"id": "e", "kind": "export"}, {"id": "f", "kind": "fx"}]
+    desk = _desk(("w1", "a", "m", "o", {"vol": 0.5, "pan": -0.4}), ("w2", "b", "m", "o", {"mute": True}),
+                 ("w3", "m", "s"), ("w4", "c", "f"), ("w5", "f", "s", "o", {"vol": 0.8}),
+                 ("w6", "d", "e"), extra=extra)
+    desk["seen"] = ["a", "b", "c", "d"]
+    tracks = [("a", "layer"), ("b", "layer"), ("c", "layer"), ("d", "layer")]
+    heard = desk_graph.routes(desk, tracks)
+    assert set(heard) == {"a", "c"}  # b: muted wire; d: only to Esporta
+    assert heard["a"]["vol"] == pytest.approx(0.5) and heard["a"]["pan"] == pytest.approx(-0.4)
+    assert heard["c"]["ways"][0]["fx"] == ["f"] and heard["c"]["vol"] == pytest.approx(0.8)
+    assert set(desk_graph.routes(desk, tracks, target="e")) == {"d"}
+    desk["nodes"]["m"] = {"x": 0, "y": 0, "m": True}  # a muted Mixer
+    assert set(desk_graph.routes(desk, tracks)) == {"c"}
+    assert set(desk_graph.routes(desk, tracks, muted=["c"])) == set()
+
+
+def test_desk_two_ways_sum_and_mix_ab():
+    extra = [{"id": "s", "kind": "speaker"}, {"id": "x", "kind": "mix", "set": {"fac": 0.25}}]
+    desk = _desk(("w1", "a", "s", "o", {"vol": 0.5}), ("w2", "a", "x"),
+                 ("w3", "b", "x", "o", {"port": "b"}), ("w4", "x", "s"), extra=extra)
+    desk["seen"] = ["a", "b"]
+    heard = desk_graph.routes(desk, [("a", "layer"), ("b", "layer")])
+    assert len(heard["a"]["ways"]) == 2 and heard["a"]["vol"] == pytest.approx(0.5 + 0.75)
+    assert heard["b"]["vol"] == pytest.approx(0.25)
+
+
+def test_desk_mixer_row_outputs_and_teleport():
+    extra = [{"id": "m", "kind": "mixer"}, {"id": "s", "kind": "speaker"},
+             {"id": "t1", "kind": "tele", "ch": 2}, {"id": "t2", "kind": "tele", "ch": 2}]
+    desk = _desk(("w1", "a", "m"), ("w2", "b", "m"), ("w3", "m", "t1", "o:w1"),
+                 ("w4", "t2", "s"), extra=extra)
+    desk["seen"] = ["a", "b"]
+    assert set(desk_graph.routes(desk, [("a", "layer"), ("b", "layer")])) == {"a"}
+
+
+def test_desk_new_track_joins_the_first_mixer_and_layout_places_it():
+    desk = desk_graph.wired(None, [("a", "layer")])
+    desk = desk_graph.layout(desk, [("a", "layer"), ("n", "layer")])
+    assert "n" in desk["seen"] and any(l["from"] == "n" and l["to"] == "mixer"
+                                       for l in desk["links"])
+    xs = {i: desk["nodes"][i]["x"] for i in ("a", "mixer", "speaker", "export")}
+    assert xs["a"] < xs["mixer"] < xs["speaker"] < xs["export"]
+    assert desk["nodes"]["a"]["y"] != desk["nodes"]["n"]["y"]
+
+
+def test_web_project_keeps_track_ids_and_the_desk():
+    available = set(synth.INSTRUMENT_BY_ID)
+    desk = {"nodes": {"l1": {"x": 10, "y": 20}}, "extra": [{"id": "s", "kind": "speaker"}],
+            "links": [{"id": "w", "from": "l1", "out": "o", "to": "s"}], "seen": ["l1"]}
+    text = _web(layers=[{"id": "l1", "name": "Uno"}], strokes=[], desk=desk)
+    project = web_project.parse(text, available)
+    assert project.layers[0].ident == "l1" and project.desk == desk
+    state = json.loads(web_project.dump(project))["state"]
+    assert state["layers"][0]["id"] == "l1" and state["desk"] == desk
+
+
 # --- Dinamica e Stereo: EQ, Compressore, Stereo (the web app's LayerFX eq / compressor / stereo)
 
 def test_eq_bands_boost_and_cut():
@@ -2950,3 +3026,63 @@ def test_new_effects_in_the_layer_chain_and_web_round_trip():
     assert read["comp_mix"] == 1.0  # switched on at zero: from its default
     assert read["stereo_width"] == 1.5 and read["stereo_pan"] == 0.5
     assert web_project.write_fx(read) == read
+
+
+# --- Note nodes of the Scrivania (noteChain of the web app) --------------------------------
+
+def _nvoice(start, dur, pitch, inst="EPIANO"):
+    n = int(dur * interpret.CONTROL_RATE) + 1
+    return interpret.Voice(start=start, duration=dur, pitch=np.full(n, float(pitch)),
+                           amp=np.full(n, 0.8), vibrato=np.zeros(n), brightness=np.full(n, 0.7),
+                           pan=np.zeros(n), instrument=inst)
+
+
+def _nspec():
+    from types import SimpleNamespace
+    return SimpleNamespace(bpm=120.0, scale="MAJOR", root=0, changes=())
+
+
+def _run(kind, items, **values):
+    notes = [interpret.MidiNote(v.start, v.start + v.duration, int(v.pitch[0]), 100,
+                                v.instrument) for _t, v in items]
+    return note_nodes.chain(items, notes, [{"id": "n1", "kind": kind, "set": values}], _nspec())
+
+
+def test_note_nodes_hash_rand_is_the_web_apps():
+    # the numbers of hashRand in the web app (node) for the same ids
+    assert note_nodes.hash_rand("hx1", 0) == pytest.approx(0.3486439739353955)
+    assert note_nodes.hash_rand("abcdef", 123) == pytest.approx(-0.6450925096869469)
+
+
+def test_note_nodes_transpose_scale_and_drums_pass():
+    items = [("a", _nvoice(0, 0.5, 61)), ("a", _nvoice(0.5, 0.5, 36, "KICK"))]
+    out, notes = _run("transpose", items, semi=2, octs=1)
+    assert [float(v.pitch[0]) for _t, v in out] == [36, 61 + 14]  # drums first, untouched
+    assert sorted(n.pitch for n in notes) == [36, 75]
+    out, _notes = _run("scale", [("a", _nvoice(0, 0.5, 61))])
+    assert float(out[0][1].pitch[0]) == 60  # C# to C (below first, as the web app)
+    out, _notes = _run("scale", [("a", _nvoice(0, 0.5, 63))], scale="MINOR")
+    assert float(out[0][1].pitch[0]) == 63
+
+
+def test_note_nodes_quantize_chord_and_human():
+    out, notes = _run("quant", [("a", _nvoice(0.2, 0.5, 60))], grid=0.5, amount=1)
+    assert out[0][1].start == pytest.approx(0.25) and notes[0].start == pytest.approx(0.25)
+    out, notes = _run("chord", [("a", _nvoice(0, 1, 62))])  # D in C major: D F A
+    assert sorted(float(v.pitch[0]) for _t, v in out) == [62, 65, 69]
+    out, _notes = _run("chord", [("a", _nvoice(0, 1, 60))], chord="min")
+    assert sorted(float(v.pitch[0]) for _t, v in out) == [60, 63, 67]
+    out, _notes = _run("human", [("a", _nvoice(1.0, 0.5, 60))], time=1, vel=1)
+    dt = note_nodes.hash_rand("n1", 0) * 0.04
+    assert out[0][1].start == pytest.approx(1.0 + dt)
+
+
+def test_note_nodes_arpeggiator_plays_held_notes_one_at_a_time():
+    items = [("a", _nvoice(0, 1.0, 60)), ("b", _nvoice(0, 1.0, 64)), ("a", _nvoice(0, 1.0, 67))]
+    out, notes = _run("arp", items, step=0.25, order="up", oct=1, gate=0.5)
+    # 120 BPM: a sixteenth is 0.125 s, 8 steps in the second the chord is held
+    assert [float(v.pitch[0]) for _t, v in out] == [60, 64, 67] * 2 + [60, 64]
+    assert out[1][0] == "b" and out[0][1].duration == pytest.approx(0.0625)
+    assert [n.start for n in notes][:3] == pytest.approx([0, 0.125, 0.25])
+    out, _notes = _run("arp", items, step=0.25, order="updown")
+    assert [float(v.pitch[0]) for _t, v in out][:5] == [60, 64, 67, 64, 60]
