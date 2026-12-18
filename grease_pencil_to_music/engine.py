@@ -229,6 +229,11 @@ class _Defaults:
         self.__dict__.update(values)
 
 
+def _route_notes(gp_data, layer_name):
+    from .node_tree import route_notes
+    return route_notes(gp_data, layer_name)
+
+
 def desk_fx(gp_data, layer_name):
     """The effects of the effect nodes on the wire of a layer (Scrivania), in order."""
     from .node_tree import route_effects
@@ -387,6 +392,7 @@ def _layer_inputs(obj, reads, scene=None, envelopes=None, use_modifiers=None):
             envelope=envelopes.get(read.name),
             voice=voice_settings(settings),
             desk_fx=desk_fx(obj.data, read.name),
+            note_fx=_route_notes(obj.data, read.name),
         ))
     return layers
 

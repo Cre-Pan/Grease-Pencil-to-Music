@@ -1,0 +1,219 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The Note nodes of the Scrivania, without bpy: ``noteChain`` of the web app in Python.
+
+They change the notes of a drawn track before its instruments play them: Trasponi,
+Umanizza, Scala, Quantizza, Accordi, Arpeggiatore (web app's NOTE_FX, same defaults and
+same random numbers, so a track sounds the same in both). Here a note is an
+:class:`interpret.Voice` (what is heard, with its pitch curve) and an
+:class:`interpret.MidiNote` (what a MIDI export writes); percussion goes through.
+
+A node is ``{"id", "kind", "set"}`` as on the web desk. Numbers recorded or driven by a
+value node on the web desk are read at their own value here.
+"""
+
+import math
+from dataclasses import replace
+
+import numpy as np
+
+from . import interpret, music, synth
+
+KINDS = ("transpose", "human", "scale", "quant", "chord", "arp")
+# NOTE_DEFAULT of the web app.
+DEFAULTS = {"grid": 0.25, "amount": 1.0, "chord": "scale", "order": "up", "step": 0.25,
+            "oct": 1, "gate": 0.8, "semi": 0, "octs": 0, "time": 0.3, "vel": 0.3,
+            "scale": "song"}
+CHORDS = {"maj": (0, 4, 7), "min": (0, 3, 7), "sus": (0, 5, 7), "seventh": (0, 4, 7, 10),
+          "fifth": (0, 7), "octave": (0, 12)}
+WEB_SCALES = {"CHROMATIC": "CHROMATIC", "MAJOR": "MAJOR", "MINOR": "MINOR", "DORIAN": "DORIAN",
+              "PENTA": "PENTA_MAJOR", "BLUES": "BLUES"}
+
+
+def value(node, key):
+    got = (node.get("set") or {}).get(key) if isinstance(node.get("set"), dict) else None
+    return got if got is not None and not isinstance(got, bool) else DEFAULTS[key]
+
+
+def _clamp(v, low, high):
+    return min(max(v, low), high)
+
+
+def _imul(a, b):
+    return (a * b) & 0xFFFFFFFF
+
+
+def hash_rand(ident, n):
+    """``hashRand`` of the web app: -1..1, the same for the same node and number."""
+    h = (2166136261 ^ n) & 0xFFFFFFFF
+    for ch in str(ident):
+        h = _imul(h ^ ord(ch), 16777619)
+    h = _imul(h ^ (h >> 13), 1274126177)
+    return h / 4294967296 * 2 - 1
+
+
+def _drum(instrument):
+    try:
+        return synth.get_instrument(instrument).percussive
+    except Exception:  # noqa: BLE001 - an unknown sound: a tone
+        return False
+
+
+def _steps(spec, seconds, own=None):
+    if own:
+        return music.SCALE_INTERVALS.get(own) or music.SCALE_INTERVALS["MAJOR"], spec.root
+    scale, root = music.key_at(spec.scale, spec.root, spec.changes, seconds)
+    steps = music.SCALE_INTERVALS.get(scale) or ()
+    return (steps if len(steps) >= 1 else music.SCALE_INTERVALS["MAJOR"]), root
+
+
+def snap(m, steps, root):
+    """The nearest note of the scale (below first on a tie), as the web app's Scala."""
+    b = int(round(float(m)))
+    for d in range(12):
+        for c in (b - d, b + d):
+            if (c - root) % 12 in steps:
+                return c
+    return b
+
+
+def chord_of(m, kind, spec, seconds):
+    if kind in CHORDS:
+        return CHORDS[kind]
+    scale, root = music.key_at(spec.scale, spec.root, spec.changes, seconds)
+    st = music.SCALE_INTERVALS.get(scale) or ()
+    st = list(st) if len(st) >= 5 else list(music.SCALE_INTERVALS["MAJOR"])
+    n = len(st)
+    pc = (int(round(float(m))) - root) % 12
+    i = min(range(n), key=lambda k: abs(st[k] - pc))
+
+    def at(j):
+        return st[(i + j) % n] + 12 * ((i + j) // n) - st[i]
+    return (0, at(2), at(4))
+
+
+def _shift(voice, up):
+    return replace(voice, pitch=voice.pitch + up)
+
+
+def _constant(voice, start, duration, pitch, amp):
+    n = max(2, int(math.ceil(duration * interpret.CONTROL_RATE)) + 1)
+    i = int(_clamp((start - voice.start) * interpret.CONTROL_RATE, 0, len(voice.pitch) - 1))
+
+    def held(arr):
+        return np.full(n, float(arr[min(i, len(arr) - 1)]) if arr is not None and len(arr) else 0.0)
+    return replace(voice, start=start, duration=duration, pitch=np.full(n, float(pitch)),
+                   amp=np.full(n, float(amp)), vibrato=held(voice.vibrato),
+                   brightness=held(voice.brightness), pan=held(voice.pan), joints=(),
+                   glide=False, band_low=None, band_high=None)
+
+
+def _pitch_at(voice, t):
+    i = int(_clamp((t - voice.start) * interpret.CONTROL_RATE, 0, len(voice.pitch) - 1))
+    return float(voice.pitch[i])
+
+
+def chain(items, notes, nodes, spec):
+    """``(items, notes)`` through the note nodes, in order.
+
+    ``items``: ``[(tag, Voice)]`` (the tag goes with the voice, and with the voices made
+    from it); ``notes``: :class:`interpret.MidiNote` for MIDI."""
+    spb = 60.0 / max(spec.bpm, 1e-6)
+    for x in nodes:
+        kind, ident = x.get("kind"), str(x.get("id", ""))
+        keep = [it for it in items if _drum(it[1].instrument)]
+        tone = [it for it in items if not _drum(it[1].instrument)]
+        nkeep = [n for n in notes if _drum(n.instrument)]
+        ntone = [n for n in notes if not _drum(n.instrument)]
+        if kind == "transpose":
+            up = int(_clamp(round(value(x, "semi")), -24, 24)) \
+                + 12 * int(_clamp(round(value(x, "octs")), -3, 3))
+            if up:
+                tone = [(tag, _shift(v, up)) for tag, v in tone]
+                ntone = [replace(n, pitch=int(_clamp(n.pitch + up, 0, 127))) for n in ntone]
+        elif kind == "human":
+            tm = _clamp(value(x, "time"), 0, 1) * 0.04
+            vl = _clamp(value(x, "vel"), 0, 1) * 0.45
+
+            def moved(i):
+                return hash_rand(ident, i * 2) * tm, max(0.1, 1 + hash_rand(ident, i * 2 + 1) * vl)
+            out = []
+            for i, (tag, v) in enumerate(tone):
+                dt, g = moved(i)
+                out.append((tag, replace(v, start=max(0.0, v.start + dt),
+                                         amp=np.minimum(1.0, v.amp * g))))
+            tone = out
+            ntone = [replace(n, start=max(0.0, n.start + moved(i)[0]),
+                             end=n.end + moved(i)[0],
+                             velocity=int(_clamp(round(n.velocity * moved(i)[1]), 1, 127)))
+                     for i, n in enumerate(ntone)]
+        elif kind == "scale":
+            name = value(x, "scale")
+            own = WEB_SCALES.get(name) if name != "song" else None
+            out = []
+            for tag, v in tone:
+                steps, root = _steps(spec, v.start, own)
+                out.append((tag, replace(v, pitch=np.array([snap(p, steps, root) for p in v.pitch],
+                                                           dtype=v.pitch.dtype))))
+            tone = out
+            ntone = [replace(n, pitch=snap(n.pitch, *_steps(spec, n.start, own))) for n in ntone]
+        elif kind == "quant":
+            g = _clamp(value(x, "grid"), 1 / 16, 4) * spb
+            amount = _clamp(value(x, "amount"), 0, 1)
+
+            def q(t):
+                return max(0.0, t + (round(t / g) * g - t) * amount)
+            tone = [(tag, replace(v, start=q(v.start))) for tag, v in tone]
+            ntone = [replace(n, start=q(n.start), end=q(n.start) + (n.end - n.start))
+                     for n in ntone]
+        elif kind == "chord":
+            kind_of = value(x, "chord")
+            out = []
+            for tag, v in tone:
+                for iv in chord_of(v.pitch[0], kind_of, spec, v.start):
+                    out.append((tag, _shift(v, iv) if iv else v))
+            tone = out
+            ntone = [replace(n, pitch=int(_clamp(n.pitch + iv, 0, 127)))
+                     for n in ntone for iv in chord_of(n.pitch, kind_of, spec, n.start)]
+        elif kind == "arp":
+            tone, ntone = _arp(x, ident, tone, spb)
+        items, notes = keep + tone, nkeep + ntone
+    return items, notes
+
+
+def _arp(x, ident, tone, spb):
+    r = _clamp(value(x, "step"), 1 / 16, 4) * spb
+    order = value(x, "order")
+    octs = int(_clamp(round(value(x, "oct")), 1, 4))
+    gate = _clamp(value(x, "gate"), 0.05, 1)
+    end = max([v.start + v.duration for _t, v in tone], default=0.0)
+    out, notes, k, i = [], [], 0, 0
+    while True:
+        t = i * r
+        if t >= end:
+            break
+        on = [(tag, v) for tag, v in tone if v.start <= t + 1e-4 < v.start + v.duration]
+        if not on:
+            k, i = 0, i + 1
+            continue
+        ps = sorted({int(round(_pitch_at(v, t))) for _tag, v in on})
+        every = [p + 12 * o for o in range(octs) for p in ps]
+        n = len(every)
+        cyc = 2 * n - 2 if order == "updown" and n > 1 else n
+        j = k % cyc
+        if order == "down":
+            pick = every[n - 1 - j]
+        elif order == "updown":
+            pick = every[j if j < n else cyc - j]
+        elif order == "random":
+            pick = every[int((hash_rand(ident, i) + 1) / 2 * n) % n]
+        else:
+            pick = every[j]
+        tag, src = next(((tg, v) for tg, v in on if int(round(_pitch_at(v, t))) % 12 == pick % 12),
+                        on[0])
+        a = float(src.amp[int(_clamp((t - src.start) * interpret.CONTROL_RATE, 0,
+                                     len(src.amp) - 1))])
+        out.append((tag, _constant(src, t, r * gate, pick, a)))
+        notes.append(interpret.MidiNote(t, t + r * gate, int(_clamp(pick, 0, 127)),
+                                        int(_clamp(round(a * 127), 1, 127)), src.instrument))
+        k, i = k + 1, i + 1
+    return out, notes

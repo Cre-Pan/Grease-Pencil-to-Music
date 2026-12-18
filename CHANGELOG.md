@@ -964,6 +964,9 @@ Allineata all'add-on 0.2.0.
   con le stesse impostazioni degli effetti di livello: messo dopo un Mixer vale per tutte le tracce
   che ci passano), **Mix A/B** (sfuma tra due ingressi) e **Cornice** / **Appunti** della web app,
   che in Blender sono Frame (gli Appunti con il loro testo).
+  E i nodi **Note**: Trasponi, Scala, Quantizza, Umanizza, Accordi e Arpeggiatore cambiano le
+  note delle tracce disegnate prima che suonino (anche nell'export MIDI), come sulla web app e con
+  gli stessi numeri a caso, quindi la traccia suona uguale nei due posti.
 
 - **Progetti .doodle** (File › Importa / Esporta › *Progetto Doodle Music*): l'add-on apre e salva
   il file dell'app iPad, coi campioni dentro come WAV e il disegno come copertina. Un .doodle

@@ -25,9 +25,17 @@ TREE = "DoodleMusicTree"
 AUDIO = "DoodleSocketAudio"
 TRACK, MIXER, SPEAKER, EXPORT, WEB = ("DoodleTrackNode", "DoodleMixerNode", "DoodleSpeakerNode",
                                        "DoodleExportNode", "DoodleWebNode")
-FX, MIX = "DoodleFxNode", "DoodleMixNode"
+FX, MIX, NOTE = "DoodleFxNode", "DoodleMixNode", "DoodleNoteNode"
 KIND_OF = {MIXER: "mixer", SPEAKER: "speaker", EXPORT: "export", FX: "fx", MIX: "mix"}
-OURS = (TRACK, MIXER, SPEAKER, EXPORT, WEB, FX, MIX)
+OURS = (TRACK, MIXER, SPEAKER, EXPORT, WEB, FX, MIX, NOTE)
+NOTE_NAMES = {"transpose": "Trasponi", "human": "Umanizza", "scale": "Scala",
+              "quant": "Quantizza", "chord": "Accordi", "arp": "Arpeggiatore"}
+# What each Note node shows (the web app's deskNoteControls).
+NOTE_PARAMS = {"transpose": ("semi", "octs"), "human": ("time", "vel"), "scale": ("scale",),
+               "quant": ("grid", "amount"), "chord": ("chord",),
+               "arp": ("order", "step", "oct", "gate")}
+GRIDS = (("1", "1/4", "", 1.0), ("0.5", "1/8", "", 0.5), ("0.3333", "1/8 terzina", "", 1 / 3),
+         ("0.25", "1/16", "", 0.25), ("0.125", "1/32", "", 0.125))
 FRAME_KINDS = ("frame", "text")  # Cornice and Appunti: Blender's own Frame node
 
 # The effects a node can be (deskFxDefs of the web app): the DJ filter, a reverb send, and the
@@ -226,7 +234,10 @@ def to_desk(tree):
             continue
         x = _data(node)
         x["id"] = node.web_id
-        x["kind"] = node.kind if node.bl_idname == WEB else KIND_OF[node.bl_idname]
+        x["kind"] = node.kind if node.bl_idname in (WEB, NOTE) else KIND_OF[node.bl_idname]
+        if node.bl_idname == NOTE:
+            x["set"] = {**(x.get("set") if isinstance(x.get("set"), dict) else {}),
+                        **node.web_set()}
         if node.bl_idname == FX:
             x["effect"], x["set"] = node.effect, _fx_set(node)
         elif node.bl_idname == MIX:
@@ -289,7 +300,7 @@ def from_desk(tree, desk, gp_data):
         if x["kind"] in FRAME_KINDS:
             frames[x["id"]] = _frame_from(tree, x)
             continue
-        idname = NODE_OF.get(x["kind"], WEB)
+        idname = NOTE if x["kind"] in NOTE_NAMES else NODE_OF.get(x["kind"], WEB)
         if idname == FX and x.get("effect") not in FX_PARAMS:
             idname = WEB  # an effect this add-on does not know: kept as it is
         node = tree.nodes.new(idname)
@@ -299,6 +310,9 @@ def from_desk(tree, desk, gp_data):
             node.setup()
         elif idname == FX:
             _fx_load(node, x["effect"], x.get("set"))
+        elif idname == NOTE:
+            node.kind = x["kind"]
+            node.load_set(x.get("set"))
         elif idname == MIX:
             fac = (x.get("set") or {}).get("fac") if isinstance(x.get("set"), dict) else None
             node.fac = float(fac) if isinstance(fac, (int, float)) else 0.5
@@ -426,6 +440,7 @@ _routes = {}
 def _signature(tree, tracks):
     nodes = tuple((n.web_id, n.bl_idname, n.mute, getattr(n, "kind", ""),
                    getattr(n, "data_json", ""), getattr(n, "effect", ""), getattr(n, "fac", 0.0),
+                   tuple(sorted(n.web_set().items())) if n.bl_idname == NOTE else (),
                    tuple((s.identifier, s.vol, s.pan, s.mute) for s in n.inputs
                          if s.bl_idname == AUDIO))
                   for n in tree.nodes if _ours(n))
@@ -493,6 +508,23 @@ def route_effects(gp_data, layer_name):
             values[node.effect] = True
         out.append(values)
     return out
+
+
+def route_notes(gp_data, layer_name):
+    """The Note nodes on the wire of a layer (its first way to a Speaker), in order, as the
+    web desk has them: ``({"id", "kind", "set"}, ...)``."""
+    tree = tree_of(gp_data)
+    item = props.find_layer_settings(gp_data, layer_name) if tree is not None else None
+    try:
+        found = routes(gp_data) if item is not None and item.web_id else None
+    except Exception:
+        return ()
+    route = found.get(item.web_id) if found else None
+    if not route:
+        return ()
+    nodes = {n.web_id: n for n in tree.nodes if n.bl_idname == NOTE}
+    return tuple({"id": i, "kind": nodes[i].kind, "set": nodes[i].web_set()}
+                 for i in route["ways"][0]["notes"] if i in nodes)
 
 
 def route_gain(gp_data, layer_name):
@@ -570,7 +602,7 @@ class DoodleSocketAudio(bpy.types.NodeSocket):
             return GREEN
         if node.bl_idname == WEB and node.kind in desk_graph.VALUES and self.is_output:
             return GREY
-        if node.bl_idname in (FX, MIX):
+        if node.bl_idname in (FX, MIX, NOTE):
             return GREEN
         return GREEN if node.bl_idname == MIXER and not self.is_output else DARK_GREEN
 
@@ -582,6 +614,10 @@ def _title(node):
         return node.layer or "Traccia"
     if node.bl_idname == WEB:
         return WEB_NAMES.get(node.kind, node.kind)
+    if node.bl_idname == NOTE:
+        return NOTE_NAMES.get(node.kind, "Note")
+    if node.bl_idname == FX:
+        return FX_NAMES.get(node.effect, "Effetto")
     return node.bl_label
 
 
@@ -822,6 +858,85 @@ class DoodleMixNode(DoodleNode, bpy.types.Node):
         layout.prop(self, "fac", slider=True)
 
 
+NOTE_SCALES = [("song", "Del brano", "La scala del brano (anche i suoi cambi di tonalità)"),
+               ("MAJOR", "Maggiore", ""), ("MINOR", "Minore", ""), ("DORIAN", "Dorica", ""),
+               ("PENTA", "Pentatonica", ""), ("BLUES", "Blues", "")]
+
+
+class DoodleNoteNode(DoodleNode, bpy.types.Node):
+    """Cambia le note delle tracce disegnate prima che suonino (percussioni escluse)"""
+
+    bl_idname = NOTE
+    bl_label = "Note"
+    bl_icon = "SEQUENCE"
+    bl_width_default = 200
+
+    kind: EnumProperty(name="Nodo", items=[(k, v, "") for k, v in NOTE_NAMES.items()],
+                       default="transpose", update=_changed)
+    semi: bpy.props.IntProperty(name="Semitoni", default=0, min=-24, max=24, update=_changed)
+    octs: bpy.props.IntProperty(name="Ottave", default=0, min=-3, max=3, update=_changed)
+    time: FloatProperty(name="Tempo", default=0.3, min=0.0, max=1.0, subtype="FACTOR",
+                        update=_changed, description="Quanto in anticipo o in ritardo")
+    vel: FloatProperty(name="Forza", default=0.3, min=0.0, max=1.0, subtype="FACTOR",
+                       update=_changed, description="Quanto più forte o più piano")
+    scale: EnumProperty(name="Scala", items=NOTE_SCALES, update=_changed)
+    grid: EnumProperty(name="Griglia", items=[g[:3] for g in GRIDS], default="0.25",
+                       update=_changed)
+    amount: FloatProperty(name="Forza", default=1.0, min=0.0, max=1.0, subtype="FACTOR",
+                          update=_changed, description="Quanto le note vanno sulla griglia")
+    chord: EnumProperty(name="Accordo", items=[
+        ("scale", "Nella scala", ""), ("maj", "Maggiore", ""), ("min", "Minore", ""),
+        ("sus", "Sospeso", ""), ("seventh", "Settima", ""), ("fifth", "Quinta", ""),
+        ("octave", "Ottava", "")], update=_changed)
+    order: EnumProperty(name="Ordine", items=[("up", "Su", ""), ("down", "Giù", ""),
+                                               ("updown", "Su e giù", ""), ("random", "Caso", "")],
+                        update=_changed)
+    step: EnumProperty(name="Passo", items=[g[:3] for g in GRIDS], default="0.25",
+                       update=_changed)
+    oct: bpy.props.IntProperty(name="Ottave", default=1, min=1, max=4, update=_changed)
+    gate: FloatProperty(name="Durata", default=0.8, min=0.05, max=1.0, subtype="FACTOR",
+                        update=_changed)
+
+    def setup(self):
+        self.inputs.new(AUDIO, "Audio", use_multi_input=True)
+        self.outputs.new(AUDIO, "Audio")
+
+    def web_set(self):
+        out = {}
+        for key in NOTE_PARAMS[self.kind]:
+            v = getattr(self, key)
+            if key in ("grid", "step"):
+                v = next(g[3] for g in GRIDS if g[0] == v)
+            out[key] = round(v, 4) if isinstance(v, float) else v
+        return out
+
+    def load_set(self, values):
+        values = values if isinstance(values, dict) else {}
+        for key in NOTE_PARAMS.get(self.kind, ()):
+            v = values.get(key)
+            if v is None:
+                continue
+            try:
+                if key in ("grid", "step"):
+                    v = min(GRIDS, key=lambda g: abs(g[3] - float(v)))[0]
+                elif key in ("semi", "octs", "oct"):
+                    v = int(round(float(v)))
+                elif key in ("time", "vel", "amount", "gate"):
+                    v = float(v)
+                setattr(self, key, v)
+            except (TypeError, ValueError):
+                pass
+
+    def draw_buttons(self, _context, layout):
+        layout.prop(self, "kind", text="")
+        col = layout.column(align=True)
+        for key in NOTE_PARAMS[self.kind]:
+            col.prop(self, key)
+
+    def draw_label(self):
+        return self.label or NOTE_NAMES.get(self.kind, "Note")
+
+
 # --- Operators and menus ---------------------------------------------------------------
 
 def _composition(context):
@@ -890,7 +1005,8 @@ def _add_menu(self, context):
     layout = self.layout
     for idname, label, icon in ((TRACK, "Traccia", "OUTLINER_DATA_GP_LAYER"),
                                 (MIXER, "Mixer", "SOUND"), (MIX, "Mix A/B", "MOD_MASK"),
-                                (FX, "Effetto", "SHADERFX"), (SPEAKER, "Speaker", "SPEAKER"),
+                                (FX, "Effetto", "SHADERFX"), (NOTE, "Note", "SEQUENCE"),
+                                (SPEAKER, "Speaker", "SPEAKER"),
                                 (EXPORT, "Esporta", "EXPORT")):
         op = layout.operator("node.add_node", text=label, icon=icon)
         op.type = idname
@@ -902,6 +1018,7 @@ def _add_menu(self, context):
 
 classes = (GP2M_DeskFx, DoodleMusicTree, DoodleSocketAudio, DoodleTrackNode, DoodleMixerNode,
            DoodleSpeakerNode, DoodleExportNode, DoodleWebNode, DoodleFxNode, DoodleMixNode,
+           DoodleNoteNode,
            GP2M_OT_desk_open, GP2M_OT_desk_reset)
 
 

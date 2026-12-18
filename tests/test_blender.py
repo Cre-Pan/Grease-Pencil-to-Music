@@ -5578,3 +5578,36 @@ def test_scrivania_effect_and_mix_nodes_play(comp):
     tree.links.new(mix.outputs[0], speaker.inputs[0])
     mix.fac = 0.25
     assert node_tree.route_gain(gp, names[0])[0] == pytest.approx(0.25)
+
+
+def test_scrivania_note_nodes_change_what_plays(comp):
+    node_tree, engine = sub("node_tree"), sub("engine")
+    s = comp.gp2m
+    s.scale, s.root, s.bpm = "MAJOR", "C", 120.0
+    add_stroke(comp, 0, line(comp, 1.0, 3.0, 60))  # C4 for two seconds
+    assert [n.pitch for n in engine.regenerate(comp, force=True).notes] == [60]
+    gp = comp.data
+    tree = node_tree.ensure_tree(comp)
+    name = sub("board").user_layers(gp)[0].name
+    track = next(n for n in tree.nodes if n.bl_idname == "DoodleTrackNode" and n.layer == name)
+    mixer = next(n for n in tree.nodes if n.bl_idname == "DoodleMixerNode")
+    tree.links.remove(track.outputs[0].links[0])
+    chord = tree.nodes.new("DoodleNoteNode")
+    chord.kind = "chord"
+    chord.chord = "maj"
+    up = tree.nodes.new("DoodleNoteNode")
+    up.kind, up.octs = "transpose", 1
+    tree.links.new(track.outputs[0], chord.inputs[0])
+    tree.links.new(chord.outputs[0], up.inputs[0])
+    tree.links.new(up.outputs[0], mixer.inputs[-1])
+    assert [x["kind"] for x in node_tree.route_notes(gp, name)] == ["chord", "transpose"]
+    result = engine.regenerate(comp, force=True)
+    assert sorted(n.pitch for n in result.notes) == [72, 76, 79]  # C major, an octave up
+    desk = node_tree.to_desk(tree)
+    notes = {x["kind"]: x for x in desk["extra"] if x["kind"] in ("chord", "transpose")}
+    assert notes["chord"]["set"] == {"chord": "maj"}
+    assert notes["transpose"]["set"] == {"semi": 0, "octs": 1}
+    node_tree.from_desk(tree, desk, gp)  # and back: the same notes
+    again = {n.kind: n for n in tree.nodes if n.bl_idname == "DoodleNoteNode"}
+    assert again["chord"].chord == "maj" and again["transpose"].octs == 1
+    assert sorted(n.pitch for n in engine.regenerate(comp, force=True).notes) == [72, 76, 79]

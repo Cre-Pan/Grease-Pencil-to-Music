@@ -233,6 +233,7 @@ class LayerInput:
     envelope: Envelope = None  # volume / pan animated in time (applied to the layer's sound)
     voice: "voice.VoiceSettings" = None  # how its Voce strokes sing (None: the defaults)
     desk_fx: tuple = ()  # LayerFx of the effect nodes on its wire (Scrivania), after its own
+    note_fx: tuple = ()  # Note nodes on its wire (Scrivania): dicts {id, kind, set}, in order
 
 
 def mods_board(spec, rows):
@@ -640,6 +641,41 @@ def _render_legato(layer, spec, mapping, radius_ref, sample_rate, context_key, t
     return keys, parts, notes, curves, count
 
 
+def _render_note_fx(layer, spec, mapping, radius_ref, sample_rate, context_key, transpose,
+                    errors):
+    """The strokes of a layer through the Note nodes on its wire (:mod:`note_nodes`): every
+    voice of the layer together (an Arpeggiatore needs the notes that sound at once), then
+    rendered per instrument effect chain.
+
+    Returns ``(keys, [(fx, rendered voices)], notes, curves)``."""
+    from . import note_nodes
+    args = (spec, mapping, layer.mode, layer.fill_mode, radius_ref, context_key, layer.glide,
+            transpose, errors, layer.harmony)
+    keys, items, notes = [], [], []
+    for stroke in layer.strokes:
+        key, interp = _interpret_stroke(stroke, *args)
+        keys.append(key)
+        items.extend((stroke.fx, v) for v in interp.voices)
+        notes.extend(interp.notes)
+    items, notes = note_nodes.chain(items, notes, layer.note_fx, spec)
+    notes = [n if n.layer else replace(n, layer=layer.name) for n in notes]
+    nkey = hashlib.blake2b(repr((keys, layer.note_fx, layer.note_repeat, spec.bpm,
+                                 spec.scale, spec.root, spec.changes)).encode(),
+                           digest_size=16).hexdigest()
+    keys.append(nkey)
+    parts = _stroke_cache.get(nkey)
+    if parts is None:
+        by_fx = {}
+        for tag, v in items:
+            by_fx.setdefault(tag, []).append(v)
+        before = errors.count
+        parts = [(fx, _render_voices(voices, sample_rate, mapping, errors, spec.bpm,
+                                     layer.note_repeat)) for fx, voices in by_fx.items()]
+        if errors.count == before:
+            _stroke_cache.put(nkey, parts)
+    return keys, parts, notes, _curves_of([v for _tag, v in items])
+
+
 def _shift_notes(notes, seconds, length, loop):
     """Notes of a later canon voice; in a loop they wrap around like its sound."""
     out = []
@@ -906,6 +942,16 @@ def _render_layers(layers, spec, mapping, sample_rate, loop, master_volume, room
                 keys, parts, part_notes, part_curves, _count = _render_legato(
                     layer, spec, mapping, radius_ref, sample_rate, ctx_key, transpose,
                     errors)
+                stroke_keys.extend((key, shift) for key in keys)
+                for index, (fx, rendered) in enumerate(parts):
+                    add(fx, rendered, part_notes if index == 0 else [],
+                        part_curves if index == 0 else [], shift)
+                if not parts:
+                    add(None, [], part_notes, part_curves, shift)
+                continue
+            if layer.note_fx:  # Note nodes: the notes of the whole layer, then the sound
+                keys, parts, part_notes, part_curves = _render_note_fx(
+                    layer, spec, mapping, radius_ref, sample_rate, ctx_key, transpose, errors)
                 stroke_keys.extend((key, shift) for key in keys)
                 for index, (fx, rendered) in enumerate(parts):
                     add(fx, rendered, part_notes if index == 0 else [],
