@@ -343,8 +343,8 @@ test("Scrivania: effect nodes, signal colours, Rec writes volume moves into the 
   });
   expect(await page.evaluate(id => [...deskRoutes(null).values()].every(r => r.fx.join() === id), fx)).toBe(true);
   const colors = await page.evaluate(() => { const idx = deskIndex(); return { one: wireColor(idx, idx.links.find(l => l.to === "mixer")), mix: wireColor(idx, idx.links.find(l => l.from === "mixer")) }; });
-  expect(colors.one).toBe(colors.mix);  // audio is audio: several tracks make the wire thicker
-  expect(await page.evaluate(() => deskWirePaths().find(w => w.l.from === "mixer" && !w.value).many)).toBe(true);
+  expect(colors.one).not.toBe(colors.mix);  // several tracks: the same green, darker
+  expect(await page.evaluate(() => flowColor(2) === shade(typeColor("audio"), darkMode ? 0.25 : 0.38))).toBe(true);
   expect(await page.locator(`.dnode[data-id="${fx}"] .num`).count()).toBeGreaterThan(1);
   expect(await page.evaluate(async () => (await collectParts(true)).every(p => p.buf && p.buf.length > 0))).toBe(true);
   // Rec while playing: a Mixer row volume moved is written along the loop

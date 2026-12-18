@@ -15858,7 +15858,12 @@ function wireOpt() {
   return { w: Number.isFinite(o.w) ? clamp(o.w, 0.5, 2.5) : 1, shape: ["curve", "line", "grid"].includes(o.shape) ? o.shape : "curve", flow: ["dots", "arrows", "anim", "none"].includes(o.flow) ? o.flow : "dots", c: o.c && typeof o.c === "object" ? o.c : {} };
 }
 const wireTint = kind => typeColor(WIRE_TYPE[kind] || kind);
-const flowColor = n => n >= 1 ? typeColor("audio") : colors["fg-2"];  // audio is audio: several tracks make the wire thicker, not another colour
+/* Audio of several tracks (after a Mixer): the same green, darker; the same thickness. */
+function shade(hex, k) {
+  const v = parseInt(hex.slice(1), 16), f = c => Math.round(c * (1 - k)).toString(16).padStart(2, "0");
+  return "#" + f(v >> 16 & 255) + f(v >> 8 & 255) + f(v & 255);
+}
+const flowColor = n => n > 1 ? shade(typeColor("audio"), darkMode ? 0.25 : 0.38) : n === 1 ? typeColor("audio") : colors["fg-2"];
 function wireColor(idx, l) {
   if (!idx.carry) idx.carry = deskCarry(idx);
   return flowColor(idx.carry.link(l).size);
@@ -18042,7 +18047,7 @@ function deskWirePaths() {
       pts.push(S([p.x, p.y])); offs.push((k - (list.length - 1) / 2) * DESK_TIE_GAP * v.z);
     }
     pts.push(S(b)); offs.push(0);
-    out.push({ l, pts, offs, lines: wireLines(pts, offs), color: wireColor(idx, l), live: deskLive.links.has(l.id) && !l.mute, many: (idx.carry || (idx.carry = deskCarry(idx))).link(l).size > 1 });
+    out.push({ l, pts, offs, lines: wireLines(pts, offs), color: wireColor(idx, l), live: deskLive.links.has(l.id) && !l.mute });
   }
   for (const l of idx.nlinks) {  // indigo: notes
     const fn = deskNode(l.from), tn = deskNode(l.to);
@@ -18174,7 +18179,7 @@ function deskMakeRoom(id, a, b) {
 function paintWires(c, wires, z, pulse) {
   const WO = wireOpt(), lw = clamp(2.4 * Math.sqrt(z), 1.4, 3.2) * WO.w;
   for (const w of wires) {
-    c.strokeStyle = w.color; c.globalAlpha = w.live || w.l.id === deskInsertWire ? 0.95 : 0.28; c.lineWidth = w.l.id === deskInsertWire ? lw * 2.2 : w.many ? lw * 1.75 : lw;
+    c.strokeStyle = w.color; c.globalAlpha = w.live || w.l.id === deskInsertWire ? 0.95 : 0.28; c.lineWidth = w.l.id === deskInsertWire ? lw * 2.2 : lw;
     c.setLineDash(w.l.mute ? [5, 5] : w.value ? [2, 4] : []);
     c.beginPath(); c.moveTo(...w.pts[0]);
     for (let i = 1; i < w.pts.length; i++) {
