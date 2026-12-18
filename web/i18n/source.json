@@ -1621,5 +1621,8 @@
  "Importa progetti (.doodle, .json, .zip), audio, video, immagini e MIDI",
  "non è un file zip",
  "manca project.json",
- "Nuova composizione (tieni premuto: nuova cartella)"
+ "Nuova composizione (tieni premuto: nuova cartella)",
+ "Colorato",
+ "trasparente",
+ "colorato"
 ]

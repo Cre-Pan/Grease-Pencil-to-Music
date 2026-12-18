@@ -1555,5 +1555,8 @@
  "Importa progetti (.doodle, .json, .zip), audio, video, immagini e MIDI": "导入项目（.doodle、.json、.zip）、音频、视频、图片和 MIDI",
  "non è un file zip": "不是 zip 文件",
  "manca project.json": "缺少 project.json",
- "Nuova composizione (tieni premuto: nuova cartella)": "新作品（长按：新文件夹）"
+ "Nuova composizione (tieni premuto: nuova cartella)": "新作品（长按：新文件夹）",
+ "Colorato": "着色",
+ "trasparente": "透明",
+ "colorato": "着色"
 }

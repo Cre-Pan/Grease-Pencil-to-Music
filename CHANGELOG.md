@@ -4,6 +4,12 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Stile iPadOS 27 (Liquid Glass):** il vetro delle isole diffonde di più quello che c'è sotto, ha
+  un bordo scuro sottile tutto intorno e una luce più viva sul bordo in alto. In **Preferenze ›
+  Interfaccia › Vetro** scegli da trasparente a colorato (la scrivania cambia mentre lo muovi). Con
+  **Riduci trasparenza** il vetro è pieno, con **Aumenta contrasto** il bordo è netto (nell'app iPad
+  li legge dalle Impostazioni). Scorrendo la libreria le schede sfumano sotto la ricerca. Nelle
+  Preferenze gli slider e le scelte occupano tutta la riga.
 - **Nodi rifatti (giro 13):**
   - **Traccia:** Disegna e MIDI sono un nodo solo, *Traccia*, con un interruttore Disegno / MIDI per
     l'anteprima. Dentro ha i **livelli**, uno per strumento, come le righe del Mixer: ognuno ha
