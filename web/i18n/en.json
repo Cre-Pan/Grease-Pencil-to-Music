@@ -1581,5 +1581,10 @@
  "la musica dietro la scrivania: nebbia, fluido, sabbia": "the music behind the desk: mist, fluid, sand",
  "Si muove con quello che entra; i colori del dithering sono il fondo e i colori qui sopra.": "It moves with what comes in; the dithering colours are the ground and the colours above.",
  "Senza cavi ascolta gli altoparlanti. Collega delle tracce per farlo muovere solo con loro.": "With no wires it listens to the speakers. Connect tracks to make it move with them only.",
- "Lo sfondo ascolta quello che esce dagli altoparlanti: bassi, medi, alti e colpi lo muovono, con i colori delle tracce sotto una grana forte. Nebbia: nuvole morbide; Fluido: inchiostro nell'acqua; Sabbia: la piastra di Chladni grande come la scrivania. Con un nodo Sfondo (Aggiungi › Visualizzatori) scegli anche colori, fondo, effetti e quali tracce lo muovono.": "The background listens to what comes out of the speakers: lows, mids, highs and hits move it, in the colours of the tracks under a strong grain. Mist: soft clouds; Fluid: ink in water; Sand: the Chladni plate as big as the desk. With a Background node (Add › Visualizers) you also choose colours, ground, effects and which tracks move it."
+ "Lo sfondo ascolta quello che esce dagli altoparlanti: bassi, medi, alti e colpi lo muovono, con i colori delle tracce sotto una grana forte. Nebbia: nuvole morbide; Fluido: inchiostro nell'acqua; Sabbia: la piastra di Chladni grande come la scrivania. Con un nodo Sfondo (Aggiungi › Visualizzatori) scegli anche colori, fondo, effetti e quali tracce lo muovono.": "The background listens to what comes out of the speakers: lows, mids, highs and hits move it, in the colours of the tracks under a strong grain. Mist: soft clouds; Fluid: ink in water; Sand: the Chladni plate as big as the desk. With a Background node (Add › Visualizers) you also choose colours, ground, effects and which tracks move it.",
+ "dalle tracce": "from the tracks",
+ "Colori delle tracce": "Track colours",
+ "Doppio tocco: solo lo sfondo": "Double tap: the background alone",
+ "Tocca per tornare ai nodi": "Tap to go back to the nodes",
+ "Ascolta gli altoparlanti: collega delle tracce per seguire solo loro.": "It listens to the speakers: connect tracks to follow only them."
 }

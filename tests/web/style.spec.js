@@ -68,7 +68,8 @@ test("Sfondo node: drives the background, settings and effects", async ({ page }
   await page.waitForTimeout(400);
   const got = await page.evaluate(() => { const c = bgvConfig(); return { node: c.node && c.node.id, style: c.style, pix: c.fx.pix, mode: c.fx.mode, shown: !$("#deskViz").hidden || !$("#deskVizSand").hidden, cols: bgvPalette(c).length }; });
   expect(got).toEqual({ node: "bgt", style: "fog", pix: 8, mode: 1, shown: true, cols: 3 });  // two chosen, a third added (at least three)
-  await expect(page.locator('.dnode[data-id="bgt"] .dn-select').first()).toBeAttached();
+  await expect(page.locator('.dnode[data-id="bgt"] .dn-vswitch button[data-v="fog"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator('.dnode[data-id="bgt"] .dn-bgprev canvas')).toBeAttached();
   // muted: back to Preferenze (off)
   await page.evaluate(() => { deskPos("bgt").m = true; renderDesk(); });
   await page.waitForTimeout(300);

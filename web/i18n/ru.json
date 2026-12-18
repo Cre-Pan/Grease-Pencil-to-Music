@@ -1581,5 +1581,10 @@
  "la musica dietro la scrivania: nebbia, fluido, sabbia": "музыка за столом: туман, жидкость, песок",
  "Si muove con quello che entra; i colori del dithering sono il fondo e i colori qui sopra.": "Движется с тем, что входит; цвета дизеринга — основа и цвета выше.",
  "Senza cavi ascolta gli altoparlanti. Collega delle tracce per farlo muovere solo con loro.": "Без проводов слушает динамики. Подключите дорожки, чтобы он двигался только с ними.",
- "Lo sfondo ascolta quello che esce dagli altoparlanti: bassi, medi, alti e colpi lo muovono, con i colori delle tracce sotto una grana forte. Nebbia: nuvole morbide; Fluido: inchiostro nell'acqua; Sabbia: la piastra di Chladni grande come la scrivania. Con un nodo Sfondo (Aggiungi › Visualizzatori) scegli anche colori, fondo, effetti e quali tracce lo muovono.": "Фон слушает то, что звучит из динамиков: низы, середина, верха и удары двигают его, в цветах дорожек под сильным зерном. Туман: мягкие облака; Жидкость: чернила в воде; Песок: пластина Хладни размером со стол. С узлом «Фон» (Добавить › Визуализаторы) можно выбрать цвета, основу, эффекты и дорожки, которые его двигают."
+ "Lo sfondo ascolta quello che esce dagli altoparlanti: bassi, medi, alti e colpi lo muovono, con i colori delle tracce sotto una grana forte. Nebbia: nuvole morbide; Fluido: inchiostro nell'acqua; Sabbia: la piastra di Chladni grande come la scrivania. Con un nodo Sfondo (Aggiungi › Visualizzatori) scegli anche colori, fondo, effetti e quali tracce lo muovono.": "Фон слушает то, что звучит из динамиков: низы, середина, верха и удары двигают его, в цветах дорожек под сильным зерном. Туман: мягкие облака; Жидкость: чернила в воде; Песок: пластина Хладни размером со стол. С узлом «Фон» (Добавить › Визуализаторы) можно выбрать цвета, основу, эффекты и дорожки, которые его двигают.",
+ "dalle tracce": "из дорожек",
+ "Colori delle tracce": "Цвета дорожек",
+ "Doppio tocco: solo lo sfondo": "Двойное касание: только фон",
+ "Tocca per tornare ai nodi": "Коснитесь, чтобы вернуться к узлам",
+ "Ascolta gli altoparlanti: collega delle tracce per seguire solo loro.": "Слушает динамики: подключите дорожки, чтобы следовать только им."
 }

@@ -1581,5 +1581,10 @@
  "la musica dietro la scrivania: nebbia, fluido, sabbia": "la musique derrière le bureau : brume, fluide, sable",
  "Si muove con quello che entra; i colori del dithering sono il fondo e i colori qui sopra.": "Il bouge avec ce qui entre ; les couleurs du tramage sont le fond et les couleurs ci-dessus.",
  "Senza cavi ascolta gli altoparlanti. Collega delle tracce per farlo muovere solo con loro.": "Sans câbles, il écoute les haut-parleurs. Branchez des pistes pour qu'il ne bouge qu'avec elles.",
- "Lo sfondo ascolta quello che esce dagli altoparlanti: bassi, medi, alti e colpi lo muovono, con i colori delle tracce sotto una grana forte. Nebbia: nuvole morbide; Fluido: inchiostro nell'acqua; Sabbia: la piastra di Chladni grande come la scrivania. Con un nodo Sfondo (Aggiungi › Visualizzatori) scegli anche colori, fondo, effetti e quali tracce lo muovono.": "Le fond écoute ce qui sort des haut-parleurs : graves, médiums, aigus et coups le font bouger, aux couleurs des pistes sous un grain fort. Brume : nuages doux ; Fluide : encre dans l'eau ; Sable : la plaque de Chladni grande comme le bureau. Avec un nœud Fond (Ajouter › Visualiseurs), choisissez aussi couleurs, fond, effets et les pistes qui le font bouger."
+ "Lo sfondo ascolta quello che esce dagli altoparlanti: bassi, medi, alti e colpi lo muovono, con i colori delle tracce sotto una grana forte. Nebbia: nuvole morbide; Fluido: inchiostro nell'acqua; Sabbia: la piastra di Chladni grande come la scrivania. Con un nodo Sfondo (Aggiungi › Visualizzatori) scegli anche colori, fondo, effetti e quali tracce lo muovono.": "Le fond écoute ce qui sort des haut-parleurs : graves, médiums, aigus et coups le font bouger, aux couleurs des pistes sous un grain fort. Brume : nuages doux ; Fluide : encre dans l'eau ; Sable : la plaque de Chladni grande comme le bureau. Avec un nœud Fond (Ajouter › Visualiseurs), choisissez aussi couleurs, fond, effets et les pistes qui le font bouger.",
+ "dalle tracce": "des pistes",
+ "Colori delle tracce": "Couleurs des pistes",
+ "Doppio tocco: solo lo sfondo": "Double toucher : le fond seul",
+ "Tocca per tornare ai nodi": "Touchez pour revenir aux nœuds",
+ "Ascolta gli altoparlanti: collega delle tracce per seguire solo loro.": "Il écoute les haut-parleurs : branchez des pistes pour ne suivre qu'elles."
 }

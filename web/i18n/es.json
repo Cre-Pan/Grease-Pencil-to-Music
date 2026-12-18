@@ -1581,5 +1581,10 @@
  "la musica dietro la scrivania: nebbia, fluido, sabbia": "la música detrás del escritorio: niebla, fluido, arena",
  "Si muove con quello che entra; i colori del dithering sono il fondo e i colori qui sopra.": "Se mueve con lo que entra; los colores del tramado son el fondo y los colores de arriba.",
  "Senza cavi ascolta gli altoparlanti. Collega delle tracce per farlo muovere solo con loro.": "Sin cables escucha los altavoces. Conecta pistas para que se mueva solo con ellas.",
- "Lo sfondo ascolta quello che esce dagli altoparlanti: bassi, medi, alti e colpi lo muovono, con i colori delle tracce sotto una grana forte. Nebbia: nuvole morbide; Fluido: inchiostro nell'acqua; Sabbia: la piastra di Chladni grande come la scrivania. Con un nodo Sfondo (Aggiungi › Visualizzatori) scegli anche colori, fondo, effetti e quali tracce lo muovono.": "El fondo escucha lo que sale de los altavoces: graves, medios, agudos y golpes lo mueven, con los colores de las pistas bajo un grano fuerte. Niebla: nubes suaves; Fluido: tinta en el agua; Arena: la placa de Chladni del tamaño del escritorio. Con un nodo Fondo (Añadir › Visualizadores) eliges también colores, fondo, efectos y qué pistas lo mueven."
+ "Lo sfondo ascolta quello che esce dagli altoparlanti: bassi, medi, alti e colpi lo muovono, con i colori delle tracce sotto una grana forte. Nebbia: nuvole morbide; Fluido: inchiostro nell'acqua; Sabbia: la piastra di Chladni grande come la scrivania. Con un nodo Sfondo (Aggiungi › Visualizzatori) scegli anche colori, fondo, effetti e quali tracce lo muovono.": "El fondo escucha lo que sale de los altavoces: graves, medios, agudos y golpes lo mueven, con los colores de las pistas bajo un grano fuerte. Niebla: nubes suaves; Fluido: tinta en el agua; Arena: la placa de Chladni del tamaño del escritorio. Con un nodo Fondo (Añadir › Visualizadores) eliges también colores, fondo, efectos y qué pistas lo mueven.",
+ "dalle tracce": "de las pistas",
+ "Colori delle tracce": "Colores de las pistas",
+ "Doppio tocco: solo lo sfondo": "Doble toque: solo el fondo",
+ "Tocca per tornare ai nodi": "Toca para volver a los nodos",
+ "Ascolta gli altoparlanti: collega delle tracce per seguire solo loro.": "Escucha los altavoces: conecta pistas para seguir solo esas."
 }
