@@ -1558,5 +1558,16 @@
  "Nuova composizione (tieni premuto: nuova cartella)": "Nouvelle composition (maintenir : nouveau dossier)",
  "Colorato": "Teinté",
  "trasparente": "transparent",
- "colorato": "teinté"
+ "colorato": "teinté",
+ "Video e immagini": "Vidéo et images",
+ "File…": "Fichier…",
+ "progetti, apri, salva, esporta": "projets, ouvrir, enregistrer, exporter",
+ "Tavolozza": "Palette",
+ "Cavi e nodi della scrivania": "Câbles et nœuds du bureau",
+ "La scrivania si aggiorna mentre cambi. Un colore è un tipo di dato: un cavo ha il colore di quello che porta, un nodo il colore di quello che produce. Il pallino nel titolo di una traccia è il suo colore, che si sceglie sulla traccia.": "Le bureau se met à jour pendant que vous modifiez. Une couleur est un type de donnée : un câble a la couleur de ce qu'il transporte, un nœud la couleur de ce qu'il produit. La pastille dans le titre d'une piste est sa couleur, choisie sur la piste.",
+ "Sistema": "Système",
+ "Ocra": "Ocre",
+ "Corallo": "Corail",
+ "Girasole": "Tournesol",
+ "Crepuscolo": "Crépuscule"
 }

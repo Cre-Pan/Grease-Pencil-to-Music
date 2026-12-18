@@ -4,6 +4,27 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Colori per tipo di dato:** un colore ora è un tipo di dato (Audio, Note, Strumento, Valori,
+  Video e immagini). Un cavo ha il colore di quello che porta, un nodo quello di ciò che produce
+  (Traccia e Beat sono Note, Mixer, Effetti e Speaker sono Audio, Esporta è neutro); il colore della
+  traccia resta come pallino nel titolo. L'audio di più tracce non è più rosso ma dello stesso
+  verde, più scuro. In **Preferenze › Interfaccia** c'è la **Tavolozza** (Sistema, Ocra, Corallo, Girasole,
+  Crepuscolo) e un colore a mano per ogni tipo.
+- **iPhone, interfaccia compatta:** sul telefono (in orizzontale e in verticale) le isole si
+  riducono a icone che aprono il resto. **File** sta nel menu ☰; un tocco sulla posizione (1.1)
+  mostra tempo e battute, tenendola premuta scegli battute o secondi; gli strumenti in basso a
+  sinistra si raccolgono in quello scelto: un tocco li mostra tutti, tenerlo premuto apre le sue
+  impostazioni. Sulla Scrivania il percorso sta al centro in alto e *Inquadra* in alto a destra.
+- **Logo = libreria:** il logo in alto a sinistra torna alla libreria (l'icona dei progetti non
+  c'è più); le informazioni sull'app si aprono toccando il logo dentro la libreria.
+- **Now Playing:** nel Centro di controllo e sulla schermata di blocco compaiono il nome del
+  progetto e la sua copertina (o l'icona dell'app) invece dell'indirizzo del sito, con Play e Pausa.
+- **Nodi:** il cavo dello **Strumento** è arancio come il suo tipo di dato, non più del colore dello
+  strumento (che resta nel pallino); i cavi video sono rosa come Immagine. Più spazio tra le sezioni
+  dei nodi; *Ripeti nota* ha una sezione sua sotto i livelli. Un progetto nuovo con tante tracce le
+  mette su due colonne, senza nodi sovrapposti. L'icona **Cornice** è un quadrato intero con la riga
+  del titolo, e nell'esportazione dei nodi la Cornice si vede (fondo e bordo).
+
 - **Interfaccia, passata di coerenza:** i menu **File** e **Menu** sono ora come tutti gli altri
   menu dell'app: niente righe tra le voci, un'icona davanti alle azioni principali (Progetti, Nuova,
   Apri, Salva, Importa/Esporta MIDI, Importa immagine, Preferenze, Aiuto), le altre allineate col

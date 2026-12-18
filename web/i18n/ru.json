@@ -1558,5 +1558,16 @@
  "Nuova composizione (tieni premuto: nuova cartella)": "Новая композиция (удерживайте: новая папка)",
  "Colorato": "Тонированное",
  "trasparente": "прозрачное",
- "colorato": "тонированное"
+ "colorato": "тонированное",
+ "Video e immagini": "Видео и изображения",
+ "File…": "Файл…",
+ "progetti, apri, salva, esporta": "проекты, открыть, сохранить, экспорт",
+ "Tavolozza": "Палитра",
+ "Cavi e nodi della scrivania": "Провода и узлы стола",
+ "La scrivania si aggiorna mentre cambi. Un colore è un tipo di dato: un cavo ha il colore di quello che porta, un nodo il colore di quello che produce. Il pallino nel titolo di una traccia è il suo colore, che si sceglie sulla traccia.": "Стол обновляется по мере изменений. Цвет — это тип данных: провод окрашен в цвет того, что несёт, узел — в цвет того, что производит. Точка в заголовке дорожки — её собственный цвет, он выбирается на дорожке.",
+ "Sistema": "Система",
+ "Ocra": "Охра",
+ "Corallo": "Коралл",
+ "Girasole": "Подсолнух",
+ "Crepuscolo": "Сумерки"
 }
