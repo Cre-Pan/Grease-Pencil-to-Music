@@ -1555,5 +1555,8 @@
  "Importa progetti (.doodle, .json, .zip), audio, video, immagini e MIDI": "Importer des projets (.doodle, .json, .zip), de l'audio, des vidéos, des images et du MIDI",
  "non è un file zip": "ce n'est pas un fichier zip",
  "manca project.json": "project.json manque",
- "Nuova composizione (tieni premuto: nuova cartella)": "Nouvelle composition (maintenir : nouveau dossier)"
+ "Nuova composizione (tieni premuto: nuova cartella)": "Nouvelle composition (maintenir : nouveau dossier)",
+ "Colorato": "Teinté",
+ "trasparente": "transparent",
+ "colorato": "teinté"
 }

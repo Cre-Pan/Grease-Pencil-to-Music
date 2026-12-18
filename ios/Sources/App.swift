@@ -181,6 +181,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
         content.add(self, name: "snap")
         content.add(self, name: "appIcon")
         content.addUserScript(WKUserScript(source: MidiBridge.shim, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        content.addUserScript(WKUserScript(source: Self.accessibilityScript(), injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController = content
 
         EditingGestures.turnOff()
@@ -266,6 +267,18 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
     override func viewDidLoad() {
         super.viewDidLoad()
         web.load(URLRequest(url: Self.live, cachePolicy: .reloadRevalidatingCacheData, timeoutInterval: 8))
+        for name in [UIAccessibility.reduceTransparencyStatusDidChangeNotification, UIAccessibility.darkerSystemColorsStatusDidChangeNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.web.evaluateJavaScript(Self.accessibilityScript(), completionHandler: nil)
+            }
+        }
+    }
+
+    /// Settings › Accessibility › Reduce Transparency and Increase Contrast, for the page's Liquid Glass
+    /// (WebKit does not report prefers-reduced-transparency): classes on <html> that the CSS reads.
+    static func accessibilityScript() -> String {
+        let glass = UIAccessibility.isReduceTransparencyEnabled, contrast = UIAccessibility.isDarkerSystemColorsEnabled
+        return "(function () { var f = function () { var d = document.documentElement; if (!d) return; d.classList.toggle('reduce-glass', \(glass)); d.classList.toggle('more-contrast', \(contrast)); }; f(); document.addEventListener('DOMContentLoaded', f); })();"
     }
 
     private func fallBack() {

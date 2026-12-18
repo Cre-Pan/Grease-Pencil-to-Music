@@ -1555,5 +1555,8 @@
  "Importa progetti (.doodle, .json, .zip), audio, video, immagini e MIDI": "Импорт проектов (.doodle, .json, .zip), аудио, видео, изображений и MIDI",
  "non è un file zip": "это не zip-файл",
  "manca project.json": "нет project.json",
- "Nuova composizione (tieni premuto: nuova cartella)": "Новая композиция (удерживайте: новая папка)"
+ "Nuova composizione (tieni premuto: nuova cartella)": "Новая композиция (удерживайте: новая папка)",
+ "Colorato": "Тонированное",
+ "trasparente": "прозрачное",
+ "colorato": "тонированное"
 }
