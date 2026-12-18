@@ -4,6 +4,12 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Stile Giocoso:** in **Preferenze › Interfaccia › Stile** accanto a *Vetro* c'è *Giocoso*, un'interfaccia
+  piatta e sperimentale alla Fortunato Depero: carta con una grana forte e nuvole leggere di colore,
+  tasti pieni a supercerchio (ogni isola con i colori della tavolozza, il tasto scelto in inchiostro),
+  nodi con la testata a colore pieno, animazioni più elastiche, niente vetro. Cinque **tavolozze**
+  (Bottega, Carosello, Balli plastici, Notturno, Tascabile), chiare e scure: tracce, strumenti, cavi e
+  nodi prendono il colore più vicino della tavolozza, e i cavi di tipo diverso restano distinti.
 - **Interfaccia, passata di coerenza:** i menu **File** e **Menu** sono ora come tutti gli altri
   menu dell'app: niente righe tra le voci, un'icona davanti alle azioni principali (Progetti, Nuova,
   Apri, Salva, Importa/Esporta MIDI, Importa immagine, Preferenze, Aiuto), le altre allineate col
