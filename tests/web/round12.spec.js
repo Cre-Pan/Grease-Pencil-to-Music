@@ -35,7 +35,8 @@ test("the white keys beside Disegna and Modifica MIDI play the white key under t
   const errors = await openApp(page);
   // the half of E beside D sharp: by the grid it is the black key, away from it the white one
   expect(await page.evaluate(() => [pianoKeyAt(60 + 3.6, 0.2), pianoKeyAt(60 + 3.6, 0.8), pianoKeyAt(60 + 1.2, 0.8), pianoKeyAt(60 + 0.5, 0.2), pianoKeyAt(60 + 10.6, 0.9), pianoKeyAt(60 + 11.5, 0.1)])).toEqual([63, 64, 60, 60, 71, 71]);
-  // a click there, on the real keys
+  // a click there, on the real keys, once the board has stopped sliding in
+  await expect.poll(async () => { const a = await page.evaluate(() => canvas.getBoundingClientRect().left); await page.waitForTimeout(150); return Math.abs(a - await page.evaluate(() => canvas.getBoundingClientRect().left)); }).toBeLessThan(0.5);
   const at = await page.evaluate(() => {
     const r = canvas.getBoundingClientRect(), m = Math.round((pOf(geo.top) + pOf(geo.bottom)) / 2 / 12) * 12, y = yOf(m + 3.6);
     return { white: [r.left + geo.left - geo.keyW + 4, r.top + y], black: [r.left + geo.left - KEY_GAP - 22, r.top + y], m };
@@ -215,18 +216,18 @@ test("Scrivania: wires look as chosen in the menu of the knife and the tie", asy
   const errors = await openApp(page, true);
   await page.click("#deskCap [data-dtool=tie]"); await page.click("#deskCap [data-dtool=tie]");
   await expect(page.locator(".ctx-menu")).toBeVisible();
-  await page.locator(".ctx-menu .menu-item", { hasText: "A griglia" }).click();
+  await page.locator(".ctx-menu .menu-item", { hasText: /A griglia|On the grid/ }).click();
   expect(await page.evaluate(() => ui.wires.shape)).toBe("grid");
   // on the grid a wire goes across, then up or down, then across
   const ok = await page.evaluate(() => deskWires.filter(w => !w.value).every(w => w.lines.every(line => line.every((p, i) => !i || Math.abs(p[0] - line[i - 1][0]) < 0.01 || Math.abs(p[1] - line[i - 1][1]) < 0.01 || Math.hypot(p[0] - line[i - 1][0], p[1] - line[i - 1][1]) < 40))));
   expect(ok).toBe(true);
-  for (const label of ["Frecce", "Spessi", "Dritti"]) {
+  for (const label of [/Frecce|Arrows/, /Spessi|Thick/, /Dritti|Straight/]) {
     await page.click("#deskCap [data-dtool=tie]");
     await page.locator(".ctx-menu .menu-item", { hasText: label }).first().click();
   }
   expect(await page.evaluate(() => wireOpt())).toMatchObject({ w: 1.6, shape: "line", flow: "arrows" });
   await page.click("#deskCap [data-dtool=tie]");
-  await page.locator(".ctx-menu .menu-item", { hasText: "Una traccia" }).click();
+  await page.locator(".ctx-menu .menu-item", { hasText: /Una traccia|One track/ }).click();
   await page.locator(".ctx-sub .ctx-swatch").nth(1).click();
   expect(await page.evaluate(() => [ui.wires.c.one, flowColor(1) === SYS.blue[darkMode ? 1 : 0]])).toEqual(["blue", true]);
   expect(errors).toEqual([]);
