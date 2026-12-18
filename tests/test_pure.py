@@ -1937,6 +1937,23 @@ def test_held_guitar_notes_are_plucked_again_in_time():
     assert all(t < 0.05 for t in _onsets(short, SR))
     # Faster tempo, faster plucks; never faster than a tremolo.
     assert synth.repeat_pulse(60.0) == 0.5 and synth.repeat_pulse(400.0) == 0.12
+    # "Ripeti nota" is off by default: a held note rings once, as recorded.
+    _offset, plain = synth.render_voice(voice("S_GUITAR_AC", 52, 2.0), SR)
+    assert all(t < 0.05 for t in _onsets(plain, SR))
+    # On, with its own rate (a quarter note at 120 BPM) and Sfuma: softer plucks toward the end.
+    assert synth.repeat_pulse(120.0, 1) == pytest.approx(0.5)
+    _offset, faded = synth.render_voice(voice("S_GUITAR_AC", 52, 2.0), SR, pulse=0.5, fade=0.9)
+    first = np.abs(faded[: int(0.4 * SR), 0]).max()
+    late = np.abs(faded[int(1.5 * SR): int(1.9 * SR), 0]).max()
+    assert late < 0.6 * first
+
+
+def test_web_note_repeat_round_trips():
+    assert web_project.read_repeat(None) == {} and web_project.read_repeat({"on": False}) == {}
+    got = web_project.read_repeat({"on": True, "every": 0.25, "fade": 0.4})
+    assert got == {"note_repeat": True, "note_repeat_beats": "0.25", "note_repeat_fade": 0.4}
+    assert web_project.write_repeat(got) == {"on": True, "every": 0.25, "fade": 0.4}
+    assert web_project.write_repeat({}) is None
 
 
 @pytest.mark.parametrize("ident", ["S_GUITAR_AC", "S_LYRE", "S_BANJO", "S_VIOLA",

@@ -50,6 +50,25 @@ Allineata all'add-on 0.2.0.
 - **App iPad:** lo squeeze lasciato senza mirare chiude la torta di Tab; il tempo dello squeeze
   tenuto si sceglie in Preferenze › Pennello e Pencil. Il tocco a tre dita non apre più la barra di
   sistema Taglia / Copia / Annulla.
+- **Mixing e audio live:** una traccia collegata a più strade (diretta nel Mixer e anche dentro un
+  effetto, o in due Mixer) ora si sente su **tutte**: prima suonava solo la prima strada trovata, e
+  con tante tracce effetti, strumenti e audio sparivano (nel progetto di prova la Voce passava solo
+  dal Varispeed al 4% e due rami di «Via Carlo 2» erano muti). Gli **slider di volume e pan** (tracce
+  e righe del Mixer) si sentono **subito mentre li trascini**, anche con Rec: le tracce sotto lo
+  slider suonano a parte, in sincrono, e al rilascio il loop si ricalcola. Gli strumenti registrati
+  in arrivo non fanno più ricalcolare tutto (la Voce restava ferma 15 s): si ricalcola solo chi li
+  usa; quelli del progetto si caricano all'apertura e il primo Play li aspetta un attimo.
+- **Ripeti nota (sustain)**, nel nodo Strumento e nelle tracce con chitarre, arpe…: **spento di
+  default** (la nota tenuta suona una volta, come registrata); acceso scegli ogni quanto (1/32…1/2) e
+  **Sfuma**. Anche nell'add-on (Lettura del livello), e passa tra web e Blender.
+- **Sustain:** le righe illuminate in Disegna e Modifica MIDI si dissolvono come i tasti a schermo,
+  invece di accumularsi.
+- **Metronomo:** il tasto apre acceso/spento, **volume** e **suono** (Click, Legno, Campanaccio,
+  Charleston, Bip), anche per il conteggio.
+- **Aggiungi › Audio:** **Registra** dal microfono (col loop che suona, la ripresa va a tempo, al
+  netto della latenza) oppure Importa file. Da Memo Vocali: Condividi › Doodle Music.
+- **App iPad:** strumenti, stanze e dizionario della Voce letti dall'interno dell'app (niente
+  download), e cache dei suoni molto più grande: un progetto lungo non si ricalcola a ogni modifica.
 
 - **Scrivania, giro 12:** i tasti bianchi accanto a Disegna e Modifica MIDI suonano anche nella
   metà sotto un nero; due tocchi veloci nello stesso punto non annullano più (due dita sì); il dito

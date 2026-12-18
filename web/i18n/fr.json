@@ -1533,5 +1533,18 @@
  "Scrivi qui… (Markdown: # titolo, **grassetto**, - elenco, - [ ] da fare)": "Écrivez ici… (Markdown : # titre, **gras**, - liste, - [ ] à faire)",
  "Squeeze tenuto: Tab dopo": "Pression maintenue : Tab après",
  "Visualizzatori": "Visualiseurs",
- "un foglietto in Markdown": "une note en Markdown"
+ "un foglietto in Markdown": "une note en Markdown",
+ "Legno": "Bois",
+ "Charleston": "Charleston",
+ "Bip": "Bip",
+ "Click": "Clic",
+ "Acceso": "Activé",
+ "Ferma": "Arrêter",
+ "Importa file…": "Importer un fichier…",
+ "Suona il loop mentre registri": "Jouer la boucle pendant l'enregistrement",
+ "Da Memo Vocali: Condividi › Doodle Music, oppure Salva su File e poi Importa file.": "Depuis Dictaphone : Partager › Doodle Music, ou Enregistrer dans Fichiers puis Importer un fichier.",
+ "Microfono non consentito: attivalo in Impostazioni › Doodle Music.": "Micro non autorisé : activez-le dans Réglages › Doodle Music.",
+ "Microfono non consentito: attivalo nelle impostazioni del browser.": "Micro non autorisé : activez-le dans les réglages du navigateur.",
+ "Ripeti nota": "Répéter la note",
+ "Sfuma": "Fondu"
 }

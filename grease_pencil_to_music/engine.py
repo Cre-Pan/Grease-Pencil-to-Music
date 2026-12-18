@@ -344,6 +344,8 @@ def _layer_inputs(obj, reads, scene=None, envelopes=None, use_modifiers=None):
             canon_delay=settings.canon_delay * seconds_per_beat if settings else 0.0,
             canon_transpose=settings.canon_transpose if settings else 0,
             harmony=settings.harmony if settings else "OFF",
+            note_repeat=((float(settings.note_repeat_beats), settings.note_repeat_fade)
+                         if settings and settings.note_repeat else None),
             mods=layer_mods(None if read.name in evaluated else settings),
             rows=rows,
             envelope=envelopes.get(read.name),
