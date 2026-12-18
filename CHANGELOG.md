@@ -19,6 +19,15 @@ Allineata all'add-on 0.2.0.
     le direzioni.
   - **Visualizzatore Fase:** il goniometro stereo dei mixer (Aggiungi › Uscite › Fase): mono, largo
     o in controfase, con correlazione e larghezza.
+  - **Generatori** (Aggiungi › Generatori): suoni che nessuno suona, per il cinema e il sound
+    design, in loop con il brano: **Onda** (un'onda all'infinito, da sinusoide a quadra, senza
+    click dove il loop ricomincia), **Woosh**, **Salita**, **Pale** (ventilatore, elicottero),
+    **Ronzio** (corrente, neon) e **Vento**. Ogni numero si registra o si collega a un Oscillatore.
+  - **Progressione** (Aggiungi › Note): accordi che seguono le note che entrano (una nota tenuta o
+    una sequenza disegnata o registrata in una Traccia), nella scala del brano; senza note suona un
+    giro (Pop, Canone, Jazz, Blues, Minore, Andalusa, Pedale). Triadi, settime o none vicine tra
+    loro come le suona un pianista, col basso, tenute o a ritmo. Aggiunta da sola crea la Traccia
+    *Accordi* che la suona; davanti a un Arpeggiatore diventa un arpeggio.
 
 - **Stile iPadOS 27 (Liquid Glass):** il vetro delle isole diffonde di più quello che c'è sotto, ha
   un bordo scuro sottile tutto intorno e una luce più viva sul bordo in alto. In **Preferenze ›

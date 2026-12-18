@@ -94,3 +94,59 @@ test("the iPad app can wake the audio and free memory", async ({ page }) => {
   expect(await invariants(page)).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+test("Generatori make their own sound, looped without a click", async ({ page }) => {
+  const errors = await openApp(page, true);
+  const got = await page.evaluate(async () => {
+    const out = {};
+    for (const [type] of GEN_TYPES) {
+      deskAdd("gen", [6000, 6000]);
+      const d = deskGraph(), x = d.extra[d.extra.length - 1];
+      x.set = { type };
+      const buf = await genBuffer(x), L = buf.getChannelData(0), R = buf.getChannelData(1), n = L.length;
+      let peak = 0, jump = 0, step = 0;
+      for (let i = 0; i < n; i++) { peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i])); if (i) step = Math.max(step, Math.abs(L[i] - L[i - 1])); }
+      jump = Math.abs(L[0] - L[n - 1]);
+      out[type] = { peak, wrapOk: jump <= step * 1.5 + 1e-4, routed: deskRoutes(null).has(x.id) };
+    }
+    const parts = (await collectParts(true)).filter(p => deskGraph().extra.some(x => x.id === p.id && x.kind === "gen")).length;
+    return { out, parts };
+  });
+  for (const [type, r] of Object.entries(got.out)) {
+    expect(r.peak, type).toBeGreaterThan(0.05);
+    expect(r.peak, type).toBeLessThanOrEqual(0.81);
+    expect(r.wrapOk, type).toBe(true);
+    expect(r.routed, type).toBe(true);
+  }
+  expect(got.parts).toBe(6);
+  await page.evaluate(() => deskFit([deskNode(deskGraph().extra[deskGraph().extra.length - 1].id)], true));
+  await expect(page.locator(".dnode.k-gen").last()).toBeVisible();
+  expect(await page.evaluate(() => sanitize(JSON.parse(JSON.stringify(state))).desk.extra.filter(x => x.kind === "gen").length)).toBe(6);
+  expect(await invariants(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("Progressione plays a giro, or chords that follow the notes coming in", async ({ page }) => {
+  const errors = await openApp(page, true);
+  const got = await page.evaluate(async () => {
+    state.root = 0; state.scale = "MAJOR";
+    deskAdd("prog", [6000, 6000]);
+    const d = deskGraph(), x = d.extra[d.extra.length - 1], track = d.links.find(l => l.from === x.id && l.out === "n").to;
+    const giro = notesInto(track, true);
+    const firstChord = giro.filter(e => e.start === 0).map(e => e.midi % 12).sort((a, b) => a - b);
+    // a Traccia with two notes (C then A) into it: C major, then A minor
+    const src = state.layers[0];
+    d.links.push({ id: "wpg", from: src.id, out: "n", to: x.id });
+    const fed = notesInto(track, true), inc = notesInto(x.id, true).length;
+    const parts = (await collectParts(true)).some(p => p.id === track);
+    return { giroN: giro.length, firstChord: [...new Set(firstChord)], fedN: fed.length, inc, parts, kinds: sanitize(JSON.parse(JSON.stringify(state))).desk.extra.some(e => e.kind === "prog") };
+  });
+  expect(got.giroN).toBeGreaterThan(8);
+  expect(got.firstChord).toEqual([0, 4, 7]);  // C major on the first beat (with its bass C)
+  expect(got.inc).toBeGreaterThan(0);
+  expect(got.fedN).toBeGreaterThan(0);
+  expect(got.parts).toBe(true);
+  expect(got.kinds).toBe(true);
+  expect(await invariants(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
