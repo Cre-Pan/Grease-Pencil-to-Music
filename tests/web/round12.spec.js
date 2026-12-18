@@ -38,7 +38,7 @@ test("the white keys beside Disegna and Modifica MIDI play the white key under t
   // a click there, on the real keys
   const at = await page.evaluate(() => {
     const r = canvas.getBoundingClientRect(), m = Math.round((pOf(geo.top) + pOf(geo.bottom)) / 2 / 12) * 12, y = yOf(m + 3.6);
-    return { white: [r.left + geo.left - geo.keyW + 4, r.top + y], black: [r.left + geo.left - KEY_GAP - 22, r.top + y], m };
+    return { white: [r.left + geo.left - geo.keyW + 4, r.top + y], black: [r.left + geo.left - KEY_GAP - (geo.keyW - KEY_GAP) * 0.45, r.top + y], m };
   });
   await page.mouse.click(...at.white);
   expect(await page.evaluate(() => keyGlow && keyGlow.midi)).toBe(at.m + 4);
