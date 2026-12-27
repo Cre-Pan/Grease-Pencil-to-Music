@@ -16739,7 +16739,11 @@ function renderDesk() {
   for (const n of deskNodes) deskMeasure(n);
   deskWatchSize();
   deskUnstack();
-  if (!desk().view) deskFit(deskNodes, true);
+  if (!desk().view) {  // framed at once, and again once the islands are in place (the tool column may not be laid out yet: nodes went under it)
+    deskFit(deskNodes, true);
+    const v0 = desk().view, room = () => deskFree({ width: deskEl.clientWidth, height: deskEl.clientHeight }).join(), r0 = room();
+    requestAnimationFrame(() => requestAnimationFrame(() => { if (desk().view === v0 && ui.view === "desk" && room() !== r0) deskFit(deskNodes, true); }));
+  }
   deskApply();
   deskDockLayout(); syncCrumbSubs();
 }
