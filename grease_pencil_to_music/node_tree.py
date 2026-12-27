@@ -31,10 +31,12 @@ TRACK, MIXER, SPEAKER, EXPORT, WEB = ("DoodleTrackNode", "DoodleMixerNode", "Doo
 FX, MIX, NOTE, VAL = "DoodleFxNode", "DoodleMixNode", "DoodleNoteNode", "DoodleValueNode"
 PILOT = "DoodlePilotNode"
 VIS = "DoodleVisualNode"
-VIS_KINDS = ("sand", "weave")  # Sabbia and Trama: drawn in Geometry Nodes (visuals.py)
+VIS_KINDS = ("sand", "weave")
+DRIVE = "DoodleDriveNode"
+DRIVE_KINDS = ("light", "material")  # Luce and Materiale: nodes of the add-on only (drive.py)  # Sabbia and Trama: drawn in Geometry Nodes (visuals.py)
 KIND_OF = {MIXER: "mixer", SPEAKER: "speaker", EXPORT: "export", FX: "fx", MIX: "mix",
            PILOT: "pilot"}
-OURS = (TRACK, MIXER, SPEAKER, EXPORT, WEB, FX, MIX, NOTE, VAL, PILOT, VIS)
+OURS = (TRACK, MIXER, SPEAKER, EXPORT, WEB, FX, MIX, NOTE, VAL, PILOT, VIS, DRIVE)
 VALUE_NAMES = {"lfo": "Oscillatore", "num": "Numero", "steps": "Passi", "rand": "Casuale",
                "inv": "Inverti", "shift": "Trasla", "env": "Inviluppo", "map": "Mappa",
                "smooth": "Liscia"}
@@ -269,9 +271,9 @@ def to_desk(tree):
             continue
         x = _data(node)
         x["id"] = node.web_id
-        x["kind"] = node.kind if node.bl_idname in (WEB, NOTE, VAL, VIS) \
+        x["kind"] = node.kind if node.bl_idname in (WEB, NOTE, VAL, VIS, DRIVE) \
             else KIND_OF[node.bl_idname]
-        if node.bl_idname in (NOTE, VAL, VIS):
+        if node.bl_idname in (NOTE, VAL, VIS, DRIVE):
             x["set"] = {**(x.get("set") if isinstance(x.get("set"), dict) else {}),
                         **node.web_set()}
         if node.bl_idname == FX:
@@ -353,7 +355,8 @@ def from_desk(tree, desk, gp_data):
             frames[x["id"]] = _frame_from(tree, x)
             continue
         idname = NOTE if x["kind"] in NOTE_NAMES else VAL if x["kind"] in VALUE_NAMES \
-            else VIS if x["kind"] in VIS_KINDS else NODE_OF.get(x["kind"], WEB)
+            else VIS if x["kind"] in VIS_KINDS else DRIVE if x["kind"] in DRIVE_KINDS \
+            else NODE_OF.get(x["kind"], WEB)
         if idname == FX and x.get("effect") not in FX_PARAMS:
             idname = WEB  # an effect this add-on does not know: kept as it is
         node = tree.nodes.new(idname)
@@ -363,7 +366,7 @@ def from_desk(tree, desk, gp_data):
             node.setup()
         elif idname == FX:
             _fx_load(node, x["effect"], x.get("set"))
-        elif idname in (NOTE, VAL, VIS):
+        elif idname in (NOTE, VAL, VIS, DRIVE):
             node.kind = x["kind"]
             node.load_set(x.get("set"))
         elif idname == PILOT:
@@ -953,7 +956,7 @@ def node_type(node):
         return "notes"  # a drawn track is notes (the sound is its instrument's)
     if idname in (MIXER, FX, MIX, SPEAKER):
         return "audio"
-    if idname in (EXPORT, PILOT):
+    if idname in (EXPORT, PILOT, DRIVE):
         return "export"
     if idname == VAL:
         return "value"
@@ -1008,6 +1011,8 @@ def _title(node):
         return node.layer or "Traccia"
     if node.bl_idname in (WEB, VIS):
         return WEB_NAMES.get(node.kind, node.kind)
+    if node.bl_idname == DRIVE:
+        return "Luce" if node.kind == "light" else "Materiale"
     if node.bl_idname == NOTE:
         return NOTE_NAMES.get(node.kind, "Note")
     if node.bl_idname == FX:
@@ -1701,6 +1706,86 @@ class DoodleVisualNode(DoodleNode, bpy.types.Node):
                 self.style = values["style"]
 
 
+
+def _drive_kind(self, _context):
+    if self.kind == "material" and self.high == 1000.0:
+        self.high = 10.0  # Emission Strength, not Watt
+    if self.name.split(".")[0] in ("Luce", "Materiale"):
+        self.name = "Luce" if self.kind == "light" else "Materiale"
+
+
+def _heard(self, _context, edit_text):
+    names = [n for n in str(self.get("gp2m_heard", "")).split(",") if n]
+    return [n for n in names if edit_text.lower() in n.lower()] or names
+
+
+def _light_poll(_self, obj):
+    return obj.type == "LIGHT"
+
+
+class DoodleDriveNode(DoodleNode, bpy.types.Node):
+    """La musica che arriva qui accende una luce o l'emissione di un materiale: a ogni render
+    diventa keyframe sulla Potenza della luce o sulla Emission Strength del materiale"""
+
+    bl_idname = DRIVE
+    bl_label = "Luce"
+    bl_icon = "LIGHT"
+    bl_width_default = 220
+
+    kind: StringProperty(options={"HIDDEN"}, default="light", update=_drive_kind)
+    source: EnumProperty(name="Segue", update=_changed, items=[
+        ("GATE", "Note", "1 mentre una nota suona, 0 quando tace"),
+        ("VELOCITY", "Forza", "La forza della nota mentre suona"),
+        ("HIT", "Colpo", "1 quando parte una nota, poi scende a 0 in Coda battiti"),
+        ("VOLUME", "Volume", "Quanto è forte il suono")])
+    only: StringProperty(name="Solo", update=_changed, search=_heard,
+                         description="Solo una nota (C4) o uno strumento del ritmo (kick); vuoto: "
+                         "tutte")
+    low: FloatProperty(name="Minimo", default=0.0, min=0.0, soft_max=10000.0, update=_changed,
+                       description="Il valore quando tace")
+    high: FloatProperty(name="Massimo", default=1000.0, min=0.0, soft_max=10000.0,
+                        update=_changed, description="Il valore quando suona forte")
+    tail: FloatProperty(name="Coda", default=0.5, min=0.05, max=8.0, update=_changed,
+                        description="In quanti battiti un Colpo torna a 0")
+    light: PointerProperty(type=bpy.types.Object, name="Luce", poll=_light_poll,
+                           description="La luce da accendere (si crea da sola al primo render)")
+    material: PointerProperty(type=bpy.types.Material, name="Materiale",
+                              description="Il materiale che si illumina (si crea da solo al "
+                              "primo render)")
+
+    def setup(self):
+        self.inputs.new(AUDIO, "Audio", use_multi_input=True)
+
+    def draw_buttons(self, _context, layout):
+        layout.prop(self, "source", text="")
+        if self.source != "VOLUME":
+            layout.prop(self, "only", icon="VIEWZOOM")
+        col = layout.column(align=True)
+        col.prop(self, "low")
+        col.prop(self, "high")
+        if self.source == "HIT":
+            layout.prop(self, "tail")
+        if self.kind == "light":
+            layout.prop(self, "light", text="", icon="LIGHT")
+        else:
+            layout.prop(self, "material", text="", icon="MATERIAL")
+
+    def web_set(self):
+        return {"source": self.source, "only": self.only, "low": round(self.low, 4),
+                "high": round(self.high, 4), "tail": round(self.tail, 4)}
+
+    def load_set(self, values):
+        values = values if isinstance(values, dict) else {}
+        if values.get("source") in ("GATE", "VELOCITY", "HIT", "VOLUME"):
+            self.source = values["source"]
+        if isinstance(values.get("only"), str):
+            self.only = values["only"][:32]
+        for key, lo, hi in (("low", 0.0, 1e6), ("high", 0.0, 1e6), ("tail", 0.05, 8.0)):
+            v = values.get(key)
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                setattr(self, key, float(min(max(v, lo), hi)))
+
+
 # --- Operators and menus ---------------------------------------------------------------
 
 def _composition(context):
@@ -1776,9 +1861,12 @@ def _add_menu(self, context):
         op = layout.operator("node.add_node", text=label, icon=icon)
         op.type = idname
         op.use_transform = True
-    for kind, label, icon in (("sand", "Sabbia", "PARTICLES"), ("weave", "Trama", "TEXTURE")):
+    for idname, kind, label, icon in ((VIS, "sand", "Sabbia", "PARTICLES"),
+                                      (VIS, "weave", "Trama", "TEXTURE"),
+                                      (DRIVE, "light", "Luce", "LIGHT"),
+                                      (DRIVE, "material", "Materiale", "MATERIAL")):
         op = layout.operator("node.add_node", text=label, icon=icon)
-        op.type, op.use_transform = VIS, True
+        op.type, op.use_transform = idname, True
         item = op.settings.add()
         item.name, item.value = "kind", repr(kind)
     layout.separator()
@@ -1789,6 +1877,7 @@ def _add_menu(self, context):
 classes = (GP2M_DeskFx, DoodleMusicTree, DoodleSocketAudio, DoodleSocketValue, DoodleTrackNode,
            DoodleMixerNode, DoodleSpeakerNode, DoodleExportNode, DoodleWebNode, DoodleFxNode,
            DoodleMixNode, DoodleNoteNode, DoodleValueNode, DoodlePilotNode, DoodleVisualNode,
+           DoodleDriveNode,
            GP2M_OT_desk_open, GP2M_OT_desk_reset)
 
 

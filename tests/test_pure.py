@@ -2839,6 +2839,13 @@ def test_web_track_levels_mute_and_scale_their_strokes():
     assert len(strokes) == 2  # the muted Flute level is left out
     assert strokes[0].opacity == pytest.approx(0.4)
     assert json.loads(web_project.dump(project))["state"]["octaves"] == 8
+    # A track that follows the rule ("off", even empty): only its plugged instruments sound.
+    ruled = json.loads(text)
+    ruled["state"]["layers"][0]["off"] = ["EPIANO"]
+    strokes = web_project.parse(json.dumps(ruled), available).layers[0].strokes
+    assert len(strokes) == 1  # Strings; Flute is muted, the Epiano is unplugged
+    ruled["state"]["layers"][0]["levels"] = []
+    assert web_project.parse(json.dumps(ruled), available).layers[0].strokes == []
 
 
 # --- .doodle ---------------------------------------------------------------------------------
