@@ -5830,3 +5830,87 @@ def test_scrivania_pilota_writes_the_music_as_keyframes(comp):
     p.use_singles = False
     engine.regenerate(comp, force=True)
     assert "nota_C4" not in target.keys()  # outputs of an earlier render go away
+
+
+def _grains(obj):
+    """Positions of the points (the grains) of the evaluated object, in its own space."""
+    geometry = obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).evaluated_geometry()
+    cloud = geometry.pointcloud
+    if cloud is None:
+        return np.zeros((0, 3))
+    co = np.zeros(len(cloud.points) * 3, np.float32)
+    cloud.attributes["position"].data.foreach_get("vector", co)
+    return co.reshape(-1, 3)
+
+
+def test_scrivania_sabbia_e_trama_in_geometry_nodes(comp):
+    node_tree, engine, visuals, vis_data = sub("node_tree"), sub("engine"), sub("visuals"), \
+        sub("vis_data")
+    s = comp.gp2m
+    s.bpm, s.length = 120.0, 4.0
+    add_stroke(comp, 0, line(comp, 0.0, 2.0, 60))
+    add_stroke(comp, 0, line(comp, 2.0, 4.0, 72))
+    gp = comp.data
+    tree = node_tree.ensure_tree(comp)
+    name = sub("board").user_layers(gp)[0].name
+    track = next(n for n in tree.nodes if n.bl_idname == "DoodleTrackNode" and n.layer == name)
+    sand = tree.nodes.new("DoodleVisualNode")
+    sand.kind, sand.label = "sand", "Piastra"
+    weave = tree.nodes.new("DoodleVisualNode")
+    weave.kind, weave.label, weave.style = "weave", "Stampa", "weave"
+    assert node_tree.node_type(sand) == "visual" and sand.draw_label() == "Piastra"
+    tree.links.new(track.outputs[0], sand.inputs[0])
+    tree.links.new(track.outputs[0], weave.inputs[0])
+    engine.regenerate(comp, force=True)
+    obj = sand.target
+    assert obj is not None and obj.name == "Sabbia · Piastra"
+    mod = obj.modifiers["Sabbia 1"]
+    assert mod.node_group.name == "Doodle Music · Sabbia"
+    assert visuals.get_input(mod, "Dati").name == obj["gp2m_dati"].split(",")[0]
+    data = bpy.data.objects[obj["gp2m_dati"].split(",")[0]]
+    scene = bpy.context.scene
+    start = engine.composition_start_frame(comp, scene)
+    fps = scene.render.fps / scene.render.fps_base
+    row = int(1.5 * fps)
+    rows = {a.name: a.data[row].value for a in data.data.attributes
+            if a.name[:1] in "pqwk" and a.name[1:].isdigit() or a.name == "energia"}
+    n, m = vis_data.MODES[60 - vis_data.SAND_LO]
+    assert rows["p1"] == pytest.approx(n * np.pi, abs=1e-4)
+    assert rows["q1"] == pytest.approx(m * np.pi, abs=1e-4)
+    assert rows["energia"] > 0.1
+    # The grains gather on the lines that stand still: far less plate under them than at random.
+    first = None
+    for f in range(scene.frame_start, start + row + 1):
+        scene.frame_set(f)
+        if first is None:
+            first = _grains(obj).copy()
+    grains = _grains(obj)
+    assert np.abs(grains - first).mean() > 0.01 * sand.size
+    assert len(grains) == 12000
+    size = sand.size
+    xy = grains[:, :2] / size + 0.5
+    still = np.mean([abs(vis_data.sand_field(rows, x, y)) for x, y in xy[:3000]])
+    rng = np.random.default_rng(1)
+    loose = np.mean([abs(vis_data.sand_field(rows, x, y)) for x, y in rng.random((3000, 2))])
+    assert still < loose * 0.6, (still, loose)
+    # Trama: the weave of the loop, woven as it plays
+    print_obj = weave.target
+    assert print_obj.name == "Trama · Stampa"
+    assert print_obj.modifiers["Trama"].node_group.name == "Doodle Music · Trama · Tessuto"
+    mesh = print_obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
+    assert len(mesh.polygons) > 1 + 32  # the paper, the warp, some weft
+    weave.style = "ribbon"  # another style at once, without a new render
+    assert print_obj.modifiers["Trama"].node_group.name == "Doodle Music · Trama · Nastro"
+    mesh = print_obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
+    assert len(mesh.polygons) > 20
+    weave.style = "fog"
+    mesh = print_obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
+    assert len(mesh.polygons) > 6 * 40
+    # the same graph as the web app
+    desk = node_tree.to_desk(tree)
+    x = next(e for e in desk["extra"] if e["kind"] == "sand")
+    assert x["set"]["shake"] == 0.5 and x["set"]["bg"] == "black"
+    y = next(e for e in desk["extra"] if e["kind"] == "weave")
+    assert y["set"]["style"] == "fog"
+    assert {(link["from"], link["to"]) for link in desk["links"]} >= {
+        (track.web_id, sand.web_id), (track.web_id, weave.web_id)}
