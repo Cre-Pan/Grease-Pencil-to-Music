@@ -64,6 +64,15 @@ for m in re.finditer(r'"((?:[^"\\\n]|\\.)*)"|\'((?:[^\'\\\n]|\\.)*)\'|`((?:[^`\\
     if literal_ok(s):
         add(s)
 
+# whatever goes straight into t("...") is text, even when it looks like code ("solo: ...")
+for m in re.finditer(r'(?<![\w$.])t\(\s*(?:"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\]|\\.)*)`)\s*\)', SCRIPT):
+    s2 = m.group(1) if m.group(1) is not None else m.group(2)
+    if m.group(2) is not None:
+        n = iter(range(20))
+        s2 = re.sub(r"\$\{[^}]*\}", lambda _: "{%d}" % next(n), s2)
+    if s2 and ITALIAN.search(s2):
+        add(s2)
+
 out = ROOT / "web" / "i18n" / "source.json"
 print(len(found), "strings found")
 
