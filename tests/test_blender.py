@@ -5653,6 +5653,21 @@ def test_scrivania_note_nodes_change_what_plays(comp):
     again = {n.kind: n for n in tree.nodes if n.bl_idname == "DoodleNoteNode"}
     assert again["chord"].chord == "maj" and again["transpose"].octs == 1
     assert sorted(n.pitch for n in engine.regenerate(comp, force=True).notes) == [72, 76, 79]
+    # The Timeline shows them before the sound is ready (the preview of the notes)...
+    mixer = sub("mixer")
+    reads = sub("reader").read_composition(comp, bpy.context.scene.frame_start)
+    inputs = engine._layer_inputs(comp, reads, envelopes={})
+    shown, _curves = mixer.preview(inputs, engine.board_spec(s), sub("prefs").get_mapping())
+    assert sorted(n.pitch for n in shown) == [72, 76, 79]
+    # ...and a legato layer goes through them too.
+    sub("props").find_layer_settings(gp, name).mode = "LEGATO"
+    result = engine.regenerate(comp, force=True)
+    assert sorted(n.pitch for n in result.notes) == [72, 76, 79]
+    inputs = engine._layer_inputs(comp, sub("reader").read_composition(
+        comp, bpy.context.scene.frame_start), envelopes={})
+    assert inputs[0].mode == "LEGATO" and inputs[0].note_fx
+    shown, _curves = mixer.preview(inputs, engine.board_spec(s), sub("prefs").get_mapping())
+    assert sorted(n.pitch for n in shown) == [72, 76, 79]
 
 
 def test_scrivania_workflow_note_nodes_round_trip(comp):

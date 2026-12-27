@@ -482,19 +482,28 @@ def preview(layers, spec, mapping, loop=True):
             transpose, shift = k * layer.canon_transpose, k * layer.canon_delay
             args = (spec, mapping, layer.mode, layer.fill_mode, radius_ref, ctx_key,
                     layer.glide, transpose, None)
-            part_notes, part_curves, by_fx = [], [], {}
+            part_notes, part_curves, by_fx, items = [], [], {}, []
             for stroke in layer.strokes:
                 if legato:
                     _key, interp = _interpret_stroke(stroke, *args, cache=_preview_cache)
                     harmony = "OFF" if stroke.filled else layer.harmony
                     part_notes.extend(harmonize(interpret.Interpretation([], interp.notes),
                                                 harmony, spec).notes)
-                    by_fx.setdefault(stroke.fx, []).extend(interp.voices)
                 else:
                     _key, interp = _interpret_stroke(stroke, *args, layer.harmony,
                                                      cache=_preview_cache)
                     part_notes.extend(interp.notes)
-                    part_curves.extend(_curves_of(interp.voices))
+                items.extend((stroke.fx, v) for v in interp.voices)
+            if layer.note_fx:  # the Note nodes on its wire, as the render does
+                from . import note_nodes
+                items, part_notes = note_nodes.chain(items, part_notes, layer.note_fx, spec)
+                part_notes = [n if n.layer else replace(n, layer=layer.name)
+                              for n in part_notes]
+            for fx, voice in items:
+                if legato:
+                    by_fx.setdefault(fx, []).append(voice)
+                else:
+                    part_curves.extend(_curves_of([voice]))
             for voices in by_fx.values():
                 for _members, voice in interpret.legato_join(voices, gap, _joinable, hold):
                     part_curves.extend(_curves_of([voice]))
@@ -594,6 +603,7 @@ def _render_legato(layer, spec, mapping, radius_ref, sample_rate, context_key, t
                if len(values) == 1 and next(iter(values)) != 1.0
                and all(_unit_gain(stroke, args) is not None
                        for stroke in layer.strokes if stroke.fx == fx)}
+    items = []  # ((fx, stroke key, voice index), voice): through the Note nodes, then joined
     for stroke in layer.strokes:
         # Harmony is added after the join: the added voices must not be joined
         # with the melody they accompany.
@@ -604,12 +614,20 @@ def _render_legato(layer, spec, mapping, radius_ref, sample_rate, context_key, t
                                spec).notes)
         if stroke.fx in unit_fx:
             key, interp = _unit_gain(stroke, args)
-        tags, voices = by_fx.setdefault(stroke.fx, ([], []))
-        for index, voice in enumerate(interp.voices):
-            tags.append((key, index))
-            voices.append(voice)
+        items.extend(((stroke.fx, key, index), voice) for index, voice in enumerate(interp.voices))
         if stroke.filled:
             filled.add(key)
+    fx_key = None
+    if layer.note_fx:  # Note nodes on the wire: the notes change before they are joined
+        from . import note_nodes
+        items, notes = note_nodes.chain(items, notes, layer.note_fx, spec)
+        notes = [n if n.layer else replace(n, layer=layer.name) for n in notes]
+        fx_key = hashlib.blake2b(repr((layer.note_fx, spec.bpm, spec.scale, spec.root,
+                                       spec.changes)).encode(), digest_size=16).hexdigest()
+    for (fx, key, index), voice in items:
+        tags, voices = by_fx.setdefault(fx, ([], []))
+        tags.append((key, index))
+        voices.append(voice)
     parts, curves, count = [], [], 0
     for fx, (tags, voices) in by_fx.items():
         scale = next(iter(gains[fx])) if fx in unit_fx else None
@@ -622,7 +640,8 @@ def _render_legato(layer, spec, mapping, radius_ref, sample_rate, context_key, t
             voice = interpret.articulate(voice, strength)
             vkey = hashlib.blake2b(repr(([tags[i] for i in members], round(gap, 6),
                                          layer.harmony, hold, strength,
-                                         layer.note_repeat)).encode(),
+                                         layer.note_repeat, fx_key,
+                                         members if fx_key else None)).encode(),
                                    digest_size=16).hexdigest()
             value = _stroke_cache.get(vkey)
             if value is None:
