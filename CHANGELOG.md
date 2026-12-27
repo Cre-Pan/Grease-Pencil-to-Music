@@ -1053,6 +1053,22 @@ Allineata all'add-on 0.2.0.
   funziona anche senza script Python).
 - **Splash di Frame By Plane e delle Better**: Doodle Music ne porta una copia ed è la quinta
   scheda (Menu Blender › Frame By Plane e Better Add-on).
+- **Sabbia e Trama in Geometry Nodes** (Aggiungi › Sabbia / Trama nella Scrivania): la musica
+  che arriva al nodo diventa un oggetto nella scena, "Sabbia · nome" o "Trama · nome", con un
+  modificatore Geometry Nodes che si vede nella vista 3D e nel render.
+  - **Sabbia**: la piastra di Chladni della web app. I granelli (una Simulation zone) saltano dove
+    la piastra si muove e scivolano verso le linee ferme della nota che suona: note basse figure
+    semplici, note alte figure fitte, un accordo unisce le sue due note più forti, la batteria
+    agita soltanto. Una sabbia (un colore) per ogni cavo che entra. Agitazione, Zoom, Granelli,
+    Luce, Sfondo come nella web app. La simulazione va mentre i frame scorrono in ordine (Play,
+    render dell'animazione); per saltare avanti e indietro, fai il Bake del modificatore.
+  - **Trama**: la stampa 16:9 della web app, con Nebbia (nuvole di colore per bassi, medi e alti e
+    la linea del volume), Nastro (un nastro che gira con la musica, tagliato nei colori dei
+    registri) e Tessuto (un intreccio: una striscia per passo del loop, una trama per registro,
+    che si tesse mentre suona), Sfondo Carta o Nero, Grana. Si calcola a ogni frame: si può
+    andare in qualsiasi punto senza Bake.
+  Cambiare stile, sfondo o dimensione si vede subito, senza un nuovo render. I colori sono quelli
+  della web app con Gestione colore › Vista *Standard* (con AgX vengono più tenui).
 
 - **Progetti .doodle** (File › Importa / Esporta › *Progetto Doodle Music*): l'add-on apre e salva
   il file dell'app iPad, coi campioni dentro come WAV e il disegno come copertina. Un .doodle

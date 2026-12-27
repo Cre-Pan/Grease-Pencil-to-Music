@@ -69,6 +69,8 @@ midi_import.py file .mid → tratti Grease Pencil                           [bpy
 web_project.py progetto .json della web app ↔ dati della composizione       [puro]
 desk_graph.py  grafo della Scrivania (state.desk): cavi, percorsi verso Speaker/Esporta [puro]
 node_tree.py   la Scrivania in Blender: albero a nodi Doodle Music ↔ state.desk     [bpy]
+vis_data.py    Sabbia e Trama: una riga di numeri per frame (modi, bande, nastro)  [puro]
+visuals.py     Sabbia e Trama in Geometry Nodes: mesh di dati + gruppi + materiali [bpy]
 web_io.py      apri / salva il progetto della web app                     [bpy]
 help.py        pannelli "?" con l'aiuto in Markdown                      [bpy]
 families.py    strumenti per famiglia (registrati, poi synth) e loro icone [puro]
