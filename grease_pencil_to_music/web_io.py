@@ -17,7 +17,8 @@ import numpy as np
 from bpy.props import BoolProperty, StringProperty
 from bpy_extras.io_utils import ExportHelper, ImportHelper
 
-from . import board, doodle_file, engine, music, node_tree, props, reader, synth, web_project
+from . import (board, doodle_file, engine, instruments, music, node_tree, props, reader, synth,
+               web_project)
 from .operators import active_composition, append_instrument
 
 
@@ -108,7 +109,8 @@ def import_project(context, path):
     """Open a project (.doodle or .json) as a new composition; returns (object, project)."""
     text, _manifest = doodle_file.read(path)
     available = set(synth.INSTRUMENT_BY_ID)
-    project = web_project.parse(text, available)  # validates before anything is created
+    # (validates before anything is created)
+    project = web_project.parse(text, available, keep_unplugged=True)
     if context.mode != "OBJECT" and context.active_object is not None:
         bpy.ops.object.mode_set(mode="OBJECT")
     bpy.ops.gp2m.add_composition()
@@ -128,7 +130,8 @@ def import_project(context, path):
         item.bar, item.scale, item.root = bar, scale, music.NOTE_NAMES[root]
     s.use_key_changes = project.use_key_changes
     # Place the strokes on the board of this composition (its row height and width).
-    project = web_project.parse(text, available, s.row_height, s.seconds_width)
+    project = web_project.parse(text, available, s.row_height, s.seconds_width,
+                                keep_unplugged=True)
 
     sounds = {snd.ident: (_load_sound(snd), snd.root)
               for snd in project.sounds if snd.data is not None}
@@ -235,6 +238,7 @@ def collect_project(comp, scene):
     gp = comp.data
     materials = list(gp.materials)
     sound_keys = {}
+    tree = node_tree.tree_of(gp)
     for layer in board.user_layers(gp):
         settings = props.find_layer_settings(gp, layer.name)
         out = web_project.Layer(
@@ -258,6 +262,15 @@ def collect_project(comp, scene):
         except ValueError:
             plugs = None
         out.plugs = plugs if isinstance(plugs, dict) else None
+        if out.plugs is not None and tree is not None:  # the levels are the Strumenti wired in
+            old = [v for v in out.plugs.get("levels") or [] if isinstance(v, dict)]
+            colours = {v.get("id"): v.get("color") for v in old if v.get("color")}
+            order = [v.get("id") for v in old]
+            fresh = sorted(instruments.levels(tree, layer.name),  # in the order they were
+                           key=lambda v: order.index(v["id"]) if v["id"] in order else len(order))
+            out.plugs = {"off": list(out.plugs.get("off") or []),
+                         "levels": [{**v, "color": colours[v["id"]]} if v["id"] in colours else v
+                                    for v in fresh]}
         project.layers.append(out)
         drawing = reader.drawing_at(layer, scene.frame_start)
         curves = len(drawing.strokes) if drawing is not None else 0
@@ -301,9 +314,9 @@ def collect_project(comp, scene):
                 times=None if times is None else times[a:c].astype(np.float64),
                 instrument=ident, filled=bool(fill_id[i]) and c - a >= 3,
                 softness=float(softness[i])))
-    tree = node_tree.tree_of(gp)
     if tree is not None:  # the Scrivania goes with the project, as the desk of the web app
         project.desk = node_tree.to_desk(tree)
+        instruments.web_gaps(project)
     return project
 
 

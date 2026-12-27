@@ -26,6 +26,8 @@ from . import animix, board, desk_graph, props, value_nodes, web_project
 TREE = "DoodleMusicTree"
 AUDIO = "DoodleSocketAudio"
 VALUE = "DoodleSocketValue"
+INST_SOCKET = "DoodleSocketInst"
+INST = "DoodleInstNode"
 TRACK, MIXER, SPEAKER, EXPORT, WEB = ("DoodleTrackNode", "DoodleMixerNode", "DoodleSpeakerNode",
                                        "DoodleExportNode", "DoodleWebNode")
 FX, MIX, NOTE, VAL = "DoodleFxNode", "DoodleMixNode", "DoodleNoteNode", "DoodleValueNode"
@@ -35,8 +37,8 @@ VIS_KINDS = ("sand", "weave")
 DRIVE = "DoodleDriveNode"
 DRIVE_KINDS = ("light", "material")  # Luce and Materiale: nodes of the add-on only (drive.py)  # Sabbia and Trama: drawn in Geometry Nodes (visuals.py)
 KIND_OF = {MIXER: "mixer", SPEAKER: "speaker", EXPORT: "export", FX: "fx", MIX: "mix",
-           PILOT: "pilot"}
-OURS = (TRACK, MIXER, SPEAKER, EXPORT, WEB, FX, MIX, NOTE, VAL, PILOT, VIS, DRIVE)
+           PILOT: "pilot", INST: "inst"}
+OURS = (TRACK, MIXER, SPEAKER, EXPORT, WEB, FX, MIX, NOTE, VAL, PILOT, VIS, DRIVE, INST)
 VALUE_NAMES = {"lfo": "Oscillatore", "num": "Numero", "steps": "Passi", "rand": "Casuale",
                "inv": "Inverti", "shift": "Trasla", "env": "Inviluppo", "map": "Mappa",
                "smooth": "Liscia"}
@@ -283,6 +285,12 @@ def to_desk(tree):
                         "fac": round(node.fac, 4)}
         elif node.bl_idname == PILOT:
             x["set"] = node.web_set()
+        elif node.bl_idname == INST:
+            x["kind"], x["inst"] = "inst", node.web_inst_name()
+            if node.auto:
+                x["auto"] = True
+            else:
+                x.pop("auto", None)
         if node.label:
             x["name"] = node.label
         else:
@@ -293,6 +301,14 @@ def to_desk(tree):
         if not (_ours(a) and _ours(b) and a.web_id and b.web_id):
             continue
         sock = link.to_socket
+        if a.bl_idname == INST or sock.bl_idname == INST_SOCKET:  # a Strumento into a Traccia
+            if a.bl_idname == INST and b.bl_idname == TRACK and sock.bl_idname == INST_SOCKET:
+                entry = {"id": a.link_id_of(b) or _link_id(link, a.web_id, b.web_id),
+                         "from": a.web_id, "out": "i", "to": b.web_id, "port": a.level_of(b)}
+                if link.is_muted:
+                    entry["mute"] = True
+                links.append(entry)
+            continue
         if (link.from_socket.bl_idname == VALUE) != (sock.bl_idname == VALUE):
             continue  # a number into a sound, or a sound into a number: nothing
         if sock.bl_idname == VALUE:  # a grey wire: a value node moves a number
@@ -354,7 +370,8 @@ def from_desk(tree, desk, gp_data):
         if x["kind"] in FRAME_KINDS:
             frames[x["id"]] = _frame_from(tree, x)
             continue
-        idname = NOTE if x["kind"] in NOTE_NAMES else VAL if x["kind"] in VALUE_NAMES \
+        idname = INST if x["kind"] == "inst" and _inst_known(x.get("inst")) else NOTE if x["kind"] in NOTE_NAMES \
+            else VAL if x["kind"] in VALUE_NAMES \
             else VIS if x["kind"] in VIS_KINDS else DRIVE if x["kind"] in DRIVE_KINDS \
             else NODE_OF.get(x["kind"], WEB)
         if idname == FX and x.get("effect") not in FX_PARAMS:
@@ -371,11 +388,14 @@ def from_desk(tree, desk, gp_data):
             node.load_set(x.get("set"))
         elif idname == PILOT:
             node.load_set(x.get("set"))
+        elif idname == INST:
+            node.load_web(x)
         elif idname == MIX:
             fac = (x.get("set") or {}).get("fac") if isinstance(x.get("set"), dict) else None
             node.fac = float(fac) if isinstance(fac, (int, float)) else 0.5
         data = {k: v for k, v in x.items()
-                if k not in ("id", "kind", "name") and not (idname == FX and k in ("effect", "set"))}
+                if k not in ("id", "kind", "name") and not (idname == FX and k in ("effect", "set"))
+                and not (idname == INST and k in ("inst", "auto"))}
         node.data_json = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
         if isinstance(x.get("name"), str):
             node.label = x["name"]
@@ -389,6 +409,14 @@ def from_desk(tree, desk, gp_data):
     for link in desk["links"]:
         a, b = made.get(link["from"]), made.get(link["to"])
         out = link.get("out") or "o"
+        if out == "i" and a is not None and b is not None and a.bl_idname == INST \
+                and b.bl_idname == TRACK and b.inputs.get("Strumenti") is not None:
+            new = tree.links.new(a.outputs[0], b.inputs["Strumenti"])
+            a.remember(b, link["id"], link.get("port") if isinstance(link.get("port"), str)
+                       else None)
+            if link.get("mute"):
+                new.is_muted = True
+            continue
         if link.get("param"):
             sock = _param_socket(b, link["param"]) if a is not None and b is not None else None
             if sock is None or out != "o" or not len(a.outputs) \
@@ -466,6 +494,13 @@ def ensure_tree(comp, desk=None):
         tree.use_fake_user = False
         gp.gp2m_tree = tree
         from_desk(tree, desk, gp)
+    if any(n.bl_idname == TRACK and n.inputs.get("Strumenti") is None for n in tree.nodes):
+        refresh(tree)  # a tree of an earlier version: the Tracce get their Strumenti
+    if any(n.bl_idname == WEB and n.kind == "inst" and _inst_known(_data(n).get("inst"))
+           for n in tree.nodes):
+        from_desk(tree, to_desk(tree), gp)  # Strumenti of an earlier version were data only
+    from . import instruments
+    instruments.sync(comp)
     return tree
 
 
@@ -833,6 +868,9 @@ class DoodleMusicTree(bpy.types.NodeTree):
 
     def update(self):
         _changed(self, None)
+        if self.composition is not None:
+            from . import instruments
+            instruments.schedule(self.composition.name)
 
 
 class DoodleSocketAudio(bpy.types.NodeSocket):
@@ -962,6 +1000,8 @@ def node_type(node):
         return "value"
     if idname == VIS:
         return "visual"
+    if idname == INST:
+        return "inst"
     if idname == WEB:
         kind = node.kind
         if kind in desk_graph.VALUES:
@@ -1000,6 +1040,8 @@ def refresh(tree):
     for node in tree.nodes:
         if node.bl_idname in (TRACK, MIX) and not any(x.bl_idname == VALUE for x in node.inputs):
             node.value_sockets()
+        if node.bl_idname == TRACK and node.inputs.get("Strumenti") is None:
+            node.inst_socket()
         if _ours(node):
             paint(node)
 
@@ -1013,6 +1055,9 @@ def _title(node):
         return WEB_NAMES.get(node.kind, node.kind)
     if node.bl_idname == DRIVE:
         return "Luce" if node.kind == "light" else "Materiale"
+    if node.bl_idname == INST:
+        inst = synth_label(node.instrument)
+        return inst or "Strumento"
     if node.bl_idname == NOTE:
         return NOTE_NAMES.get(node.kind, "Note")
     if node.bl_idname == FX:
@@ -1080,8 +1125,15 @@ class DoodleTrackNode(DoodleNode, bpy.types.Node):
     def init(self, _context):
         self.web_id = ""
         self.outputs.new(AUDIO, "Audio")
+        self.inst_socket()
         self.value_sockets()
         paint(self)
+
+    def inst_socket(self):
+        """Strumenti: the instruments the track sounds through (one wire each)."""
+        sock = self.inputs.new(INST_SOCKET, "Strumenti", identifier="inst", use_multi_input=True)
+        self.inputs.move(len(self.inputs) - 1, 0)
+        return sock
 
     def value_sockets(self):
         _value_inputs(self, [("v", "layer:opacity", "Volume", False),
@@ -1786,6 +1838,105 @@ class DoodleDriveNode(DoodleNode, bpy.types.Node):
                 setattr(self, key, float(min(max(v, lo), hi)))
 
 
+
+def _inst_known(web):
+    """A web Strumento this add-on plays as a node (else kept as data: a sound of its own)."""
+    from .instruments import addon_name, ruled
+    ident = addon_name(web) if isinstance(web, str) else None
+    return ident is not None and ruled(ident)
+
+
+def synth_label(ident):
+    from . import synth
+    inst = synth.INSTRUMENT_BY_ID.get(ident)
+    return inst.label if inst is not None else ""
+
+
+def _inst_items(_self, _context):
+    return props.INSTRUMENT_ITEMS
+
+
+def _inst_changed(self, context):
+    """Another instrument in a Strumento: the strokes of the tracks it plays come along."""
+    old = self.get("gp2m_was")
+    self["gp2m_was"] = self.instrument
+    self.auto = False
+    if old and old != self.instrument:
+        from . import instruments
+        instruments.retarget(self.id_data, self, old, self.instrument)
+    _changed(self, context)
+
+
+class DoodleSocketInst(bpy.types.NodeSocket):
+    """Strumento: il suono con cui una traccia suona le sue note (arancione)"""
+
+    bl_idname = INST_SOCKET
+    bl_label = "Strumento"
+
+    def draw(self, _context, layout, _node, text):
+        layout.label(text=text)
+
+    def draw_color(self, _context, _node):
+        return (*TYPE_COLORS["inst"], 1.0)
+
+
+class DoodleInstNode(DoodleNode, bpy.types.Node):
+    """Uno strumento: collegato a una Traccia ne fa suonare i tratti con questo suono;
+    staccato, quei tratti tacciono"""
+
+    bl_idname = INST
+    bl_label = "Strumento"
+    bl_icon = "OUTLINER_OB_SPEAKER"
+    bl_width_default = 200
+
+    instrument: EnumProperty(name="Strumento", items=_inst_items, update=_inst_changed)
+    auto: BoolProperty(name="Automatico", default=False, options={"HIDDEN"},
+                       description="Creato da solo disegnando: se ne va con l'ultimo tratto")
+    levels_json: StringProperty(options={"HIDDEN"},
+                                description="Per ogni traccia: l'id del cavo e del livello")
+
+    def setup(self):
+        self.outputs.new(INST_SOCKET, "Strumento")
+
+    def draw_buttons(self, _context, layout):
+        layout.prop(self, "instrument", text="")
+
+    def _levels(self):
+        try:
+            data = json.loads(self.levels_json or "{}")
+        except ValueError:
+            data = {}
+        return data if isinstance(data, dict) else {}
+
+    def remember(self, track, link_id, level_id=None):
+        data = self._levels()
+        data[track.web_id] = [link_id, level_id or desk_graph.new_id("v")]
+        self.levels_json = json.dumps(data, separators=(",", ":"))
+
+    def level_of(self, track):
+        entry = self._levels().get(track.web_id)
+        if not entry:
+            self.remember(track, desk_graph.new_id("w"))
+            entry = self._levels()[track.web_id]
+        return entry[1]
+
+    def link_id_of(self, track):
+        entry = self._levels().get(track.web_id)
+        return entry[0] if entry else None
+
+    def web_inst_name(self):
+        from .instruments import web_name
+        return web_name(self.instrument)  # as the strokes of this instrument are written
+
+    def load_web(self, x):
+        from .instruments import addon_name
+        ident = addon_name(x.get("inst")) if isinstance(x.get("inst"), str) else None
+        if ident is not None:
+            self.instrument = ident
+            self["gp2m_was"] = ident
+        self.auto = bool(x.get("auto"))
+
+
 # --- Operators and menus ---------------------------------------------------------------
 
 def _composition(context):
@@ -1853,6 +2004,7 @@ def _add_menu(self, context):
         return
     layout = self.layout
     for idname, label, icon in ((TRACK, "Traccia", "OUTLINER_DATA_GP_LAYER"),
+                                (INST, "Strumento", "OUTLINER_OB_SPEAKER"),
                                 (MIXER, "Mixer", "SOUND"), (MIX, "Mix A/B", "MOD_MASK"),
                                 (FX, "Effetto", "SHADERFX"), (NOTE, "Note", "SEQUENCE"),
                                 (VAL, "Valore", "FCURVE"),
@@ -1874,7 +2026,8 @@ def _add_menu(self, context):
     op.type, op.use_transform = "NodeFrame", True
 
 
-classes = (GP2M_DeskFx, DoodleMusicTree, DoodleSocketAudio, DoodleSocketValue, DoodleTrackNode,
+classes = (GP2M_DeskFx, DoodleMusicTree, DoodleSocketAudio, DoodleSocketValue, DoodleSocketInst,
+           DoodleInstNode, DoodleTrackNode,
            DoodleMixerNode, DoodleSpeakerNode, DoodleExportNode, DoodleWebNode, DoodleFxNode,
            DoodleMixNode, DoodleNoteNode, DoodleValueNode, DoodlePilotNode, DoodleVisualNode,
            DoodleDriveNode,
