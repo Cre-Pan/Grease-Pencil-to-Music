@@ -7,6 +7,7 @@ drawing time, filled shapes, the web app's recorded sounds (as "Campione"
 instruments) and the Beat section (a "Beat" layer of drum hits).
 """
 
+import json
 import os
 import tempfile
 import wave
@@ -186,6 +187,8 @@ def import_project(context, path):
         if settings is not None:
             settings.mute = layer.muted
             settings.web_id = layer.ident  # the Traccia of the web desk is this layer
+            settings.web_plugs = json.dumps(layer.plugs, separators=(",", ":")) \
+                if isinstance(layer.plugs, dict) else ""
     layers = board.user_layers(gp)
     if layers:
         gp.layers.active = layers[-1]
@@ -249,6 +252,12 @@ def collect_project(comp, scene):
                     "note_repeat_fade": float(settings.note_repeat_fade)}
             if settings and settings.note_repeat else {})
         out.ident = settings.web_id if settings is not None else ""
+        try:
+            plugs = json.loads(settings.web_plugs) if settings is not None and settings.web_plugs \
+                else None
+        except ValueError:
+            plugs = None
+        out.plugs = plugs if isinstance(plugs, dict) else None
         project.layers.append(out)
         drawing = reader.drawing_at(layer, scene.frame_start)
         curves = len(drawing.strokes) if drawing is not None else 0

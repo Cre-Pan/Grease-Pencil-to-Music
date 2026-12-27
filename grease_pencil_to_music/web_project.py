@@ -259,6 +259,9 @@ class Layer:
     voice: dict = field(default_factory=dict)  # the Voce: the add-on's voice_* settings (read_voice)
     repeat: dict = field(default_factory=dict)  # "Ripeti nota": note_repeat* settings (read_repeat)
     ident: str = ""  # the id of the track in the web app (layer or beat), kept by a round trip
+    # A track that follows "only through a Strumento": {"levels": [{id, inst, color}], "off": [...]}
+    # as the web app wrote them (written back as they came); None for the others.
+    plugs: dict = None
 
 
 @dataclass
@@ -505,6 +508,11 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
         levels[_ident(raw.get("id"))] = _levels(raw)
         if isinstance(raw.get("off"), list) and not raw.get("sing"):
             plugged.add(_ident(raw.get("id")))  # follows the rule: no Strumento, no sound
+            layer.plugs = {"off": [str(i) for i in raw["off"] if isinstance(i, str)][:64],
+                           "levels": [{k: v[k] for k in ("id", "inst", "color") if k in v}
+                                      for v in _list(raw.get("levels"))
+                                      if isinstance(v, dict) and isinstance(v.get("inst"), str)
+                                      and isinstance(v.get("id"), str)][:64]}
     for st in _list(state.get("strokes")):
         if not isinstance(st, dict) or _ident(st.get("layer")) not in by_id:
             continue
@@ -921,6 +929,9 @@ def dump(project):
         repeat = write_repeat(layer.repeat or layer.mods)
         if repeat:
             entry["repeat"] = repeat
+        if isinstance(layer.plugs, dict):  # its Strumenti, so that an unplugged one stays off
+            entry["levels"] = [dict(v) for v in layer.plugs.get("levels") or []]
+            entry["off"] = list(layer.plugs.get("off") or [])
         layers.append(entry)
         for stroke in layer.strokes:
             if len(stroke.x) == 0:
