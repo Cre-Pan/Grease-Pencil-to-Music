@@ -17,6 +17,8 @@ import math
 import numpy as np
 
 CHANNELS = ("volume", "colpo", "nota", "forza")
+NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+GATE_MODES = ("GATE", "VELOCITY", "HIT")
 LOW_HZ, HIGH_HZ = 40.0, 16000.0
 WINDOW = 2048
 
@@ -111,3 +113,44 @@ def analyse(audio, sample_rate, fps, notes, seconds, bands=8, tail=0.25):
             "colpo": hits(notes, fps, count, tail),
             "nota": nota, "forza": forza,
             "bande": spectrum(audio, sample_rate, fps, count, bands)}
+
+
+def note_name(pitch):
+    pitch = int(pitch)
+    return f"{NAMES[pitch % 12]}{pitch // 12 - 1}"
+
+
+def key_of(note, is_drum):
+    """The single output a note goes to: ``ritmo_<instrument>`` for a drum, else
+    ``nota_<name>`` (``nota_C4``)."""
+    if is_drum(note.instrument):
+        return "ritmo_" + str(note.instrument).lower()
+    return "nota_" + note_name(note.pitch)
+
+
+def singles(notes, fps, count, is_drum, mode="GATE", tail=0.25):
+    """One output for every note and every drum heard: ``{key: array}``.
+
+    ``mode``: ``GATE`` 1 while it sounds, ``VELOCITY`` its strength while it sounds, ``HIT``
+    1 when it starts, falling to 0 in ``tail`` seconds (as ``colpo``)."""
+    groups = {}
+    for n in notes:
+        groups.setdefault(key_of(n, is_drum), []).append(n)
+    out = {}
+    for key in sorted(groups, key=lambda k: (k.startswith("nota_"), _order(k, groups[k]))):
+        group = groups[key]
+        if mode == "HIT":
+            out[key] = hits(group, fps, count, tail)
+            continue
+        values = np.zeros(count)
+        for n in group:
+            a = max(0, int(math.floor(float(n.start) * fps)))
+            b = min(count, max(a + 1, int(math.ceil(float(n.end) * fps))))
+            level = min(max(int(n.velocity), 0), 127) / 127.0 if mode == "VELOCITY" else 1.0
+            values[a:b] = np.maximum(values[a:b], level)
+        out[key] = values
+    return out
+
+
+def _order(key, group):
+    return (group[0].pitch if key.startswith("nota_") else 0, key)

@@ -1030,6 +1030,14 @@ Allineata all'add-on 0.2.0.
   Doodle Music manda anche gli eventi `doodle.nota`, `doodle.colpo`, `doodle.battuta` e, dopo
   ogni render, `doodle.render_finito` sul bus che Frame By Plane e le Better condividono.
   L'idea viene da Sound Nodes Lite (negdo, GPL-3).
+  Con **Note e ritmo singoli** il Pilota dà anche un'uscita per ogni nota (`nota_C4`…) e per ogni
+  strumento del ritmo (`ritmo_kick`…), accesa mentre suona (o con la sua forza, o come un colpo).
+- **Segui la musica** (tasto destro su qualsiasi proprietà animabile: la potenza di una luce,
+  l'Emission di un materiale, l'opacità di un piano di Frame By Plane): scegli un canale di un
+  Pilota e un Minimo e un Massimo, e la proprietà si muove con la musica (un driver semplice, che
+  funziona anche senza script Python).
+- **Splash di Frame By Plane e delle Better**: Doodle Music ne porta una copia ed è la quinta
+  scheda (Menu Blender › Frame By Plane e Better Add-on).
 
 - **Progetti .doodle** (File › Importa / Esporta › *Progetto Doodle Music*): l'add-on apre e salva
   il file dell'app iPad, coi campioni dentro come WAV e il disegno come copertina. Un .doodle
