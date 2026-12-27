@@ -3414,11 +3414,23 @@ function makeStroke(layer, inst, path, w, op, bpm) {
 
 /* ---------- persistence (per-viewer convenience) ---------- */
 
+/* The open composition is kept twice: in localStorage, written at once even while iPadOS closes the
+   app, and in Progetti (IndexedDB). localStorage holds about 5 MB (2.5 million characters on iPad):
+   a composition with a few pictures on the desk does not fit. Then only the settings stay there,
+   with no composition, and at the next launch it is read from Progetti (libStart). An old copy left
+   behind there would be taken for the newest and written over the one in Progetti. */
+let stateWaiting = false;  // at launch: the composition is still to be read from Progetti
 function save() {
+  if (stateWaiting) return;  // what is in memory is not the composition yet
   let json = null;
   try {
     json = JSON.stringify(state);  // once: Progetti keeps the same text (a long drawing took twice as long to save)
-    localStorage.setItem(STORE_KEY, '{"state":' + json + ',"ui":' + JSON.stringify({ kbH: ui.kbH, sideY: ui.sideY, clockUnit: ui.clockUnit, timeUnit: ui.timeUnit, lang: ui.lang, pngBg: ui.pngBg, pngLayers: ui.pngLayers, pngScale: ui.pngScale, nodesKind: ui.nodesKind, nodesBg: ui.nodesBg, nodesScale: ui.nodesScale, vidRes: ui.vidRes, vidFormat: ui.vidFormat, vidFrame: ui.vidFrame, vidDots: ui.vidDots, vidTitle: ui.vidTitle, media: ui.media, bgMedia: ui.bgMedia, projectId: ui.projectId, galSort: ui.galSort, bgOpacity: ui.bgOpacity, bgFit: ui.bgFit, videoName: ui.videoName, videoRect: ui.videoRect, beatMode: ui.beatMode, beatCell: ui.beatCell, beatTool: ui.beatTool, rollBeat: ui.rollBeat, kbKeyW: ui.kbKeyW, drawKeyW: ui.drawKeyW, kbSustain: ui.kbSustain, kbRows: ui.kbRows, kbNames: ui.kbNames, kbScale: ui.kbScale, master: ui.master, metroVol: ui.metroVol, drawSound: ui.drawSound, countIn: ui.countIn, pencilMode: ui.pencilMode, hand: ui.hand, tabsMode: ui.tabsMode, sideUndo: ui.sideUndo, eraser: ui.eraser, eraserSize: ui.eraserSize, minWidth: ui.minWidth, pressCurve: ui.pressCurve, brush: ui.brush, rough: ui.rough, inst: ui.inst, size: ui.size, opacity: ui.opacity, naming: ui.naming, stabilize: ui.stabilize, kbBase: ui.kbBase, view: ui.view, exKind: ui.exKind, audioFmt: ui.audioFmt, mp3Rate: ui.mp3Rate, vidCodec: ui.vidCodec, vidGround: ui.vidGround, vidBoard: ui.vidBoard, vidCursor: ui.vidCursor, vidProgress: ui.vidProgress, vidCredits: ui.vidCredits, vidAuthor: ui.vidAuthor, pressVibrato: ui.pressVibrato, vibDepth: ui.vibDepth, progEvery: ui.progEvery, midiMap: ui.midiMap, midiListen: ui.midiListen, sustainLatch: ui.sustainLatch, editLayer: ui.editLayer, rollTool: ui.rollTool, rollSnap: ui.rollSnap, trkSnap: ui.trkSnap, deskTimeline: ui.deskTimeline, kbHShown: ui.kbHShown, deskInkColor: ui.deskInkColor, deskInkHidden: ui.deskInkHidden, wires: ui.wires, nodeHue: ui.nodeHue, nodeSize: ui.nodeSize, deskMotion: ui.deskMotion, squeezeHold: ui.squeezeHold, appIcon: ui.appIcon, glass: ui.glass, palette: ui.palette, style: ui.style, stylePal: ui.stylePal, bgViz: ui.bgViz, bgVizAmt: ui.bgVizAmt, bgSet: ui.bgSet }) + "}");
+    const rest = ',"at":' + Date.now() + ',"ui":' + JSON.stringify({ kbH: ui.kbH, sideY: ui.sideY, clockUnit: ui.clockUnit, timeUnit: ui.timeUnit, lang: ui.lang, pngBg: ui.pngBg, pngLayers: ui.pngLayers, pngScale: ui.pngScale, nodesKind: ui.nodesKind, nodesBg: ui.nodesBg, nodesScale: ui.nodesScale, vidRes: ui.vidRes, vidFormat: ui.vidFormat, vidFrame: ui.vidFrame, vidDots: ui.vidDots, vidTitle: ui.vidTitle, media: ui.media, bgMedia: ui.bgMedia, projectId: ui.projectId, galSort: ui.galSort, bgOpacity: ui.bgOpacity, bgFit: ui.bgFit, videoName: ui.videoName, videoRect: ui.videoRect, beatMode: ui.beatMode, beatCell: ui.beatCell, beatTool: ui.beatTool, rollBeat: ui.rollBeat, kbKeyW: ui.kbKeyW, drawKeyW: ui.drawKeyW, kbSustain: ui.kbSustain, kbRows: ui.kbRows, kbNames: ui.kbNames, kbScale: ui.kbScale, master: ui.master, metroVol: ui.metroVol, drawSound: ui.drawSound, countIn: ui.countIn, pencilMode: ui.pencilMode, hand: ui.hand, tabsMode: ui.tabsMode, sideUndo: ui.sideUndo, eraser: ui.eraser, eraserSize: ui.eraserSize, minWidth: ui.minWidth, pressCurve: ui.pressCurve, brush: ui.brush, rough: ui.rough, inst: ui.inst, size: ui.size, opacity: ui.opacity, naming: ui.naming, stabilize: ui.stabilize, kbBase: ui.kbBase, view: ui.view, exKind: ui.exKind, audioFmt: ui.audioFmt, mp3Rate: ui.mp3Rate, vidCodec: ui.vidCodec, vidGround: ui.vidGround, vidBoard: ui.vidBoard, vidCursor: ui.vidCursor, vidProgress: ui.vidProgress, vidCredits: ui.vidCredits, vidAuthor: ui.vidAuthor, pressVibrato: ui.pressVibrato, vibDepth: ui.vibDepth, progEvery: ui.progEvery, midiMap: ui.midiMap, midiListen: ui.midiListen, sustainLatch: ui.sustainLatch, editLayer: ui.editLayer, rollTool: ui.rollTool, rollSnap: ui.rollSnap, trkSnap: ui.trkSnap, deskTimeline: ui.deskTimeline, kbHShown: ui.kbHShown, deskInkColor: ui.deskInkColor, deskInkHidden: ui.deskInkHidden, wires: ui.wires, nodeHue: ui.nodeHue, nodeSize: ui.nodeSize, deskMotion: ui.deskMotion, squeezeHold: ui.squeezeHold, appIcon: ui.appIcon, glass: ui.glass, palette: ui.palette, style: ui.style, stylePal: ui.stylePal, bgViz: ui.bgViz, bgVizAmt: ui.bgVizAmt, bgSet: ui.bgSet }) + "}";
+    try { localStorage.setItem(STORE_KEY, '{"state":' + json + rest); }
+    catch (e) {
+      if (!libOK || !lib.get(ui.projectId)) throw e;  // kept nowhere else: better the old copy than none
+      localStorage.setItem(STORE_KEY, '{"state":null' + rest);  // shorter than what was there: it fits
+    }
   } catch (e) {
     if (!save.warned) { save.warned = true; toast("Non riesco a salvare sul dispositivo (spazio pieno?): salva la composizione dal menu File."); }
   }
@@ -3572,7 +3584,7 @@ function sanitizeDesk(d, tracks, lay = new Set()) {
       if (x.kind === "tele") q.ch = clamp(Math.round(+x.ch || 1), 1, 8);
       if (x.kind === "mod") { const m = sanitizeMods([x.m])[0]; if (!m) continue; q.m = { ...m, open: false }; }
       if (x.kind === "text") q.text = typeof x.text === "string" ? x.text.slice(0, 8000) : "";
-      if (x.kind === "image") { if (typeof x.src === "string" && x.src.length < 1200000 && /^data:image\/(png|jpeg|webp|gif);base64,/.test(x.src)) q.src = x.src; if (Number.isFinite(+x.w)) q.w = clamp(Math.round(+x.w), 120, 1200); }
+      if (x.kind === "image") { if (typeof x.src === "string" && x.src.length < 4e6 && /^data:image\/(png|jpeg|webp|gif);base64,/.test(x.src)) q.src = x.src; if (Number.isFinite(+x.w)) q.w = clamp(Math.round(+x.w), 120, 1200); }
       if (x.kind === "video") { if (sid(x.media)) q.media = x.media; if (Number.isFinite(+x.w)) q.w = clamp(Math.round(+x.w), 120, 1200); }
       if (x.kind === "inst") { if (x.auto) q.auto = true; q.inst = typeof x.inst === "string" && INST[x.inst] ? x.inst : "EPIANO"; if (typeof x.color === "string" && SYS[x.color]) q.color = x.color; if (x.repeat && typeof x.repeat === "object") q.repeat = { on: !!x.repeat.on, every: clamp(+x.repeat.every || 0.5, 0.125, 2), fade: clamp(+x.repeat.fade || 0, 0, 1) }; }
       if (x.kind === "midiin") { if (typeof x.dev === "string" && x.dev) q.dev = x.dev.slice(0, 120); q.ch = clamp(Math.round(+x.ch || 0), 0, 16); }
@@ -3585,7 +3597,7 @@ function sanitizeDesk(d, tracks, lay = new Set()) {
         q.set = {};
         for (const [k, v] of Object.entries(x.set && typeof x.set === "object" ? x.set : {}).slice(0, 24)) {
           if (!/^[a-z_]{1,30}$/.test(k)) continue;
-          if (typeof v === "number" && Number.isFinite(v)) q.set[k] = clamp(v, -1000, 1000);
+          if (typeof v === "number" && Number.isFinite(v)) q.set[k] = clamp(v, -20000, 20000);  // the frequencies are in Hz
           else if (typeof v === "string" && v.length <= 20) q.set[k] = v;
         }
       }
@@ -3734,14 +3746,17 @@ function migrateV1(old) {
   });
 }
 
+let storedAt = 0;  // when the copy in localStorage was written (0: by a version that did not say)
 function load() {
   try {
     const data = stored();
     storedOnce = undefined;  // not needed any more: let it go (a later call reads it again)
     if (data) {
-      const s = sanitize(data.state);
+      const s = data.state === null && data.ui && data.ui.projectId ? blankState() : sanitize(data.state);
       if (s) {
         state = s;
+        stateWaiting = data.state === null;
+        storedAt = data.at || 0;
         Object.assign(ui, data.ui || {});
         applyGlass();
         if (!INST[ui.inst]) ui.inst = "EPIANO";
@@ -3765,12 +3780,15 @@ const SONG_KEYS = ["bpm", "bars", "scale", "root", "grid", "low", "octaves", "na
 /* An undo step. The strokes are kept as shallow copies that share their point arrays (points are
    never changed in place: every edit makes new arrays), the rest as JSON. Before, every step was the
    whole composition as JSON: with a big drawing, 100 steps were hundreds of MB, and iPad Safari
-   reloaded the page (and each stroke cost a long JSON.stringify). */
-const snapshot = () => ({
-  json: JSON.stringify({ desk: state.desk ? { ...state.desk, view: undefined, last: undefined } : null, layers: state.layers, trackOrder: state.trackOrder || [], active: state.active, beats: state.beats, beatActive: state.beatActive, waves: state.waves, samples: state.samples, mods: state.mods || [], audio: state.audio || [],
+   reloaded the page (and each stroke cost a long JSON.stringify). The pictures of the Immagine nodes
+   (up to a megabyte each) are shared the same way: "pic:0" in the JSON, the picture in pics. */
+const snapshot = () => {
+  const pics = [], thin = x => (x.src ? { ...x, src: "pic:" + (pics.push(x.src) - 1) } : x);
+  return { pics,
+  json: JSON.stringify({ desk: state.desk ? { ...state.desk, view: undefined, last: undefined, ...(state.desk.extra ? { extra: state.desk.extra.map(thin) } : {}) } : null, layers: state.layers, trackOrder: state.trackOrder || [], active: state.active, beats: state.beats, beatActive: state.beatActive, waves: state.waves, samples: state.samples, mods: state.mods || [], audio: state.audio || [],
     song: Object.fromEntries(SONG_KEYS.map(k => [k, state[k]])) }),
-  strokes: state.strokes.map(st => ({ ...st })),
-});
+  strokes: state.strokes.map(st => ({ ...st })) };
+};
 function remember() {
   state.example = false;  // once you change it, it is your composition
   history.push(snapshot());
@@ -3780,6 +3798,7 @@ function remember() {
 }
 function restore(snap) {
   const d = JSON.parse(snap.json);
+  for (const x of (d.desk && d.desk.extra) || []) if (x.src) x.src = snap.pics[+x.src.slice(4)];
   if (d.desk) state.desk = { ...d.desk, view: desk().view, last: desk().last };  // the nodes and wires (the camera stays)
   state.layers = d.layers; state.trackOrder = d.trackOrder || []; state.strokes = snap.strokes.map(st => ({ ...st })); state.active = d.active; state.beats = d.beats; state.beatActive = d.beatActive; state.mods = d.mods || []; state.audio = d.audio || [];
   const sounds = JSON.stringify([d.waves, d.samples]);
@@ -5283,16 +5302,32 @@ function registerSample(m) { INST[m.id] = { id: m.id, name: m.name, c: m.color, 
 
 /* Sample audio lives in IndexedDB (per device); the project keeps name, root and colour.
    Version 2 adds "projects" (the Progetti gallery). */
-let idbP = null;
+let idbP = null, idbDb = null;
 const idbOpen = () => idbP || (idbP = new Promise((res, rej) => {
   const r = indexedDB.open("gp2m-web", 2);
   r.onupgradeneeded = () => { for (const n of ["samples", "projects"]) if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n); };
-  r.onsuccess = () => { const db = r.result; db.onversionchange = () => { db.close(); idbP = null; }; res(db); };
+  r.onsuccess = () => { const db = r.result; idbDb = db; const gone = () => { if (idbDb === db) idbP = idbDb = null; }; db.onclose = gone; db.onversionchange = () => { db.close(); gone(); }; res(db); };
   r.onerror = () => { idbP = null; rej(r.error); };
 }));
-async function idbRun(store, mode, fn) {
-  const db = await idbOpen();
-  return new Promise((res, rej) => { const q = fn(db.transaction(store, mode).objectStore(store)); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+/* iPadOS drops the connection to the database while the app is in the background ("Connection to
+   Indexed Database server lost"): every read and write failed from then on, until the page was
+   reloaded. It is opened again and the request made once more. A write is done when its
+   transaction is, not before: the space can still run out until then. */
+async function idbRun(store, mode, fn, again = true) {
+  let db = null;
+  try {
+    db = await idbOpen();
+    return await new Promise((res, rej) => {
+      const tx = db.transaction(store, mode), q = fn(tx.objectStore(store));
+      if (mode === "readonly") q.onsuccess = () => res(q.result); else tx.oncomplete = () => res(q.result);
+      q.onerror = () => rej(q.error);
+      tx.onabort = () => rej(tx.error || q.error || new Error("abort"));
+    });
+  } catch (e) {
+    if (!again || !["InvalidStateError", "UnknownError", "AbortError"].includes(e && e.name)) throw e;
+    if (db && db === idbDb) { idbP = idbDb = null; try { db.close(); } catch (err) { /* closed already */ } }
+    return idbRun(store, mode, fn, false);
+  }
 }
 const sampleStore = {
   get: k => idbRun("samples", "readonly", st => st.get(k)).catch(() => null),
@@ -6920,8 +6955,8 @@ const voiceDisk = (() => {
     if (typeof indexedDB === "undefined") return rej(new Error("no IndexedDB"));
     const r = indexedDB.open("gp2m-voice", 1);
     r.onupgradeneeded = () => r.result.createObjectStore("sung");
-    r.onsuccess = () => { const db = r.result; db.onversionchange = () => { db.close(); dbP = null; }; res(db); };
-    r.onerror = () => rej(r.error);
+    r.onsuccess = () => { const db = r.result; db.onversionchange = () => { db.close(); dbP = null; }; db.onclose = () => { dbP = null; }; res(db); };
+    r.onerror = () => { dbP = null; rej(r.error); };
   }));
   const run = (mode, fn) => open().then(db => new Promise((res, rej) => { const q = fn(db.transaction("sung", mode).objectStore("sung")); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }));
   /* cyrb53, a fast 53-bit string hash, twice with two seeds: a key of 106 bits and the text's length. */
@@ -12495,6 +12530,11 @@ async function connectMidi() {
         names.push(input.name);
         input.onmidimessage = ev => midiMessage(ev, input.name);
       });
+      if (midiNames.some(n => !names.includes(n))) {  // unplugged while keys or the pedal were down: their note-off never comes
+        midiPedal = false;
+        for (const k of [...heldNotes.keys()]) if (/^m\d/.test(k)) releaseKey(k);
+        if (!sustaining()) releaseSustained();
+      }
       const fresh = names.length && !midiNames.length;
       midiNames = names;
       if (fresh && kbdView() && !keysFolded()) {  // a keyboard of yours: the one on the glass slides down, the notes get the room
@@ -15247,23 +15287,36 @@ function libSaveCurrent(json) {
   if (json === libLast && mk === libLastMedia) return;
   if (json !== libLast) {
     rec.name = state.name; rec.modified = Date.now(); rec.preview = previewOf(state); rec.info = infoOf(state);
-    projStore.put("~" + rec.id, json).catch(() => libFail());
     libLast = json;
+    projStore.put("~" + rec.id, json).catch(() => { if (libLast === json) libLast = ""; libFail(); });  // not kept: the next save tries again
   }
   rec.media = (ui.media || []).map(m => ({ ...m })); rec.bgMedia = ui.bgMedia || null; libLastMedia = mk;
   putMeta(rec);
   if (galleryOpen()) renderGallery();
 }
 async function libStart() {
-  try { for (const r of await projStore.meta()) if (r && r.id) lib.set(r.id, r); libOK = true; } catch (e) { libOK = false; return; }
+  try { for (const r of await projStore.meta()) if (r && r.id) lib.set(r.id, r); libOK = true; } catch (e) { libOK = false; stateWaiting = false; return; }
   let rec = ui.projectId && lib.get(ui.projectId);
-  if (rec && !isFolder(rec)) {
-    // the copy in localStorage is the newest (a write can be cut short when iPad closes the app)
-    try { const s = sanitize(JSON.parse(await projStore.get("~" + rec.id))); if (s) libLast = JSON.stringify(s); } catch (e) { /* written again below */ }
+  if (!rec || isFolder(rec)) rec = null;
+  if (rec) {
+    let text = null, s = null;
+    try { text = await projStore.get("~" + rec.id); s = sanitize(JSON.parse(text)); } catch (e) { /* below */ }
+    // The copy in localStorage is the newest (a write here can be cut short when iPad closes the app),
+    // unless it is not there, or it is one that stopped being written when the composition outgrew it.
+    if (s && (stateWaiting || (!storedAt && text.length > 2.4e6))) {
+      for (const k of Object.keys(state)) if (!(k in s)) delete state[k];
+      Object.assign(state, s); syncLevels(); samplesVersion++;
+      libLast = JSON.stringify(state); stateWaiting = false;
+      loadSampleAudio(); loadTrackAudio(); afterBigChange(); viewChanged();
+    } else if (s) libLast = JSON.stringify(s);
+    else if (stateWaiting) rec = null;  // it can't be read: it is left as it is, and a new one opens
+  }
+  if (rec) {
     for (const m of state.samples) registerSample(m);
     for (const w of state.waves) registerWave(w);
     libLastMedia = JSON.stringify([rec.media || [], rec.bgMedia || null]);
   } else {  // the first time (the composition you had becomes the first project), or it was lost
+    if (stateWaiting) { stateWaiting = false; toast("Progetto non leggibile"); }
     rec = libRecord("project", state.name, null); ui.projectId = rec.id;
   }
   libSaveCurrent(); save();
@@ -20215,6 +20268,7 @@ async function deskImageFile(file, id, at, wire) {
     const cv = document.createElement("canvas"); cv.width = Math.max(1, Math.round(bmp.width * k)); cv.height = Math.max(1, Math.round(bmp.height * k));
     const c = cv.getContext("2d"); c.fillStyle = "#fff"; c.fillRect(0, 0, cv.width, cv.height); c.drawImage(bmp, 0, 0, cv.width, cv.height);
     src = cv.toDataURL("image/jpeg", 0.84);
+    for (let q = 0.7; src.length > 1.1e6 && q > 0.2; q -= 0.15) src = cv.toDataURL("image/jpeg", q);  // a very detailed photo: sanitize would leave it out when the project opens again
   } catch (e) { toast("Questa immagine non si apre"); return; }
   const fresh = !id;
   if (fresh) { deskAdd("image", at); id = deskSel.size === 1 ? [...deskSel][0] : null; }

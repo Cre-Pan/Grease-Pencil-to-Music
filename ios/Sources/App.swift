@@ -383,16 +383,25 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
         }
     }
 
+    /// Over whatever is already open. UIKit ignores a second presentation from the same controller:
+    /// an alert of the page asked while the share sheet is open would never be answered, and WebKit
+    /// closes the app when that happens.
+    private func presentOnTop(_ controller: UIViewController) {
+        var top: UIViewController = self
+        while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+        controller.popoverPresentationController?.sourceView = top.view
+        top.present(controller, animated: true)
+    }
+
     /// The share sheet for an exported file, deleted once it has been saved or sent.
     private func share(_ url: URL) {
         let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-        sheet.popoverPresentationController?.sourceView = view
         sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: 60, width: 1, height: 1)
         sheet.completionWithItemsHandler = { activity, done, _, _ in
             // nil activity: closed without choosing; otherwise only a finished one lets the file go
             if done || activity == nil { try? FileManager.default.removeItem(at: url) }
         }
-        present(sheet, animated: true)
+        presentOnTop(sheet)
     }
 
     // MARK: Apple Pencil
@@ -504,14 +513,14 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
         let a = UIAlertController(title: nil, message: message, preferredStyle: .alert)
         a.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler() })
-        present(a, animated: true)
+        presentOnTop(a)
     }
 
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
         let a = UIAlertController(title: nil, message: message, preferredStyle: .alert)
         a.addAction(UIAlertAction(title: "Annulla", style: .cancel) { _ in completionHandler(false) })
         a.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler(true) })
-        present(a, animated: true)
+        presentOnTop(a)
     }
 
     func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
@@ -519,7 +528,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
         a.addTextField { $0.text = defaultText }
         a.addAction(UIAlertAction(title: "Annulla", style: .cancel) { _ in completionHandler(nil) })
         a.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler(a.textFields?.first?.text) })
-        present(a, animated: true)
+        presentOnTop(a)
     }
 
     // Camera and microphone (voice, video): granted once the system asked.
