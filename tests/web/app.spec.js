@@ -227,7 +227,7 @@ test("Scrivania: nodes move, open, mute, collapse, duplicate and delete with Ble
   const errors = await openApp(page, true);
   const ids = await page.evaluate(() => deskNodes.map(n => n.id));
   expect(ids).toContain("mixer"); expect(ids).toContain("export");
-  expect(ids.length).toBe(await page.evaluate(() => state.layers.length + state.beats.length + state.audio.length + 3));  // + Mixer, Speaker, Esporta
+  expect(ids.length).toBe(await page.evaluate(() => state.layers.length * 2 + state.beats.length + state.audio.length + 3));  // each track with its Strumento, + Mixer, Speaker, Esporta
   // drag a node by its head: it moves, and Ctrl+Z puts it back
   const id = await page.evaluate(() => state.layers[0].id), head = page.locator(`.dnode[data-id="${id}"] .dn-head`);
   const p0 = await page.evaluate(id => ({ ...state.desk.nodes[id] }), id), b = await head.boundingBox();
@@ -518,6 +518,7 @@ test("Scrivania: timeline dock draws curves and moves the cursor; notes go from 
     const d = deskGraph(), a = state.layers[0].id;
     deskAdd("chord", [d.nodes[a].x + 400, d.nodes[a].y - 300]); const ch = d.extra.at(-1).id;
     deskAdd("layer", [d.nodes[a].x + 750, d.nodes[a].y - 300]); const b = state.layers.at(-1).id;
+    deskAdd("inst", [d.nodes[a].x + 750, d.nodes[a].y - 600], { dir: "in", node: b, level: "new" });  // a track plays only through a Strumento
     renderDesk(); deskFit(deskNodes, true); deskSelect([]);
     return { a, ch, b };
   });
@@ -815,8 +816,8 @@ test("Scrivania with fingers: pan, pinch, double tap opens a node", async ({ pag
   await touch("touchEnd", []);
   const v1 = await page.evaluate(() => ({ ...state.desk.view }));
   expect(v1.x - v0.x).toBeCloseTo(-90, 0);
-  await touch("touchStart", [[W / 2 - 50, 300], [W / 2 + 50, 300]]);
-  for (let k = 1; k <= 6; k++) await touch("touchMove", [[W / 2 - 50 - k * 8, 300], [W / 2 + 50 + k * 8, 300]]);
+  await touch("touchStart", [[W / 2 - 50, 120], [W / 2 + 50, 120]]);  // over the nodes: a finger on a socket pulls a wire
+  for (let k = 1; k <= 6; k++) await touch("touchMove", [[W / 2 - 50 - k * 8, 120], [W / 2 + 50 + k * 8, 120]]);
   await touch("touchEnd", []);
   expect(await page.evaluate(() => state.desk.view.z)).toBeGreaterThan(v1.z * 1.5);
   await page.evaluate(() => deskFit(deskNodes, true));
