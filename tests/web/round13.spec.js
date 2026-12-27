@@ -80,7 +80,7 @@ test("menus: icons on the main actions, separators between subjects, no Rinomina
   expect(await menuItems(page)).toEqual(["◆Ingressi", "◆Uscite", "|", "◆Mixer", "◆Effetti", "◆Modificatori", "◆Note", "◆Generatori", "◆Colori e texture", "◆Effetti immagine", "◆Valori", "|", "◆Teletrasporto", "◆Appunti"]);
   await page.locator(".ctx-menu .menu-item", { hasText: "Ingressi" }).click();
   const sub = await page.evaluate(() => [...document.querySelectorAll(".ctx-sub > .menu-item, .ctx-sub > .ctx-sep")].map(e => e.classList.contains("ctx-sep") ? "|" : e.querySelector("span:not(.mi-ico)").textContent));
-  expect(sub).toEqual(["Traccia", "Beat", "Strumento", "|", "Audio…", "Voce", "Importa MIDI…", "|", "Ingresso MIDI", "Immagine…"]);
+  expect(sub).toEqual(["Traccia", "Beat", "Strumento", "|", "Audio…", "Voce", "Importa MIDI…", "|", "Ingresso MIDI", "Immagine…", "Video…"]);
   expect(await page.evaluate(() => document.body.innerText.includes("Cornice"))).toBe(false);
   expect(errors).toEqual([]);
 });

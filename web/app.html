@@ -224,6 +224,7 @@ canvas { display: block; }
 .dn-md a { color: var(--blue); }
 .dnode.k-text .dn-body { padding-top: 6px; }
 .dnode.k-image .dn-body { padding: 6px; }
+.dn-image video { display: block; width: 100%; height: auto; border-radius: 8px; corner-shape: squircle; pointer-events: none; background: #000; }
 .dn-image img { display: block; width: 100%; height: auto; border-radius: 8px; corner-shape: squircle; pointer-events: none; }
 .dn-image-pick { width: 100%; height: 90px; border: 1px dashed var(--fg-3, #666); border-radius: 10px; background: transparent; color: var(--fg-2); font: 600 12px system-ui, sans-serif; cursor: pointer; }
 .dnode.k-midiin.hit .dn-head { animation: midi-hit 0.35s ease-out; }
@@ -3503,9 +3504,11 @@ const VIS_OUT = [...VIS_KINDS, ...GEN_VIS];  // what has a Video out
 /* Image effects (Dithering, Pixel, Rumore, Sfocatura a grana): a picture in (port img), the picture
    with the effect out (out "c"); in a row after the Sfondo, they are what the desk shows. */
 const IMG_FX = ["dither", "pixel", "noise", "blurn"];
-const LOOK_MAKERS = ["color", "ramp", "tex", "image", ...IMG_FX];
+const LOOK_MAKERS = ["color", "ramp", "tex", "image", "video", ...IMG_FX];
+const TELE_SLOT = /^t\d{1,2}$/;  // a slot of a Teletrasporto (see wireSrc)
+const isPic = k => k === "image" || k === "video";  // a picture of its own on the desk: Immagine, Video
 const LOOK_BLENDS = [["source-over", "Normale"], ["multiply", "Moltiplica"], ["screen", "Scherma"], ["overlay", "Sovrapponi"], ["soft-light", "Luce soffusa"], ["lighter", "Somma"], ["difference", "Differenza"]];
-function lookTakes(kind) { return VIS_OUT.includes(kind) || kind === "bg" || kind === "tex" || kind === "ramp" || IMG_FX.includes(kind); }
+function lookTakes(kind) { return VIS_OUT.includes(kind) || kind === "bg" || kind === "mix" || kind === "tex" || kind === "ramp" || IMG_FX.includes(kind); }
 const lookColOk = v => typeof v === "string" && (/^#[0-9a-f]{6}$/i.test(v) || /^[a-z]{2,12}$/.test(v));
 /* The stops of a Gradiente: [{p 0..1, c colour, a 0..1}], 2 to 8 of them. */
 function rampSanitize(stops) {
@@ -3523,13 +3526,14 @@ function sanitizeDesk(d, tracks, lay = new Set()) {
   if (Array.isArray(d.extra) || Array.isArray(d.links)) {
     out.extra = [];
     for (const x of Array.isArray(d.extra) ? d.extra : []) {
-      if (!x || !sid(x.id) || ids.has(x.id) || !["mixer", "speaker", "export", "fx", "lfo", "num", "tele", "meter", "frame", "mix", "spectrum", "scope", "weave", "env", "steps", "arp", "chord", "quant", "transpose", "human", "scale", "text", "midiin", "image", "sand", "bg", "fog", "fluid", "mod", "rand", "inst", "inv", "shift", "prog", "gen", "weave", "color", "ramp", "tex", ...IMG_FX].includes(x.kind)) continue;
+      if (!x || !sid(x.id) || ids.has(x.id) || !["mixer", "speaker", "export", "fx", "lfo", "num", "tele", "meter", "frame", "mix", "spectrum", "scope", "weave", "env", "steps", "arp", "chord", "quant", "transpose", "human", "scale", "text", "midiin", "image", "video", "sand", "bg", "fog", "fluid", "mod", "rand", "inst", "inv", "shift", "prog", "gen", "weave", "color", "ramp", "tex", ...IMG_FX].includes(x.kind)) continue;
       if (x.kind === "fx" && !(typeof x.effect === "string" && /^(filter|reverb|use_[a-z]+)$/.test(x.effect))) continue;
       const q = { id: x.id, kind: x.kind };
       if (x.kind === "tele") q.ch = clamp(Math.round(+x.ch || 1), 1, 8);
       if (x.kind === "mod") { const m = sanitizeMods([x.m])[0]; if (!m) continue; q.m = { ...m, open: false }; }
       if (x.kind === "text") q.text = typeof x.text === "string" ? x.text.slice(0, 8000) : "";
       if (x.kind === "image") { if (typeof x.src === "string" && x.src.length < 1200000 && /^data:image\/(png|jpeg|webp|gif);base64,/.test(x.src)) q.src = x.src; if (Number.isFinite(+x.w)) q.w = clamp(Math.round(+x.w), 120, 1200); }
+      if (x.kind === "video") { if (sid(x.media)) q.media = x.media; if (Number.isFinite(+x.w)) q.w = clamp(Math.round(+x.w), 120, 1200); }
       if (x.kind === "inst") { q.inst = typeof x.inst === "string" && INST[x.inst] ? x.inst : "EPIANO"; if (typeof x.color === "string" && SYS[x.color]) q.color = x.color; if (x.repeat && typeof x.repeat === "object") q.repeat = { on: !!x.repeat.on, every: clamp(+x.repeat.every || 0.5, 0.125, 2), fade: clamp(+x.repeat.fade || 0, 0, 1) }; }
       if (x.kind === "midiin") { if (typeof x.dev === "string" && x.dev) q.dev = x.dev.slice(0, 120); q.ch = clamp(Math.round(+x.ch || 0), 0, 16); }
       if (x.kind === "frame") {
@@ -3554,12 +3558,33 @@ function sanitizeDesk(d, tracks, lay = new Set()) {
     for (const id of out.ties) ids.add(id);
     const ties = new Set(out.ties), lids = new Set();
     out.links = [];
+    /* Teletrasporto: older projects mixed every wire in into one out "o": each wire in gets a slot, the outs the first */
+    const teles = new Map(out.extra.filter(x => x.kind === "tele").map(x => [x.id, x.ch || 1])), teleTop = new Map();
+    for (const l of Array.isArray(d.links) ? d.links : []) if (l && teles.has(l.to) && TELE_SLOT.test(l.port || "")) teleTop.set(teles.get(l.to), Math.max(teleTop.get(teles.get(l.to)) || 0, +l.port.slice(1)));
     for (const l of Array.isArray(d.links) ? d.links : []) {
       if (!l || !sid(l.id) || lids.has(l.id) || !ids.has(l.from) || !ids.has(l.to) || ties.has(l.from) || ties.has(l.to)) continue;
       if (out.extra.some(x => x.kind === "frame" && (x.id === l.from || x.id === l.to))) continue;  // a Cornice takes no wires
+      if (teles.has(l.from) || teles.has(l.to)) {  // into a slot of a Teletrasporto, or out of one: whatever it carries
+        if (l.from === l.to) continue;
+        let port = l.port, o = l.out;
+        if (teles.has(l.to) && !TELE_SLOT.test(port || "")) { const ch = teles.get(l.to), k = (teleTop.get(ch) || 0) + 1; teleTop.set(ch, k); port = "t" + k; }
+        if (teles.has(l.from) && !TELE_SLOT.test(o || "")) o = "t1";
+        const q = { id: l.id, from: l.from, out: typeof o === "string" && /^(o(:.{1,40})?|r|c|v|n|t\d{1,2})$/.test(o) ? o : "o", to: l.to };
+        if (typeof port === "string" && /^([a-z]{1,6}\d?|t\d{1,2})$/.test(port)) q.port = port;
+        if (typeof l.param === "string" && /^(v|p|lv|lp|lt|f):[^:]{1,40}(:[a-z_0-9]{1,30})?$/.test(l.param)) q.param = l.param;
+        if (num(l.vol) && +l.vol !== 1) q.vol = clamp(+l.vol, 0, 1.5);
+        if (num(l.pan) && +l.pan) q.pan = clamp(+l.pan, -1, 1);
+        if (l.mute) q.mute = true;
+        if (LOOK_BLENDS.some(b => b[0] === l.blend)) q.blend = l.blend;
+        if (num(l.amt)) q.amt = clamp(+l.amt, 0, 1);
+        const via = (Array.isArray(l.via) ? l.via : []).filter(id => ties.has(id));
+        if (via.length) q.via = via;
+        out.links.push(q); lids.add(l.id);
+        continue;
+      }
       if (l.port && (l.out === "c" || l.out === "v")) {  // a picture into a colour or a texture input
         const fx = out.extra.find(x => x.id === l.from), tx = out.extra.find(x => x.id === l.to);
-        if (fx && tx && l.from !== l.to && (l.out === "c" ? LOOK_MAKERS.includes(fx.kind) : VIS_OUT.includes(fx.kind)) && lookTakes(tx.kind) && typeof l.port === "string" && /^[a-z]{1,6}\d?$/.test(l.port)) {
+        if (fx && tx && l.from !== l.to && (l.out === "c" ? LOOK_MAKERS.includes(fx.kind) || fx.kind === "mix" : VIS_OUT.includes(fx.kind)) && lookTakes(tx.kind) && typeof l.port === "string" && /^[a-z]{1,6}\d?$/.test(l.port)) {
           const q = { id: l.id, from: l.from, out: l.out, to: l.to, port: l.port };
           if (LOOK_BLENDS.some(b => b[0] === l.blend)) q.blend = l.blend;
           if (num(l.amt)) q.amt = clamp(+l.amt, 0, 1);
@@ -14748,9 +14773,10 @@ function openMedia(rec, blob) {
   el.src = url; el.draggable = false;
   const m = { rec, el, url, win: null };
   media.set(rec.id, m);
-  if (kind === "video") el.addEventListener("seeked", () => requestFrame());
+  if (kind === "video") el.addEventListener("seeked", () => { requestFrame(); if (rec.place === "node") { lookRefresh(); bgvWake(); } });
   el.addEventListener(kind === "video" ? "loadedmetadata" : "load", () => { if (m.win) fitMedia(m); syncMedia(m, true); requestFrame(); });
-  if (rec.place === "bg") setBackground(rec.id, true); else showWindow(m);
+  if (rec.place === "node") el.addEventListener("loadeddata", () => { if (ui.view === "desk") renderDesk(); lookRefresh(); bgvWake(); }, { once: true });  // a Video node: shown in its node
+  else if (rec.place === "bg") setBackground(rec.id, true); else showWindow(m);
   return m;
 }
 function showWindow(m) {
@@ -15758,7 +15784,7 @@ const DESK_W = 248, DESK_X_W = 224, DESK_HEAD = 38, DESK_GAP = 28;
 /* Nodes with a picture worth making bigger have a small arc on their bottom right corner: dragged,
    it scales them. [sideways, up and down]; the size is kept in the node's place (w, h: the width of
    the node, the height of its picture). */
-const DESK_SIZABLE = { layer: [1, 1], beat: [1, 1], audio: [1, 1], text: [1, 1], image: [1, 0], spectrum: [1, 1], scope: [1, 1], weave: [1, 1], gen: [1, 1], tex: [1, 1], color: [1, 0], ramp: [1, 0], meter: [1, 0], sand: [1, 0], bg: [1, 1], fog: [1, 1], fluid: [1, 1], dither: [1, 1], pixel: [1, 1], noise: [1, 1], blurn: [1, 1], lfo: [1, 1], env: [1, 1], rand: [1, 1], steps: [1, 1], mixer: [1, 0] };
+const DESK_SIZABLE = { layer: [1, 1], beat: [1, 1], audio: [1, 1], text: [1, 1], image: [1, 0], video: [1, 0], spectrum: [1, 1], scope: [1, 1], weave: [1, 1], gen: [1, 1], tex: [1, 1], color: [1, 0], ramp: [1, 0], meter: [1, 0], sand: [1, 0], bg: [1, 1], fog: [1, 1], fluid: [1, 1], dither: [1, 1], pixel: [1, 1], noise: [1, 1], blurn: [1, 1], lfo: [1, 1], env: [1, 1], rand: [1, 1], steps: [1, 1], mixer: [1, 0] };
 const deskW0 = n => Math.round((n.row || n.kind === "mod" || (n.kind === "fx" && n.x.effect === "filter") ? DESK_W : DESK_X_W) * nodeScale());
 const deskW = n => (DESK_SIZABLE[n.kind] && deskPos(n.id).w) || deskW0(n);  // the width of the node
 const deskIW = n => n.vw || deskW(n) - 16;  // the width of its picture
@@ -15773,6 +15799,7 @@ const DESK_ICONS = {
   rand: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="9" cy="9" r="1.3" fill="currentColor"/><circle cx="15" cy="15" r="1.3" fill="currentColor"/><circle cx="15" cy="9" r="1.3" fill="currentColor"/><circle cx="9" cy="15" r="1.3" fill="currentColor"/></svg>',
   mod: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5a4 4 0 0 0 5 5l-8 8a2.1 2.1 0 0 1-3-3l8-8a4 4 0 0 1-2-2z"/></svg>',
   image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4.5 4 3.5 3-2.5 4 3.5"/></svg>',
+  video: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="2.5"/><path d="M16 10.5l5-3v9l-5-3z"/></svg>',
   midiin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><circle cx="8" cy="11" r=".6" fill="currentColor"/><circle cx="16" cy="11" r=".6" fill="currentColor"/><circle cx="9.5" cy="15" r=".6" fill="currentColor"/><circle cx="14.5" cy="15" r=".6" fill="currentColor"/><circle cx="12" cy="16.5" r=".6" fill="currentColor"/><path d="M10.5 3.6v2h3v-2"/></svg>',
   steps: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 19v-6M9.7 19V8M14.3 19v-9M19 19V5"/></svg>',
   transpose: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17h7M13 7h7M15 10l-3-3 3-3M9 14l3 3-3 3"/></svg>',
@@ -15820,12 +15847,12 @@ DESK_ICONS.pixel = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
 DESK_ICONS.noise = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 7h.01M15 8h.01M11 10h.01M7 12h.01M16 13h.01M12 15h.01M9 17h.01M15 17h.01" stroke-width="2.4"/></svg>';
 DESK_ICONS.blurn = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7" opacity=".35"/><circle cx="12" cy="12" r="4"/><path d="M5 5h.01M19 6h.01M18 19h.01M5 18h.01" stroke-width="2.4"/></svg>';
 DESK_ICONS.meter = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 20v-6M9.5 20V8M14 20v-9M18.5 20V4"/></svg>';
-const DESK_KIND = { color: "Colore", ramp: "Gradiente", tex: "Texture", dither: "Dithering", pixel: "Pixel", noise: "Rumore", blurn: "Sfocatura a grana", mod: "Modificatore", rand: "Casuale", text: "Appunti", layer: "Traccia", beat: "Beat", audio: "Audio", mixer: "Mixer", speaker: "Speaker", export: "Esporta", fx: "Effetto", lfo: "Oscillatore", num: "Numero", tele: "Teletrasporto", meter: "Visualizzatore", frame: "Cornice", mix: "Mix A/B", spectrum: "Spettro", scope: "Fase", weave: "Trama", gen: "Generatore", prog: "Progressione", sand: "Sabbia", bg: "Sfondo", fog: "Nebbia", fluid: "Fluido", env: "Inviluppo", arp: "Arpeggiatore", chord: "Accordi", quant: "Quantizza", transpose: "Trasponi", human: "Umanizza", scale: "Scala", steps: "Passi", midiin: "Ingresso MIDI", image: "Immagine", inst: "Strumento", inv: "Inverti", shift: "Trasla" };
+const DESK_KIND = { color: "Colore", ramp: "Gradiente", tex: "Texture", dither: "Dithering", pixel: "Pixel", noise: "Rumore", blurn: "Sfocatura a grana", mod: "Modificatore", rand: "Casuale", text: "Appunti", layer: "Traccia", beat: "Beat", audio: "Audio", mixer: "Mixer", speaker: "Speaker", export: "Esporta", fx: "Effetto", lfo: "Oscillatore", num: "Numero", tele: "Teletrasporto", meter: "Visualizzatore", frame: "Cornice", mix: "Mix A/B", spectrum: "Spettro", scope: "Fase", weave: "Trama", gen: "Generatore", prog: "Progressione", sand: "Sabbia", bg: "Sfondo", fog: "Nebbia", fluid: "Fluido", env: "Inviluppo", arp: "Arpeggiatore", chord: "Accordi", quant: "Quantizza", transpose: "Trasponi", human: "Umanizza", scale: "Scala", steps: "Passi", midiin: "Ingresso MIDI", image: "Immagine", video: "Video", inst: "Strumento", inv: "Inverti", shift: "Trasla" };
 const DESK_HUE = { color: "pink", ramp: "pink", tex: "pink", dither: "pink", pixel: "pink", noise: "pink", blurn: "pink", mod: "blue", rand: "gray", text: "yellow", mixer: "red", speaker: "teal", export: "green", fx: "purple", lfo: "gray", num: "gray", tele: "gold", meter: "mint", frame: "slate", mix: "orange", spectrum: "mint", scope: "mint", weave: "pink", gen: "green", prog: "indigo", sand: "gold", bg: "lilac", fog: "mint", fluid: "mint", env: "gray", arp: "indigo", chord: "indigo", quant: "indigo", transpose: "indigo", human: "indigo", scale: "indigo", steps: "gray", midiin: "indigo", image: "pink", inst: "orange", inv: "gray", shift: "gray" };
 /* The colour of each family of nodes, as chosen in Preferenze › Interfaccia (ui.nodeHue: family -> hue). */
 const NODE_FAMILIES = [["mixer", "Mixer", ["mixer"]], ["mix", "Mix A/B", ["mix"]], ["speaker", "Speaker", ["speaker"]], ["export", "Esporta", ["export"]],
   ["vis", "Visualizzatori", ["meter", "spectrum", "scope", "weave", "sand", ...GEN_VIS]], ["bg", "Sfondo", ["bg"]], ["fx", "Effetti", ["fx"]], ["mod", "Modificatori", ["mod"]], ["notes", "Note", [...NOTE_FX, "midiin", "inst"]], ["gen", "Generatori", ["gen"]], ["look", "Colori e texture", ["color", "ramp", "tex", ...IMG_FX]],
-  ["value", "Valori", ["lfo", "num", "env", "steps", "rand", "inv", "shift"]], ["tele", "Teletrasporto", ["tele"]], ["text", "Appunti", ["text"]], ["image", "Immagine", ["image"]]];
+  ["value", "Valori", ["lfo", "num", "env", "steps", "rand", "inv", "shift"]], ["tele", "Teletrasporto", ["tele"]], ["text", "Appunti", ["text"]], ["image", "Immagine", ["image", "video"]]];
 function deskHue(kind) {
   const f = NODE_FAMILIES.find(x => x[2].includes(kind)), h = f && ui.nodeHue && ui.nodeHue[f[0]];
   return h && SYS[h] ? h : DESK_HUE[kind];
@@ -15837,7 +15864,7 @@ const deskStill = () => ui.deskMotion === "none" || matchMedia("(prefers-reduced
 const deskMotionK = () => ui.deskMotion === "less" ? 0.55 : 1;
 const isNoteFx = k => NOTE_FX.includes(k);  // they change the notes of a drawn track before its instruments play them
 const isValue = k => k === "lfo" || k === "num" || k === "env" || k === "steps" || k === "rand" || k === "inv" || k === "shift";  // nodes that give a number, not a sound (grey wires into the numbers of other nodes)
-const EXTRA_KINDS = ["mixer", "speaker", "export", "fx", "mod", "lfo", "num", "tele", "meter", "frame", "mix", "spectrum", "scope", "weave", "env", "steps", "rand", "midiin", "image", "sand", "bg", ...GEN_VIS, ...IMG_FX, "inst", "inv", "shift", "gen", "weave", "color", "ramp", "tex", ...NOTE_FX];
+const EXTRA_KINDS = ["mixer", "speaker", "export", "fx", "mod", "lfo", "num", "tele", "meter", "frame", "mix", "spectrum", "scope", "weave", "env", "steps", "rand", "midiin", "image", "video", "sand", "bg", ...GEN_VIS, ...IMG_FX, "inst", "inv", "shift", "gen", "weave", "color", "ramp", "tex", ...NOTE_FX];
 /* The effects that can be nodes: the DJ filter, a reverb send, and the effects of a layer (not the
    canon, which is read from the notes). Each node keeps only what differs from the defaults. */
 const deskFxDefs = () => [
@@ -16151,7 +16178,7 @@ function notesInto(id, asNotes, stack = new Set()) {
   const d = state.desk;
   if (!d || !d.links) return [];
   const out = [];
-  for (const l of d.links.filter(l => l.out === "n" && l.to === id)) {
+  for (const l of noteWiresInto(d, id)) {
     if (stack.has(l.from)) continue;
     stack.add(l.from);
     const layer = state.layers.find(y => y.id === l.from), x = !layer && (d.extra || []).find(e => e.id === l.from && isNoteFx(e.kind) && !(d.nodes[e.id] && d.nodes[e.id].m));
@@ -16167,7 +16194,7 @@ function notesInto(id, asNotes, stack = new Set()) {
   }
   return out;
 }
-const hasNotesIn = id => !!(state.desk && state.desk.links && state.desk.links.some(l => l.out === "n" && l.to === id && !(state.desk.extra || []).some(x => x.id === l.from && x.kind === "midiin")));  // a MIDI input plays live, it brings nothing to render
+const hasNotesIn = id => !!(state.desk && state.desk.links && noteWiresInto(state.desk, id).some(l => !(state.desk.extra || []).some(x => x.id === l.from && x.kind === "midiin")));  // a MIDI input plays live, it brings nothing to render
 async function noteLayerBuffer(layer, nodes) {
   const strokes = layerStrokes(layer), inst = layerInst(layer);
   const incoming = notesInto(layer.id, false).map(v => (isDrum(v.inst) ? v : { ...v, inst, layer: layer.id }));
@@ -16239,7 +16266,7 @@ function valueSig(x, f, seen = new Set()) {
     if (seen.has(x.id)) return [false, 0];
     seen.add(x.id);
     const d = state.desk, key = "f:" + x.id + ":in";
-    const ins = d && d.links ? d.links.filter(l => l.param === key).map(l => (d.extra || []).find(e => e.id === l.from && isValue(e.kind) && !(d.nodes[e.id] && d.nodes[e.id].m))).filter(Boolean) : [];
+    const ins = d && d.links ? d.links.filter(l => l.param === key).map(valueSrc).filter(Boolean) : [];
     const M = k => paramAt(x, k, f, mathValue), g = x.kind === "shift" ? f - M("delay") / loopBeats() : f, at = g - Math.floor(g);
     let abs = false, v = 0;
     for (const y of ins) { const [a, w] = valueSig(y, at, seen); if (a) { abs = true; v = w; } else v += w; }
@@ -16277,7 +16304,7 @@ function paramAt(x, k, f, get) {
 function paramSig(x) {
   if (!paramMaybe(x.id)) return "";
   const d = state.desk, pre = "f:" + x.id + ":";
-  const ls = (d.links || []).filter(l => l.param && l.param.startsWith(pre)), src = ls.map(l => (d.extra || []).find(e => e.id === l.from)).filter(Boolean);
+  const ls = (d.links || []).filter(l => l.param && l.param.startsWith(pre)), src = ls.map(l => { const r = wireSrc(l); return r && (d.extra || []).find(e => e.id === r.from); }).filter(Boolean);
   return JSON.stringify([ls.map(l => [l.from, l.param]), src.map(e => [e.id, e.set || {}, (d.nodes[e.id] || {}).m || 0]), Object.entries(d.auto || {}).filter(([k]) => k.startsWith(pre))]);
 }
 /* The range of an automated or driven number, from its key. */
@@ -16292,6 +16319,7 @@ function paramRange(key) {
   if (x && x.kind === "sand") return m[3] === "zoom" ? [1, 4] : [0, 1];
   if (x && GEN_VIS.includes(x.kind)) return m[3] === "sens" || m[3] === "speed" ? [0, 3] : m[3] === "size" ? [0.3, 2.5] : [0, 1];
   if (x && IMG_FX.includes(x.kind) && m[3] === "size") return IMGFX_SIZE[x.kind];
+  if (x && x.kind === "bg") return m[3] === "scale" ? [0.1, 4] : m[3] === "px" || m[3] === "py" ? [-1, 1] : [0, 1];
   if (x && x.kind === "color" && m[3] === "h") return [-0.5, 1.5];  // the hue goes round: an Oscillatore turns it a whole circle
   const R = { env: { amount: [-1, 1] }, shift: { delay: [-16, 16], offset: [-1, 1] }, transpose: { semi: [-24, 24], octs: [-3, 3] }, arp: { oct: [1, 4], gate: [0.05, 1] } };
   if (x && R[x.kind] && R[x.kind][m[3]]) return R[x.kind][m[3]];
@@ -16301,7 +16329,7 @@ function paramRange(key) {
    null when nothing moves it. */
 function paramFn(key, base) {
   const curve = autoCurve(key), d = state.desk;
-  const drivers = d && d.links ? d.links.filter(l => l.param === key).map(l => (d.extra || []).find(x => x.id === l.from && isValue(x.kind) && !(d.nodes[x.id] && d.nodes[x.id].m))).filter(Boolean) : [];
+  const drivers = d && d.links ? d.links.filter(l => l.param === key).map(valueSrc).filter(Boolean) : [];
   if (!curve && !drivers.length) return null;
   const [lo, hi] = paramRange(key);
   return f => {
@@ -16344,6 +16372,49 @@ function deskGraph() {
   return d;
 }
 /* What is in the graph now: kind of each node, and the links whose two ends exist. */
+/* Teletrasporto: each wire into a Teletrasporto takes a numbered slot of its channel (port "t1",
+   "t2"...), and every Teletrasporto of that channel gives that slot back out of its own out (out
+   "t1"...): as many outs as wires in, each one apart, whatever it carries (audio, values, notes,
+   pictures, mixed), never summed into one. wireSrc reads a wire out of a slot as the wire that
+   went in (from, out of where it really comes), so all that reads wires sees through them. */
+const teleCh = x => (x && x.ch) || 1;
+const teleIds = ch => new Set(((state.desk && state.desk.extra) || []).filter(e => e.kind === "tele" && teleCh(e) === ch).map(e => e.id));
+const teleIn = (ch, slot) => { const ids = teleIds(ch); return ((state.desk && state.desk.links) || []).find(l => ids.has(l.to) && l.port === slot) || null; };
+function teleSlots(ch) {  // the slots of a channel, in their order
+  const ids = teleIds(ch), set = new Set();
+  for (const l of (state.desk && state.desk.links) || []) {
+    if (ids.has(l.to) && TELE_SLOT.test(l.port || "")) set.add(l.port);
+    if (ids.has(l.from) && TELE_SLOT.test(l.out || "")) set.add(l.out);
+  }
+  return [...set].sort((a, b) => a.slice(1) - b.slice(1));
+}
+const teleNext = ch => "t" + (Math.max(0, ...teleSlots(ch).map(s => +s.slice(1))) + 1);
+function wireSrc(l, depth = 0) {
+  if (!l || !TELE_SLOT.test(l.out || "")) return l;
+  const x = ((state.desk && state.desk.extra) || []).find(e => e.id === l.from && e.kind === "tele");
+  if (!x) return l;
+  if (depth > 6) return null;
+  const r = wireSrc(teleIn(teleCh(x), l.out), depth + 1);
+  if (!r) return null;
+  const v = Object.create(l); v.from = r.from; v.out = r.out; return v;  // what it says of itself (id, port, param, vol) stays its own
+}
+/* What a wire carries, seen through the Teletrasporti: audio, value, notes, visual, inst (null: nothing comes). */
+function wireType(l) {
+  const r = wireSrc(l);
+  if (!r) return null;
+  if (r.out === "n") return "notes";
+  if (r.out === "c" || r.out === "v") return "visual";
+  if (r.out === "i") return "inst";
+  const x = ((state.desk && state.desk.extra) || []).find(e => e.id === r.from);
+  return x && isValue(x.kind) ? "value" : "audio";
+}
+/* The value node that really drives a grey wire (through Teletrasporti), when on. */
+function valueSrc(l) {
+  const d = state.desk, r = wireSrc(l);
+  return r ? (d.extra || []).find(e => e.id === r.from && isValue(e.kind) && !(d.nodes[e.id] && d.nodes[e.id].m)) || null : null;
+}
+/* The note wires into id, seen through the Teletrasporti. */
+const noteWiresInto = (d, id) => (d.links || []).filter(l => l.to === id && (l.out === "n" || TELE_SLOT.test(l.out || ""))).map(l => wireSrc(l)).filter(r => r && r.out === "n");
 function deskIndex() {
   const d = deskGraph(), kind = new Map();
   for (const r of trackRows()) kind.set(r.id, r.kind);
@@ -16351,15 +16422,18 @@ function deskIndex() {
   const ids = new Set(d.links.map(l => l.id));
   const links = d.links.filter(l => !l.param && l.out !== "n" && l.out !== "i" && l.out !== "c" && l.out !== "v" && !LOOK_MAKERS.includes(kind.get(l.from)) && kind.get(l.from) !== "inst" && kind.has(l.from) && kind.has(l.to) && !isTrack(kind.get(l.to)) && kind.get(l.from) !== "export" && kind.get(l.from) !== "frame" && kind.get(l.to) !== "frame"
     && !isValue(kind.get(l.from)) && !(isValue(kind.get(l.to)) && kind.get(l.to) !== "env") && !["meter", "spectrum", "scope", "weave", "sand", "bg", ...GEN_VIS].includes(kind.get(l.from))
-    && (!(l.out || "o").startsWith("o:") || ids.has(l.out.slice(2))));
+    && (!(l.out || "o").startsWith("o:") || ids.has(l.out.slice(2)))
+    && !(kind.get(l.from) === "tele" && wireType(l) !== "audio") && !(kind.get(l.to) === "tele" && !TELE_SLOT.test(l.port || "")));
   const vlinks = d.links.filter(l => l.param && isValue(kind.get(l.from)) && kind.has(l.to));
   const nlinks = d.links.filter(l => l.out === "n" && kind.has(l.from) && kind.has(l.to));  // notes (indigo)
   const ilinks = d.links.filter(l => l.out === "i" && kind.get(l.from) === "inst" && kind.get(l.to) === "layer");  // Strumento into a level
   const vidlinks = d.links.filter(l => l.out === "v" && !l.port && VIS_KINDS.includes(kind.get(l.from)) && kind.get(l.to) === "export");  // a picture into Esporta
-  const looks = d.links.filter(l => l.port && (l.out === "c" || l.out === "v") && kind.has(l.from) && lookTakes(kind.get(l.to)));  // a picture into a colour or texture input
+  const looks = d.links.filter(l => l.port && (l.out === "c" || l.out === "v" || (kind.get(l.from) === "tele" && TELE_SLOT.test(l.out || "") && wireType(l) === "visual")) && kind.has(l.from) && lookTakes(kind.get(l.to)));  // a picture into a colour or texture input (out of a Teletrasporto too)
+  const tlinks = d.links.filter(l => kind.has(l.from) && kind.has(l.to) && !links.includes(l) && !looks.includes(l) && l.out !== "n"
+    && ((kind.get(l.from) === "tele" && TELE_SLOT.test(l.out || "")) || (kind.get(l.to) === "tele" && TELE_SLOT.test(l.port || ""))));  // values, notes and pictures in and out of a Teletrasporto
   const chan = new Map();  // teleport channel -> its nodes
   for (const x of d.extra) if (x.kind === "tele") { const c = x.ch || 1; if (!chan.has(c)) chan.set(c, []); chan.get(c).push(x.id); }
-  return { d, kind, links, vlinks, nlinks, ilinks, vidlinks, looks, chan, tele: id => { const x = d.extra.find(e => e.id === id); return x ? chan.get(x.ch || 1) : [id]; } };
+  return { d, kind, links, vlinks, nlinks, ilinks, vidlinks, looks, tlinks, chan, tele: id => { const x = d.extra.find(e => e.id === id); return x ? chan.get(x.ch || 1) : [id]; } };
 }
 const nodeMuted = (id, kind) => {
   if (kind === "layer" || kind === "beat" || kind === "audio") { const r = trackRows().find(x => x.id === id); return !r || !rowOn(r); }
@@ -16369,7 +16443,7 @@ const nodeMuted = (id, kind) => {
 function linksOut(idx, node, inLink) {
   const k = idx.kind.get(node);
   if (k === "export" || k === "meter" || k === "spectrum" || k === "scope" || k === "weave" || k === "sand" || k === "bg" || GEN_VIS.includes(k) || k === "env") return [];
-  if (k === "tele") { const all = new Set(idx.tele(node)); return idx.links.filter(l => all.has(l.from)); }  // what enters one comes out of all of its channel
+  if (k === "tele") { const all = new Set(idx.tele(node)), slot = inLink && inLink.port; return idx.links.filter(l => all.has(l.from) && l.out === slot); }  // what enters a slot comes out of that slot of every one of its channel
   if (k === "frame") { const o = inLink && inLink.port === "b" ? "r" : "o"; return idx.links.filter(l => l.from === node && l.out === o); }  // in from outside, out inside; back from inside, out outside
   return idx.links.filter(l => l.from === node && (l.out === "o" || (k === "mixer" && inLink && l.out === "o:" + inLink.id)));
 }
@@ -16509,7 +16583,8 @@ function deskCarry(idx) {
     if (isTrack(idx.kind.get(node))) return new Set([node]);
     if (out && out.startsWith("o:")) { const l = idx.links.find(x => x.id === out.slice(2)); return l ? ofLink(l, stack) : new Set(); }
     const all = new Set(), into = new Set(idx.kind.get(node) === "tele" ? idx.tele(node) : [node]), frame = idx.kind.get(node) === "frame";
-    for (const l of idx.links) if (into.has(l.to) && (!frame || (l.port === "b") === (out === "r"))) for (const id of ofLink(l, stack)) all.add(id);
+    const slot = idx.kind.get(node) === "tele" ? out : null;
+    for (const l of idx.links) if (into.has(l.to) && (!frame || (l.port === "b") === (out === "r")) && (!slot || l.port === slot)) for (const id of ofLink(l, stack)) all.add(id);
     return all;
   };
   const ofLink = (l, stack = new Set()) => {
@@ -16983,6 +17058,48 @@ function deskNoteControls(n) {
   out.push(info);
   return out;
 }
+/* Mix A/B with pictures (Blender's Mix node on colours): a video, an image, a texture... into A and
+   B; B goes over A as much as Fattore says, blended as chosen (Normale: a crossfade). */
+const mixPic = (idx, id) => idx.looks.some(l => l.to === id || l.from === id);
+const mixBlend = x => { const b = (x.set || {}).blend; return LOOK_BLENDS.some(q => q[0] === b) ? b : "source-over"; };
+function lookMixPaint(c, x, W, H, f) {
+  const fac = clamp(+paramAt(x, "fac", f, q => mixFac(q.id)), 0, 1), b = lookLinkTo(x.id, "pb");
+  lookPaintSlot(c, x, "pa", W, H, f);
+  if (!b || fac <= 0) return;
+  c.save(); c.globalCompositeOperation = mixBlend(x); c.globalAlpha = fac;
+  lookPaintSlot(c, x, "pb", W, H, f);
+  c.restore();
+}
+const mixOuts = new Map();
+function lookMixCanvas(x, f) {
+  let cv = mixOuts.get(x.id);
+  if (!cv) mixOuts.set(x.id, cv = Object.assign(document.createElement("canvas"), { width: 480, height: 270 }));
+  const c = cv.getContext("2d"); c.clearRect(0, 0, cv.width, cv.height);
+  if (lookDepth < 4) { lookDepth++; try { lookMixPaint(c, x, cv.width, cv.height, f); } finally { lookDepth--; } }
+  return cv;
+}
+function deskMixPicBody(n, idx) {
+  const x = n.x, fresh = () => { lookRefresh(); bgvWake(); };
+  const port = deskPort(t("Immagine"), "out"); port.append(deskSockEl("out:c", lookWireColor(x), "r"));
+  const box = document.createElement("div"); box.className = "dn-prev dn-tex"; const cv = document.createElement("canvas"); box.append(cv);
+  const draw = () => {
+    if (!cv.isConnected && n.drawn) return;
+    n.drawn = true;
+    const w = deskIW(n), h = deskVH(n, 96), dpr = Math.min(2, window.devicePixelRatio || 1);
+    box.style.height = h + "px";
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = w * dpr; cv.height = h * dpr; cv.style.width = w + "px"; cv.style.height = h + "px"; }
+    const c = cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    lookChecker(c, w, h);
+    lookMixPaint(c, x, w, h, headFrac());
+  };
+  n.lookDraw = draw; n.lookMoves = true;
+  requestAnimationFrame(draw);
+  const vals = document.createElement("div"); vals.className = "dn-vals";
+  vals.append(lookPick("Fusione", x, "blend", LOOK_BLENDS, mixBlend, fresh),
+    numSlider({ label: "Fattore", key: "mix" + x.id, auto: "f:" + x.id + ":fac", min: 0, max: 1, get: () => mixFac(x.id), set: v => { (x.set || (x.set = {})).fac = v; fresh(); },
+      fmt: v => v < 0.005 ? "A" : v > 0.995 ? "B" : `${Math.round((1 - v) * 100)} · ${Math.round(v * 100)}`, scale: 100 }));
+  return [port, box, ...lookSlotRows(n, idx, lookSlots(x)), vals];
+}
 /* Mix A/B: its two inputs and the Fattore between them (recordable, and a value node can move it). */
 function deskMixBody(n, idx, inputs) {
   const x = n.x, out = [], gray = SYS.gray[darkMode ? 1 : 0];
@@ -17011,7 +17128,7 @@ function deskNodeEl(n, idx) {
   el.style.setProperty("--nc", color);
   el.classList.toggle("collapsed", !!p.c);
   el.classList.toggle("muted", !deskOn(n));
-  el.classList.toggle("dead", n.kind !== "text" && n.kind !== "image" && !(GEN_VIS.includes(n.kind) && !sandInputs(n.id).length) && !(n.kind === "bg" && idx.looks.some(l => l.to === n.id)) && !deskLive.nodes.has(n.id) && !(isValue(n.kind) && idx.vlinks.some(l => l.from === n.id)) && !(n.kind === "inst" && idx.ilinks.some(l => l.from === n.id && deskLive.nodes.has(l.to))) && !(LOOK_MAKERS.includes(n.kind) && idx.looks.some(l => l.from === n.id)) && !(IMG_FX.includes(n.kind) && idx.looks.some(l => l.to === n.id)));
+  el.classList.toggle("dead", n.kind !== "text" && !isPic(n.kind) && !(GEN_VIS.includes(n.kind) && !sandInputs(n.id).length) && !(n.kind === "bg" && idx.looks.some(l => l.to === n.id)) && !(n.kind === "mix" && mixPic(idx, n.id)) && !(n.kind === "tele" && [...idx.tlinks, ...idx.looks].some(l => l.from === n.id || l.to === n.id)) && !deskLive.nodes.has(n.id) && !(isValue(n.kind) && [...idx.vlinks, ...idx.tlinks].some(l => l.from === n.id)) && !(n.kind === "inst" && idx.ilinks.some(l => l.from === n.id && deskLive.nodes.has(l.to))) && !(LOOK_MAKERS.includes(n.kind) && idx.looks.some(l => l.from === n.id)) && !(IMG_FX.includes(n.kind) && idx.looks.some(l => l.to === n.id)));
   el.classList.toggle("sel", deskSel.has(n.id));
   el.classList.toggle("active", deskActiveId === n.id);
   const head = document.createElement("div"); head.className = "dn-head";
@@ -17022,7 +17139,7 @@ function deskNodeEl(n, idx) {
   const mute = document.createElement("button"); mute.className = "dn-mute"; mute.innerHTML = deskOn(n) ? DESK_SPK : DESK_SPK_OFF;
   mute.setAttribute("aria-pressed", String(!deskOn(n))); mute.title = t("Muto (M)"); mute.setAttribute("aria-label", mute.title);
   mute.onclick = e => { e.stopPropagation(); deskMute([n.id]); };
-  if (n.kind !== "export" && n.kind !== "tie" && n.kind !== "text" && n.kind !== "image" && n.kind !== "inst" && !(LOOK_MAKERS.includes(n.kind) && !IMG_FX.includes(n.kind))) head.append(mute);  // Esporta always exports what reaches it
+  if (n.kind !== "export" && n.kind !== "tie" && n.kind !== "text" && !isPic(n.kind) && n.kind !== "inst" && !(LOOK_MAKERS.includes(n.kind) && !IMG_FX.includes(n.kind))) head.append(mute);  // Esporta always exports what reaches it
   const body = document.createElement("div"); body.className = "dn-body";
   el.append(head, body);
   const ax = DESK_SIZABLE[n.kind];
@@ -17053,9 +17170,9 @@ function deskNodeEl(n, idx) {
     if (n.kind === "text") { body.append(deskTextBody(n)); return el; }  // a note: words only, no wires
     if (n.kind === "midiin") { body.append(...deskMidiInBody(n, idx)); return el; }
     if (n.kind === "inst") { body.append(...deskInstBody(n, idx)); return el; }
-    if (n.kind === "image") {  // a picture: out as a picture (pink), into a texture input
-      const port = deskPort(t("Immagine"), "out"); port.append(deskSockEl("out:c", lookWireColor(n.x), "r"));
-      body.append(port, deskImageBody(n)); return el;
+    if (isPic(n.kind)) {  // a picture or a video: out as a picture (pink), into a texture input, a Mix, the Sfondo
+      const port = deskPort(t(n.kind === "video" ? "Video" : "Immagine"), "out"); port.append(deskSockEl("out:c", lookWireColor(n.x), "r"));
+      body.append(port, n.kind === "video" ? deskVideoBody(n) : deskImageBody(n)); return el;
     }
     if (n.kind === "color") { body.append(...deskColorBody(n)); return el; }
     if (n.kind === "ramp") { body.append(...deskRampBody(n, idx)); return el; }
@@ -17066,6 +17183,8 @@ function deskNodeEl(n, idx) {
       const port = deskPort(t("Audio"), "out"); port.append(deskSockEl("out:o", outColor(idx, n.id), "r")); body.append(port, ...deskGenBody(n));
       return el;
     }
+    if (n.kind === "mix" && mixPic(idx, n.id)) { body.append(...deskMixPicBody(n, idx)); return el; }  // pictures in it: a picture out
+    if (n.kind === "tele") { body.append(...deskTeleBody(n, idx)); return el; }
     if (n.kind !== "export" && n.kind !== "meter" && n.kind !== "spectrum" && n.kind !== "scope" && n.kind !== "weave" && n.kind !== "sand" && !GEN_VIS.includes(n.kind)) {
       const port = deskPort(n.kind === "mixer" || n.kind === "mix" ? t("Mix") : isValue(n.kind) ? t("Valore") : t("Audio"), "out");
       port.append(deskSockEl("out:o", isValue(n.kind) ? wireTint("value") : outColor(idx, n.id), "r")); body.append(port);
@@ -17124,20 +17243,6 @@ function deskNodeEl(n, idx) {
     }
     if (n.kind === "sand") body.append(...deskSandBody(n));
     if (GEN_VIS.includes(n.kind)) body.append(...deskGenVisBody(n, idx));
-    if (n.kind === "tele") {
-      const row = document.createElement("label"); row.className = "dn-opt";
-      const sp = document.createElement("span"); sp.textContent = t("Canale");
-      const sel = document.createElement("select"); sel.className = "dn-select";
-      for (let c = 1; c <= 8; c++) { const o = document.createElement("option"); o.value = String(c); o.textContent = String(c); sel.append(o); }
-      sel.value = String(n.x.ch || 1);
-      sel.onpointerdown = e => e.stopPropagation();
-      sel.onchange = () => { remember(); n.x.ch = +sel.value; changed(); renderDesk(); };
-      row.append(sp, sel); body.append(row);
-      const same = idx.chan.get(n.x.ch || 1) || [], info = document.createElement("div"); info.className = "dn-info";
-      const others = same.filter(id => id !== n.id).map(id => deskName(deskNodes.find(m => m.id === id) || { x: {} })).join(", ");
-      info.textContent = same.length > 1 ? t(`collegato a ${others}`) : t("solo: aggiungine un altro sullo stesso canale");
-      body.append(info);
-    }
     if (n.kind === "meter") {
       const box = document.createElement("div"); box.className = "dn-prev dn-meter"; box.style.height = METER_H + "px";
       const cv = document.createElement("canvas");
@@ -17159,6 +17264,44 @@ function deskNodeEl(n, idx) {
     }
   }
   return el;
+}
+/* Teletrasporto: one row per slot of its channel, numbered: the wire in on the left (on the one that
+   takes it), the same thing out on the right (on every one of the channel), in the colour of what it
+   carries; then an empty input for one more, and the channel. */
+function deskTeleBody(n, idx) {
+  const x = n.x, ch = teleCh(x), d = deskGraph(), out = [];
+  for (const slot of teleSlots(ch)) {
+    const mine = d.links.find(l => l.to === x.id && l.port === slot), any = teleIn(ch, slot), type = any ? wireType(any) : null;
+    const col = type === "audio" ? wireColor(idx, any) : type ? typeColor(type) : colors["fg-2"];
+    const src = any && wireSrc(any), from = src && deskNodes.find(m => m.id === src.from);
+    const row = deskPort(null, "in tele-row" + (type ? "" : " dead"));
+    const k = document.createElement("b"); k.className = "dn-ab"; k.textContent = slot.slice(1);
+    const nm = document.createElement("span"); nm.dataset.notr = ""; nm.textContent = from ? deskName(from) : t("vuoto");
+    if (mine) row.append(deskSockEl("in:" + mine.id, col, "l"));
+    row.append(k, nm, deskSockEl("out:" + slot, col, "r"));
+    out.push(row);
+  }
+  const add = deskPort(t("ingresso"), "in empty"); add.prepend(deskSockEl("in:new", SYS.gray[darkMode ? 1 : 0], "l")); out.push(add);
+  const row = document.createElement("label"); row.className = "dn-opt";
+  const sp = document.createElement("span"); sp.textContent = t("Canale");
+  const sel = document.createElement("select"); sel.className = "dn-select";
+  for (let c = 1; c <= 8; c++) { const o = document.createElement("option"); o.value = String(c); o.textContent = String(c); sel.append(o); }
+  sel.value = String(ch);
+  sel.onpointerdown = e => e.stopPropagation();
+  sel.onchange = () => {  // to another channel: its wires in take free slots there
+    remember();
+    const to = +sel.value, mine = d.links.filter(l => l.to === x.id && TELE_SLOT.test(l.port || ""));
+    for (const l of mine) delete l.port;
+    x.ch = to;
+    for (const l of mine) l.port = teleNext(to);
+    changed(); renderDesk();
+  };
+  row.append(sp, sel); out.push(row);
+  const same = idx.chan.get(ch) || [], info = document.createElement("div"); info.className = "dn-info";
+  const others = same.filter(id => id !== n.id).map(id => deskName(deskNodes.find(m => m.id === id) || { x: {} })).join(", ");
+  info.textContent = same.length > 1 ? t(`collegato a ${others}`) : t("solo: aggiungine un altro sullo stesso canale");
+  out.push(info);
+  return out;
 }
 /* The settings of a Modificatore node: the same as in the window of the modifiers. */
 function deskModControls(n) {
@@ -17867,7 +18010,7 @@ function colRgb(v, def = null) {
 }
 let lookDepth = 0;  // a picture can come round to itself: go no deeper than this
 const lookSrc = id => ((state.desk && state.desk.extra) || []).find(e => e.id === id);
-const lookLinkTo = (id, port) => ((state.desk && state.desk.links) || []).find(l => l.to === id && l.port === port);
+const lookLinkTo = (id, port) => wireSrc(((state.desk && state.desk.links) || []).find(l => l.to === id && l.port === port)) || null;
 const lookOut = kind => VIS_OUT.includes(kind) ? "v" : "c";
 /* The colour of what comes into an input; t: how strong that part is now (for a Gradiente). */
 function srcColor(sx, f, t = 0.5) {
@@ -17875,7 +18018,7 @@ function srcColor(sx, f, t = 0.5) {
   if (sx.kind === "ramp") return rampAt(sx, t, f);
   if (sx.kind === "tex") return visCol(sx, "ink", "#1d1b18", f);
   if (IMG_FX.includes(sx.kind)) return lookAvg(imgFxCanvas(sx, f));
-  const img = sx.kind === "image" ? lookImg(sx) : lookCanvasOf(sx.id);
+  const img = sx.kind === "image" ? lookImg(sx) : sx.kind === "video" ? lookVid(sx) : sx.kind === "mix" ? lookMixCanvas(sx, f) : lookCanvasOf(sx.id);
   return img ? lookAvg(img) : [128, 128, 128, 1];
 }
 function visCol(x, slot, def, f = headFrac(), t = 0.5) {
@@ -17913,6 +18056,8 @@ function lookPaint(c, sx, W, H, f) {
   if (sx.kind === "ramp") { rampFill(c, sx, W, H, f); return; }
   if (sx.kind === "tex") { texFill(c, sx, W, H, f); return; }
   if (sx.kind === "image") { const img = lookImg(sx); if (img) lookCover(c, img, img.naturalWidth, img.naturalHeight, W, H); return; }
+  if (sx.kind === "video") { const v = lookVid(sx); if (v) lookCover(c, v, v.videoWidth, v.videoHeight, W, H); return; }
+  if (sx.kind === "mix") { lookMixPaint(c, sx, W, H, f); return; }
   if (IMG_FX.includes(sx.kind)) { imgFxPaint(c, sx, W, H, f); return; }
   const cv = lookCanvasOf(sx.id);
   if (cv && cv.width) lookCover(c, cv, cv.width, cv.height, W, H);
@@ -17936,10 +18081,10 @@ function visGround(c, n, w, h, f, def = null) {
   else if (n.rec) { c.fillStyle = colors.ground; c.fillRect(0, 0, w, h); }
 }
 const lookBlendDef = sx => sx.kind === "tex" ? "overlay" : sx.kind === "color" ? "multiply" : sx.kind === "ramp" ? "soft-light" : VIS_OUT.includes(sx.kind) ? "screen" : "source-over";
-const lookAmt = (l, sx) => l.amt ?? (sx && sx.kind === "image" ? 0.5 : 1);
+const lookAmt = (l, sx) => l.amt ?? (sx && isPic(sx.kind) ? 0.5 : 1);
 /* The Texture inputs, in their order, over the picture. */
 function visLayers(c, n, w, h, f) {
-  const x = n.x, ls = x && state.desk ? (state.desk.links || []).filter(l => l.to === x.id && l.port === "tex") : [];
+  const x = n.x, ls = x && state.desk ? (state.desk.links || []).filter(l => l.to === x.id && l.port === "tex").map(l => wireSrc(l)).filter(Boolean) : [];
   if (!ls.length || lookDepth > 3) return;
   lookDepth++;
   try {
@@ -18072,6 +18217,7 @@ function texImageFill(c, x, W, H, f, P) {
   if (!sx) return;
   let src = null, iw = 0, ih = 0;
   if (sx.kind === "image") { src = lookImg(sx); if (src) { iw = src.naturalWidth; ih = src.naturalHeight; } }
+  else if (sx.kind === "video") { src = lookVid(sx); if (src) { iw = src.videoWidth; ih = src.videoHeight; } }
   else if (VIS_OUT.includes(sx.kind)) { src = lookCanvasOf(sx.id); if (src) { iw = src.width; ih = src.height; } }
   else {  // a colour, a gradient, another texture: drawn on a square first
     src = texImgCv || (texImgCv = Object.assign(document.createElement("canvas"), { width: 256, height: 256 }));
@@ -18107,6 +18253,7 @@ function lookSlots(x) {
     return [["bg", "Sfondo", SAND_RGB[bg] || (SYS[bg] ? hexRgb(SYS[bg][0]) : SAND_RGB.black), "paint"], ...Array.from({ length: Math.min(8, n) }, (_, i) => ["abcdefgh"[i], t("Sabbia") + " " + (i + 1), sandRgb(SAND_COLS[i % SAND_COLS.length])]), ["tex", "Texture", null, "layer"]];
   }
   if (k === "bg") return [["img", "Immagine", null, "paint"]];
+  if (k === "mix") return [["pa", "A", null, "paint"], ["pb", "B", null, "paint"]];
   if (GEN_VIS.includes(k)) { const tc = bgvTrackCols(x); return [["bg", "Fondo", rgbHex(bgvTheme().map(v => v * 255))], ...tc.slice(0, 4).map((c, i) => ["abcd"[i], t("Colore") + " " + (i + 1), c])]; }
   if (k === "dither") return [["img", "Immagine", null, "paint"], ["a", "Colore 1", IMGFX_INK.a, "paint"], ["b", "Colore 2", IMGFX_INK.b, "paint"], ["c", "Colore 3", null, "paint"], ["d", "Colore 4", null, "paint"]];
   if (IMG_FX.includes(k)) return [["img", "Immagine", null, "paint"]];
@@ -18116,8 +18263,9 @@ function lookSlots(x) {
 }
 /* Where a new wire goes: a colour into the first colour input, a picture into Texture (or Sfondo). */
 function lookFirstSlot(x, fromKind) {
-  if (x.kind === "tex" && (fromKind === "image" || VIS_OUT.includes(fromKind) || IMG_FX.includes(fromKind))) return "img";
+  if (x.kind === "tex" && (isPic(fromKind) || fromKind === "mix" || VIS_OUT.includes(fromKind) || IMG_FX.includes(fromKind))) return "img";
   if (x.kind === "bg") return "img";
+  if (x.kind === "mix") return !lookLinkTo(x.id, "pa") ? "pa" : "pb";
   if (IMG_FX.includes(x.kind)) return x.kind === "dither" && (fromKind === "color" || fromKind === "ramp") ? "a" : "img";  // the picture, or a colour of the Dithering  // a picture into a Texture: it becomes its texture
   const sl = lookSlots(x), colour = fromKind === "color" || fromKind === "ramp";
   const pick = colour ? sl.find(s => !s[3]) : sl.find(s => s[3] === "layer") || sl.find(s => s[3] === "paint");
@@ -18429,7 +18577,7 @@ function lookAddMenu(anchor, at, wire) {
   const add = k => () => deskAdd(k, at, wire);
   if (wire.slot) {
     contextMenu(anchor, "", [{ group: t("Colori e texture"), icon: "color", label: "Colore", fn: add("color") }, { icon: "ramp", label: "Gradiente", fn: add("ramp") }, { icon: "tex", label: "Texture", fn: add("tex") },
-      { icon: "image", label: "Immagine…", fn: () => deskPickImage(null, at, wire) },
+      { icon: "image", label: "Immagine…", fn: () => deskPickImage(null, at, wire) }, { icon: "video", label: "Video…", fn: () => deskPickVideo(null, at, wire) },
       ...IMG_FX.map((k, i) => ({ ...(i ? {} : { sep: true }), icon: k, label: DESK_KIND[k], fn: add(k) }))]);
     return;
   }
@@ -18448,12 +18596,14 @@ function imageAt(id, port, f = headFrac()) {
   const l = lookLinkTo(id, port), sx = l && lookSrc(l.from);
   return sx ? lookValue(sx, f) : null;
 }
-const imagesAt = (id, port, f = headFrac()) => ((state.desk && state.desk.links) || []).filter(l => l.to === id && l.port === port).map(l => lookSrc(l.from)).filter(Boolean).map(sx => lookValue(sx, f));
+const imagesAt = (id, port, f = headFrac()) => ((state.desk && state.desk.links) || []).filter(l => l.to === id && l.port === port).map(l => wireSrc(l)).filter(Boolean).map(l => lookSrc(l.from)).filter(Boolean).map(sx => lookValue(sx, f));
 function lookValue(sx, f) {
   const out = { kind: sx.kind, color: srcColor(sx, f), paint: (c, W, H, ff = f) => lookPaint(c, sx, W, H, ff) };
   if (sx.kind === "color") out.colors = [rgbHex(out.color)];
   if (sx.kind === "ramp") out.stops = rampStops(sx, f).map(s => [s.p, rgbHex(s.c), s.c[3] ?? 1]);
   if (sx.kind === "image") out.img = lookImg(sx);
+  if (sx.kind === "video") out.img = lookVid(sx);
+  if (sx.kind === "mix") out.canvas = lookMixCanvas(sx, f);
   if (VIS_OUT.includes(sx.kind)) out.canvas = lookCanvasOf(sx.id);
   if (IMG_FX.includes(sx.kind)) out.canvas = imgFxCanvas(sx, f);
   return out;
@@ -19276,13 +19426,17 @@ function bgvFrame(now) {
   const w = Math.max(16, Math.round(r.width * (kind === "fluid" ? 1 : dk))), h = Math.max(16, Math.round(r.height * (kind === "fluid" ? 1 : dk)));
   if (bgv.cv.width !== w || bgv.cv.height !== h) { bgv.cv.width = w; bgv.cv.height = h; }
   if (kind === "pic") {  // a Sfondo node: what comes into it, through the effects in between
-    const src = cfg.src, moving = VIS_OUT.includes(src.kind) || ui.playing || cfg.chain.some(e => e.kind === "noise" || e.kind === "blurn" || (e.kind === "dither" && imgFxValue(e, "mode") === "noise"));
+    const src = cfg.src, moving = VIS_OUT.includes(src.kind) || src.kind === "video" || ui.playing || cfg.chain.some(e => e.kind === "noise" || e.kind === "blurn" || (e.kind === "dither" && imgFxValue(e, "mode") === "noise"));
     if (bgv.drawn && !moving && now - bgv.drawn < 500) { if (!still) bgv.raf = requestAnimationFrame(bgvFrame); return; }
     bgv.drew = false;
     const pc = bgv.picCv || (bgv.picCv = document.createElement("canvas"));
     if (pc.width !== w || pc.height !== h) { pc.width = w; pc.height = h; }
     const c = pc.getContext("2d"); c.clearRect(0, 0, w, h); c.fillStyle = colors.ground; c.fillRect(0, 0, w, h);
-    lookPaint(c, src, w, h, headFrac());
+    const f = headFrac(), P = (k, d) => { const v = +paramAt(cfg.node, k, f, q => +((q.set || {})[k] ?? d)); return Number.isFinite(v) ? v : d; };
+    const sc = clamp(P("scale", 1), 0.05, 8), px = clamp(P("px", 0), -2, 2), py = clamp(P("py", 0), -2, 2);  // Scala and Posizione: the backdrop moved as in Blender
+    c.save(); c.translate(w / 2 + px * w / 2, h / 2 - py * h / 2); c.scale(sc, sc); c.translate(-w / 2, -h / 2);
+    lookPaint(c, src, w, h, f);
+    c.restore();
     const gl = bgvGL();
     if (gl) bgvFx(glTexFrom(bgv, "pic", pc), cfg);
     else { const sc = bgv.sandCv; sc.width = w; sc.height = h; sc.getContext("2d").drawImage(pc, 0, 0); bgv.cv.hidden = true; sc.hidden = false; sc.style.opacity = String(cfg.amt); }
@@ -19485,7 +19639,9 @@ function deskBgBody(n, idx) {
   n.bgPrev = cv; box.title = t("Doppio tocco: solo lo sfondo");
   box.ondblclick = e => { e.stopPropagation(); bgvSolo(true); };
   const vals = document.createElement("div"); vals.className = "dn-vals";
-  vals.append(numSlider({ label: "Opacità", key: "bgamt" + n.id, auto: "f:" + n.id + ":amt", min: 0, max: 1, get: () => +((x.set || {}).amt ?? 1), set: v => { x.set = { ...(x.set || {}), amt: v }; bgvWake(); }, fmt: pct100, scale: 100 }));
+  const sl = (label, k, d, min, max, fmt, scale, center) => numSlider({ label, key: "bg" + k + n.id, auto: "f:" + n.id + ":" + k, min, max, get: () => +((x.set || {})[k] ?? d), set: v => { x.set = { ...(x.set || {}), [k]: v }; bgvWake(); }, fmt, scale, center });
+  const pos = v => (v > 0 ? "+" : "") + Math.round(v * 100) + "%";
+  vals.append(sl("Opacità", "amt", 1, 0, 1, pct100, 100), sl("Scala", "scale", 1, 0.1, 4, v => "×" + (+v).toFixed(2), 1), sl("Posizione X", "px", 0, -1, 1, pos, 100, true), sl("Posizione Y", "py", 0, -1, 1, pos, 100, true));
   out.push(vals);
   if (!lookLinkTo(x.id, "img")) { const note = document.createElement("div"); note.className = "dn-info"; note.textContent = t("Collega Nebbia, Fluido, Sabbia o un'immagine a Immagine: sarà lo sfondo della scrivania."); out.push(note); }
   return out;
@@ -19657,6 +19813,52 @@ function deskImageBody(n) {
     box.append(b);
   }
   return box;
+}
+/* Video: a video file on the desk (kept with the project, as the videos of Media), muted, following
+   the play as the video windows do (looping inside the loop). Its picture goes out on a pink wire:
+   into the Sfondo, a Mix, a Texture, an effect. */
+function lookVid(x) {
+  const m = x && x.media && media.get(x.media);
+  return m && m.el.tagName === "VIDEO" && m.el.readyState >= 2 && m.el.videoWidth ? m.el : null;
+}
+function deskVideoBody(n) {
+  const box = document.createElement("div"); box.className = "dn-image dn-video";
+  const m = n.x.media && media.get(n.x.media);
+  if (m) {
+    const v = m.el; v.className = ""; v.removeAttribute("style"); v.draggable = false;
+    if (!v.videoWidth) v.addEventListener("loadedmetadata", () => { deskMeasure(n); drawDeskBg(); }, { once: true });
+    box.append(v);
+  } else {
+    const b = document.createElement("button"); b.className = "dn-image-pick"; b.textContent = t(n.x.media ? "Video non trovato: scegline un altro" : "Scegli un video");
+    b.onpointerdown = e => e.stopPropagation(); b.onclick = () => deskPickVideo(n.id);
+    box.append(b);
+  }
+  return box;
+}
+function deskPickVideo(id, at, wire) {
+  const inp = document.createElement("input"); inp.type = "file"; inp.accept = "video/*";
+  inp.onchange = () => { if (inp.files[0]) deskVideoFile(inp.files[0], id, at, wire); };
+  inp.click();
+}
+async function deskVideoFile(file, id, at, wire) {
+  const rec = { id: newId("m"), kind: "video", name: (file.name || "").replace(/\.[a-z0-9]+$/i, "").slice(0, 60) || "Video", place: "node", muted: true };
+  try { await sampleStore.set("media:" + rec.id, file); } catch (e) { toast("Questo video non si apre"); return; }
+  openMedia(rec, file); saveMedia();
+  const fresh = !id;
+  if (fresh) { deskAdd("video", at); id = deskSel.size === 1 ? [...deskSel][0] : null; }
+  const x = id && ((state.desk && state.desk.extra) || []).find(e => e.id === id);
+  if (!x) return;
+  if (!fresh) remember();
+  x.media = rec.id; x.name = rec.name;
+  if (fresh && wire && wire.slot) lookLink(deskGraph(), x.id, "c", wire.node, wire.slot);
+  changed(); renderDesk();
+}
+/* A file dropped or imported on the desk: an Immagine or a Video node where it fell. */
+function deskAddMedia(file, at, wire) {
+  const type = (file && file.type) || "";
+  if (type.startsWith("video")) return deskVideoFile(file, null, at, wire);
+  if (type.startsWith("image")) return deskImageFile(file, null, at, wire);
+  return null;
 }
 function deskPickImage(id, at, wire) {
   const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*";
@@ -19940,6 +20142,7 @@ function numSlider(o) {
     else if (g && g.base) { const d = v - g.v; autoCurve(o.auto, g.base.map(([f, x]) => [f, clamp(x + d, o.min, o.max)])); }
     else o.set(v);
     show();
+    if (o.auto) deskDrivenSoon();  // what this number drives (a Numero into Inverti into a slider) moves with it
     if (g && g.live && !end) { g.live.set(v); return; }  // heard at once; the loop is rendered again on letting go
     const now = performance.now();
     if (end || now - last > 120) { last = now; changed(); deskStale = false; }  // the sound changes, the nodes stay (the slider is in one)
@@ -19999,6 +20202,17 @@ function numSlider(o) {
 /* Automation: state.desk.auto = { "v:<track>" | "p:<track>" | "lv:<wire>" | "lp:<wire>": [[f, value]] },
    f the place in the loop (0..1), straight lines between the points. */
 const deskAutoSliders = new Set();
+/* The driven numbers and the value previews again, once a frame: a value moved by hand, while
+   stopped, shows at once in all it drives (before, only while playing). */
+let deskDrivenRaf = 0;
+function deskDrivenSoon() {
+  if (deskDrivenRaf) return;
+  deskDrivenRaf = requestAnimationFrame(() => {
+    deskDrivenRaf = 0;
+    for (const el of deskAutoSliders) { if (!el.isConnected) deskAutoSliders.delete(el); else if (el._show && !el.classList.contains("dragging")) el._show(); }
+    for (const n of deskNodes) { if (n.valueDraw) n.valueDraw(); if (n.lookDraw && paramMaybe(n.id)) n.lookDraw(); }
+  });
+}
 function autoCurve(key, set) {
   const A = state.desk && state.desk.auto;
   if (set !== undefined) { const B = desk().auto || (desk().auto = {}); if (set && set.length) B[key] = set; else delete B[key]; return set; }
@@ -20447,6 +20661,13 @@ function deskWirePaths() {
     if (!a || !b) continue;
     out.push({ l, pts: [S(a), S(b)], lines: wireLines([S(a), S(b)]), color: wireTint("inst"), live: deskLive.nodes.has(l.to) });  // the data colour, not the instrument's
   }
+  for (const l of idx.tlinks) {  // in and out of a Teletrasporto: values, notes, pictures, each its colour
+    const fn = deskNode(l.from), tn = deskNode(l.to);
+    if (!fn || !tn) continue;
+    const type = wireType(l), a = deskSock(fn, "out:" + l.out), b = deskSock(tn, "in:" + l.id) || (l.param && deskSock(tn, "pin:" + l.param)) || deskSock(tn, "look:head") || deskPinAt(tn);
+    if (!a || !b) continue;
+    out.push({ l, pts: [S(a), S(b)], lines: wireLines([S(a), S(b)]), color: type ? typeColor(type) : colors["fg-2"], live: !!type, value: type === "value" });
+  }
   for (const l of idx.vlinks) {  // grey: a value into a number
     const fn = deskNode(l.from), tn = deskNode(l.to);
     if (!fn || !tn) continue;
@@ -20519,9 +20740,9 @@ function deskWireUnder(ids) {
 function deskInsertOn(id, l) {
   const d = deskGraph();
   if (!d.links.includes(l)) return false;
-  const { via, ...rest } = l;
+  const { via, ...rest } = l, tele = d.extra.find(e => e.id === id && e.kind === "tele"), slot = tele ? teleNext(teleCh(tele)) : null;
   d.links = d.links.filter(x => x !== l);
-  d.links.push({ id: newId("w"), from: l.from, out: l.out, to: id }, { ...rest, from: id, out: "o" });
+  d.links.push({ id: newId("w"), from: l.from, out: l.out, to: id, ...(slot ? { port: slot } : {}) }, { ...rest, from: id, out: slot || "o" });
   deskMakeRoom(id, l.from, l.to);
   changed(); renderDesk();
   return true;
@@ -20638,8 +20859,9 @@ function deskTick() {
   for (const n of deskNodes) if (n.scope && (ui.playing || n.scope.fade > 0.01) && deskScopeLive(n, f, dt)) deskMeterFalling = true;
   for (const n of deskNodes) if (n.weave && weaveLive(n, f, dt)) deskMeterFalling = true;
   for (const n of deskNodes) if (n.sand && sandLive(n, f, dt)) deskMeterFalling = true;
-  if (ui.playing) for (const n of deskNodes) {  // colours and textures that move along the loop
-    if (n.lookDraw && (n.imgFx || paramMaybe(n.id))) n.lookDraw();
+  for (const m of media.values()) if (m.rec.place === "node") syncMedia(m, false);  // the Video nodes follow the play
+  if (ui.playing) for (const n of deskNodes) {  // colours and textures that move along the loop (a video in them too)
+    if (n.lookDraw && (n.imgFx || n.lookMoves || paramMaybe(n.id))) n.lookDraw();
     if (n.lookSw) for (const fn of n.lookSw) fn();
   }
   for (const n of deskNodes) {
@@ -20867,6 +21089,15 @@ function deskAdd(kind, at, wire) {
   else if (kind.startsWith("mod:")) { id = newId("q"); d.extra.push({ id, kind: "mod", m: { ...newModifier(kind.slice(4)), open: false } }); kind = "mod"; }
   else { id = newId(kind === "frame" ? "c" : kind[0]); d.extra.push({ id, kind, ...(kind === "export" ? { what: "audio" } : kind === "tele" ? { ch: 1 } : isValue(kind) || kind === "mix" || kind === "sand" || kind === "bg" || GEN_VIS.includes(kind) || kind === "gen" || kind === "weave" || kind === "color" || kind === "tex" || IMG_FX.includes(kind) || kind === "meter" || kind === "spectrum" || kind === "scope" || isNoteFx(kind) ? { set: {} } : kind === "ramp" ? { set: {}, stops: rampSanitize() } : kind === "frame" ? { w: 480, h: 300 } : {}) }); }
   if (kind === "midiin") connectMidi();
+  if (wire && kind === "tele" && wire.dir === "out" && !wire.slot && !wire.param) { d.links.push({ id: newId("w"), from: wire.node, out: wire.key, to: id, port: teleNext(1) }); wire = null; }  // a Teletrasporto from a wire end: its first slot
+  else if (wire && wire.dir === "in" && !wire.slot && !wire.param && (d.extra.find(e => e.id === wire.node) || {}).kind === "tele") {
+    if (kind !== "export" && kind !== "speaker") d.links.push({ id: newId("w"), from: id, out: LOOK_MAKERS.includes(kind) || VIS_OUT.includes(kind) ? lookOut(kind) : isNoteFx(kind) || kind === "midiin" ? "n" : "o", to: wire.node, port: teleNext(teleCh(d.extra.find(e => e.id === wire.node))) });
+    wire = null;
+  } else if (wire && wire.dir === "out" && TELE_SLOT.test(wire.key || "") && (d.extra.find(e => e.id === wire.node) || {}).kind === "tele" && wireType({ from: wire.node, out: wire.key }) !== "audio") {
+    const x = d.extra.find(e => e.id === id), src = wireSrc({ from: wire.node, out: wire.key }), sx = src && lookSrc(src.from);
+    if (x && lookTakes(kind) && wireType({ from: wire.node, out: wire.key }) === "visual") lookLink(d, wire.node, wire.key, id, lookFirstSlot(x, sx ? sx.kind : "image"));
+    wire = null;  // values and notes from a slot: they go where you plug them
+  }
   d.nodes[id] = kind === "frame" ? { x: Math.round(wx - 240), y: Math.round(wy - 150) } : { x: Math.round(wx - (DESK_X_W / 2)), y: Math.round(wy - DESK_HEAD / 2), ...(kind === "midi" ? { v: "midi" } : {}) };
   if (wire && wire.slot) { if (LOOK_MAKERS.includes(kind)) lookLink(d, id, "c", wire.node, wire.slot); wire = null; }
   else if (wire && wire.dir === "out" && (wire.key === "c" || (wire.key === "v" && kind !== "export"))) {
@@ -20912,7 +21143,8 @@ function deskAddMenu(anchor, at, wire) {
       src && { ...(wire ? { sep: true } : {}), icon: I("voice"), label: "Voce", note: "canta le parole che scrivi", fn: add("voice") },
       !wire && { icon: I("file"), label: "Importa MIDI…", note: "un file .mid", fn: add("midifile") },
       !wire && { sep: true, icon: I("midiin"), label: "Ingresso MIDI", note: "una tastiera MIDI verso le tracce", fn: add("midiin") },
-      !wire && { icon: I("image"), label: "Immagine…", note: "un riferimento: schizzo, spartito, idea", fn: () => deskPickImage(null, at) }] },
+      !wire && { icon: I("image"), label: "Immagine…", note: "un riferimento: schizzo, spartito, idea", fn: () => deskPickImage(null, at) },
+      !wire && { icon: I("video"), label: "Video…", note: "un video che segue il play", fn: () => deskPickVideo(null, at) }] },
     { label: "Uscite", icon: "speaker", items: [
       { icon: I("speaker"), label: "Speaker", note: "quello che arriva qui si sente", fn: add("speaker") },
       sink && { icon: I("export"), label: "Esporta", note: "quello che arriva qui si esporta", fn: add("export") },
@@ -20960,7 +21192,7 @@ function deskAddMenu(anchor, at, wire) {
   contextMenu(anchor, wire ? "" : t("Aggiungi"), items);
 }
 /* The kinds whose name is theirs to choose (a Filtro or an Oscillatore is called what it does). */
-const DESK_NAMED = ["layer", "beat", "audio", "mixer", "speaker", "export", "tele", "frame", "text", "image", "midiin"];
+const DESK_NAMED = ["layer", "beat", "audio", "mixer", "speaker", "export", "tele", "frame", "text", "image", "video", "midiin"];
 function deskNodeMenu(n, anchor) {
   if (!deskSel.has(n.id)) deskSelect([n.id]);
   const ids = [...deskSel], p = deskPos(n.id), items = [];
@@ -20982,7 +21214,7 @@ function deskNodeMenu(n, anchor) {
   }
   // the main actions
   const main = [];
-  if (n.kind !== "export" && n.kind !== "text" && n.kind !== "image") main.push({ icon: deskOn(n) ? "mute" : "unmute", label: deskOn(n) ? "Muto" : "Riattiva", note: "M", fn: () => deskMute(ids) });
+  if (n.kind !== "export" && n.kind !== "text" && !isPic(n.kind)) main.push({ icon: deskOn(n) ? "mute" : "unmute", label: deskOn(n) ? "Muto" : "Riattiva", note: "M", fn: () => deskMute(ids) });
   main.push({ icon: "dup", label: "Duplica", note: "Maiusc+D", fn: () => deskDuplicate(ids) });
   if (items.length) main[0] = { ...main[0], sep: true };
   items.push(...main);
@@ -21010,6 +21242,7 @@ function enterNode(id) {
   if (n.kind === "fx" || n.kind === "mod") { deskCollapse([id]); return; }  // its settings are in the node
   if (n.kind === "frame") { deskFit([n]); return; }
   if (n.kind === "image") { deskPickImage(id); return; }  // another picture in its place
+  if (n.kind === "video") { deskPickVideo(id); return; }
   if (n.kind === "sand") { sandOpenBig(id); return; }  // a double tap: as big as the screen
   if (n.kind === "text") { deskTextEdit(id); return; }  // Appunti: write in it
   if (n.x && n.kind !== "mixer" && n.kind !== "export") { deskCollapse([id]); return; }
@@ -21222,7 +21455,7 @@ function deskSlotPreview(g, x, y) {
   const nodeEl = document.elementsFromPoint(x, y).find(e => e.classList && e.classList.contains("dnode"));
   const n = nodeEl && deskNode(nodeEl.dataset.id), d = deskGraph();
   const sock = deskSockAt(x, y);
-  if (!n || n.id === g.node || !n.el || n.kind === "mix" || n.kind === "frame" || (sock && /^in:(?!new$)/.test(sock.dataset.sock))) return clear();  // on a used input it takes its place: no room to make
+  if (!n || n.id === g.node || !n.el || n.kind === "mix" || n.kind === "frame" || n.kind === "tele" || (sock && /^in:(?!new$)/.test(sock.dataset.sock))) return clear();  // on a used input it takes its place: no room to make
   const body = n.el.querySelector(".dn-body");
   const rows = [...n.el.querySelectorAll(".dn-port.in")].filter(r => { const s = r.querySelector('.dn-sock[data-sock^="in:"]'); if (!s || ["in:new", "in:b", "in:n"].includes(s.dataset.sock)) return false; const l = d.links.find(k => k.id === s.dataset.sock.slice(3)); return l && l.to === n.id && !l.param && l.out !== "n"; });
   const addRow = n.el.querySelector('.dn-sock[data-sock="in:new"]')?.closest(".dn-port");
@@ -21240,10 +21473,60 @@ function deskSlotPreview(g, x, y) {
   n.el.classList.add("slotting");
   deskSlotShown = { node: n.el, from, els, h };
 }
+/* Wires and the Teletrasporto: anything into one (a slot of its own, or the one it fell on), each
+   slot out where what it carries can go, an empty input of one to any out. true: done. */
+function deskTeleDrop(g, x, y, d, sock, target, tk, sk) {
+  const done = () => { changed(); renderDesk(); return true; }, on = sock && target && sock.closest(".dnode").dataset.id === target ? sock.dataset.sock : "";
+  if (g.dir === "out" && tk === "tele" && target !== g.node && !g.param) {
+    const ch = teleCh(d.extra.find(e => e.id === target)), ids = teleIds(ch);
+    let slot = null;
+    if (on.startsWith("in:") && on !== "in:new") { const o = d.links.find(l => l.id === on.slice(3)); if (o && TELE_SLOT.test(o.port || "")) slot = o.port; }  // on a used slot: it takes its place
+    if (!g.remembered) remember();
+    if (slot) d.links = d.links.filter(l => !(ids.has(l.to) && l.port === slot));
+    else if (g.was && ids.has(g.was.to) && TELE_SLOT.test(g.was.port || "") && !teleIn(ch, g.was.port)) slot = g.was.port;  // put back where it was
+    d.links.push({ id: g.was ? g.was.id : newId("w"), from: g.node, out: g.key, to: target, port: slot || teleNext(ch) });
+    return done();
+  }
+  if (g.dir === "out" && sk === "tele" && TELE_SLOT.test(g.key || "")) {
+    const type = wireType({ from: g.node, out: g.key }), tx = target && d.extra.find(e => e.id === target);
+    if (!target || target === g.node || type === "audio" || !type) return false;  // sound: as from any node
+    if (type === "visual" && tx && lookTakes(tk)) {
+      let slot = on.startsWith("cin:") ? on.slice(4) : on === "tin:new" ? "tex" : null;
+      if (!slot && on.startsWith("in:")) { const o = d.links.find(l => l.id === on.slice(3) && l.port); if (o) slot = o.port; }
+      if (!slot && tk === "mix") slot = on === "in:b" ? "pb" : on === "in:new" ? "pa" : null;
+      const src = wireSrc({ from: g.node, out: g.key }), sx = src && lookSrc(src.from);
+      if (!g.remembered) remember();
+      lookLink(d, g.node, g.key, target, slot || lookFirstSlot(tx, sx ? sx.kind : "image"), g.was);
+      return done();
+    }
+    if (type === "value" && on.startsWith("pin:")) {
+      const pin = on.slice(4);
+      if (!g.remembered) remember();
+      if (!d.links.some(l => l.from === g.node && l.out === g.key && l.param === pin)) d.links.push({ id: g.was ? g.was.id : newId("w"), from: g.node, out: g.key, to: target, param: pin });
+      return done();
+    }
+    if (type === "notes" && (tk === "layer" || isNoteFx(tk))) {
+      if (!g.remembered) remember();
+      d.links.push({ id: g.was ? g.was.id : newId("w"), from: g.node, out: g.key, to: target });
+      return done();
+    }
+    if (g.remembered) { changed(); renderDesk(); } else drawDeskBg();
+    return true;
+  }
+  if (g.dir === "in" && sk === "tele" && !g.param && !g.slot && target && target !== g.node) {
+    const key = on.startsWith("out:") ? on.slice(4) : LOOK_MAKERS.includes(tk) || VIS_OUT.includes(tk) || (tk === "mix" && mixPic(deskIndex(), target)) ? lookOut(tk) : tk === "midiin" || isNoteFx(tk) ? "n" : "o";
+    if (tk === "export" || tk === "frame" || tk === "text" || tk === "speaker") return false;
+    remember();
+    d.links.push({ id: newId("w"), from: target, out: key, to: g.node, port: teleNext(teleCh(d.extra.find(e => e.id === g.node))) });
+    return done();
+  }
+  return false;
+}
 function deskLinkDrop(g, x, y) {
   const d = deskGraph(), sock = deskSockAt(x, y), nodeEl = document.elementsFromPoint(x, y).find(e => e.classList && e.classList.contains("dnode"));
   const target = sock ? sock.closest(".dnode").dataset.id : nodeEl ? nodeEl.dataset.id : null;
   const tk = target && deskNode(target).kind, sk = deskNode(g.node) && deskNode(g.node).kind;
+  if (deskTeleDrop(g, x, y, d, sock, target, tk, sk)) return;
   if (g.dir === "out" && isValue(sk)) {  // a value: only into the grey socket of a number
     const pin = sock && sock.dataset.sock.startsWith("pin:") ? sock.dataset.sock.slice(4) : null;
     if (pin && target !== g.node && !d.links.some(l => l.from === g.node && l.param === pin)) { remember(); d.links.push({ id: newId("w"), from: g.node, out: "o", to: target, param: pin }); changed(); renderDesk(); return; }
@@ -21256,7 +21539,7 @@ function deskLinkDrop(g, x, y) {
     drawDeskBg(); return;
   }
   if (g.slot) {  // from an empty colour or texture input: to what makes a picture
-    if (target && target !== g.node && (LOOK_MAKERS.includes(tk) || VIS_OUT.includes(tk))) { remember(); lookLink(d, target, lookOut(tk), g.node, g.slot); changed(); renderDesk(); return; }
+    if (target && target !== g.node && (LOOK_MAKERS.includes(tk) || VIS_OUT.includes(tk) || tk === "mix")) { remember(); lookLink(d, target, lookOut(tk), g.node, g.slot); changed(); renderDesk(); return; }
     if (!target) { const at = deskToWorld(x, y); atPoint(x, y, a => lookAddMenu(a, at, { dir: "in", node: g.node, slot: g.slot })); return; }
     drawDeskBg(); return;
   }
@@ -21265,7 +21548,8 @@ function deskLinkDrop(g, x, y) {
       const tx = d.extra.find(e => e.id === target), sk = sock && sock.closest(".dnode").dataset.id === target ? sock.dataset.sock : "";
       let slot = sk.startsWith("cin:") ? sk.slice(4) : sk === "tin:new" ? "tex" : null;
       if (!slot && sk.startsWith("in:")) { const o = d.links.find(l => l.id === sk.slice(3) && l.port); if (o) slot = o.port; }
-      if (!slot && tx.kind === "tex") { const fk = (d.extra.find(e => e.id === g.node) || {}).kind; if (fk === "image" || VIS_OUT.includes(fk) || IMG_FX.includes(fk)) slot = "img"; }
+      if (!slot && tx.kind === "mix") slot = sk === "in:b" ? "pb" : sk === "in:new" ? "pa" : lookFirstSlot(tx);  // Mix: A or B, where it fell
+      if (!slot && tx.kind === "tex") { const fk = (d.extra.find(e => e.id === g.node) || {}).kind; if (isPic(fk) || fk === "mix" || VIS_OUT.includes(fk) || IMG_FX.includes(fk)) slot = "img"; }
       const go = s => { if (!g.remembered) remember(); lookLink(d, g.node, g.key, target, s, g.was); changed(); renderDesk(); };
       if (slot) { go(slot); return; }
       if (g.remembered) { changed(); renderDesk(); }
