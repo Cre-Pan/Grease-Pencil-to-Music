@@ -1103,9 +1103,15 @@ Allineata all'add-on 0.2.0.
   Segui la musica › *Nuovo nodo in Scrivania*.
   Un nodo non scrive sopra un'animazione o un driver che c'erano già: lo dice e li lascia stare.
   Se gli dai un altro valore da muovere, il primo torna com'era.
-- **Tracce solo con uno Strumento** (.doodle della web app): in una traccia che segue la regola
-  nuova (`off` nel livello) suonano solo i tratti degli strumenti collegati; i progetti di prima
-  suonano come prima.
+- **Nodo Strumento nella Scrivania** (Aggiungi › Strumento): una Traccia suona solo i tratti degli
+  strumenti collegati alla sua presa arancione **Strumenti**, come nella web app. Staccando uno
+  Strumento i suoi tratti tacciono (restano disegnati); collegandone uno nuovo prende i tratti
+  dell'ultimo staccato; cambiando lo strumento nel nodo i tratti lo seguono. Disegnando con uno
+  strumento che la traccia non ha, il suo nodo si collega da solo (e se ne va con l'ultimo tratto).
+  Aprendo la Scrivania su una composizione di prima, ogni traccia riceve uno Strumento per ogni
+  strumento che usa: suona come prima. Ritmiche, Voce e suoni campionati restano fuori dalla regola.
+  Il .doodle porta nodi, cavi, livelli e `off` in entrambi i sensi (i tratti degli strumenti
+  staccati ora restano nel progetto).
 - **Sabbia e Trama in Geometry Nodes** (Aggiungi › Sabbia / Trama nella Scrivania): la musica
   che arriva al nodo diventa un oggetto nella scena, "Sabbia · nome" o "Trama · nome", con un
   modificatore Geometry Nodes che si vede nella vista 3D e nel render.
