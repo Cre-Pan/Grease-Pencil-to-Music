@@ -852,7 +852,12 @@ class DoodleSocketAudio(bpy.types.NodeSocket):
         row.prop(self, "vol", text="", slider=True)
         row.prop(self, "pan", text="", slider=True)
 
-    def draw_color(self, _context, node):
+    def draw_color(self, context, node):
+        if not self.is_output and self.is_linked:  # an input wears what comes in
+            link = self.links[0] if self.links else None
+            src = link.from_socket if link is not None else None
+            if src is not None and src.bl_idname in (AUDIO, VALUE) and src.node != node:
+                return src.draw_color(context, src.node)
         if node.bl_idname == TRACK:
             return GREEN
         if node.bl_idname == WEB and node.kind in desk_graph.VALUES and self.is_output:
@@ -966,23 +971,16 @@ def tint(kind):
 
 
 def paint(node):
-    """Colour a node by its type, unless someone gave it a colour of their own."""
-    kind = node_type(node)
+    """Node bodies stay grey, as Blender's own nodes: the header of a node made in Python is
+    always the theme's red and can't be set, so the type of data shows on sockets and wires.
+    A body tinted by an earlier version goes back to grey; a colour given by hand stays."""
     mine = node.get("gp2m_paint")
-    if node.use_custom_color:
-        if mine is None:
-            return  # a colour of their own
-        if mine in TYPE_COLORS and any(abs(a - b) > 2e-3 for a, b in zip(node.color, tint(mine))):
-            del node["gp2m_paint"]  # changed by hand since
-            return
-    if kind is None:
-        if mine is not None:
-            node.use_custom_color = False
-            del node["gp2m_paint"]
+    if mine is None:
         return
-    node.color = tint(kind)
-    node.use_custom_color = True
-    node["gp2m_paint"] = kind
+    if node.use_custom_color and mine in TYPE_COLORS \
+            and all(abs(a - b) <= 2e-3 for a, b in zip(node.color, tint(mine))):
+        node.use_custom_color = False
+    del node["gp2m_paint"]
 
 
 def refresh(tree):

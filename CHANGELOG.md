@@ -1040,9 +1040,10 @@ Allineata all'add-on 0.2.0.
   Valore a un numero (il Volume o il Pan di una Traccia, un parametro di un Effetto o di un nodo
   Note) lo muove lungo il loop, con gli stessi conti della web app. Ogni numero che si può muovere
   ha la sua presa grigia; finché non è collegata è il suo slider.
-  I nodi hanno il **colore del tipo di dato** che danno, come nell'app: note indaco (Tracce e nodi
-  Note), audio verde (Mixer, Effetto, Mix, Speaker), valori grigio, immagini rosa, Esporta ardesia.
-  Un colore dato a mano a un nodo resta suo.
+  Il **tipo di dato** si vede su prese e cavi, come nell'app: audio verde (più scuro dopo un
+  Mixer), valori grigio; un ingresso prende il colore di quello che gli arriva. Il corpo dei nodi
+  resta grigio come quello dei nodi di Blender (l'intestazione dei nodi degli add-on è sempre
+  rossa e Blender non la lascia cambiare). Un colore dato a mano a un nodo resta suo.
   Anche il **Fattore del Mix A/B** si può muovere con un Valore, l'**Inviluppo** segue il volume
   del suono che gli arriva (sotto lo 0 abbassa, come un sidechain) e la **Progressione** fa gli
   accordi sulle note che entrano, o un giro nella tonalità del brano, come nella web app.
