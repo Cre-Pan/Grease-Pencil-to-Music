@@ -64,6 +64,8 @@ test("two quick taps on the same spot are not an undo; two fingers still are", a
   expect(await page.evaluate(() => window.undoCalls)).toBe(0);
   // on the desk too
   await section(page, "desk");
+  // the whole desk framed and still: while it slides back in, an empty spot can end up under a node
+  await page.evaluate(() => deskFit(deskNodes, true)); await page.waitForTimeout(400);
   const [dx, dy] = await emptyDesk(page);
   await T.tap(dx, dy); await page.waitForTimeout(30); await T.tap(dx + 4, dy);
   await page.waitForTimeout(300);

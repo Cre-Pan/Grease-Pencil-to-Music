@@ -445,11 +445,12 @@ def layer_volume(gp_data, layer):
     return float(layer.opacity)
 
 
-def layer_silent(gp_data, layer_name):
+def layer_silent(gp_data, layer_name, wires=True):
     """Muted (itself or one of its groups), or something else is in Solo.
 
     A group in Solo makes its layers play; a group is not silent while one of
-    its layers is in Solo."""
+    its layers is in Solo. ``wires=False``: whatever the Scrivania does (the web file
+    has the wires too)."""
     from .board import ancestors
     node = _node(gp_data, layer_name)
     if node is None:
@@ -457,7 +458,7 @@ def layer_silent(gp_data, layer_name):
     chain = _chain(gp_data, node)
     if any(item.mute for item in chain):
         return True
-    if getattr(node, "children", None) is None:  # a layer that no wire of the Scrivania hears
+    if wires and getattr(node, "children", None) is None:  # a layer that no wire of the Scrivania hears
         from .node_tree import routed_off
         if routed_off(gp_data, layer_name):
             return True
@@ -588,6 +589,9 @@ class GP2M_LayerSettings(bpy.types.PropertyGroup):
     web_id: StringProperty(options={"HIDDEN"},
                            description="L'id della traccia nella web app e sulla Scrivania "
                            "(nodo Traccia): resta lo stesso se il livello cambia nome")
+    web_plugs: StringProperty(options={"HIDDEN"},
+                              description="Gli Strumenti collegati alla traccia nella web app "
+                              "(livelli e strumenti staccati), riscritti uguali nel .doodle")
     is_group: BoolProperty(default=False, options={"HIDDEN"},
                            description="Impostazioni di un gruppo di livelli")
     mute: BoolProperty(name="Muto", default=False, update=_mute_changed,

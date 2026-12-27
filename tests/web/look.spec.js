@@ -31,7 +31,7 @@ test("Colore, Gradiente and Texture feed the inputs of a visualizer", async ({ p
       texIn: lookSlots(x(ids.w)).map(s => s[0]),
       looks: deskIndex().looks.length,
       vid: !!document.querySelector(`.dnode[data-id="${ids.w}"] [data-sock="out:v"]`),
-      kept: sanitize(JSON.parse(JSON.stringify(state))).desk.links.filter(l => l.port).map(l => l.port).sort(),
+      kept: sanitize(JSON.parse(JSON.stringify(state))).desk.links.filter(l => l.port && l.out !== "i").map(l => l.port).sort(),
     };
   }, ids);
   expect(got.low.slice(0, 3)).toEqual([255, 0, 0]);

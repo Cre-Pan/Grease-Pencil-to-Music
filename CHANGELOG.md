@@ -4,6 +4,19 @@
 
 Allineata all'add-on 0.2.0.
 
+- **App iPad più pronta e senza rete:** si apre subito dalla copia sull'iPad, senza aspettare il sito, e
+  offline ritrova la libreria e i progetti (prima, senza rete, la libreria era vuota). Strumenti, stanze,
+  Voce, MP3 e video si leggono dall'app e non più dalla rete. Una versione nuova del sito si scarica da
+  sola e compare "Nuova versione pronta": Aggiorna la apre. Video ed esportazioni lunghe, e i file aperti
+  con l'app, passano a pezzi: molta meno memoria. Serve la nuova .ipa.
+- **Scrivania più leggera mentre suona:** griglia e fili si ridisegnano solo quando qualcosa si muove.
+
+- **Una Traccia suona solo con uno Strumento collegato.** Ogni Strumento collegato è un livello e ogni
+  livello ha il suo Strumento: scollegandolo il livello sparisce e i suoi tratti restano disegnati ma
+  muti; disegnando con uno strumento nuovo compaiono livello e nodo Strumento già collegati. Uno
+  Strumento collegato a una traccia muta ne fa suonare i tratti. I progetti di prima si aprono con gli
+  Strumenti già collegati e suonano come prima.
+
 - **Nodi nuovi per le note:** **Probabilità** (ogni nota suona o no, sempre uguale a ogni giro),
   **Filtro note** (solo le note tra Min e Max, o le altre), **Eco note** (ripetizioni, tempo, coda e
   semitoni), **Lunghezza** (per un fattore, tutte uguali o legate fino alla successiva), **Forza**
@@ -1034,6 +1047,11 @@ Allineata all'add-on 0.2.0.
 
 ## Non ancora rilasciato
 
+- **Salva per la web app / .doodle più fedele:** il file tiene il **volume di ogni strumento** (il
+  volume del livello nella Traccia, anche al ritorno in Blender), **Muto, Solo, volume e pan** dei
+  gruppi di livelli e delle clip (sul cavo del Mixer o sulla traccia), il riverbero dello strumento,
+  le percussioni di una **Composizione Ritmica** corsia per corsia e la fine di una composizione che
+  si ferma a metà battuta.
 - **Scrivania a nodi in Blender** (primo passo): *Apri la Scrivania* nel pannello Doodle Music
   apre un albero a nodi *Doodle Music* nel Node Editor, la stessa Scrivania della web app. Ogni
   livello è un nodo **Traccia** (con Muto e Volume), i cavi vanno nel **Mixer** (volume, pan e muto
@@ -1075,6 +1093,40 @@ Allineata all'add-on 0.2.0.
   funziona anche senza script Python).
 - **Splash di Frame By Plane e delle Better**: Doodle Music ne porta una copia ed è la quinta
   scheda (Menu Blender › Frame By Plane e Better Add-on).
+- **Luce e Materiale** (Aggiungi › Luce / Materiale nella Scrivania): collega una traccia e la
+  musica accende una luce (la sua Potenza) o fa brillare un materiale (la sua Emission Strength).
+  *Segue*: Note (accesa mentre suona), Forza, Colpo (con Coda) o Volume; *Solo* tiene una sola
+  nota (C4) o uno strumento del ritmo (kick), scelti tra quelli che si sentono; Minimo e Massimo.
+  A ogni render diventano keyframe; luce e materiale si creano da soli se non ne scegli uno.
+  Sono nodi solo dell'add-on: la web app non li tiene.
+- **File audio** (*Importa musica…* nel pannello Doodle Music, Aggiungi › File audio, o un file
+  trascinato sulla Scrivania): un .wav, .mp3, .flac o .ogg diventa un nodo. Collegato allo Speaker
+  (anche passando da un Mixer) è una strip del Sequencer, con Inizio e Volume; collegato a Pilota,
+  Luce, Materiale, Sabbia, Trama e ai nodi qui sotto li guida come una traccia disegnata. Dal suono
+  si ricavano il volume, i colpi dei bassi (circa la cassa), dei medi e degli acuti (circa il
+  charleston) e la nota che spicca: in un brano pieno sono una stima. Gli Effetti della Scrivania
+  valgono solo per le tracce disegnate: il file suona com'è.
+- **La musica guida tutto Blender**: nodi **Geometry Nodes** (gli ingressi del modificatore),
+  **Modificatore**, **Effetto Grease Pencil**, **Compositor** (gli ingressi di un effetto o di un
+  suo nodo) e **Oggetto** (posizione, rotazione, scala, visibilità, colore). Scegli dove e quale
+  valore, dal Minimo al Massimo. **Luce** e **Materiale** ora muovono anche gli altri valori: colore,
+  raggio, qualsiasi ingresso di un nodo del materiale. *Segue* ha anche Bassi, Medi e Acuti;
+  **Morbidezza** fa scendere il valore piano piano. Per tutto il resto, tasto destro su un valore ›
+  Segui la musica › *Nuovo nodo in Scrivania*.
+  Un nodo non scrive sopra un'animazione o un driver che c'erano già: lo dice e li lascia stare.
+  Se gli dai un altro valore da muovere, il primo torna com'era.
+- **Nodo Strumento nella Scrivania** (Aggiungi › Strumento): una Traccia suona solo i tratti degli
+  strumenti collegati alla sua presa arancione **Strumenti**, come nella web app. Staccando uno
+  Strumento i suoi tratti tacciono (restano disegnati); collegandone uno nuovo prende i tratti
+  dell'ultimo staccato; cambiando lo strumento nel nodo i tratti lo seguono. Disegnando con uno
+  strumento che la traccia non ha, il suo nodo si collega da solo (e se ne va con l'ultimo tratto).
+  Aprendo la Scrivania su una composizione di prima, ogni traccia riceve uno Strumento per ogni
+  strumento che usa: suona come prima. Ritmiche, Voce e suoni campionati restano fuori dalla regola.
+  Il .doodle porta nodi, cavi, livelli e `off` in entrambi i sensi (i tratti degli strumenti
+  staccati ora restano nel progetto).
+- **Nodi Note anche nella Timeline e sui livelli legati:** le note cambiate da Accordo, Trasponi,
+  Scala, Arpeggiatore e gli altri nodi Note si vedono subito nella Timeline (prima comparivano solo
+  dopo il render) e valgono anche per i livelli in modalità Legato, che prima li ignoravano.
 - **Sabbia e Trama in Geometry Nodes** (Aggiungi › Sabbia / Trama nella Scrivania): la musica
   che arriva al nodo diventa un oggetto nella scena, "Sabbia · nome" o "Trama · nome", con un
   modificatore Geometry Nodes che si vede nella vista 3D e nel render.

@@ -416,13 +416,17 @@ def _layer_inputs(obj, reads, scene=None, envelopes=None, use_modifiers=None):
     evaluated = _shown_on_strokes(obj) if use_modifiers else set()
     span = _envelope_span(obj, scene)[1] if scene is not None else obj.gp2m.length
     layers = []
+    from . import instruments
     for read in reads:
         settings = props.find_layer_settings(obj.data, read.name)
+        allowed = None if bit else instruments.plugged(obj.data, read.name)
+        strokes = read.strokes if allowed is None else \
+            [st for st in read.strokes if not instruments.silent(st.instrument, allowed)]
         envelope, desk_volume = desk_envelope(obj.data, read.name, envelopes.get(read.name),
                                               span)
         layers.append(mixer.LayerInput(
             name=read.name,
-            strokes=beat.read_strokes(obj.gp2m, read.strokes) if bit else read.strokes,
+            strokes=beat.read_strokes(obj.gp2m, read.strokes) if bit else strokes,
             mode=settings.mode if settings else "QUANTIZED",
             fill_mode=settings.fill_mode if settings else "TONAL",
             glide=settings.glide if settings else 0.12,
@@ -454,6 +458,11 @@ def plan_composition(obj, scene, stems=False):
     ``compute()`` returns the :class:`mixer.RenderResult` and touches no Blender
     data, so it may run in another thread (see :func:`compute`)."""
     s = obj.gp2m
+    try:
+        from . import instruments
+        instruments.sync(obj)  # drawn with a new instrument: its Strumento is wired in
+    except Exception as error:  # noqa: BLE001 - the render goes on as the tree is
+        print(f"[Doodle Music] Strumenti: {error!r}")
     spec, mapping, rate = board_spec(s), prefs.get_mapping(), int(s.sample_rate)
     fx = master_fx(s)
     effects.room_ir(fx.room, rate)  # a recorded room is read here, in Blender's thread
@@ -2382,16 +2391,20 @@ def _follow_envelopes(obj, result, scene):
     if again:
         from . import handlers
         handlers.mark_dirty(obj)
-    from . import pilot
+    from . import drive, music_file, pilot, visuals
+    try:
+        music_file.sync(obj, scene)  # the imported songs, before what follows them
+    except Exception:  # noqa: BLE001 - a broken file must never stop the sound
+        traceback.print_exc()
     try:
         pilot.follow(obj, scene, result)
     except Exception:  # noqa: BLE001 - the animation must never stop the sound
         traceback.print_exc()
-    from . import visuals
-    try:
-        visuals.follow(obj, scene, result)
-    except Exception:  # noqa: BLE001 - the picture must never stop the sound
-        traceback.print_exc()
+    for follower in (visuals.follow, drive.follow):
+        try:
+            follower(obj, scene, result)
+        except Exception:  # noqa: BLE001 - the picture must never stop the sound
+            traceback.print_exc()
     pilot.emit("doodle.render_finito", scene=scene, composition=obj)
 
 

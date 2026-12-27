@@ -1985,6 +1985,67 @@ def test_composition_goes_to_and_from_a_doodle_file(addon, tmp_path):
         sub("engine")._state.pop(comp.name, None)
 
 
+def _saved_state(path):
+    import json
+    assert bpy.ops.gp2m.export_web(filepath=str(path)) == {"FINISHED"}
+    return json.loads(path.read_text(encoding="utf-8"))["state"]
+
+
+@pytest.mark.parametrize("desk", [False, True])
+def test_web_file_keeps_volumes_groups_and_clips(addon, comp, tmp_path, desk):
+    """What the web app has no place for in the add-on's way (groups of layers, clips, the
+    volume of an instrument) is written where it has one."""
+    gp = comp.data
+
+    def settings(name):
+        return sub("props").find_layer_settings(gp, name)
+
+    layers = sub("board").user_layers(gp)
+    loud, quiet = layers[0], layers[1]
+    for i in (0, 1):
+        add_stroke(comp, i, [(0.0, 1.0), (0.5, 1.0)], material_index=i)
+        gp.materials[i].gp2m_volume = 0.4
+    group = gp.layer_groups.new("Gruppo")
+    gp.layers.move_to_layer_group(quiet, group)
+    sub("props").ensure_layer_settings(gp)
+    settings("Gruppo").mute = True
+    loud.opacity = 0.5
+    settings(loud.name).clip_volume = 1.4
+    settings(loud.name).clip_pan = 0.75
+    if desk:
+        sub("node_tree").ensure_tree(comp)
+    state = _saved_state(tmp_path / "out.json")
+    saved = {layer["name"]: layer for layer in state["layers"]}
+    assert saved[quiet.name]["muted"] and not saved[loud.name]["muted"]
+    out = saved[loud.name]
+    if desk:
+        wire = next(w for w in state["desk"]["links"] if w["from"] == out["id"])
+        assert (out["volume"], out["pan"]) == (0.5, 0)
+        assert (wire["vol"], wire["pan"]) == (pytest.approx(1.4), pytest.approx(0.75))
+    else:
+        assert (out["volume"], out["pan"]) == (pytest.approx(0.7), pytest.approx(0.75))
+    inst = next(st["inst"] for st in state["strokes"] if st["layer"] == out["id"])
+    level = next(v for v in out["levels"] if v["inst"] == inst)
+    assert level["vol"] == pytest.approx(0.4)
+
+
+def test_ritmica_saves_the_drum_of_each_lane(addon, comp, tmp_path):
+    beat = sub("beat")
+    s = comp.gp2m
+    s.kind = "BEAT"
+    for i, drum in enumerate(("KICK", "SNARE")):
+        while len(s.lane_drums) <= i:
+            s.lane_drums.add()
+        s.lane_drums[i].drum = drum
+    h = beat.lane_height(s)
+    for lane in (0, 1):
+        z = (lane + 0.5) * h
+        add_stroke(comp, 0, [(0.5 * lane, z), (0.5 * lane + 0.1, z)])
+    state = _saved_state(tmp_path / "out.json")
+    assert [st["inst"] for st in state["strokes"]] == ["KICK", "SNARE"]
+    assert {q[1] for st in state["strokes"] for q in st["pts"]} == {60.5}
+
+
 def test_doodle_file_handler_takes_dropped_files(addon):
     handler = sub("web_io").GP2M_FH_doodle
     assert handler.bl_file_extensions == ".doodle"
@@ -5497,6 +5558,9 @@ def test_scrivania_tree_routes_the_layers(comp):
 def test_scrivania_goes_both_ways_with_the_web_desk(addon, tmp_path):
     import json
     data = json.loads(_web_project_json())
+    melodia = next(x for x in data["state"]["layers"] if x["id"] == "la")
+    melodia["levels"] = [{"id": "v1", "inst": "EPIANO"}, {"id": "v2", "inst": "GUITAR"}]
+    melodia["off"] = ["PAD"]  # unplugged: silent, and it must stay so after Blender
     data["state"]["desk"] = {
         "nodes": {"la": {"x": 0, "y": 0}, "m": {"x": 300, "y": 0},
                   "f": {"x": 300, "y": 200}, "s": {"x": 600, "y": 0}},
@@ -5505,8 +5569,12 @@ def test_scrivania_goes_both_ways_with_the_web_desk(addon, tmp_path):
                   {"id": "s", "kind": "speaker"}, {"id": "e", "kind": "export", "what": "audio"},
                   {"id": "o", "kind": "lfo", "rate": 2},
                   {"id": "c", "kind": "frame", "name": "Idee", "w": 500, "h": 260},
-                  {"id": "t", "kind": "text", "text": "# Ritornello\nPiù forte"}],
+                  {"id": "t", "kind": "text", "text": "# Ritornello\nPiù forte"},
+                  {"id": "i1", "kind": "inst", "inst": "EPIANO"},
+                  {"id": "i2", "kind": "inst", "inst": "GUITAR", "auto": True}],
         "links": [{"id": "w1", "from": "la", "out": "o", "to": "m", "vol": 0.7},
+                  {"id": "w6", "from": "i1", "out": "i", "to": "la", "port": "v1"},
+                  {"id": "w7", "from": "i2", "out": "i", "to": "la", "port": "v2"},
                   {"id": "w2", "from": "m", "out": "o", "to": "s"},
                   {"id": "w3", "from": "lb", "out": "o", "to": "f"},
                   {"id": "w4", "from": "f", "out": "o", "to": "e"},
@@ -5535,9 +5603,40 @@ def test_scrivania_goes_both_ways_with_the_web_desk(addon, tmp_path):
         assert node_tree.route_gain(gp, "Melodia") == pytest.approx((0.7, 0.0))
         # The Beat is a new track for this desk: it went into the Mixer and is heard.
         assert not props.layer_silent(gp, "Beat")
+        # The Strumenti are nodes wired into the Traccia: PAD is unplugged, its strokes silent.
+        instruments = sub("instruments")
+        assert by_id["i1"].bl_idname == "DoodleInstNode" and by_id["i1"].instrument == "EPIANO"
+        assert by_id["i2"].auto and not by_id["i1"].auto
+        assert instruments.plugged(gp, "Melodia") == {"EPIANO", "PLUCK"}
+        assert "PAD" in instruments.used(comp, "Melodia")
         out = tmp_path / "out.json"
         assert bpy.ops.gp2m.export_web(filepath=str(out)) == {"FINISHED"}
-        desk = json.loads(out.read_text(encoding="utf-8"))["state"]["desk"]
+        state = json.loads(out.read_text(encoding="utf-8"))["state"]
+        layers = {x["id"]: x for x in state["layers"]}
+        assert layers["la"]["off"] == ["PAD"]
+        assert layers["la"]["levels"] == melodia["levels"]
+        assert layers["lb"]["off"] == []  # a track from before the rule: wired as it sounded
+        assert {v["inst"] for v in layers["lb"]["levels"]} == {
+            st["inst"] for st in state["strokes"] if st["layer"] == "lb"}
+        # The unplugged strokes stay in the project (plugging an instrument brings them back).
+        assert {st["inst"] for st in state["strokes"] if st["layer"] == "la"} == {
+            "EPIANO", "GUITAR", "PAD"}
+        assert {(l["from"], l["port"]) for l in state["desk"]["links"] if l["out"] == "i"
+                and l["to"] == "la"} == {("i1", "v1"), ("i2", "v2")}
+        # Once more through Blender: the sounds of their own keep one Strumento each.
+        assert bpy.ops.gp2m.import_web(filepath=str(out)) == {"FINISHED"}
+        again_comp = bpy.context.view_layer.objects.active
+        again = tmp_path / "again.json"
+        assert bpy.ops.gp2m.export_web(filepath=str(again)) == {"FINISHED"}
+        twice = json.loads(again.read_text(encoding="utf-8"))["state"]
+        sub("engine")._state.pop(again_comp.name, None)
+        assert [x["id"] for x in twice["desk"]["extra"] if x["kind"] == "inst"] == [
+            x["id"] for x in state["desk"]["extra"] if x["kind"] == "inst"]
+        assert sorted(l["id"] for l in twice["desk"]["links"] if l["out"] == "i") == sorted(
+            l["id"] for l in state["desk"]["links"] if l["out"] == "i")
+        assert {x["id"]: x["levels"] for x in twice["layers"] if "levels" in x} == {
+            x["id"]: x["levels"] for x in state["layers"] if "levels" in x}
+        desk = state["desk"]
         extra = {x["id"]: x for x in desk["extra"]}
         assert extra["f"] == {"id": "f", "kind": "fx", "effect": "filter",
                               "set": {"type": "LOWPASS", "cutoff": 0.3, "res": 0.2, "mix": 1.0}}
@@ -5615,6 +5714,21 @@ def test_scrivania_note_nodes_change_what_plays(comp):
     again = {n.kind: n for n in tree.nodes if n.bl_idname == "DoodleNoteNode"}
     assert again["chord"].chord == "maj" and again["transpose"].octs == 1
     assert sorted(n.pitch for n in engine.regenerate(comp, force=True).notes) == [72, 76, 79]
+    # The Timeline shows them before the sound is ready (the preview of the notes)...
+    mixer = sub("mixer")
+    reads = sub("reader").read_composition(comp, bpy.context.scene.frame_start)
+    inputs = engine._layer_inputs(comp, reads, envelopes={})
+    shown, _curves = mixer.preview(inputs, engine.board_spec(s), sub("prefs").get_mapping())
+    assert sorted(n.pitch for n in shown) == [72, 76, 79]
+    # ...and a legato layer goes through them too.
+    sub("props").find_layer_settings(gp, name).mode = "LEGATO"
+    result = engine.regenerate(comp, force=True)
+    assert sorted(n.pitch for n in result.notes) == [72, 76, 79]
+    inputs = engine._layer_inputs(comp, sub("reader").read_composition(
+        comp, bpy.context.scene.frame_start), envelopes={})
+    assert inputs[0].mode == "LEGATO" and inputs[0].note_fx
+    shown, _curves = mixer.preview(inputs, engine.board_spec(s), sub("prefs").get_mapping())
+    assert sorted(n.pitch for n in shown) == [72, 76, 79]
 
 
 def test_scrivania_workflow_note_nodes_round_trip(comp):
@@ -5956,3 +6070,435 @@ def test_scrivania_sabbia_e_trama_in_geometry_nodes(comp):
     assert y["set"]["style"] == "fog"
     assert {(link["from"], link["to"]) for link in desk["links"]} >= {
         (track.web_id, sand.web_id), (track.web_id, weave.web_id)}
+
+
+def test_scrivania_luce_e_materiale_seguono_la_musica(comp):
+    node_tree, engine = sub("node_tree"), sub("engine")
+    s = comp.gp2m
+    s.bpm, s.length = 120.0, 4.0
+    add_stroke(comp, 0, line(comp, 0.0, 1.0, 60))
+    add_stroke(comp, 0, line(comp, 2.0, 3.0, 64))
+    tree = node_tree.ensure_tree(comp)
+    name = sub("board").user_layers(comp.data)[0].name
+    track = next(n for n in tree.nodes if n.bl_idname == "DoodleTrackNode" and n.layer == name)
+    lamp = tree.nodes.new("DoodleDriveNode")
+    lamp.label, lamp.only = "Palco", "C4"
+    glow = tree.nodes.new("DoodleDriveNode")
+    glow.kind, glow.label, glow.source = "material", "Neon", "GATE"
+    assert glow.high == 10.0 and glow.draw_label() == "Neon"
+    assert node_tree.node_type(lamp) == "export"
+    tree.links.new(track.outputs[0], lamp.inputs[0])
+    tree.links.new(track.outputs[0], glow.inputs[0])
+    engine.regenerate(comp, force=True)
+    scene = bpy.context.scene
+    start = engine.composition_start_frame(comp, scene)
+    fps = scene.render.fps / scene.render.fps_base
+    light = lamp.light
+    assert light is not None and light.type == "LIGHT" and light.name == "Luce · Palco"
+    assert set(lamp["gp2m_heard"].split(",")) >= {"C4", "E4"}
+    mat = glow.material
+    assert mat is not None and mat.name == "Materiale · Neon"
+    sign = bpy.data.objects.new("Insegna", bpy.data.meshes.new("Insegna"))
+    sign.data.materials.append(mat)
+    scene.collection.objects.link(sign)
+
+    def at(t):
+        scene.frame_set(int(start + t * fps))
+        deps = bpy.context.evaluated_depsgraph_get()
+        energy = light.evaluated_get(deps).data.energy
+        nodes = mat.evaluated_get(deps).node_tree.nodes
+        bsdf = next(n for n in nodes if n.bl_idname == "ShaderNodeBsdfPrincipled")
+        return energy, bsdf.inputs["Emission Strength"].default_value
+    assert at(0.5) == pytest.approx((1000.0, 10.0), abs=1e-3)
+    assert at(2.5) == pytest.approx((0.0, 10.0), abs=1e-3)  # E4: only the neon, the light wants C4
+    assert at(1.5) == pytest.approx((0.0, 0.0), abs=1e-3)  # silence
+    desk = node_tree.to_desk(tree)
+    x = next(e for e in desk["extra"] if e["kind"] == "light")
+    assert x["set"]["only"] == "C4" and x["set"]["high"] == 1000.0
+    assert any(e["kind"] == "material" for e in desk["extra"])
+
+
+# --- File audio, and every number of Blender that follows the music -------------------------
+
+def _beats(path, fmt="WAV", seconds=4.0, rate=44100):
+    """A kick at every second and a high tone under it from 2 s, as a file."""
+    n = int(seconds * rate)
+    t = np.arange(n) / rate
+    out = np.where(t >= 2.0, 0.05, 0.0) * np.sin(2 * np.pi * 9000 * t)
+    for at in np.arange(0.0, seconds, 1.0) + 0.25:
+        i = int(at * rate)
+        u = np.arange(int(0.2 * rate)) / rate
+        out[i:i + len(u)] += 0.8 * np.sin(2 * np.pi * 60 * u) * np.exp(-u * 20)
+    sub("engine").write_audio(str(path), np.repeat(out[:, None], 2, 1).astype(np.float32), rate, fmt)
+    return str(path)
+
+
+def _drive(tree, source_node, kind, **values):
+    node = tree.nodes.new("DoodleDriveNode")
+    node.kind = kind
+    for key, value in values.items():
+        setattr(node, key, value)
+    tree.links.new(source_node.outputs[0], node.inputs[0])
+    return node
+
+
+def _music_strips(scene):
+    return [s for s in scene.sequence_editor.strips if s.get("gp2m_music_file")]
+
+
+@pytest.fixture
+def cube(comp):
+    obj = bpy.data.objects.new("Cubo", bpy.data.meshes.new("Cubo"))
+    bpy.context.scene.collection.objects.link(obj)
+    yield obj
+    bpy.data.objects.remove(obj)
+
+
+@pytest.mark.parametrize("fmt", ["WAV", "MP3"])
+def test_file_audio_plays_and_drives(comp, cube, tmp_path, fmt):
+    engine = sub("engine")
+    comp.gp2m.length = 2.0
+    path = _beats(tmp_path / f"brano.{fmt.lower()}", fmt)
+    assert bpy.ops.gp2m.import_music("EXEC_DEFAULT", filepath=path) == {"FINISHED"}
+    tree = comp.data.gp2m_tree  # made by the import
+    node = next(n for n in tree.nodes if n.bl_idname == "DoodleMusicFileNode")
+    assert node.outputs[0].links[0].to_node.bl_idname == "DoodleSpeakerNode"
+    size = _drive(tree, node, "object", object=cube, prop="Scale", source="BASS")
+    assert (size.low, size.high) == (0.0, 1.0)
+    size.low = 1.0
+    size.high = 3.0
+    kick = _drive(tree, node, "object", object=cube, prop="Location Z", source="HIT", only="bassi")
+    high = _drive(tree, node, "object", object=cube, prop="Location X", source="HIGH")
+    engine.regenerate(comp, force=True)
+    assert not any(n.get("gp2m_problem") for n in (size, kick, high))
+    assert "bassi" in kick["gp2m_heard"]
+    scene = bpy.context.scene
+    start, fps = engine.composition_start_frame(comp, scene), scene.render.fps / scene.render.fps_base
+
+    def at(t):
+        scene.frame_set(int(round(start + t * fps)))
+        return tuple(cube.scale), cube.location.x, cube.location.z
+    scale, _x, z = at(1.3)
+    assert min(scale) > 2.0 and scale[0] == scale[2] and z > 0.5
+    scale, x, z = at(1.95)
+    assert max(scale) < 1.1 and x < 0.1 and z < 0.05
+    assert at(3.6)[1] > 0.8  # past the end of the composition: the song goes on
+    # its strip
+    strip, = _music_strips(scene)
+    assert strip.sound == node.sound and not strip.mute
+    assert strip.content_start == start
+    node.start, node.volume = 1.0, 0.5
+    engine.regenerate(comp, force=True)
+    strip, = _music_strips(scene)
+    assert strip.content_start == round(start + fps) and strip.volume == pytest.approx(0.5)
+    assert at(2.3)[2] > 0.5 and at(0.3)[2] < 0.05  # the keyframes moved with it
+    strip.content_start += 2 * fps  # by hand in the Sequencer: the node follows
+    engine.regenerate(comp, force=True)
+    assert node.start == pytest.approx(3.0, abs=0.05) and at(3.3)[2] > 0.5
+    tree.links.remove(node.outputs[0].links[0])  # no wire to the Speaker: silent, still drives
+    engine.regenerate(comp, force=True)
+    assert _music_strips(scene)[0].mute and at(3.3)[2] > 0.5
+    tree.nodes.remove(node)
+    engine.regenerate(comp, force=True)
+    assert _music_strips(scene) == []
+
+
+def test_file_audio_in_the_desk_dict(comp, tmp_path):
+    node_tree = sub("node_tree")
+    bpy.ops.gp2m.import_music("EXEC_DEFAULT", filepath=_beats(tmp_path / "a.wav"))
+    tree = comp.data.gp2m_tree
+    node = next(n for n in tree.nodes if n.bl_idname == "DoodleMusicFileNode")
+    node.start = 1.5
+    drive = _drive(tree, node, "modifier", item="Build", source="MID", release=0.5, low=-2.0)
+    tree.links.new(node.outputs[0], next(
+        n for n in tree.nodes if n.bl_idname == "DoodleMixerNode").inputs[-1])
+    desk = node_tree.to_desk(tree)
+    node_tree.from_desk(tree, desk, comp.data)
+    again = node_tree.to_desk(tree)
+    pick = lambda d: sorted((x["id"], x["kind"], str(x.get("set"))) for x in d["extra"])  # noqa: E731
+    assert pick(again) == pick(desk)
+    assert {(a["from"], a["to"]) for a in again["links"]} == \
+        {(a["from"], a["to"]) for a in desk["links"]}
+    back = next(n for n in tree.nodes if n.bl_idname == "DoodleMusicFileNode")
+    assert back.sound is not None and back.start == 1.5 and drive is not None
+
+
+def _amount_group():
+    group = bpy.data.node_groups.new("Onda", "GeometryNodeTree")
+    group.interface.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
+    amount = group.interface.new_socket("Quanto", in_out="INPUT", socket_type="NodeSocketFloat")
+    amount.default_value = 0.4
+    group.interface.new_socket("Quanti", in_out="INPUT", socket_type="NodeSocketInt")
+    group.interface.new_socket("Verso", in_out="INPUT", socket_type="NodeSocketVector")
+    group.interface.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+    a, b = group.nodes.new("NodeGroupInput"), group.nodes.new("NodeGroupOutput")
+    group.links.new(a.outputs[0], b.inputs[0])
+    return group
+
+
+def test_drawn_track_drives_every_part_of_blender(comp, cube):
+    """Geometry Nodes, a modifier, a Grease Pencil effect, the compositor, a light, a material."""
+    node_tree, engine, targets = sub("node_tree"), sub("engine"), sub("drive_targets")
+    s = comp.gp2m
+    s.bpm, s.length = 120.0, 4.0
+    add_stroke(comp, 0, line(comp, 0.0, 1.0, 60))
+    tree = node_tree.ensure_tree(comp)
+    name = sub("board").user_layers(comp.data)[0].name
+    track = next(n for n in tree.nodes if n.bl_idname == "DoodleTrackNode" and n.layer == name)
+    scene = bpy.context.scene
+
+    mod = cube.modifiers.new("Onda", "NODES")
+    mod.node_group = _amount_group()
+    cube.modifiers.new("Array", "ARRAY")
+    gp = bpy.data.objects.new("Disegno", bpy.data.grease_pencils.new("Disegno"))
+    scene.collection.objects.link(gp)
+    blur = gp.shader_effects.new("Sfoca", "FX_BLUR")
+    comp_group = bpy.data.node_groups.new("Bagliore", "CompositorNodeTree")
+    comp_group.interface.new_socket("Image", in_out="INPUT", socket_type="NodeSocketColor")
+    comp_group.interface.new_socket("Forza", in_out="INPUT", socket_type="NodeSocketFloat")
+    comp_group.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+    glare = comp_group.nodes.new("CompositorNodeGlare")
+    effect = None
+    if hasattr(scene, "compositor_effects"):
+        effect = scene.compositor_effects.new("Bagliore")
+        effect.node_group = comp_group
+    else:  # Blender 5.2: one group, with no inputs of its own
+        scene.compositing_node_group = comp_group
+    lamp = bpy.data.objects.new("Faro", bpy.data.lights.new("Faro", "POINT"))
+    scene.collection.objects.link(lamp)
+    mat = bpy.data.materials.new("Pelle")
+    if mat.node_tree is None:
+        mat.use_nodes = True
+    bsdf = next(n for n in mat.node_tree.nodes if n.bl_idname == "ShaderNodeBsdfPrincipled")
+    bpy.context.view_layer.update()
+
+    geo = _drive(tree, track, "geonodes", object=cube)
+    assert geo.item == "Onda"  # the only one: chosen by itself
+    scene_choices = targets.choices(geo, scene)
+    assert {"Quanto", "Quanti", "Verso", "Verso X"} <= set(scene_choices)
+    geo.prop = "Quanto"
+    assert (geo.low, geo.high) == pytest.approx((0.0, 0.4))
+    count = _drive(tree, track, "geonodes", object=cube, prop="Quanti", high=5.0)
+    array = _drive(tree, track, "modifier", object=cube, item="Array", prop="Count", low=1, high=4)
+    show = _drive(tree, track, "modifier", object=cube, item="Array", prop="Realtime")
+    fx = _drive(tree, track, "gpfx", object=gp, item="Sfoca", prop="Size X", high=80.0)
+    listed = targets.items(_drive(tree, track, "compositor"), scene)
+    assert "Bagliore › Glare" in listed and ("Bagliore" in listed) == (effect is not None)
+    out = _drive(tree, track, "compositor", item="Bagliore", prop="Forza", high=0.7)
+    inner = _drive(tree, track, "compositor", item="Bagliore › Glare", prop="Strength", high=0.9)
+    radius = _drive(tree, track, "light", light=lamp, prop="Color G")
+    rough = _drive(tree, track, "material", material=mat, item=bsdf.name, prop="Roughness", high=0.8)
+    engine.regenerate(comp, force=True)
+    nodes = (geo, count, array, show, fx, out, inner, radius, rough)
+    assert [n.get("gp2m_problem") for n in nodes if n != out or effect] \
+        == [None] * (len(nodes) - (effect is None))
+    start, fps = engine.composition_start_frame(comp, scene), scene.render.fps / scene.render.fps_base
+
+    def at(t):
+        scene.frame_set(int(start + t * fps))
+        forza = 0.7 * (t < 1.0) if effect is None else next(
+            getattr(effect.properties.inputs, i.identifier).value
+            for i in comp_group.interface.items_tree if i.name == "Forza")
+        return [sub("visuals").get_input(mod, "Quanto"), sub("visuals").get_input(mod, "Quanti"),
+                cube.modifiers["Array"].count, cube.modifiers["Array"].show_viewport,
+                blur.size[0], forza, glare.inputs["Strength"].default_value,
+                lamp.data.color[1], bsdf.inputs["Roughness"].default_value]
+    assert at(0.5) == pytest.approx([0.4, 5, 4, True, 80, 0.7, 0.9, 1.0, 0.8])
+    assert at(2.5) == pytest.approx([0.0, 0, 1, False, 0, 0.0, 0.0, 0.0, 0.0])
+
+    # Another number: the first one gets its value back.
+    radius.prop = "Color B"
+    engine.regenerate(comp, force=True)
+    scene.frame_set(int(start + 2.5 * fps))
+    assert tuple(lamp.data.color) == pytest.approx((1.0, 1.0, 0.0))
+    # A second render of the same music writes nothing.
+    write = []
+    action = lamp.data.animation_data.action
+    handler = lambda _s, d: write.extend(u.id.name for u in d.updates  # noqa: E731
+                                         if isinstance(u.id, bpy.types.Action))
+    bpy.context.view_layer.update()
+    bpy.app.handlers.depsgraph_update_post.append(handler)
+    try:
+        engine.regenerate(comp, force=True)
+        bpy.context.view_layer.update()
+    finally:
+        bpy.app.handlers.depsgraph_update_post.remove(handler)
+    assert action.name not in write
+
+
+def test_drive_never_writes_over_another_animation(comp, cube):
+    node_tree, engine = sub("node_tree"), sub("engine")
+    add_stroke(comp, 0, line(comp, 0.0, 1.0, 60))
+    tree = node_tree.ensure_tree(comp)
+    track = next(n for n in tree.nodes if n.bl_idname == "DoodleTrackNode")
+    for n in tree.nodes:
+        if n.bl_idname == "DoodleTrackNode" and n.layer == sub("board").user_layers(comp.data)[0].name:
+            track = n
+    cube.location.x = 7.0
+    cube.keyframe_insert("location", index=0, frame=1)
+    mine = _drive(tree, track, "object", object=cube, prop="Location X")
+    for _ in range(2):  # not at the second render either
+        engine.regenerate(comp, force=True)
+        assert "animazione" in mine["gp2m_problem"]
+        curves = sub("drive")._bag(cube.animation_data)
+        assert [len(c.keyframe_points) for c in curves] == [1] and cube.location.x == 7.0
+    cube.driver_add("location", 1)
+    mine.prop = "Location Y"
+    engine.regenerate(comp, force=True)
+    assert "driver" in mine["gp2m_problem"]
+    mine.prop = "Location Z"
+    engine.regenerate(comp, force=True)
+    assert mine.get("gp2m_problem") is None
+    # A copy of the node does not take what the first one moves.
+    copy = tree.nodes.new("DoodleDriveNode")
+    copy.kind = "object"
+    copy.object, copy.prop = cube, "Location Z"
+    for key in ("gp2m_owner", "gp2m_driven", "gp2m_heard", "gp2m_drive_version"):
+        copy[key] = mine[key]  # as Shift+D leaves them, before copy()
+    copy.copy(mine)
+    assert "gp2m_driven" not in copy.keys() and "gp2m_driven" in mine.keys()
+    tree.links.new(track.outputs[0], copy.inputs[0])
+    engine.regenerate(comp, force=True)
+    assert "animazione" in copy["gp2m_problem"] and mine.get("gp2m_problem") is None
+
+
+def test_right_click_makes_a_node(comp, cube):
+    node_tree, engine, pilot = sub("node_tree"), sub("engine"), sub("pilot")
+    add_stroke(comp, 0, line(comp, 0.0, 1.0, 60))
+    tree = node_tree.ensure_tree(comp)
+    track = next(n for n in tree.nodes if n.bl_idname == "DoodleTrackNode"
+                 and n.layer == sub("board").user_layers(comp.data)[0].name)
+    mat = bpy.data.materials.new("Vetro")
+    if mat.node_tree is None:
+        mat.use_nodes = True
+    sock = next(n for n in mat.node_tree.nodes
+                if n.bl_idname == "ShaderNodeBsdfPrincipled").inputs["Metallic"]
+    cube["forza"] = 2.0
+    a = pilot.property_node(tree, mat.node_tree, sock.path_from_id("default_value"), -1, 0.0)
+    b = pilot.property_node(tree, cube, '["forza"]', -1, 2.0)
+    c = pilot.property_node(tree, cube, "rotation_euler", 2, 0.0)
+    for node in (a, b, c):
+        tree.links.new(track.outputs[0], node.inputs[0])
+    engine.regenerate(comp, force=True)
+    assert [n.get("gp2m_problem") for n in (a, b, c)] == [None] * 3
+    scene = bpy.context.scene
+    start = engine.composition_start_frame(comp, scene)
+    scene.frame_set(int(start + 0.5 * scene.render.fps))
+    assert (sock.default_value, cube["forza"], cube.rotation_euler.z) == pytest.approx((1, 2, 1))
+    assert cube.rotation_euler.x == 0.0
+
+
+def test_scrivania_strumenti_fanno_suonare_le_tracce(comp):
+    node_tree, board, ops, instruments = (sub("node_tree"), sub("board"), sub("operators"),
+                                          sub("instruments"))
+    name = board.user_layers(comp.data)[0].name
+    first = board.layer_instruments(comp, name)[0][1]
+    first_ident = first.gp2m_instrument
+    other = board.instrument_materials(["BELL" if first_ident != "BELL" else "PLUCK"])[0]
+    other.gp2m_layer = name
+    slot = ops.append_instrument(comp, other)
+    add_stroke(comp, 0, line(comp, 0.0, 1.0, 60))
+    add_stroke(comp, 0, line(comp, 1.0, 2.0, 64), material_index=slot)
+    settings = sub("props").find_layer_settings(comp.data, name)
+    assert settings.web_plugs == ""
+    # An old layer: opening the Scrivania wires a Strumento for every instrument it uses.
+    tree = node_tree.ensure_tree(comp)
+    track = instruments.track_node(tree, name)
+    wired = {n.instrument for n, _l in instruments.wired(track)}
+    assert wired == {first_ident, other.gp2m_instrument}
+    assert all(n.auto for n, _l in instruments.wired(track))
+    assert instruments.plugs_of(settings)["off"] == []
+    assert node_tree.node_type(next(n for n, _l in instruments.wired(track))) == "inst"
+    assert instruments.plugged(comp.data, name) == wired
+    reads = sub("reader").read_composition(comp, bpy.context.scene.frame_current)
+    layer = sub("engine")._layer_inputs(comp, reads, bpy.context.scene)[0]
+    assert len(layer.strokes) == 2
+    # Unplugged: its strokes are silent, the instrument goes into off.
+    bell = next((n, l) for n, l in instruments.wired(track)
+                if n.instrument == other.gp2m_instrument)
+    tree.links.remove(bell[1])
+    instruments.sync(comp)
+    assert instruments.plugs_of(settings)["off"] == [instruments.web_name(other.gp2m_instrument)]
+    layer = sub("engine")._layer_inputs(comp, reads, bpy.context.scene)[0]
+    assert [s.instrument for s in layer.strokes] == [first_ident]
+    # The unplugged node is not wired in again by the render's sync.
+    instruments.sync(comp)
+    assert other.gp2m_instrument not in {n.instrument for n, _l in instruments.wired(track)}
+    # A new instrument plugged in takes over the strokes of the unplugged one.
+    marimba = tree.nodes.new("DoodleInstNode")
+    marimba.instrument = "MARIMBA"
+    tree.links.new(marimba.outputs[0], track.inputs["Strumenti"])
+    instruments.sync(comp)
+    assert instruments.plugs_of(settings)["off"] == []
+
+    def heard():
+        reads = sub("reader").read_composition(comp, bpy.context.scene.frame_current)
+        return sorted(s.instrument for s in
+                      sub("engine")._layer_inputs(comp, reads, bpy.context.scene)[0].strokes)
+    assert heard() == sorted([first_ident, "MARIMBA"])
+    assert [i for i in instruments.used(comp, name)] == sorted(
+        [first_ident, "MARIMBA"], key=[m.gp2m_instrument for m in comp.data.materials].index)
+    # Another instrument in the node: its strokes come along, nothing goes off.
+    marimba.instrument = "BELL"
+    assert not marimba.auto
+    instruments.sync(comp)
+    assert heard() == sorted([first_ident, "BELL"])
+    assert instruments.plugs_of(settings)["off"] == []
+    # No Strumento at all: the track is silent.
+    for link in list(track.inputs["Strumenti"].links):
+        tree.links.remove(link)
+    instruments.sync(comp)
+    layer = sub("engine")._layer_inputs(comp, sub("reader").read_composition(
+        comp, bpy.context.scene.frame_current), bpy.context.scene)[0]
+    assert layer.strokes == []
+    # The desk keeps the Strumenti and their wires (with the level ids).
+    tree.links.new(marimba.outputs[0], track.inputs["Strumenti"])
+    instruments.sync(comp)
+    desk = node_tree.to_desk(tree)
+    inst = [x for x in desk["extra"] if x["kind"] == "inst"]
+    assert {x["inst"] for x in inst} >= {"BELL"}
+    wires = [w for w in desk["links"] if w["out"] == "i"]
+    assert len(wires) == 1 and wires[0]["to"] == track.web_id and wires[0]["port"]
+    levels = instruments.levels(tree, name)
+    assert levels == [{"id": wires[0]["port"], "inst": "BELL"}]
+    node_tree.from_desk(tree, desk, comp.data)
+    again = node_tree.to_desk(tree)
+    assert [w for w in again["links"] if w["out"] == "i"] == wires
+    assert instruments.levels(tree, name) == levels
+
+
+def test_scrivania_strumento_nuovo_disegnando(comp):
+    node_tree, board, ops, instruments = (sub("node_tree"), sub("board"), sub("operators"),
+                                          sub("instruments"))
+    name = board.user_layers(comp.data)[0].name
+    add_stroke(comp, 0, line(comp, 0.0, 1.0, 60))
+    tree = node_tree.ensure_tree(comp)
+    track = instruments.track_node(tree, name)
+    assert len(instruments.wired(track)) == 1
+    other = board.instrument_materials(["PAD"])[0]
+    other.gp2m_layer = name
+    slot = ops.append_instrument(comp, other)
+    add_stroke(comp, 0, line(comp, 1.0, 2.0, 64), material_index=slot)
+    sub("engine").plan_composition(comp, bpy.context.scene)  # the render wires it in
+    assert "PAD" in {n.instrument for n, _l in instruments.wired(track)}
+
+
+def test_scrivania_di_prima_prende_gli_strumenti(comp):
+    node_tree, instruments, props = sub("node_tree"), sub("instruments"), sub("props")
+    name = sub("board").user_layers(comp.data)[0].name
+    add_stroke(comp, 0, line(comp, 0.0, 1.0, 60))
+    tree = node_tree.ensure_tree(comp)
+    track = instruments.track_node(tree, name)
+    # As an earlier version left it: no Strumenti socket, a web Strumento kept as data.
+    for node, _l in instruments.wired(track):
+        tree.nodes.remove(node)
+    track.inputs.remove(track.inputs["Strumenti"])
+    props.find_layer_settings(comp.data, name).web_plugs = ""
+    web = tree.nodes.new("DoodleWebNode")
+    web.kind, web.web_id, web.data_json = "inst", "i9", '{"inst": "MARIMBA"}'
+    assert node_tree.ensure_tree(comp) == tree
+    track = instruments.track_node(tree, name)
+    assert track.inputs.get("Strumenti") is not None
+    assert {n.instrument for n, _l in instruments.wired(track)} == {"SINE"}
+    marimba = next(n for n in tree.nodes if getattr(n, "web_id", "") == "i9")
+    assert marimba.bl_idname == "DoodleInstNode" and marimba.instrument == "MARIMBA"
