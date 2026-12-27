@@ -30,9 +30,11 @@ TRACK, MIXER, SPEAKER, EXPORT, WEB = ("DoodleTrackNode", "DoodleMixerNode", "Doo
                                        "DoodleExportNode", "DoodleWebNode")
 FX, MIX, NOTE, VAL = "DoodleFxNode", "DoodleMixNode", "DoodleNoteNode", "DoodleValueNode"
 PILOT = "DoodlePilotNode"
+VIS = "DoodleVisualNode"
+VIS_KINDS = ("sand", "weave")  # Sabbia and Trama: drawn in Geometry Nodes (visuals.py)
 KIND_OF = {MIXER: "mixer", SPEAKER: "speaker", EXPORT: "export", FX: "fx", MIX: "mix",
            PILOT: "pilot"}
-OURS = (TRACK, MIXER, SPEAKER, EXPORT, WEB, FX, MIX, NOTE, VAL, PILOT)
+OURS = (TRACK, MIXER, SPEAKER, EXPORT, WEB, FX, MIX, NOTE, VAL, PILOT, VIS)
 VALUE_NAMES = {"lfo": "Oscillatore", "num": "Numero", "steps": "Passi", "rand": "Casuale",
                "inv": "Inverti", "shift": "Trasla", "env": "Inviluppo"}
 # The numbers of each value node a grey wire can move (deskValueControls of the web app),
@@ -258,8 +260,9 @@ def to_desk(tree):
             continue
         x = _data(node)
         x["id"] = node.web_id
-        x["kind"] = node.kind if node.bl_idname in (WEB, NOTE, VAL) else KIND_OF[node.bl_idname]
-        if node.bl_idname in (NOTE, VAL):
+        x["kind"] = node.kind if node.bl_idname in (WEB, NOTE, VAL, VIS) \
+            else KIND_OF[node.bl_idname]
+        if node.bl_idname in (NOTE, VAL, VIS):
             x["set"] = {**(x.get("set") if isinstance(x.get("set"), dict) else {}),
                         **node.web_set()}
         if node.bl_idname == FX:
@@ -341,7 +344,7 @@ def from_desk(tree, desk, gp_data):
             frames[x["id"]] = _frame_from(tree, x)
             continue
         idname = NOTE if x["kind"] in NOTE_NAMES else VAL if x["kind"] in VALUE_NAMES \
-            else NODE_OF.get(x["kind"], WEB)
+            else VIS if x["kind"] in VIS_KINDS else NODE_OF.get(x["kind"], WEB)
         if idname == FX and x.get("effect") not in FX_PARAMS:
             idname = WEB  # an effect this add-on does not know: kept as it is
         node = tree.nodes.new(idname)
@@ -351,7 +354,7 @@ def from_desk(tree, desk, gp_data):
             node.setup()
         elif idname == FX:
             _fx_load(node, x["effect"], x.get("set"))
-        elif idname in (NOTE, VAL):
+        elif idname in (NOTE, VAL, VIS):
             node.kind = x["kind"]
             node.load_set(x.get("set"))
         elif idname == PILOT:
@@ -940,6 +943,8 @@ def node_type(node):
         return "export"
     if idname == VAL:
         return "value"
+    if idname == VIS:
+        return "visual"
     if idname == WEB:
         kind = node.kind
         if kind in desk_graph.VALUES:
@@ -994,7 +999,7 @@ def _title(node):
         return node.label
     if node.bl_idname == TRACK:
         return node.layer or "Traccia"
-    if node.bl_idname == WEB:
+    if node.bl_idname in (WEB, VIS):
         return WEB_NAMES.get(node.kind, node.kind)
     if node.bl_idname == NOTE:
         return NOTE_NAMES.get(node.kind, "Note")
@@ -1492,6 +1497,14 @@ class DoodlePilotNode(DoodleNode, bpy.types.Node):
     use_bande: BoolProperty(name="Bande", default=False, update=_changed,
                             description="Le bande dello spettro, dai bassi agli acuti")
     bands: bpy.props.IntProperty(name="Bande", default=8, min=3, max=16, update=_changed)
+    use_singles: BoolProperty(name="Note e ritmo singoli", default=False, update=_changed,
+                              description="Un'uscita per ogni nota (nota_C4…) e per ogni "
+                              "strumento del ritmo (ritmo_kick…): per accendere una luce o "
+                              "un'emissione quando suona proprio quella")
+    singles_mode: EnumProperty(name="Uscite singole", update=_changed, items=[
+        ("GATE", "Acceso / spento", "1 mentre suona, 0 quando tace"),
+        ("VELOCITY", "Forza", "La forza della nota mentre suona"),
+        ("HIT", "Colpo", "1 quando parte, poi scende a 0 in Coda battiti")])
     tail: FloatProperty(name="Coda", default=0.5, min=0.05, max=8.0, update=_changed,
                         description="In quanti battiti un Colpo torna a 0")
     target: PointerProperty(type=bpy.types.Object, name="Empty",
@@ -1513,14 +1526,20 @@ class DoodlePilotNode(DoodleNode, bpy.types.Node):
         sub = row.row(align=True)
         sub.active = self.use_bande
         sub.prop(self, "bands", text="")
-        if self.use_colpo:
+        row = layout.row(align=True)
+        row.prop(self, "use_singles", toggle=True)
+        sub = row.row(align=True)
+        sub.active = self.use_singles
+        sub.prop(self, "singles_mode", text="")
+        if self.use_colpo or (self.use_singles and self.singles_mode == "HIT"):
             layout.prop(self, "tail")
         layout.prop(self, "target", text="", icon="EMPTY_AXIS")
 
     def web_set(self):
         return {"volume": self.use_volume, "colpo": self.use_colpo, "nota": self.use_nota,
                 "forza": self.use_forza, "bande": self.use_bande, "bands": self.bands,
-                "tail": round(self.tail, 4)}
+                "tail": round(self.tail, 4), "singles": self.use_singles,
+                "singles_mode": self.singles_mode}
 
     def load_set(self, values):
         values = values if isinstance(values, dict) else {}
@@ -1531,6 +1550,118 @@ class DoodlePilotNode(DoodleNode, bpy.types.Node):
             self.bands = int(min(max(values["bands"], 3), 16))
         if isinstance(values.get("tail"), (int, float)):
             self.tail = float(min(max(values["tail"], 0.05), 8.0))
+        if isinstance(values.get("singles"), bool):
+            self.use_singles = values["singles"]
+        if values.get("singles_mode") in ("GATE", "VELOCITY", "HIT"):
+            self.singles_mode = values["singles_mode"]
+
+
+
+def _vis_changed(self, _context):
+    """A setting of Sabbia or Trama: on its object at once, without a new render."""
+    from . import visuals
+    try:
+        visuals.apply_settings(self)
+    except Exception:  # noqa: BLE001 - the picture must never stop the editing
+        import traceback
+        traceback.print_exc()
+
+
+def _vis_kind(self, _context):
+    if self.name.split(".")[0] in ("Sabbia", "Trama"):  # the name Blender gave it: its own
+        self.name = WEB_NAMES.get(self.kind, "Sabbia")
+
+
+class DoodleVisualNode(DoodleNode, bpy.types.Node):
+    """La musica che arriva qui diventa un'immagine nella scena, in Geometry Nodes: Sabbia
+    (la piastra di Chladni) o Trama (nebbia, nastro, tessuto)"""
+
+    bl_idname = VIS
+    bl_label = "Sabbia"
+    bl_icon = "GEOMETRY_NODES"
+    bl_width_default = 220
+
+    kind: StringProperty(options={"HIDDEN"}, default="sand", update=_vis_kind)
+    shake: FloatProperty(name="Agitazione", default=0.5, min=0.0, max=1.0, update=_vis_changed,
+                         description="Quanto saltano i granelli quando la piastra vibra")
+    zoom: FloatProperty(name="Zoom", default=1.0, min=1.0, max=4.0, update=_vis_changed,
+                        description="Guarda più da vicino il centro della piastra")
+    grains: FloatProperty(name="Granelli", default=1.0, min=0.25, max=2.0, update=_vis_changed,
+                          description="Quanta sabbia (1 = 12000 granelli)")
+    glow: FloatProperty(name="Luce", default=0.5, min=0.0, max=1.0, update=_vis_changed,
+                        description="Quanto brilla la sabbia")
+    sand_bg: EnumProperty(name="Sfondo", update=_vis_changed, items=[
+        ("black", "Nero", ""), ("night", "Notte", ""), ("white", "Bianco", ""),
+        ("paper", "Carta", ""), ("sand", "Sabbia", "")])
+    style: EnumProperty(name="Stile", update=_vis_changed, items=[
+        ("fog", "Nebbia", "Nuvole di colore, una per registro, e la linea del volume"),
+        ("ribbon", "Nastro", "Un nastro che gira con la musica, nei colori dei registri"),
+        ("weave", "Tessuto", "Un intreccio: una striscia per passo del loop, una trama per "
+                             "registro")])
+    weave_bg: EnumProperty(name="Sfondo", update=_vis_changed, items=[
+        ("paper", "Carta", ""), ("black", "Nero", "")])
+    grain: FloatProperty(name="Grana", default=0.6, min=0.0, max=1.0, update=_vis_changed,
+                         description="Il rumore della stampa sopra l'immagine")
+    size: FloatProperty(name="Dimensione", default=2.0, min=0.05, max=1000.0, unit="LENGTH",
+                        update=_vis_changed, description="Quanto è grande nella scena")
+    target: PointerProperty(type=bpy.types.Object, name="Oggetto",
+                            description="L'oggetto che la mostra (si crea da solo al primo "
+                            "render)")
+
+    def setup(self):
+        self.inputs.new(AUDIO, "Audio", use_multi_input=True)
+
+    def draw_buttons(self, _context, layout):
+        col = layout.column(align=True)
+        if self.kind == "sand":
+            col.prop(self, "shake", slider=True)
+            col.prop(self, "zoom")
+            col.prop(self, "grains")
+            col.prop(self, "glow", slider=True)
+            layout.prop(self, "sand_bg")
+        else:
+            layout.prop(self, "style", text="")
+            row = layout.row(align=True)
+            row.prop(self, "weave_bg", expand=True)
+            layout.prop(self, "grain", slider=True)
+        layout.prop(self, "size")
+        layout.prop(self, "target", text="", icon="OBJECT_DATA")
+
+    def sand_colours(self, count):
+        """``#rrggbb`` of every sand: ``set.col_a``, ``col_b``... of the web app, else its own."""
+        from .visuals import SAND_COLORS, colour_of
+        try:
+            values = json.loads(self.data_json or "{}").get("set") or {}
+        except ValueError:
+            values = {}
+        values = values if isinstance(values, dict) else {}
+        return [colour_of(values.get("col_" + "abcdefgh"[i % 8]), SAND_COLORS[i % len(SAND_COLORS)])
+                for i in range(max(count, 1))]
+
+    def web_set(self):
+        if self.kind == "sand":
+            return {"shake": round(self.shake, 4), "zoom": round(self.zoom, 4),
+                    "grains": round(self.grains, 4), "glow": round(self.glow, 4),
+                    "bg": self.sand_bg, "blender_size": round(self.size, 4)}
+        return {"style": self.style, "bg": self.weave_bg, "grain": round(self.grain, 4),
+                "blender_size": round(self.size, 4)}
+
+    def load_set(self, values):
+        values = values if isinstance(values, dict) else {}
+        num = lambda k, lo, hi: float(min(max(values[k], lo), hi)) \
+            if isinstance(values.get(k), (int, float)) and not isinstance(values.get(k), bool) else None
+        for key, lo, hi in (("shake", 0, 1), ("zoom", 1, 4), ("grains", 0.25, 2), ("glow", 0, 1),
+                            ("grain", 0, 1), ("blender_size", 0.05, 1000)):
+            v = num(key, lo, hi)
+            if v is not None:
+                setattr(self, "size" if key == "blender_size" else key, v)
+        if self.kind == "sand" and values.get("bg") in ("black", "night", "white", "paper", "sand"):
+            self.sand_bg = values["bg"]
+        if self.kind == "weave":
+            if values.get("bg") in ("paper", "black"):
+                self.weave_bg = values["bg"]
+            if values.get("style") in ("fog", "ribbon", "weave"):
+                self.style = values["style"]
 
 
 # --- Operators and menus ---------------------------------------------------------------
@@ -1608,6 +1739,11 @@ def _add_menu(self, context):
         op = layout.operator("node.add_node", text=label, icon=icon)
         op.type = idname
         op.use_transform = True
+    for kind, label, icon in (("sand", "Sabbia", "PARTICLES"), ("weave", "Trama", "TEXTURE")):
+        op = layout.operator("node.add_node", text=label, icon=icon)
+        op.type, op.use_transform = VIS, True
+        item = op.settings.add()
+        item.name, item.value = "kind", repr(kind)
     layout.separator()
     op = layout.operator("node.add_node", text="Cornice", icon="NODE")
     op.type, op.use_transform = "NodeFrame", True
@@ -1615,7 +1751,7 @@ def _add_menu(self, context):
 
 classes = (GP2M_DeskFx, DoodleMusicTree, DoodleSocketAudio, DoodleSocketValue, DoodleTrackNode,
            DoodleMixerNode, DoodleSpeakerNode, DoodleExportNode, DoodleWebNode, DoodleFxNode,
-           DoodleMixNode, DoodleNoteNode, DoodleValueNode, DoodlePilotNode,
+           DoodleMixNode, DoodleNoteNode, DoodleValueNode, DoodlePilotNode, DoodleVisualNode,
            GP2M_OT_desk_open, GP2M_OT_desk_reset)
 
 

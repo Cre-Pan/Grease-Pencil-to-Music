@@ -3168,3 +3168,70 @@ def test_pilot_data_channels():
     loud = int(np.argmax(bands[10]))
     lo, hi = pilot_data.band_edges(6, sr)[loud:loud + 2]
     assert lo <= 220 <= hi  # the 220 Hz tone is in its own band
+
+
+def test_pilot_data_single_outputs_per_note_and_drum():
+    from types import SimpleNamespace
+    from grease_pencil_to_music import pilot_data
+    notes = [SimpleNamespace(start=0.0, end=0.5, pitch=60, velocity=127, instrument="PIANO"),
+             SimpleNamespace(start=1.0, end=1.04, pitch=36, velocity=64, instrument="KICK"),
+             SimpleNamespace(start=0.5, end=1.0, pitch=64, velocity=64, instrument="PIANO")]
+
+    def is_drum(instrument):
+        return instrument == "KICK"
+    out = pilot_data.singles(notes, 10, 20, is_drum)
+    assert list(out) == ["ritmo_kick", "nota_C4", "nota_E4"]  # drums first, then low to high
+    assert out["nota_C4"][:5].tolist() == [1.0] * 5 and out["nota_C4"][5] == 0.0
+    assert out["ritmo_kick"][10] == 1.0 and out["ritmo_kick"].sum() == 1.0  # a short hit: one frame
+    vel = pilot_data.singles(notes, 10, 20, is_drum, "VELOCITY")
+    assert vel["nota_E4"][6] == pytest.approx(64 / 127)
+    hit = pilot_data.singles(notes, 10, 20, is_drum, "HIT", tail=0.3)
+    assert hit["nota_C4"][0] == pytest.approx(1.0) and hit["nota_C4"][4] < 0.05
+    assert pilot_data.note_name(61) == "C#4"
+
+
+from grease_pencil_to_music import vis_data  # noqa: E402
+
+
+def test_vis_data_sabbia_rings_in_the_mode_of_each_note():
+    # SAND_MODES of the web app: pairs (n, m), n < m, by n² + m², 73 of them (MIDI 28..100)
+    assert vis_data.MODES[:4] == [(1, 2), (1, 3), (2, 3), (1, 4)]
+    assert len(vis_data.MODES) == 73 and vis_data.mode_of(10) == 0 and vis_data.mode_of(127) == 72
+    note = lambda s, e, p, v=100, inst="piano": type("N", (), dict(  # noqa: E731
+        start=s, end=e, pitch=p, velocity=v, instrument=inst))()
+    fps, count = 24, 96
+    notes = [note(0.0, 2.0, 60), note(2.0, 4.0, 72), note(1.0, 3.0, 36, 127, "kick")]
+    rows = vis_data.sand_frames(notes, np.full(count, 0.8), fps, count,
+                                is_drum=lambda inst: inst == "kick")
+    n, m = vis_data.MODES[60 - vis_data.SAND_LO]
+    assert rows["p1"][30] == pytest.approx(n * np.pi) and rows["q1"][30] == pytest.approx(m * np.pi)
+    assert rows["w1"][30] == pytest.approx(1.0, abs=0.01) and rows["w2"][30] == 0.0  # the kick only shakes
+    assert rows["k1"][30] == vis_data.mix_of(60 - vis_data.SAND_LO)
+    n2, m2 = vis_data.MODES[72 - vis_data.SAND_LO]
+    assert rows["p1"][90] == pytest.approx(n2 * np.pi)  # E5 leads after its start...
+    assert rows["w1"][49] > rows["w2"][49] > 0  # ...C4 dies away while it rings up
+    assert 0.5 < rows["energia"][40] <= 0.8
+    # the sand rests where the plate stands still
+    row = {k: v[30] for k, v in rows.items()}
+    assert abs(vis_data.sand_field(row, 0.37, 0.61)) <= sum(row[f"w{i}"] for i in (1, 2, 3)) * 2
+
+
+def test_vis_data_trama_bands_ribbon_and_weave():
+    sr, fps = 22050, 24
+    t = np.arange(sr * 2) / sr
+    audio = np.zeros((len(t), 2), np.float32)
+    audio[:sr, 0] = audio[:sr, 1] = 0.5 * np.sin(2 * np.pi * 110 * t[:sr])  # bassi, then silence
+    rows = vis_data.weave_frames(audio, sr, fps, 48)
+    assert rows["basso"][20] > 0.6 and rows["alto"][20] < 0.3 and rows["guida"][20] == 0
+    assert rows["suona"][20] == 1 and rows["suona"][40] == 0
+    assert rows["basso"][47] < rows["basso"][23]  # it dies away in the silence
+    path = vis_data.ribbon_path(rows)
+    assert len(path) == rows["nastro"][-1] == int(rows["suona"].sum())
+    assert np.all((path[:, 0] >= 0.1) & (path[:, 0] <= 0.9) & (path[:, 1] >= 0.12) & (path[:, 1] <= 0.88))
+    # the weave: a strip shows the last time the playhead was in its step
+    loop = 64  # 32 steps of 2 frames
+    assert vis_data.weave_cell_frame(10, 5, loop) == 10  # step 5 is now
+    assert vis_data.weave_cell_frame(10, 2, loop) == 5  # its last frame in this turn
+    assert vis_data.weave_cell_frame(10, 9, loop) == -1  # not painted yet
+    assert vis_data.weave_cell_frame(64 + 10, 9, loop) == 19  # painted in the turn before
+    assert vis_data.weave_cell_frame(-1, 0, loop) == -1
