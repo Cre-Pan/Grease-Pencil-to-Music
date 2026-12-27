@@ -258,6 +258,7 @@ class Layer:
     fx: dict = field(default_factory=dict)  # effects of the layer: the add-on's settings (read_fx)
     voice: dict = field(default_factory=dict)  # the Voce: the add-on's voice_* settings (read_voice)
     repeat: dict = field(default_factory=dict)  # "Ripeti nota": note_repeat* settings (read_repeat)
+    ident: str = ""  # the id of the track in the web app (layer or beat), kept by a round trip
 
 
 @dataclass
@@ -285,6 +286,7 @@ class Project:
     # Key changes: [(bar from 1, add-on scale, root 0-11)], heard when use_key_changes is on
     key_changes: list = field(default_factory=list)
     use_key_changes: bool = False
+    desk: dict = None  # the web app's desk (state.desk): nodes and wires, see desk_graph
 
 
 def _levels(raw):
@@ -497,6 +499,7 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
                                   + (state.get("mods") if isinstance(state.get("mods"), list)
                                      else []), board.low_note, board.octaves),
         )
+        layer.ident = str(_ident(raw.get("id")) or "")
         project.layers.append(layer)
         by_id[_ident(raw.get("id"))] = layer
         levels[_ident(raw.get("id"))] = _levels(raw)
@@ -526,7 +529,10 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
         label = beat_layer_name if len(beats) == 1 else own or f"{beat_layer_name} {i + 1}"
         layer = _beat_layer(b, board, available, label)
         if layer is not None:
+            layer.ident = str(_ident(b.get("id")) or "")
             project.layers.append(layer)
+    if isinstance(state.get("desk"), dict):
+        project.desk = state["desk"]
     return project
 
 
@@ -890,7 +896,7 @@ def dump(project):
         sounds[ident] = base64.b64encode(pcm.tobytes()).decode("ascii")
     stroke_index = 0
     for li, layer in enumerate(project.layers):
-        lid = _new_id("l", li)
+        lid = layer.ident or _new_id("l", li)
         entry = {"id": lid, "name": layer.name, "mode": layer.mode if layer.mode in WEB_MODES
                  else "QUANTIZED", "visible": layer.visible, "muted": layer.muted,
                  "volume": round(_clamp(layer.volume, 0, 1), 3), "pan": 0,
@@ -935,6 +941,8 @@ def dump(project):
     if project.key_changes:
         state["keys"] = write_key_changes(project.key_changes)
         state["keysOn"] = bool(project.use_key_changes)
+    if isinstance(project.desk, dict):
+        state["desk"] = project.desk
     room = next((web for web, ident in ROOMS.items() if ident == project.room), "hall")
     if room != "hall":  # the web app leaves out its default room
         state["room"] = room

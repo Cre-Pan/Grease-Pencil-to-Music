@@ -1,0 +1,237 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The graph of the web app's desk (``state.desk`` of a .doodle project), without bpy.
+
+The Doodle Music node tree in Blender and the desk of the web app are the same graph:
+``{"nodes": {id: {x, y, m, c, ...}}, "extra": [{id, kind, ...}], "links": [{id, from, out,
+to, vol, pan, mute, port}], "ties": [...], "seen": [...]}``. Tracks (drawn layers, beats,
+audio tracks) are not in ``extra``: their id is the id of the layer.
+
+:func:`routes` walks the wires as ``deskRoutes`` of the web app does: which tracks reach a
+Speaker (or one Esporta), with the gain and pan they collect on the way. The Blender tree
+is written to this dict and read back from it (:mod:`node_tree`), so the add-on and the
+web app hear the same graph.
+"""
+
+import random
+
+TRACKS = ("layer", "beat", "audio")
+VALUES = ("lfo", "num", "env", "steps", "rand", "inv", "shift")
+NOTE_FX = ("arp", "chord", "quant", "transpose", "human", "scale", "prog")
+VIEWERS = ("meter", "spectrum", "sand")
+ENDS = ("export", "meter", "spectrum", "sand", "env")
+MAX_WAYS = 24  # DESK_MAX_WAYS of the web app
+
+# Size of a node on the web desk (DESK_W) and the gaps of the automatic layout.
+NODE_W = 220
+GAP_X = 120
+GAP_Y = 40
+ROW_H = 150
+
+
+def new_id(prefix):
+    """An id in the style of the web app's ``newId`` (prefix + base 36)."""
+    return prefix + "".join(random.choice("0123456789abcdefghijklmnopqrstuvwxyz")
+                            for _ in range(8))
+
+
+def _list(value):
+    return value if isinstance(value, list) else []
+
+
+def clean(desk):
+    """A copy of ``desk`` with the lists and dicts it needs (missing or wrong ones empty)."""
+    desk = dict(desk) if isinstance(desk, dict) else {}
+    desk["nodes"] = {k: dict(v) for k, v in (desk.get("nodes") or {}).items()
+                     if isinstance(k, str) and isinstance(v, dict)} \
+        if isinstance(desk.get("nodes"), dict) else {}
+    desk["extra"] = [dict(x) for x in _list(desk.get("extra"))
+                     if isinstance(x, dict) and isinstance(x.get("id"), str)
+                     and isinstance(x.get("kind"), str)]
+    desk["links"] = [dict(link) for link in _list(desk.get("links"))
+                     if isinstance(link, dict) and isinstance(link.get("id"), str)
+                     and isinstance(link.get("from"), str) and isinstance(link.get("to"), str)] \
+        if isinstance(desk.get("links"), list) else None
+    desk["ties"] = [t for t in _list(desk.get("ties")) if isinstance(t, str)]
+    desk["seen"] = [t for t in _list(desk.get("seen")) if isinstance(t, str)] \
+        if isinstance(desk.get("seen"), list) else None
+    return desk
+
+
+def wired(desk, tracks):
+    """``desk`` with its wires, as ``deskGraph`` of the web app makes them.
+
+    ``tracks``: ``[(id, kind)]`` in desk order. A desk with no wires yet (an old project, or
+    one made in Blender) gets Mixer > Speaker > Esporta with every track in the Mixer; a
+    track the desk has not seen yet goes into the first Mixer, so that it is heard.
+    """
+    desk = clean(desk)
+    ids = [t for t, _kind in tracks]
+    if desk["links"] is None:
+        if not desk["extra"]:
+            desk["extra"] = [{"id": "mixer", "kind": "mixer"}, {"id": "speaker", "kind": "speaker"},
+                             {"id": "export", "kind": "export", "what": "audio"}]
+        mix = next((x for x in desk["extra"] if x["kind"] == "mixer"), None)
+        spk = next((x for x in desk["extra"] if x["kind"] == "speaker"), None)
+        exp = next((x for x in desk["extra"] if x["kind"] == "export"), None)
+        desk["links"] = []
+        if mix:
+            desk["links"] += [{"id": new_id("w"), "from": t, "out": "o", "to": mix["id"]}
+                              for t in ids]
+        if mix and spk:
+            desk["links"].append({"id": new_id("w"), "from": mix["id"], "out": "o",
+                                  "to": spk["id"]})
+        if spk and exp:
+            desk["links"].append({"id": new_id("w"), "from": spk["id"], "out": "o",
+                                  "to": exp["id"]})
+        desk["seen"] = list(ids)
+    if desk["seen"] is None:
+        desk["seen"] = []
+    seen = set(desk["seen"])
+    mix = next((x for x in desk["extra"] if x["kind"] == "mixer"), None)
+    for t in ids:
+        if t not in seen:
+            desk["seen"].append(t)
+            if mix:
+                desk["links"].append({"id": new_id("w"), "from": t, "out": "o", "to": mix["id"]})
+    return desk
+
+
+def _index(desk, tracks):
+    kind = dict(tracks)
+    for x in desk["extra"]:
+        kind[x["id"]] = x["kind"]
+    ids = {link["id"] for link in desk["links"]}
+
+    def sound(link):
+        a, b = kind.get(link["from"]), kind.get(link["to"])
+        out = link.get("out") or "o"
+        return (not link.get("param") and out not in ("n", "i") and a is not None
+                and b is not None and a not in ("inst", "export", "frame") and b != "frame"
+                and b not in TRACKS and a not in VALUES and not (b in VALUES and b != "env")
+                and a not in VIEWERS and (not out.startswith("o:") or out[2:] in ids))
+
+    links = [link for link in desk["links"] if sound(link)]
+    channels = {}
+    for x in desk["extra"]:
+        if x["kind"] == "tele":
+            channels.setdefault(x.get("ch") or 1, []).append(x["id"])
+    tele = {x["id"]: channels[x.get("ch") or 1] for x in desk["extra"] if x["kind"] == "tele"}
+    return kind, links, tele
+
+
+def _links_out(kind, links, tele, node, in_link):
+    k = kind.get(node)
+    if k in ENDS:
+        return []
+    if k == "tele":
+        everyone = set(tele.get(node, [node]))
+        return [link for link in links if link["from"] in everyone]
+    out = []
+    for link in links:
+        if link["from"] != node:
+            continue
+        o = link.get("out") or "o"
+        if o == "o" or (k == "mixer" and in_link is not None and o == "o:" + in_link["id"]):
+            out.append(link)
+    return out
+
+
+def _mix_fac(desk, node):
+    x = next((e for e in desk["extra"] if e["id"] == node), None)
+    fac = (x.get("set") or {}).get("fac") if x else None
+    return float(fac) if isinstance(fac, (int, float)) else 0.5
+
+
+def _num(value, default):
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) \
+        else default
+
+
+def routes(desk, tracks, target=None, muted=()):
+    """``{track id: {"vol", "pan", "ways": [{"vol", "pan", "fx"}]}}`` of the tracks that
+    reach a Speaker (``target`` None) or the Esporta ``target``.
+
+    ``tracks``: ``[(id, kind)]``; ``muted``: ids of the tracks that are off (they reach
+    nothing). A track with more than one way (dry and through an effect, two Mixers) keeps
+    each one in ``ways``; ``vol`` / ``pan`` of the route are those of all its ways together
+    (volumes summed, pan weighted by volume), for a mixer that plays a track once.
+    """
+    desk = wired(desk, tracks)
+    kind, links, tele = _index(desk, tracks)
+    node_muted = {i for i, p in desk["nodes"].items() if p.get("m")}
+    off = set(muted)
+    dead = set()
+    out = {}
+
+    def walk(node, in_link, gain, pan, fx, stack, ways):
+        key = node + "|" + (in_link["id"] if in_link and kind.get(node) == "mixer" else "")
+        if key in dead:
+            return
+        before = len(ways)
+        for link in _links_out(kind, links, tele, node, in_link):
+            if len(ways) >= MAX_WAYS:
+                return
+            if link.get("mute") or link["id"] in stack:
+                continue
+            to = link["to"]
+            k = kind.get(to)
+            if to in node_muted or to in off:
+                continue
+            g = gain * _num(link.get("vol"), 1.0)
+            if k == "mix":
+                fac = _mix_fac(desk, to)
+                g *= fac if link.get("port") == "b" else 1.0 - fac
+            p = pan + _num(link.get("pan"), 0.0)
+            if (to == target) if target else (k == "speaker"):
+                ways.append({"vol": g, "pan": min(max(p, -1.0), 1.0),
+                             "fx": [i for i in fx if kind.get(i) == "fx"],
+                             "mods": [i for i in fx if kind.get(i) == "mod"],
+                             "notes": [i for i in fx if kind.get(i) in NOTE_FX]})
+            stack.add(link["id"])
+            walk(to, link, g, p, fx + [to] if k == "fx" or k == "mod" or k in NOTE_FX else fx,
+                 stack, ways)
+            stack.discard(link["id"])
+        if len(ways) == before:
+            dead.add(key)
+
+    for track, _kind in tracks:
+        if track in off:
+            continue
+        ways = []
+        walk(track, None, 1.0, 0.0, [], set(), ways)
+        if ways:
+            vol = sum(w["vol"] for w in ways)
+            pan = sum(w["vol"] * w["pan"] for w in ways) / vol if vol > 1e-9 else ways[0]["pan"]
+            out[track] = {"vol": vol, "pan": min(max(pan, -1.0), 1.0), "ways": ways}
+    return out
+
+
+def layout(desk, tracks):
+    """Place the nodes that have no position yet, left to right by depth (tracks first,
+    then what they feed), top to bottom in each column. Positions are those of the web
+    desk: pixels, y down."""
+    desk = wired(desk, tracks)
+    kind, _links, _tele = _index(desk, tracks)
+    every = [t for t, _k in tracks] + [x["id"] for x in desk["extra"]]
+    depth = {t: 0 for t, _k in tracks}
+    for _ in range(len(every)):  # longest way from a track, without loops
+        changed = False
+        for link in desk["links"]:
+            a, b = link["from"], link["to"]
+            if a in depth and b in kind and kind[b] not in TRACKS:
+                d = depth[a] + 1
+                if depth.get(b, -1) < d <= len(every):
+                    depth[b] = d
+                    changed = True
+        if not changed:
+            break
+    columns = {}
+    for ident in every:
+        columns.setdefault(depth.get(ident, 0 if kind.get(ident) in VALUES else 1), []).append(ident)
+    for col, idents in columns.items():
+        y = 0
+        for ident in idents:
+            if ident not in desk["nodes"]:
+                desk["nodes"][ident] = {"x": col * (NODE_W + GAP_X), "y": y}
+            y = max(y, int(desk["nodes"][ident].get("y", 0))) + ROW_H + GAP_Y
+    return desk
