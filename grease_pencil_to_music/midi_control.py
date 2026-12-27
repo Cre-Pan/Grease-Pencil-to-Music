@@ -711,25 +711,25 @@ def draw_controller(layout, compact=False):
     for group in GROUPS:
         box = layout.box()
         box.label(text=group)
-        grid = box.column(align=True)
+        grid = box.column(align=False)
         for ident, label, target_group, _mode, _prop in TARGETS:
             if target_group != group:
                 continue
             binding = binding_of(ident)
-            row = grid.row(align=True)
-            split = row.split(factor=0.5, align=True)
+            row = grid.row(align=False)
+            split = row.split(factor=0.5, align=False)
             split.label(text=label)
             waiting = learning == ident
             text = "Muovi un controllo…" if waiting else describe(binding, naming)
             split.operator("gp2m.midi_learn", text=text, depress=waiting,
                            icon="REC" if waiting else "NONE").target = ident
-            sub = row.row(align=True)
+            sub = row.row(align=False)
             sub.enabled = binding is not None
             sub.operator("gp2m.midi_unbind", text="", icon="X").target = ident
     row = layout.row()
     row.enabled = bool(len(bindings()))
     row.operator("gp2m.midi_unbind_all", icon="TRASH")
-    hint = layout.column(align=True)
+    hint = layout.column(align=False)
     hint.active = False
     hint.label(text="Premi un comando, poi muovi il controllo.")
     hint.label(text="Con Registra acceso e in play: diventa keyframe.")

@@ -852,7 +852,7 @@ def draw_header_button(self, context):
     scene = context.scene
     if scene is None or not hasattr(scene, "gp2m_timeline"):
         return
-    row = self.layout.row(align=True)
+    row = self.layout.row(align=False)
     row.prop(scene.gp2m_timeline, "enabled", text="", icon="FILE_SOUND")
     row.popover(panel="GP2M_PT_timeline", text="")
 
