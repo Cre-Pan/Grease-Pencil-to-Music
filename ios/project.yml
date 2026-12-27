@@ -44,6 +44,8 @@ targets:
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             LSItemContentTypes: [public.json, public.zip-archive, public.midi-audio, public.audio, public.image, public.movie]
+        # when the site inside the app was committed (the build passes it): see SitePage.swift
+        SiteDate: $(SITE_DATE)
         LSSupportsOpeningDocumentsInPlace: false
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
@@ -61,6 +63,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.crepan.doodlemusic
+        SITE_DATE: "0"
         TARGETED_DEVICE_FAMILY: "2"
         SWIFT_VERSION: "5.0"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -70,6 +73,23 @@ targets:
         CODE_SIGNING_ALLOWED: "NO"
         CODE_SIGNING_REQUIRED: "NO"
         CODE_SIGN_IDENTITY: ""
+    scheme:
+      testTargets: [DoodleMusicTests]
+  # The app on the iPad simulator: it opens with no network, reads and writes files in pieces.
+  DoodleMusicTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: DoodleMusic
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.crepan.doodlemusic.tests
+        GENERATE_INFOPLIST_FILE: "YES"
+        TARGETED_DEVICE_FAMILY: "2"
+        SWIFT_VERSION: "5.0"
+        CODE_SIGNING_ALLOWED: "NO"
   # The icon of a .doodle in the Files app: its cover.
   DoodleThumbnail:
     type: app-extension

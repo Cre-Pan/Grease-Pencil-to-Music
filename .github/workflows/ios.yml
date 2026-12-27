@@ -42,6 +42,7 @@ jobs:
           cd ios
           xcodebuild -project DoodleMusic.xcodeproj -scheme DoodleMusic -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            SITE_DATE="$(git log -1 --format=%ct)" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
       - name: Package the .ipa
         run: |
@@ -61,3 +62,20 @@ jobs:
         run: |
           gh release view ipad-app >/dev/null 2>&1 || gh release create ipad-app --title "App iPad" --notes "L'ultima build dell'app iPad. Scarica DoodleMusic.ipa e installala con Sideloadly o SideStore." --latest=false
           gh release upload ipad-app ios/DoodleMusic.ipa --clobber
+
+  # The app on the iPad simulator (ios/Tests). Apart from the build, which it does not hold up.
+  simulator:
+    if: github.event_name != 'push'
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test on the iPad simulator
+        run: |
+          brew install xcodegen
+          cd ios && xcodegen generate
+          udid=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if 'iPad' in x['name']][-1])")
+          xcodebuild test -project DoodleMusic.xcodeproj -scheme DoodleMusic -destination "id=$udid" -derivedDataPath build-sim \
+            SITE_DATE="$(git log -1 --format=%ct)" \
+            CODE_SIGNING_ALLOWED=NO | grep -vE '^\s*(cd|export|builtin-|/Applications)' | tail -150
+          exit ${PIPESTATUS[0]}

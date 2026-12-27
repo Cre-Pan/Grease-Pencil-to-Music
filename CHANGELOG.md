@@ -4,6 +4,21 @@
 
 Allineata all'add-on 0.2.0.
 
+- **App iPad più pronta e senza rete:** si apre subito dalla copia sull'iPad, senza aspettare il sito, e
+  offline ritrova la libreria e i progetti (prima, senza rete, la libreria era vuota). Strumenti, stanze,
+  Voce, MP3 e video si leggono dall'app e non più dalla rete. Una versione nuova del sito si scarica da
+  sola e compare "Nuova versione pronta": Aggiorna la apre. Video ed esportazioni lunghe, e i file aperti
+  con l'app, passano a pezzi: molta meno memoria. Serve la nuova .ipa.
+- **Scrivania più leggera mentre suona:** griglia e fili si ridisegnano solo quando qualcosa si muove.
+- **Composizioni grandi al sicuro:** con molte immagini sulla scrivania (oltre circa 2,5 MB su iPad) la copia
+  di avvio non si aggiornava più, e riaprendo l'app tornava una versione vecchia che copriva quella buona in
+  Progetti. Ora la composizione si riapre da Progetti.
+- **Correzioni:** dopo un po' in sottofondo iPadOS può chiudere l'archivio dei progetti: si riapre da solo; la
+  frequenza dei medi dell'Equalizzatore non torna a 1000 Hz riaprendo il progetto; una foto molto dettagliata
+  non sparisce più alla riapertura; staccando una tastiera MIDI le note tenute si fermano; annulla usa molta
+  meno memoria quando ci sono immagini; nell'app iPad un avviso con la condivisione aperta non la blocca, e la
+  copertina in File appare anche per i .doodle con video.
+
 - **Una Traccia suona solo con uno Strumento collegato.** Ogni Strumento collegato è un livello e ogni
   livello ha il suo Strumento: scollegandolo il livello sparisce e i suoi tratti restano disegnati ma
   muti; disegnando con uno strumento nuovo compaiono livello e nodo Strumento già collegati. Uno

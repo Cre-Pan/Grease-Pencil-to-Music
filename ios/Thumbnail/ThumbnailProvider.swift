@@ -27,7 +27,7 @@ final class ThumbnailProvider: QLThumbnailProvider {
 /// Just enough of the zip format: a stored (not deflated) file found through the central directory.
 enum DoodleZip {
     static func file(named name: String, in data: Data) -> Data? {
-        let bytes = [UInt8](data)
+        let bytes = data  // mapped, not copied: with a video inside it is larger than the memory this extension gets
         func u16(_ o: Int) -> Int { o + 1 < bytes.count ? Int(bytes[o]) | Int(bytes[o + 1]) << 8 : 0 }
         func u32(_ o: Int) -> Int { u16(o) | u16(o + 2) << 16 }
         guard bytes.count >= 22 else { return nil }
@@ -46,7 +46,7 @@ enum DoodleZip {
             if entry == name, method == 0 {
                 let start = offset + 30 + u16(offset + 26) + u16(offset + 28)
                 guard start >= 0, start + size <= bytes.count else { return nil }
-                return Data(bytes[start..<(start + size)])
+                return data.subdata(in: start..<(start + size))
             }
             p += 46 + nameLength + u16(p + 30) + u16(p + 32)
         }
