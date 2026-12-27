@@ -1756,5 +1756,7 @@
  "Una sillaba per nota, da sinistra a destra; le note in più cantano «la». Un trattino da solo (-) tiene la vocale su un'altra nota. Coreano, giapponese (kana) e russo si riconoscono dalla scrittura.": "每个音符一个音节，从左到右；多出的音符唱“la”。单独的短横（-）把元音延续到另一个音符。韩语、日语（假名）和俄语会按文字自动识别。",
  "Premi Impara e muovi una manopola, un fader o un pad del controller: da lì fa quel comando. Le manopole muovono il filtro DJ (il pad XY segue), il volume, il pan e il riverbero del livello attivo; i pad e i pulsanti fanno Play / Stop, Registra, il tipo di filtro successivo e il livello precedente o successivo. Un controllo fa un solo comando, la ✕ lo dimentica. Le note non imparate suonano lo strumento. Serve Chrome o Edge: Safari su iPad non ha il MIDI.": "按“学习”，然后转动控制器上的旋钮、推子或打击垫：之后它就执行该命令。旋钮控制 DJ 滤波器（XY 板随之移动）以及当前图层的音量、声像和混响；打击垫和按键执行播放/停止、录音、下一种滤波器类型以及上一个或下一个图层。一个控件只执行一个命令，✕ 可将其忘记。未学习的音符演奏乐器。需要 Chrome 或 Edge：iPad 上的 Safari 不支持 MIDI。",
  "muta: collega uno Strumento": "静音：请连接乐器",
- "alcuni tratti sono muti: collega uno Strumento": "部分笔画静音：请连接乐器"
+ "alcuni tratti sono muti: collega uno Strumento": "部分笔画静音：请连接乐器",
+ "Non riesco a leggere il file.": "无法读取文件。",
+ "Salvataggio non riuscito: forse lo spazio sull'iPad è finito.": "保存失败：iPad 空间可能已满。"
 }

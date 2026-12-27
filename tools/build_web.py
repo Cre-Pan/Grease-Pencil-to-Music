@@ -8,6 +8,7 @@ This wraps it in a full document with the Home Screen metadata, writes the web a
 manifest, the icons and a service worker that keeps everything for offline use.
 """
 
+import base64
 import hashlib
 import json
 import math
@@ -154,6 +155,9 @@ def build(out=OUT):
     body = re.sub(r"^\s*<title>.*?</title>\s*", "", body, count=1, flags=re.S)
     body = re.sub(r'^\s*<meta name="claude:[^>]*>\s*', "", body, count=1)
     body = re.sub(r'^\s*<link rel="icon"[^>]*>\s*', "", body, count=1)  # the head has its own favicons
+    # the launch logo travels inside the page: it is there with the first frame, and offline
+    logo = base64.b64encode((ROOT / "web" / "logo-mark.png").read_bytes()).decode()
+    body = body.replace("url(logo.png)", f"url(data:image/png;base64,{logo})")
     out.mkdir(parents=True, exist_ok=True)
     page = HEAD.format(name=NAME, short=SHORT) + body + "\n</body>\n</html>\n"
     (out / "index.html").write_text(page, encoding="utf-8")

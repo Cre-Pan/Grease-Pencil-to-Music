@@ -76,41 +76,15 @@ enum EditingGestures {
     }
 }
 
-/// Serves the bundled web app (the "app" folder, a copy of docs/app) at app://local/.
-/// A custom scheme rather than file://, where fetch() of the samples is refused.
-final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
-    private let root = Bundle.main.resourceURL!.appendingPathComponent("app", isDirectory: true)
+/// The copy of the site inside the app (the "app" folder, docs/app).
+enum BundledSite {
+    static let root = Bundle.main.resourceURL!.appendingPathComponent("app", isDirectory: true)
 
-    func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
-        guard let url = task.request.url else { return }
-        var path = url.path.removingPercentEncoding ?? url.path
-        if path.isEmpty || path == "/" { path = "/index.html" }
-        let file = root.appendingPathComponent(String(path.dropFirst()))
-        guard file.path.hasPrefix(root.path), let data = try? Data(contentsOf: file) else {
-            task.didReceive(HTTPURLResponse(url: url, statusCode: 404, httpVersion: "HTTP/1.1", headerFields: nil)!)
-            task.didFinish()
-            return
-        }
-        let headers = ["Content-Type": Self.mime(file.pathExtension), "Content-Length": String(data.count), "Access-Control-Allow-Origin": "*"]
-        task.didReceive(HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)!)
-        task.didReceive(data)
-        task.didFinish()
-    }
-
-    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
-
-    static func mime(_ ext: String) -> String {
-        switch ext.lowercased() {
-        case "html": return "text/html; charset=utf-8"
-        case "js": return "text/javascript; charset=utf-8"
-        case "json", "webmanifest": return "application/json"
-        case "css": return "text/css"
-        case "png": return "image/png"
-        case "svg": return "image/svg+xml"
-        case "mp3": return "audio/mpeg"
-        case "wav": return "audio/wav"
-        default: return "application/octet-stream"
-        }
+    /// A file of the site, or nil when this app was built before it.
+    static func file(_ path: String) -> Data? {
+        let file = root.appendingPathComponent(path).standardizedFileURL
+        guard file.path.hasPrefix(root.standardizedFileURL.path + "/") else { return nil }
+        return try? Data(contentsOf: file)
     }
 }
 
@@ -154,17 +128,15 @@ final class GripView: UIView {
 }
 
 final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDelegate, WKNavigationDelegate, UIPencilInteractionDelegate {
+    private(set) var web: WKWebView!
     /// The published web app: every new version reaches the app without reinstalling it.
-    /// Offline, or if the site can't be reached, the copy bundled in the app is used.
-    static let live = URL(string: "https://cre-pan.github.io/Grease-Pencil-to-Music/app/")!
-    static let bundled = URL(string: "app://local/index.html")!
-    private var web: WKWebView!
-    private var onBundle = false
+    private let site = SitePage()
+    private let files = FileBridge()
     private let grip = GripView()
     private let midi = MidiBridge()
     /// The launch logo, as the launch screen shows it, until the page's own logo is in its place.
     private let cover = UIView()
-    private var pageReady = false
+    private(set) var pageReady = false
     private var pendingFiles: [URL] = []
 
     override var prefersStatusBarHidden: Bool { true }
@@ -174,12 +146,12 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
 
     override func loadView() {
         let config = WKWebViewConfiguration()
-        config.setURLSchemeHandler(BundleSchemeHandler(), forURLScheme: "app")
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
         let content = WKUserContentController()
         content.add(self, name: "gripRect")
         content.add(self, name: "save")
+        content.addScriptMessageHandler(files, contentWorld: .page, name: "file")
         content.add(self, name: "midi")
         content.add(self, name: "pencil")
         content.add(self, name: "ready")
@@ -213,6 +185,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
         ])
         grip.web = web
         midi.web = web
+        files.share = { [weak self] url in self?.share(url) }
         grip.frame = .zero
         root.addSubview(grip)
 
@@ -248,6 +221,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
             let files = pendingFiles
             pendingFiles = []
             files.forEach(send)
+            tellUpdate()
         }
         guard cover.superview != nil else { return }
         UIView.animate(withDuration: 0.12, animations: { self.cover.alpha = 0 }) { _ in self.cover.removeFromSuperview() }
@@ -259,25 +233,45 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
         if pageReady { send(url) } else { pendingFiles.append(url) }
     }
 
+    /// The page reads the file in pieces (FileBridge): a video is not held whole in memory, twice.
     private func send(_ url: URL) {
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        guard let data = try? Data(contentsOf: url) else { return }
-        let name = (try? JSONSerialization.data(withJSONObject: [url.lastPathComponent])).flatMap { String(data: $0, encoding: .utf8) } ?? "[\"file\"]"
-        let js = "window.__gp2mOpenFile && window.__gp2mOpenFile(\(name)[0], \"\(data.base64EncodedString())\")"
-        web.evaluateJavaScript(js, completionHandler: nil)
-        if url.path.hasPrefix(FileManager.default.temporaryDirectory.path) || url.path.contains("/Inbox/") { try? FileManager.default.removeItem(at: url) }
+        guard let (token, size) = files.lend(url),
+              let name = (try? JSONSerialization.data(withJSONObject: [url.lastPathComponent])).flatMap({ String(data: $0, encoding: .utf8) }) else { return }
+        web.evaluateJavaScript("window.__gp2mOpenPieces && window.__gp2mOpenPieces(\(name)[0], \(token), \(size))", completionHandler: nil)
     }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        web.load(URLRequest(url: Self.live, cachePolicy: .reloadRevalidatingCacheData, timeoutInterval: 8))
+        loadPage()
         for name in [UIAccessibility.reduceTransparencyStatusDidChangeNotification, UIAccessibility.darkerSystemColorsStatusDidChangeNotification] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 self?.web.evaluateJavaScript(Self.accessibilityScript(), completionHandler: nil)
             }
         }
         watchAudioSession()
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.lookForUpdate()
+        }
+    }
+
+    /// The newest page on the iPad, under the site's address.
+    private func loadPage() {
+        pageReady = false
+        grip.frame = .zero
+        let page = site.newest()
+        let answer = HTTPURLResponse(url: SitePage.live, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "text/html; charset=utf-8"])!
+        web.loadSimulatedRequest(URLRequest(url: SitePage.live), response: answer, responseData: page)
+    }
+
+    /// A newer version on the site: the page says so ("Nuova versione pronta", Aggiorna).
+    private func lookForUpdate() {
+        site.refresh { [weak self] in self?.updateWaiting = true; self?.tellUpdate() }
+    }
+    private var updateWaiting = false
+    private func tellUpdate() {
+        guard updateWaiting, pageReady else { return }
+        updateWaiting = false
+        web.evaluateJavaScript("window.__gp2mUpdate && window.__gp2mUpdate()", completionHandler: nil)
     }
 
     // MARK: sound and memory
@@ -320,7 +314,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
     /// iPadOS closed the page's process (memory, or a WebKit crash): the screen would stay blank.
     /// The page is loaded again; it saves at every change, so the composition comes back as it was.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        webView.load(URLRequest(url: onBundle ? Self.bundled : Self.live, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 8))
+        loadPage()
     }
 
     /// Settings › Accessibility › Reduce Transparency and Increase Contrast, for the page's Liquid Glass
@@ -330,30 +324,19 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
         return "(function () { var f = function () { var d = document.documentElement; if (!d) return; d.classList.toggle('reduce-glass', \(glass)); d.classList.toggle('more-contrast', \(contrast)); }; f(); document.addEventListener('DOMContentLoaded', f); })();"
     }
 
-    private func fallBack() {
-        guard !onBundle else { return }
-        onBundle = true
-        web.load(URLRequest(url: Self.bundled))
-    }
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { fallBack() }
     // A page from before the launch logo never says it's ready: shown a moment after it loads.
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.showPage() }
     }
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        if (error as NSError).code != NSURLErrorCancelled, webView.url?.scheme != "app" { fallBack() }
-    }
-    func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
-        if let http = response.response as? HTTPURLResponse, response.isForMainFrame, http.statusCode >= 400 {
-            decisionHandler(.cancel); fallBack(); return
-        }
-        decisionHandler(.allow)
-    }
-    // Links to other sites open in Safari, not in place of the app.
+    // Links to other sites open in Safari, not in place of the app. A page that reloads itself is
+    // given the newest copy on the iPad: asked to the network, offline it would stay blank.
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         if let url = action.request.url, action.navigationType == .linkActivated,
-           url.host != Self.live.host || !url.path.hasPrefix(Self.live.path) {
+           url.host != SitePage.live.host || !url.path.hasPrefix(SitePage.live.path) {
             UIApplication.shared.open(url); decisionHandler(.cancel); return
+        }
+        if action.navigationType == .reload, action.targetFrame?.isMainFrame == true {
+            decisionHandler(.cancel); DispatchQueue.main.async { self.loadPage() }; return
         }
         decisionHandler(.allow)
     }
@@ -393,14 +376,32 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
         case "save":
             guard let body = message.body as? [String: Any], let name = body["name"] as? String,
                   let b64 = body["data"] as? String, let data = Data(base64Encoded: b64) else { return }
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
-            try? data.write(to: url)
-            let share = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-            share.popoverPresentationController?.sourceView = view
-            share.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: 60, width: 1, height: 1)
-            present(share, animated: true)
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent((name as NSString).lastPathComponent)
+            guard (try? data.write(to: url)) != nil else { return }
+            share(url)
         default: break
         }
+    }
+
+    /// Over whatever is already open. UIKit ignores a second presentation from the same controller:
+    /// an alert of the page asked while the share sheet is open would never be answered, and WebKit
+    /// closes the app when that happens.
+    private func presentOnTop(_ controller: UIViewController) {
+        var top: UIViewController = self
+        while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+        controller.popoverPresentationController?.sourceView = top.view
+        top.present(controller, animated: true)
+    }
+
+    /// The share sheet for an exported file, deleted once it has been saved or sent.
+    private func share(_ url: URL) {
+        let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: 60, width: 1, height: 1)
+        sheet.completionWithItemsHandler = { activity, done, _, _ in
+            // nil activity: closed without choosing; otherwise only a finished one lets the file go
+            if done || activity == nil { try? FileManager.default.removeItem(at: url) }
+        }
+        presentOnTop(sheet)
     }
 
     // MARK: Apple Pencil
@@ -512,14 +513,14 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
         let a = UIAlertController(title: nil, message: message, preferredStyle: .alert)
         a.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler() })
-        present(a, animated: true)
+        presentOnTop(a)
     }
 
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
         let a = UIAlertController(title: nil, message: message, preferredStyle: .alert)
         a.addAction(UIAlertAction(title: "Annulla", style: .cancel) { _ in completionHandler(false) })
         a.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler(true) })
-        present(a, animated: true)
+        presentOnTop(a)
     }
 
     func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
@@ -527,7 +528,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
         a.addTextField { $0.text = defaultText }
         a.addAction(UIAlertAction(title: "Annulla", style: .cancel) { _ in completionHandler(nil) })
         a.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler(a.textFields?.first?.text) })
-        present(a, animated: true)
+        presentOnTop(a)
     }
 
     // Camera and microphone (voice, video): granted once the system asked.
