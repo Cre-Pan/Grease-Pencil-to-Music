@@ -2,6 +2,7 @@
 """Unit tests of the bpy-independent modules (music, interpret, synth,
 effects, mixer, midi)."""
 
+import math
 import json
 import struct
 from dataclasses import replace
@@ -3168,6 +3169,51 @@ def test_pilot_data_channels():
     loud = int(np.argmax(bands[10]))
     lo, hi = pilot_data.band_edges(6, sr)[loud:loud + 2]
     assert lo <= 220 <= hi  # the 220 Hz tone is in its own band
+
+
+def test_note_nodes_workflow_kinds_like_the_web_app():
+    # 120 BPM: a beat is 0.5 s; the same numbers as tests/web/workflow.spec.js
+    items = [("a", _nvoice(0, 0.5, 60)), ("a", _nvoice(0.5, 0.5, 64)), ("a", _nvoice(1.0, 0.5, 67)),
+             ("a", _nvoice(1.5, 0.5, 84))]
+    assert len(_run("chance", items, prob=1)[0]) == 4 and len(_run("chance", items, prob=0)[0]) == 0
+    assert [p.start for _t, p in _run("chance", items, prob=0.5)[0]] == \
+        [p.start for _t, p in _run("chance", items, prob=0.5)[0]]
+    out, notes = _run("pfilter", items, lo=60, hi=70)
+    assert [float(v.pitch[0]) for _t, v in out] == [60, 64, 67] and len(notes) == 3
+    assert [n.pitch for n in _run("pfilter", items, lo=60, hi=70, keep="out")[1]] == [84]
+    out, notes = _run("echo", items, reps=2, fb=0.5, etime=0.5, esemi=12)
+    assert len(out) == 12 and len(notes) == 12
+    first = next(v for _t, v in out if 0 < v.start < 0.3 and v.pitch[0] == 72)
+    assert first.amp[0] == pytest.approx(0.4)  # 0.8 * 0.5
+    assert next(n for n in notes if 0 < n.start < 0.3).velocity == 50
+    out, notes = _run("len", items, lmode="fixed", lfix=0.25)
+    assert [v.duration for _t, v in out] == pytest.approx([0.125] * 4)
+    assert len(out[0][1].pitch) == int(math.ceil(0.125 * interpret.CONTROL_RATE)) + 1
+    assert [n.end - n.start for n in notes] == pytest.approx([0.125] * 4)
+    out, _notes = _run("len", items, lmode="legato")
+    assert [v.duration for _t, v in out] == pytest.approx([0.5] * 4)
+    out, _notes = _run("len", items, lfac=2)
+    assert [v.duration for _t, v in out] == pytest.approx([1.0] * 4)
+    out, notes = _run("vel", items, gain=2)
+    assert out[0][1].amp[0] == 1.0 and notes[0].velocity == 127
+
+
+def test_value_nodes_map_and_smooth_like_the_web_app():
+    from grease_pencil_to_music import value_nodes
+    desk = {"extra": [{"id": "n", "kind": "num", "set": {"value": 0.5}},
+                      {"id": "m", "kind": "map", "set": {"lo": 0.2, "hi": 0.6}},
+                      {"id": "m2", "kind": "map", "set": {"steps": 3}},
+                      {"id": "s", "kind": "steps", "set": {"n": 2, "len": 2, "v": "0f"}},
+                      {"id": "sm", "kind": "smooth", "set": {"time": 2}}],
+            "links": [{"id": "a", "from": "n", "to": "m", "param": "f:m:in"},
+                      {"id": "b", "from": "n", "to": "m2", "param": "f:m2:in"},
+                      {"id": "c", "from": "s", "to": "sm", "param": "f:sm:in"}]}
+    g = value_nodes.Graph(desk, 4)
+    x = {e["id"]: e for e in desk["extra"]}
+    assert g.sig(x["m"], 0.3) == (True, pytest.approx(0.4))
+    assert g.sig(x["m2"], 0.1)[1] == pytest.approx(0.5)
+    start, late = g.sig(x["sm"], 0.5 + 1e-4)[1], g.sig(x["sm"], 3.99 / 4)[1]
+    assert 0.05 < start < 0.3 and late > 0.9
 
 
 def test_pilot_data_single_outputs_per_note_and_drum():

@@ -64,6 +64,15 @@ for m in re.finditer(r'"((?:[^"\\\n]|\\.)*)"|\'((?:[^\'\\\n]|\\.)*)\'|`((?:[^`\\
     if literal_ok(s):
         add(s)
 
+# whatever goes straight into t("...") is text, even when it looks like code ("solo: ...")
+for m in re.finditer(r'(?<![\w$.])t\(\s*(?:"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\]|\\.)*)`)\s*\)', SCRIPT):
+    s2 = m.group(1) if m.group(1) is not None else m.group(2)
+    if m.group(2) is not None:
+        n = iter(range(20))
+        s2 = re.sub(r"\$\{[^}]*\}", lambda _: "{%d}" % next(n), s2)
+    if s2 and ITALIAN.search(s2):
+        add(s2)
+
 out = ROOT / "web" / "i18n" / "source.json"
 print(len(found), "strings found")
 
@@ -78,7 +87,9 @@ DROP = {"use strict", ').join(", ")})', ')}") 5 4, default', "transform 0.22s va
         "· {0} tratti ora suonano Piano elettrico", "Strumento:", "Registrazione", "Nascondi", "Mostra", "Silenzia",
         "Spazio · B · E · S · L", "input, textarea, [contenteditable]", "Do Re Mi", "Italiano", "English", "Français", "Español", "script, style, [data-notr]", "Livelli eliminati · due dita per annullare",
         "CHORD_7", "item key-row", "item midi-learn-row",
-        "Voce:", "tracce/{0} {1}", "mods voice-panel", "mods fx-panel", "mini-range wide"}
+        "Voce:", "tracce/{0} {1}", "mods voice-panel", "mods fx-panel", "mini-range wide",
+        "inset 0 0 0 0 transparent", "input[type=checkbox], a", "live focus", "item col", "no IndexedDB", "Audio fermo dopo", "): motore nuovo",
+        "Tab", "Backspace", "Home", "NumpadDecimal", "Delete", "bottom left", "cap glass", "AUD:…", "AUD:", "trk-head trk-", "video encoder", "in note", "in empty", "dnode k-"}
 ADD = ["ritardo audio", "con cuffie o casse col filo è più basso", "Pronto: {0}", "Salvato: {0}", "Ora suonano: {0}", "«{0}» è nascosto: rendilo visibile per disegnare.",
        "{0} è fuori dalla tavola: cambia la nota più bassa in Tavola.", "Tastiera MIDI: {0}", "MIDI non leggibile: {0}",
        "Progetto aperto: {0}", "Progetto non leggibile: {0}", "Come funziona: {0}", "due dita per annullare",
@@ -89,14 +100,24 @@ ADD = ["ritardo audio", "con cuffie o casse col filo è più basso", "Pronto: {0
        "Livello {0}", "{0} battute", "{0} battuta", "1 tratto", "1 livello", "rilevata", "leggera", "decisa", "media",
        "pausa", "spessore", "Registrazione", "Spazio", "nessuna nota chiara: {0}", "{0} ottave", "{0} ottava", "secondi", "battuta", "battute",
        "maggiore", "minore", "dorica", "cromatica", "penta", "semitoni", "can.", "Porta MIDI chiusa"]
-found = [s for s in found if s not in DROP and not s.startswith(("il lo la i gli", "degli delle al", "nei negli nelle", "ne me te ce"))]
+# code the scan takes for text: class lists ("dn-prev dn-tex"), CSS values, selectors, shaders,
+# and the pieces of comments cut at an apostrophe ("s touch: ...")
+TAG = r"(?:button|input|textarea|select|canvas|img|video|a|span|div|script|style)"
+JUNK = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*(?: [a-z0-9]+(?:-[a-z0-9]+)*)*$|^s [(A-Za-z]|uniform |cubic-bezier\(|translate\(|calc\(|"
+                  r"linear-gradient\(|hsla?\(|:scope|^\((?:max|min|prefers)-|^EXT_|^WebGL|^" + TAG + r"(?:, ?(?:" + TAG + r"\b|[.\[])[^,]*)+$|\{\d\}px ")
+def junk(s):
+    if s in ADD or not JUNK.search(s):
+        return False
+    plain = re.fullmatch(r"[a-z0-9 ]+", s)
+    return not plain or "-" in s or s.startswith("s ")  # plain lowercase words may be text ("1 battito")
+found = [s for s in found if s not in DROP and not junk(s) and not s.startswith(("il lo la i gli", "degli delle al", "nei negli nelle", "ne me te ce"))]
 # keep the strings added by hand earlier (labels built in code the scan cannot see)
 prev = json.loads(out.read_text(encoding="utf-8")) if out.exists() else []
 for s in ADD:
     if s not in found:
         found.append(s)
 for s in prev:
-    if s not in found and s not in DROP and not s.startswith(("il lo la i gli", "degli delle al", "nei negli nelle", "ne me te ce")):
+    if s not in found and s not in DROP and not junk(s) and not s.startswith(("il lo la i gli", "degli delle al", "nei negli nelle", "ne me te ce")):
         found.append(s)
 out.write_text(json.dumps(found, ensure_ascii=False, indent=1), encoding="utf-8")
 print(len(found), "after curation")

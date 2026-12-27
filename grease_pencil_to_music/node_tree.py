@@ -36,25 +36,34 @@ KIND_OF = {MIXER: "mixer", SPEAKER: "speaker", EXPORT: "export", FX: "fx", MIX: 
            PILOT: "pilot"}
 OURS = (TRACK, MIXER, SPEAKER, EXPORT, WEB, FX, MIX, NOTE, VAL, PILOT, VIS)
 VALUE_NAMES = {"lfo": "Oscillatore", "num": "Numero", "steps": "Passi", "rand": "Casuale",
-               "inv": "Inverti", "shift": "Trasla", "env": "Inviluppo"}
+               "inv": "Inverti", "shift": "Trasla", "env": "Inviluppo", "map": "Mappa",
+               "smooth": "Liscia"}
 # The numbers of each value node a grey wire can move (deskValueControls of the web app),
 # and the ones it only shows.
 VALUE_PARAMS = {"lfo": ("rate", "depth", "shape", "rand"), "num": ("value",),
                 "steps": ("glide",), "rand": ("glide",), "inv": ("amount",),
-                "shift": ("delay", "offset"), "env": ("amount",)}
+                "shift": ("delay", "offset"), "env": ("amount",), "map": ("lo", "hi", "curve", "steps"),
+                "smooth": ("time",)}
 VALUE_FIXED = {"steps": ("n", "len"), "rand": ("len", "seed"), "env": ("release",)}
 # The Note node numbers a grey wire can move.
-NOTE_DRIVEN = ("semi", "octs", "time", "vel", "amount", "oct", "gate", "center")
+NOTE_DRIVEN = ("semi", "octs", "time", "vel", "amount", "oct", "gate", "center", "prob", "lo", "hi",
+               "reps", "fb", "esemi", "lfac", "gain", "vrand")
 NOTE_NAMES = {"transpose": "Trasponi", "human": "Umanizza", "scale": "Scala",
               "quant": "Quantizza", "chord": "Accordi", "arp": "Arpeggiatore",
-              "prog": "Progressione"}
+              "prog": "Progressione", "chance": "Probabilità", "pfilter": "Filtro note",
+              "echo": "Eco note", "len": "Lunghezza", "vel": "Forza"}
 # What each Note node shows (the web app's deskNoteControls).
 NOTE_PARAMS = {"transpose": ("semi", "octs"), "human": ("time", "vel"), "scale": ("scale",),
                "quant": ("grid", "amount"), "chord": ("chord",),
                "arp": ("order", "step", "oct", "gate"),
-               "prog": ("giro", "every", "voicing", "rhythm", "bass", "center")}
+               "prog": ("giro", "every", "voicing", "rhythm", "bass", "center"), "chance": ("prob",),
+               "pfilter": ("keep", "lo", "hi"), "echo": ("etime", "reps", "fb", "esemi"),
+               "len": ("lmode", "lfix", "lfac"), "vel": ("gain", "vrand")}
+NOTE_GRIDS = ("grid", "step", "etime", "lfix")  # menus of note lengths: their value is in beats
+NOTE_INTS = ("semi", "octs", "oct", "center", "lo", "hi", "reps", "esemi")
 GRIDS = (("1", "1/4", "", 1.0), ("0.5", "1/8", "", 0.5), ("0.3333", "1/8 terzina", "", 1 / 3),
          ("0.25", "1/16", "", 0.25), ("0.125", "1/32", "", 0.125))
+GRID_BEATS = {"2": 2.0, **{g[0]: g[3] for g in GRIDS}}
 FRAME_KINDS = ("frame", "text")  # Cornice and Appunti: Blender's own Frame node
 
 # The effects a node can be (deskFxDefs of the web app): the DJ filter, a reverb send, and the
@@ -1329,6 +1338,26 @@ class DoodleNoteNode(DoodleNode, bpy.types.Node):
     bass: EnumProperty(name="Basso", update=_changed, items=[("on", "Sì", ""), ("off", "No", "")])
     center: bpy.props.IntProperty(name="Registro", default=62, min=48, max=76, update=_changed,
                                   description="Attorno a quale nota stanno gli accordi")
+    prob: FloatProperty(name="Probabilità", default=0.75, min=0.0, max=1.0, subtype="FACTOR",
+                        update=_changed)
+    keep: EnumProperty(name="Tieni", items=[("in", "Dentro", ""), ("out", "Fuori", "")],
+                       update=_changed)
+    lo: bpy.props.IntProperty(name="Min", default=36, min=21, max=108, update=_changed)
+    hi: bpy.props.IntProperty(name="Max", default=84, min=21, max=108, update=_changed)
+    etime: EnumProperty(name="Tempo", items=[g[:3] for g in GRIDS], default="0.5",
+                        update=_changed)
+    reps: bpy.props.IntProperty(name="Ripetizioni", default=3, min=1, max=8, update=_changed)
+    fb: FloatProperty(name="Coda", default=0.6, min=0.0, max=1.0, subtype="FACTOR",
+                      update=_changed)
+    esemi: bpy.props.IntProperty(name="Semitoni", default=0, min=-12, max=12, update=_changed)
+    lmode: EnumProperty(name="Modo", items=[("scale", "Fattore", ""), ("fixed", "Fissa", ""),
+                                            ("legato", "Legato", "")], update=_changed)
+    lfix: EnumProperty(name="Durata", items=[("2", "1/2", "")] + [g[:3] for g in GRIDS],
+                       default="0.5", update=_changed)
+    lfac: FloatProperty(name="Fattore", default=1.0, min=0.1, max=4.0, update=_changed)
+    gain: FloatProperty(name="Guadagno", default=1.0, min=0.0, max=2.0, update=_changed)
+    vrand: FloatProperty(name="Caso", default=0.0, min=0.0, max=1.0, subtype="FACTOR",
+                         update=_changed)
 
     def setup(self):
         self.inputs.new(AUDIO, "Audio", use_multi_input=True)
@@ -1344,8 +1373,8 @@ class DoodleNoteNode(DoodleNode, bpy.types.Node):
         out = {}
         for key in NOTE_PARAMS[self.kind]:
             v = getattr(self, key)
-            if key in ("grid", "step"):
-                v = next(g[3] for g in GRIDS if g[0] == v)
+            if key in NOTE_GRIDS:
+                v = GRID_BEATS[v]
             elif key == "every":
                 v = int(v)
             out[key] = round(v, 4) if isinstance(v, float) else v
@@ -1358,13 +1387,14 @@ class DoodleNoteNode(DoodleNode, bpy.types.Node):
             if v is None:
                 continue
             try:
-                if key in ("grid", "step"):
-                    v = min(GRIDS, key=lambda g: abs(g[3] - float(v)))[0]
-                elif key in ("semi", "octs", "oct", "center"):
+                if key in NOTE_GRIDS:
+                    names = [it.identifier for it in self.bl_rna.properties[key].enum_items]
+                    v = min(names, key=lambda g: abs(float(g) - float(v)))
+                elif key in NOTE_INTS:
                     v = int(round(float(v)))
                 elif key == "every":
                     v = min(("1", "2", "4", "8"), key=lambda e: abs(int(e) - float(v)))
-                elif key in ("time", "vel", "amount", "gate"):
+                elif key in NOTE_DRIVEN:
                     v = float(v)
                 setattr(self, key, v)
             except (TypeError, ValueError):
@@ -1374,7 +1404,7 @@ class DoodleNoteNode(DoodleNode, bpy.types.Node):
         layout.prop(self, "kind", text="")
         col = layout.column(align=True)
         for key in NOTE_PARAMS[self.kind]:
-            if key not in NOTE_DRIVEN:
+            if key not in NOTE_DRIVEN and not (key == "lfix" and self.lmode != "fixed"):
                 col.prop(self, key)
 
     def draw_label(self):
@@ -1429,6 +1459,15 @@ class DoodleValueNode(DoodleNode, bpy.types.Node):
                          description="Battiti di ritardo (meno = in anticipo)")
     offset: FloatProperty(name="Sposta", default=0.0, min=-1.0, max=1.0, update=_changed,
                           description="Più su o più giù")
+    lo: FloatProperty(name="Min", default=0.0, min=0.0, max=1.0, subtype="FACTOR",
+                      update=_changed)
+    hi: FloatProperty(name="Max", default=1.0, min=0.0, max=1.0, subtype="FACTOR",
+                      update=_changed)
+    curve: FloatProperty(name="Curva", default=0.0, min=-1.0, max=1.0, update=_changed)
+    steps: bpy.props.IntProperty(name="Gradini", default=0, min=0, max=16, update=_changed,
+                                 description="0 = nessun gradino")
+    time: FloatProperty(name="Tempo", default=0.5, min=0.0, max=4.0, update=_changed,
+                        description="Battiti su cui fa la media")
 
     def setup(self):
         self.outputs.new(VALUE, "Valore")
@@ -1443,7 +1482,7 @@ class DoodleValueNode(DoodleNode, bpy.types.Node):
             for sock in audio:
                 self.inputs.remove(sock)
         rna = self.bl_rna.properties
-        specs = [("in", "", "Valore", True)] if self.kind in ("inv", "shift") else []
+        specs = [("in", "", "Valore", True)] if self.kind in value_nodes.MATH else []
         specs += [(key, key, rna[key].name, False) for key in VALUE_PARAMS[self.kind]]
         _value_inputs(self, specs)
 
@@ -1461,7 +1500,7 @@ class DoodleValueNode(DoodleNode, bpy.types.Node):
             v = values.get(key, defaults.get(key))
             if isinstance(v, (int, float)) and not isinstance(v, bool):
                 try:
-                    setattr(self, key, int(round(v)) if key in ("n", "seed") else float(v))
+                    setattr(self, key, int(round(v)) if key in ("n", "seed", "steps") else float(v))
                 except (TypeError, ValueError):
                     pass
 

@@ -2,7 +2,8 @@
 """The Note nodes of the Scrivania, without bpy: ``noteChain`` of the web app in Python.
 
 They change the notes of a drawn track before its instruments play them: Trasponi,
-Umanizza, Scala, Quantizza, Accordi, Arpeggiatore (web app's NOTE_FX, same defaults and
+Umanizza, Scala, Quantizza, Accordi, Arpeggiatore, Probabilità, Filtro note, Eco note,
+Lunghezza, Forza (web app's NOTE_FX, same defaults and
 same random numbers, so a track sounds the same in both). Here a note is an
 :class:`interpret.Voice` (what is heard, with its pitch curve) and an
 :class:`interpret.MidiNote` (what a MIDI export writes); percussion goes through.
@@ -19,12 +20,15 @@ import numpy as np
 from . import interpret, music, synth
 from .value_nodes import hash_rand  # noqa: F401 - the web app's numbers
 
-KINDS = ("transpose", "human", "scale", "quant", "chord", "arp", "prog")
+KINDS = ("transpose", "human", "scale", "quant", "chord", "arp", "prog", "chance", "pfilter",
+         "echo", "len", "vel")
 # NOTE_DEFAULT of the web app.
 DEFAULTS = {"grid": 0.25, "amount": 1.0, "chord": "scale", "order": "up", "step": 0.25,
             "oct": 1, "gate": 0.8, "semi": 0, "octs": 0, "time": 0.3, "vel": 0.3,
             "scale": "song", "giro": "pop", "every": 4, "voicing": "triad", "rhythm": "hold",
-            "bass": "on", "center": 62}
+            "bass": "on", "center": 62, "prob": 0.75, "lo": 36, "hi": 84, "keep": "in", "reps": 3,
+            "etime": 0.5, "fb": 0.6, "esemi": 0, "lmode": "scale", "lfac": 1.0, "lfix": 0.5,
+            "gain": 1.0, "vrand": 0.0}
 # Progressione (PROG_GIRI, PROG_Q of the web app): [semitones from the key, quality].
 GIRI = {"pop": ((0, "M"), (7, "M"), (9, "m"), (5, "M")),
         "canon": ((0, "M"), (7, "M"), (9, "m"), (4, "m"), (5, "M"), (0, "M"), (5, "M"), (7, "M")),
@@ -60,6 +64,35 @@ def value_at(node, key, seconds, spec):
 
 def _clamp(v, low, high):
     return min(max(v, low), high)
+
+
+def _round(v):
+    """``Math.round`` of the web app (halves go up)."""
+    return int(math.floor(float(v) + 0.5))
+
+
+def _louder(voice, g):
+    return replace(voice, amp=np.minimum(1.0, voice.amp * g))
+
+
+def _velocity(note, g):
+    return replace(note, velocity=int(_clamp(_round(note.velocity * g), 1, 127)))
+
+
+def _stretch(voice, duration):
+    """The voice lasting ``duration``: its curves are spread over the new length, as the web
+    app reads them (from its start to its end)."""
+    n = max(2, int(math.ceil(duration * interpret.CONTROL_RATE)) + 1)
+    m = len(voice.pitch)
+
+    def spread(arr):
+        if not isinstance(arr, np.ndarray) or len(arr) != m or m < 1:
+            return arr
+        return np.interp(np.linspace(0, m - 1, n), np.arange(m), arr).astype(arr.dtype)
+    return replace(voice, duration=duration, pitch=spread(voice.pitch), amp=spread(voice.amp),
+                   vibrato=spread(voice.vibrato), brightness=spread(voice.brightness),
+                   pan=spread(voice.pan), band_low=spread(voice.band_low),
+                   band_high=spread(voice.band_high), joints=())
 
 
 
@@ -194,6 +227,56 @@ def chain(items, notes, nodes, spec):
             if tag is not None or tone or keep:
                 instrument = tone[0][1].instrument if tone else "EPIANO"
                 tone, ntone = _prog(x, tone, spb, spec, tag, instrument)
+        elif kind == "chance":  # keyed by where a note is, not by its place in the list
+            def plays(t, p):
+                return (hash_rand(ident, _round(t * 1000) * 131 + _round(p)) + 1) / 2 \
+                    < _clamp(value_at(x, "prob", t, spec), 0, 1)
+            tone = [it for it in tone if plays(it[1].start, it[1].pitch[0])]
+            ntone = [n for n in ntone if plays(n.start, n.pitch)]
+        elif kind == "pfilter":
+            inside_wanted = value(x, "keep") != "out"
+
+            def inside(t, p):
+                lo, hi = value_at(x, "lo", t, spec), value_at(x, "hi", t, spec)
+                return (min(lo, hi) - 1e-6 <= p <= max(lo, hi) + 1e-6) == inside_wanted
+            tone = [it for it in tone if inside(it[1].start, float(it[1].pitch[0]))]
+            ntone = [n for n in ntone if inside(n.start, n.pitch)]
+        elif kind == "echo":
+            dt = _clamp(value(x, "etime"), 1 / 16, 4) * spb
+
+            def echoes(t):
+                n = int(_clamp(_round(value_at(x, "reps", t, spec)), 1, 8))
+                fb = _clamp(value_at(x, "fb", t, spec), 0, 1)
+                up = _round(value_at(x, "esemi", t, spec))
+                k, g = 1, fb
+                while k <= n and g > 0.02:
+                    yield k, g, up * k
+                    k, g = k + 1, g * fb
+            tone = tone + [(tag, _louder(replace(v, start=v.start + k * dt, pitch=v.pitch + up), g))
+                           for tag, v in tone for k, g, up in echoes(v.start)]
+            ntone = ntone + [_velocity(replace(n, start=n.start + k * dt, end=n.end + k * dt,
+                                               pitch=int(_clamp(n.pitch + up, 0, 127))), g)
+                             for n in ntone for k, g, up in echoes(n.start)]
+        elif kind == "len":
+            mode = value(x, "lmode")
+
+            def lasting(t, dur, starts):
+                if mode == "fixed":
+                    return max(0.02, _clamp(value(x, "lfix"), 1 / 16, 8) * spb)
+                if mode == "legato":
+                    nxt = next((s for s in starts if s > t + 1e-3), None)
+                    return max(0.02, nxt - t if nxt is not None else dur)
+                return max(0.02, dur * _clamp(value_at(x, "lfac", t, spec), 0.1, 4))
+            vs = sorted({round(v.start, 4) for _t, v in tone})
+            ns = sorted({round(n.start, 4) for n in ntone})
+            tone = [(tag, _stretch(v, lasting(v.start, v.duration, vs))) for tag, v in tone]
+            ntone = [replace(n, end=n.start + lasting(n.start, n.end - n.start, ns)) for n in ntone]
+        elif kind == "vel":
+            def gain(i, t):
+                return _clamp(value_at(x, "gain", t, spec), 0, 2) \
+                    * (1 + hash_rand(ident, i) * _clamp(value_at(x, "vrand", t, spec), 0, 1) * 0.6)
+            tone = [(tag, _louder(v, gain(i, v.start))) for i, (tag, v) in enumerate(tone)]
+            ntone = [_velocity(n, gain(i, n.start)) for i, n in enumerate(ntone)]
         items, notes = keep + tone, nkeep + ntone
     return items, notes
 

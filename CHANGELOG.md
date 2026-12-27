@@ -4,6 +4,19 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Nodi nuovi per le note:** **Probabilità** (ogni nota suona o no, sempre uguale a ogni giro),
+  **Filtro note** (solo le note tra Min e Max, o le altre), **Eco note** (ripetizioni, tempo, coda e
+  semitoni), **Lunghezza** (per un fattore, tutte uguali o legate fino alla successiva), **Forza**
+  (più forte o più piano, e un po' a caso). Anche nell'add-on.
+- **Nodi nuovi per i valori:** **Mappa** (Min, Max, Curva e Gradini, come il Map Range di Blender) e
+  **Liscia** (la media degli ultimi battiti: un gradino diventa una rampa).
+- **Correzioni:** le curve registrate su Generatore, Trama, colori, texture ed effetti immagine non
+  si perdono più riaprendo il progetto; una Nebbia o un Fluido eliminati non restano ad ascoltare
+  l'audio; il colore medio di un'immagine dal vivo non blocca più la scheda video a ogni frame; al
+  primo avvio in verticale i nodi non finiscono sotto la colonna degli strumenti; la scacchiera sotto
+  le immagini trasparenti è grigia nel tema scuro (le texture scure si vedono); il Teletrasporto
+  parla la lingua scelta.
+
 - **Nodo Video** (Aggiungi › Ingressi › Video…, o trascinando un video sulla scrivania): un video
   dentro il progetto, muto, che segue il play come le finestre video. La sua uscita rosa va nello
   Sfondo, in un Mix, in una Texture o negli effetti immagine.
