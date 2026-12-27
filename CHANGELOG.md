@@ -4,6 +4,21 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Nodo Video** (Aggiungi › Ingressi › Video…, o trascinando un video sulla scrivania): un video
+  dentro il progetto, muto, che segue il play come le finestre video. La sua uscita rosa va nello
+  Sfondo, in un Mix, in una Texture o negli effetti immagine.
+- **Sfondo con Scala e Posizione X/Y** (automatizzabili) per spostare e ingrandire il backdrop, come in
+  Blender. Immagine e Video si collegano allo Sfondo e si vedono subito.
+- **Mix A/B anche tra immagini:** collegando un video, un'immagine, una texture o un gradiente in A e B
+  il Mix diventa un nodo immagine, con anteprima, **Fattore** e **Fusione** (Normale = dissolvenza,
+  Moltiplica, Scherma, Sovrapponi...). La sua uscita va nello Sfondo o in altri nodi.
+- **Teletrasporto a più ingressi:** ogni filo che entra prende un numero (1, 2, 3...) e ogni
+  Teletrasporto dello stesso canale lo fa uscire dalla sua uscita con lo stesso numero, separato dagli
+  altri, mai mischiato. I fili possono essere misti: audio, valori, note, immagini e video. I progetti
+  vecchi passano ognuno dei loro fili in un numero suo.
+- **Numero › Inverti › slider** (e ogni valore che guida altri numeri) si aggiorna mentre lo muovi,
+  anche a play fermo.
+
 - **Menu più puliti:** nei menu solo i nomi (restano le scorciatoie come X o Maiusc+D), niente più
   descrizioni accavallate. Ogni menu si sposta trascinandolo dall'intestazione in alto.
 - **Dal filo di un video** (o di un'immagine) il menu Aggiungi propone prima **Esporta** e **Sfondo**,
