@@ -1714,5 +1714,19 @@
  "l'immagine che arriva qui è lo sfondo della scrivania": "到这里的图像就是桌面的背景",
  "nuvole morbide di colore, una per registro": "柔和的彩色云，每个音域一朵",
  "inchiostro nell'acqua: ogni colpo una goccia": "水中的墨：每一拍一滴",
- "Collega Nebbia, Fluido, Sabbia o un'immagine a Immagine: sarà lo sfondo della scrivania.": "把雾、流体、沙或一张图片连到“图像”：它就成为桌面的背景。"
+ "Collega Nebbia, Fluido, Sabbia o un'immagine a Immagine: sarà lo sfondo della scrivania.": "把雾、流体、沙或一张图片连到“图像”：它就成为桌面的背景。",
+ "Mappa": "映射范围",
+ "Liscia": "平滑",
+ "Probabilità": "概率",
+ "Filtro note": "音符过滤",
+ "Eco note": "音符回声",
+ "Tieni": "保留",
+ "Dentro": "范围内",
+ "Fuori": "范围外",
+ "Coda": "反馈",
+ "Modo": "模式",
+ "Fissa": "固定",
+ "Guadagno": "增益",
+ "Curva": "曲线",
+ "Gradini": "阶梯"
 }
