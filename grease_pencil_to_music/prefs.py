@@ -282,11 +282,11 @@ class GP2M_Preferences(bpy.types.AddonPreferences):
 
         col = self._section(layout, "Cosa suona nel tratto", "SOUND")
         current = applied_preset(self)
-        split = col.split(factor=0.4, align=True)
+        split = col.split(factor=0.4, align=False)
         label = split.row()
         label.alignment = "RIGHT"
         label.label(text="Preset")
-        row = split.row(align=True)
+        row = split.row(align=False)
         for ident, (label, _description, _values) in MAPPING_PRESETS.items():
             row.operator("gp2m.mapping_preset", text=label,
                          depress=ident == current).preset = ident
