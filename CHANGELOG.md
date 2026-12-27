@@ -1034,6 +1034,11 @@ Allineata all'add-on 0.2.0.
 
 ## Non ancora rilasciato
 
+- **Salva per la web app / .doodle più fedele:** il file tiene il **volume di ogni strumento** (il
+  volume del livello nella Traccia, anche al ritorno in Blender), **Muto, Solo, volume e pan** dei
+  gruppi di livelli e delle clip (sul cavo del Mixer o sulla traccia), il riverbero dello strumento,
+  le percussioni di una **Composizione Ritmica** corsia per corsia e la fine di una composizione che
+  si ferma a metà battuta.
 - **Scrivania a nodi in Blender** (primo passo): *Apri la Scrivania* nel pannello Doodle Music
   apre un albero a nodi *Doodle Music* nel Node Editor, la stessa Scrivania della web app. Ogni
   livello è un nodo **Traccia** (con Muto e Volume), i cavi vanno nel **Mixer** (volume, pan e muto

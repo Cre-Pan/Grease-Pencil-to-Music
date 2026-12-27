@@ -445,11 +445,12 @@ def layer_volume(gp_data, layer):
     return float(layer.opacity)
 
 
-def layer_silent(gp_data, layer_name):
+def layer_silent(gp_data, layer_name, wires=True):
     """Muted (itself or one of its groups), or something else is in Solo.
 
     A group in Solo makes its layers play; a group is not silent while one of
-    its layers is in Solo."""
+    its layers is in Solo. ``wires=False``: whatever the Scrivania does (the web file
+    has the wires too)."""
     from .board import ancestors
     node = _node(gp_data, layer_name)
     if node is None:
@@ -457,7 +458,7 @@ def layer_silent(gp_data, layer_name):
     chain = _chain(gp_data, node)
     if any(item.mute for item in chain):
         return True
-    if getattr(node, "children", None) is None:  # a layer that no wire of the Scrivania hears
+    if wires and getattr(node, "children", None) is None:  # a layer that no wire of the Scrivania hears
         from .node_tree import routed_off
         if routed_off(gp_data, layer_name):
             return True

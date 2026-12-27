@@ -2837,7 +2837,11 @@ def test_web_track_levels_mute_and_scale_their_strokes():
     assert (project.board.octaves, project.board.low_note) == (8, 21)
     strokes = project.layers[0].strokes
     assert len(strokes) == 2  # the muted Flute level is left out
-    assert strokes[0].opacity == pytest.approx(0.4)
+    # The opacity is the brightness of the sound: the volume of the level stays on its own.
+    assert strokes[0].opacity == pytest.approx(0.8)
+    assert project.layers[0].gains == {strokes[0].instrument: 0.5}
+    level = json.loads(web_project.dump(project))["state"]["layers"][0]["levels"][0]
+    assert (level["inst"], level["vol"]) == ("STRINGS", 0.5)
     assert json.loads(web_project.dump(project))["state"]["octaves"] == 8
     # A track that follows the rule ("off", even empty): only its plugged instruments sound.
     ruled = json.loads(text)
@@ -2850,6 +2854,13 @@ def test_web_track_levels_mute_and_scale_their_strokes():
     assert "off" not in json.loads(web_project.dump(project))["state"]["layers"][0]
     ruled["state"]["layers"][0]["levels"] = []
     assert web_project.parse(json.dumps(ruled), available).layers[0].strokes == []
+
+
+def test_web_file_keeps_the_last_bar_begun():
+    def bars(length):
+        board = web_project.Board(bpm=120, length=length)
+        return json.loads(web_project.dump(web_project.Project(name="P", board=board)))["state"]["bars"]
+    assert [bars(n) for n in (2.0, 20.0, 34.6667, 35.2917)] == [1, 10, 18, 18]
 
 
 # --- .doodle ---------------------------------------------------------------------------------
