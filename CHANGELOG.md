@@ -4,6 +4,12 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Una Traccia suona solo con uno Strumento collegato.** Ogni Strumento collegato è un livello e ogni
+  livello ha il suo Strumento: scollegandolo il livello sparisce e i suoi tratti restano disegnati ma
+  muti; disegnando con uno strumento nuovo compaiono livello e nodo Strumento già collegati. Uno
+  Strumento collegato a una traccia muta ne fa suonare i tratti. I progetti di prima si aprono con gli
+  Strumenti già collegati e suonano come prima.
+
 - **Nodi nuovi per le note:** **Probabilità** (ogni nota suona o no, sempre uguale a ogni giro),
   **Filtro note** (solo le note tra Min e Max, o le altre), **Eco note** (ripetizioni, tempo, coda e
   semitoni), **Lunghezza** (per un fattore, tutte uguali o legate fino alla successiva), **Forza**
