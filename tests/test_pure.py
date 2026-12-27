@@ -3214,3 +3214,23 @@ def test_value_nodes_map_and_smooth_like_the_web_app():
     assert g.sig(x["m2"], 0.1)[1] == pytest.approx(0.5)
     start, late = g.sig(x["sm"], 0.5 + 1e-4)[1], g.sig(x["sm"], 3.99 / 4)[1]
     assert 0.05 < start < 0.3 and late > 0.9
+
+
+def test_pilot_data_single_outputs_per_note_and_drum():
+    from types import SimpleNamespace
+    from grease_pencil_to_music import pilot_data
+    notes = [SimpleNamespace(start=0.0, end=0.5, pitch=60, velocity=127, instrument="PIANO"),
+             SimpleNamespace(start=1.0, end=1.04, pitch=36, velocity=64, instrument="KICK"),
+             SimpleNamespace(start=0.5, end=1.0, pitch=64, velocity=64, instrument="PIANO")]
+
+    def is_drum(instrument):
+        return instrument == "KICK"
+    out = pilot_data.singles(notes, 10, 20, is_drum)
+    assert list(out) == ["ritmo_kick", "nota_C4", "nota_E4"]  # drums first, then low to high
+    assert out["nota_C4"][:5].tolist() == [1.0] * 5 and out["nota_C4"][5] == 0.0
+    assert out["ritmo_kick"][10] == 1.0 and out["ritmo_kick"].sum() == 1.0  # a short hit: one frame
+    vel = pilot_data.singles(notes, 10, 20, is_drum, "VELOCITY")
+    assert vel["nota_E4"][6] == pytest.approx(64 / 127)
+    hit = pilot_data.singles(notes, 10, 20, is_drum, "HIT", tail=0.3)
+    assert hit["nota_C4"][0] == pytest.approx(1.0) and hit["nota_C4"][4] < 0.05
+    assert pilot_data.note_name(61) == "C#4"
