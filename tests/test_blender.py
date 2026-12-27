@@ -5743,3 +5743,60 @@ def test_scrivania_mix_fac_inviluppo_and_progressione(comp):
     x = next(e for e in node_tree.to_desk(tree)["extra"] if e["kind"] == "prog")
     assert x["set"] == {"giro": "pop", "every": 4, "voicing": "triad", "rhythm": "hold",
                         "bass": "on", "center": 62}
+
+
+def test_scrivania_pilota_writes_the_music_as_keyframes(comp):
+    node_tree, engine, pilot = sub("node_tree"), sub("engine"), sub("pilot")
+    s = comp.gp2m
+    s.bpm, s.length = 120.0, 4.0
+    add_stroke(comp, 0, line(comp, 0.0, 1.0, 60))
+    add_stroke(comp, 0, line(comp, 2.0, 3.0, 64))
+    gp = comp.data
+    tree = node_tree.ensure_tree(comp)
+    name = sub("board").user_layers(gp)[0].name
+    track = next(n for n in tree.nodes if n.bl_idname == "DoodleTrackNode" and n.layer == name)
+    p = tree.nodes.new("DoodlePilotNode")
+    p.label = "Battito"
+    p.use_bande, p.bands = True, 4
+    assert node_tree.node_type(p) == "export"
+    tree.links.new(track.outputs[0], p.inputs[0])
+    heard = []
+    table = bpy.app.driver_namespace.setdefault("better_addons_events", {})
+    table.setdefault("doodle.render_finito", {})["test"] = lambda c: heard.append(c.composition)
+    try:
+        engine.regenerate(comp, force=True)
+    finally:
+        table["doodle.render_finito"].pop("test", None)
+    assert heard and heard[-1] == comp
+    target = p.target
+    assert target is not None and target.name == "Pilota · Battito"
+    assert {"volume", "colpo", "nota", "banda_1", "banda_4"} <= set(target.keys())
+    curves = sub("animix").fcurves(target)
+    scene = bpy.context.scene
+    start = engine.composition_start_frame(comp, scene)
+    fps = scene.render.fps / scene.render.fps_base
+    colpo = curves['["colpo"]']
+    assert colpo.evaluate(start) == pytest.approx(1.0, abs=1e-3)
+    assert colpo.evaluate(start + 2.0 * fps) == pytest.approx(1.0, abs=1e-3)
+    nota = curves['["nota"]']
+    assert nota.evaluate(start + 0.5 * fps) == pytest.approx(60 / 127, abs=1e-3)
+    assert nota.evaluate(start + 2.5 * fps) == pytest.approx(64 / 127, abs=1e-3)
+    assert curves['["volume"]'].evaluate(start + 1.5 * fps) < 0.2
+    group = bpy.data.node_groups["Doodle Music · Leggi · Battito"]
+    outs = [i.name for i in group.interface.items_tree if getattr(i, "in_out", "") == "OUTPUT"]
+    assert outs == ["volume", "colpo", "nota", "banda_1", "banda_2", "banda_3", "banda_4"]
+    x = next(e for e in node_tree.to_desk(tree)["extra"] if e["kind"] == "pilot")
+    assert x["set"]["bands"] == 4 and x["set"]["bande"] is True
+    # Notes during Play: doodle.nota on the shared bus
+    got = []
+    table.setdefault("doodle.nota", {})["test"] = lambda c: got.append(c.pitch)
+    try:
+        pilot._last_frame[scene.name] = start + int(1.9 * fps)
+        playing = pilot._playing
+        pilot._playing = lambda: True
+        scene.frame_current = start + int(2.1 * fps)
+        pilot.on_frame_change(scene)
+    finally:
+        pilot._playing = playing
+        table["doodle.nota"].pop("test", None)
+    assert got == [64]

@@ -29,8 +29,10 @@ VALUE = "DoodleSocketValue"
 TRACK, MIXER, SPEAKER, EXPORT, WEB = ("DoodleTrackNode", "DoodleMixerNode", "DoodleSpeakerNode",
                                        "DoodleExportNode", "DoodleWebNode")
 FX, MIX, NOTE, VAL = "DoodleFxNode", "DoodleMixNode", "DoodleNoteNode", "DoodleValueNode"
-KIND_OF = {MIXER: "mixer", SPEAKER: "speaker", EXPORT: "export", FX: "fx", MIX: "mix"}
-OURS = (TRACK, MIXER, SPEAKER, EXPORT, WEB, FX, MIX, NOTE, VAL)
+PILOT = "DoodlePilotNode"
+KIND_OF = {MIXER: "mixer", SPEAKER: "speaker", EXPORT: "export", FX: "fx", MIX: "mix",
+           PILOT: "pilot"}
+OURS = (TRACK, MIXER, SPEAKER, EXPORT, WEB, FX, MIX, NOTE, VAL, PILOT)
 VALUE_NAMES = {"lfo": "Oscillatore", "num": "Numero", "steps": "Passi", "rand": "Casuale",
                "inv": "Inverti", "shift": "Trasla", "env": "Inviluppo"}
 # The numbers of each value node a grey wire can move (deskValueControls of the web app),
@@ -265,6 +267,8 @@ def to_desk(tree):
         elif node.bl_idname == MIX:
             x["set"] = {**(x.get("set") if isinstance(x.get("set"), dict) else {}),
                         "fac": round(node.fac, 4)}
+        elif node.bl_idname == PILOT:
+            x["set"] = node.web_set()
         if node.label:
             x["name"] = node.label
         else:
@@ -349,6 +353,8 @@ def from_desk(tree, desk, gp_data):
             _fx_load(node, x["effect"], x.get("set"))
         elif idname in (NOTE, VAL):
             node.kind = x["kind"]
+            node.load_set(x.get("set"))
+        elif idname == PILOT:
             node.load_set(x.get("set"))
         elif idname == MIX:
             fac = (x.get("set") or {}).get("fac") if isinstance(x.get("set"), dict) else None
@@ -930,7 +936,7 @@ def node_type(node):
         return "notes"  # a drawn track is notes (the sound is its instrument's)
     if idname in (MIXER, FX, MIX, SPEAKER):
         return "audio"
-    if idname == EXPORT:
+    if idname in (EXPORT, PILOT):
         return "export"
     if idname == VAL:
         return "value"
@@ -1466,6 +1472,67 @@ class DoodleValueNode(DoodleNode, bpy.types.Node):
         return self.label or VALUE_NAMES.get(self.kind, "Valore")
 
 
+class DoodlePilotNode(DoodleNode, bpy.types.Node):
+    """La musica che arriva qui muove l'animazione: volume, colpi, note e bande dello spettro
+    diventano keyframe su un Empty, da leggere con un driver o nei Geometry Nodes"""
+
+    bl_idname = PILOT
+    bl_label = "Pilota"
+    bl_icon = "DRIVER"
+    bl_width_default = 220
+
+    use_volume: BoolProperty(name="Volume", default=True, update=_changed,
+                             description="Quanto è forte il suono, da 0 a 1")
+    use_colpo: BoolProperty(name="Colpo", default=True, update=_changed,
+                            description="1 a ogni nota che parte, poi scende a 0")
+    use_nota: BoolProperty(name="Nota", default=True, update=_changed,
+                           description="L'altezza della nota che suona (0..1 = MIDI 0..127)")
+    use_forza: BoolProperty(name="Forza", default=False, update=_changed,
+                            description="La forza della nota che suona")
+    use_bande: BoolProperty(name="Bande", default=False, update=_changed,
+                            description="Le bande dello spettro, dai bassi agli acuti")
+    bands: bpy.props.IntProperty(name="Bande", default=8, min=3, max=16, update=_changed)
+    tail: FloatProperty(name="Coda", default=0.5, min=0.05, max=8.0, update=_changed,
+                        description="In quanti battiti un Colpo torna a 0")
+    target: PointerProperty(type=bpy.types.Object, name="Empty",
+                            description="L'Empty che porta i valori (si crea da solo)")
+
+    def setup(self):
+        self.inputs.new(AUDIO, "Audio", use_multi_input=True)
+
+    def draw_buttons(self, _context, layout):
+        col = layout.column(align=True)
+        row = col.row(align=True)
+        row.prop(self, "use_volume", toggle=True)
+        row.prop(self, "use_colpo", toggle=True)
+        row = col.row(align=True)
+        row.prop(self, "use_nota", toggle=True)
+        row.prop(self, "use_forza", toggle=True)
+        row = col.row(align=True)
+        row.prop(self, "use_bande", toggle=True)
+        sub = row.row(align=True)
+        sub.active = self.use_bande
+        sub.prop(self, "bands", text="")
+        if self.use_colpo:
+            layout.prop(self, "tail")
+        layout.prop(self, "target", text="", icon="EMPTY_AXIS")
+
+    def web_set(self):
+        return {"volume": self.use_volume, "colpo": self.use_colpo, "nota": self.use_nota,
+                "forza": self.use_forza, "bande": self.use_bande, "bands": self.bands,
+                "tail": round(self.tail, 4)}
+
+    def load_set(self, values):
+        values = values if isinstance(values, dict) else {}
+        for key in ("volume", "colpo", "nota", "forza", "bande"):
+            if isinstance(values.get(key), bool):
+                setattr(self, "use_" + key, values[key])
+        if isinstance(values.get("bands"), (int, float)):
+            self.bands = int(min(max(values["bands"], 3), 16))
+        if isinstance(values.get("tail"), (int, float)):
+            self.tail = float(min(max(values["tail"], 0.05), 8.0))
+
+
 # --- Operators and menus ---------------------------------------------------------------
 
 def _composition(context):
@@ -1537,7 +1604,7 @@ def _add_menu(self, context):
                                 (FX, "Effetto", "SHADERFX"), (NOTE, "Note", "SEQUENCE"),
                                 (VAL, "Valore", "FCURVE"),
                                 (SPEAKER, "Speaker", "SPEAKER"),
-                                (EXPORT, "Esporta", "EXPORT")):
+                                (EXPORT, "Esporta", "EXPORT"), (PILOT, "Pilota", "DRIVER")):
         op = layout.operator("node.add_node", text=label, icon=icon)
         op.type = idname
         op.use_transform = True
@@ -1548,7 +1615,7 @@ def _add_menu(self, context):
 
 classes = (GP2M_DeskFx, DoodleMusicTree, DoodleSocketAudio, DoodleSocketValue, DoodleTrackNode,
            DoodleMixerNode, DoodleSpeakerNode, DoodleExportNode, DoodleWebNode, DoodleFxNode,
-           DoodleMixNode, DoodleNoteNode, DoodleValueNode,
+           DoodleMixNode, DoodleNoteNode, DoodleValueNode, DoodlePilotNode,
            GP2M_OT_desk_open, GP2M_OT_desk_reset)
 
 

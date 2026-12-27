@@ -2366,11 +2366,11 @@ def apply(job):
     }
     st["error"] = None
     st["inputs"] = job.inputs
-    _follow_envelopes(obj, result)
+    _follow_envelopes(obj, result, scene)
     return result
 
 
-def _follow_envelopes(obj, result):
+def _follow_envelopes(obj, result, scene):
     """The Inviluppi of the Scrivania hear this render: when what they follow got louder or
     quieter, what they move sounds again."""
     from . import node_tree
@@ -2382,6 +2382,12 @@ def _follow_envelopes(obj, result):
     if again:
         from . import handlers
         handlers.mark_dirty(obj)
+    from . import pilot
+    try:
+        pilot.follow(obj, scene, result)
+    except Exception:  # noqa: BLE001 - the animation must never stop the sound
+        traceback.print_exc()
+    pilot.emit("doodle.render_finito", scene=scene, composition=obj)
 
 
 def regenerate(obj, scene=None, force=False, only_active=False, skip_unchanged=False):

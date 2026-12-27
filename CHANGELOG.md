@@ -1010,6 +1010,16 @@ Allineata all'add-on 0.2.0.
   I nodi hanno il **colore del tipo di dato** che danno, come nell'app: note indaco (Tracce e nodi
   Note), audio verde (Mixer, Effetto, Mix, Speaker), valori grigio, immagini rosa, Esporta ardesia.
   Un colore dato a mano a un nodo resta suo.
+  Anche il **Fattore del Mix A/B** si può muovere con un Valore, l'**Inviluppo** segue il volume
+  del suono che gli arriva (sotto lo 0 abbassa, come un sidechain) e la **Progressione** fa gli
+  accordi sulle note che entrano, o un giro nella tonalità del brano, come nella web app.
+- **Nodo Pilota**: la musica muove l'animazione. Le tracce collegate a un Pilota diventano, a ogni
+  render, keyframe su un Empty "Pilota · nome": Volume, Colpo (1 a ogni nota, poi scende), Nota,
+  Forza e da 3 a 16 Bande dello spettro. Un driver li porta ovunque; il gruppo Geometry Nodes
+  "Doodle Music · Leggi · nome" li dà dentro qualsiasi albero Geometry Nodes. Durante il Play
+  Doodle Music manda anche gli eventi `doodle.nota`, `doodle.colpo`, `doodle.battuta` e, dopo
+  ogni render, `doodle.render_finito` sul bus che Frame By Plane e le Better condividono.
+  L'idea viene da Sound Nodes Lite (negdo, GPL-3).
 
 - **Progetti .doodle** (File › Importa / Esporta › *Progetto Doodle Music*): l'add-on apre e salva
   il file dell'app iPad, coi campioni dentro come WAV e il disegno come copertina. Un .doodle
