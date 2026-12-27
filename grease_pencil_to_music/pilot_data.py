@@ -25,28 +25,36 @@ LOW_HZ, HIGH_HZ = 40.0, 16000.0
 WINDOW = 2048
 
 
-def _mono(audio):
+def mono(audio):
+    """The sound on one channel."""
     audio = np.asarray(audio, dtype=np.float32)
-    if audio.ndim == 2:
-        return audio.mean(axis=1)
-    return audio
+    if audio.ndim == 2 and audio.shape[1] == 2:
+        return (audio[:, 0] + audio[:, 1]) * np.float32(0.5)  # many times faster than mean()
+    return audio.mean(axis=1) if audio.ndim == 2 else audio
 
 
 def frame_count(seconds, fps):
     return max(1, int(math.ceil(max(float(seconds), 0.0) * float(fps))))
 
 
+def loudness(audio, sample_rate, fps, count):
+    """The RMS of the sound during each frame."""
+    sound = mono(audio)
+    edges = np.minimum((np.arange(count + 1) * (sample_rate / fps)).astype(int), len(sound))
+    size = np.diff(edges)
+    power = np.append(np.square(sound), np.float32(0.0))  # one more: a frame may start at the end
+    total = np.add.reduceat(power, edges, dtype=np.float64)[:count]
+    return np.sqrt(np.where(size > 0, total / np.maximum(size, 1), 0.0))
+
+
 def volume(audio, sample_rate, fps, count):
-    mono = _mono(audio)
-    hop = sample_rate / fps
-    out = np.zeros(count)
-    for i in range(count):
-        a, b = int(i * hop), int((i + 1) * hop)
-        chunk = mono[a:b]
-        if len(chunk):
-            out[i] = math.sqrt(float(np.mean(chunk.astype(np.float64) ** 2)))
-    top = out.max()
-    return out / top if top > 0 else out
+    return _full(loudness(audio, sample_rate, fps, count))
+
+
+def _full(values):
+    """``values`` over the loudest of each column (0..1)."""
+    top = values.max(axis=0)
+    return values / np.where(top > 0, top, 1.0)
 
 
 def hits(notes, fps, count, tail):
@@ -81,31 +89,33 @@ def band_edges(bands, sample_rate):
     return np.geomspace(LOW_HZ, high, int(bands) + 1)
 
 
+def _spectra(audio, sample_rate, fps, count, size=1024):
+    """``(first frame, magnitudes)`` of the spectrum around the start of every frame, ``size``
+    frames at a time (a song is long). Silence after the end of the sound."""
+    sound = mono(audio)
+    if not len(sound):
+        return
+    window = np.hanning(WINDOW).astype(np.float32)
+    padded = np.concatenate([np.zeros(WINDOW // 2, np.float32), sound,
+                             np.zeros(WINDOW, np.float32)])
+    starts = np.minimum((np.arange(count) * sample_rate / fps).astype(int),
+                        len(padded) - WINDOW)
+    windows = np.lib.stride_tricks.sliding_window_view(padded, WINDOW)
+    for a in range(0, count, size):
+        yield a, np.abs(np.fft.rfft(windows[starts[a:a + size]] * window, axis=1))
+
+
 def spectrum(audio, sample_rate, fps, count, bands):
     """``(count, bands)``: the loudness of each band at every frame."""
-    mono = _mono(audio)
     bands = int(min(max(bands, 1), 32))
     out = np.zeros((count, bands))
-    if not len(mono):
-        return out
-    window = np.hanning(WINDOW).astype(np.float32)
     freqs = np.fft.rfftfreq(WINDOW, 1.0 / sample_rate)
-    edges = band_edges(bands, sample_rate)
-    which = np.digitize(freqs, edges) - 1  # band of every bin, -1 / bands outside
-    padded = np.concatenate([np.zeros(WINDOW // 2, np.float32), mono,
-                             np.zeros(WINDOW, np.float32)])
-    hop = sample_rate / fps
-    # A sound shorter than the composition: silence after its end.
-    starts = np.minimum((np.arange(count) * hop).astype(int), len(padded) - WINDOW)
-    frames = np.stack([padded[s:s + WINDOW] for s in starts]) * window
-    mags = np.abs(np.fft.rfft(frames, axis=1))
-    for j in range(bands):
-        cols = which == j
-        if cols.any():
-            out[:, j] = mags[:, cols].mean(axis=1)
-    top = out.max(axis=0)
-    top[top <= 0] = 1.0
-    return out / top
+    which = np.digitize(freqs, band_edges(bands, sample_rate)) - 1  # band of every bin
+    columns = [(j, which == j) for j in range(bands) if (which == j).any()]
+    for a, mags in _spectra(audio, sample_rate, fps, count):
+        for j, cols in columns:
+            out[a:a + len(mags), j] = mags[:, cols].mean(axis=1)
+    return _full(out)
 
 
 def analyse(audio, sample_rate, fps, notes, seconds, bands=8, tail=0.25):
@@ -133,24 +143,13 @@ RANGES = {"BASS": (20.0, 160.0), "MID": (160.0, 2500.0), "HIGH": (2500.0, 18000.
 
 def band(audio, sample_rate, fps, count, name):
     """The loudness of the lows, the mids or the highs, 0..1 of its loudest frame."""
-    mono = _mono(audio)
     lo, hi = RANGES[name]
-    out = np.zeros(count)
-    if not len(mono):
-        return out
-    window = np.hanning(WINDOW).astype(np.float32)
     freqs = np.fft.rfftfreq(WINDOW, 1.0 / sample_rate)
     cols = (freqs >= lo) & (freqs < hi)
-    padded = np.concatenate([np.zeros(WINDOW // 2, np.float32), mono,
-                             np.zeros(WINDOW, np.float32)])
-    starts = np.minimum((np.arange(count) * sample_rate / fps).astype(int),
-                        len(padded) - WINDOW)
-    for a in range(0, count, 1024):  # a long song: a piece at a time
-        frames = padded[starts[a:a + 1024, None] + np.arange(WINDOW)] * window
-        mags = np.abs(np.fft.rfft(frames, axis=1))[:, cols]
-        out[a:a + 1024] = np.sqrt((mags ** 2).sum(axis=1))
-    top = out.max()
-    return out / top if top > 0 else out
+    out = np.zeros(count)
+    for a, mags in _spectra(audio, sample_rate, fps, count):
+        out[a:a + len(mags)] = np.sqrt((mags[:, cols] ** 2).sum(axis=1))
+    return _full(out)
 
 
 def released(values, fps, seconds):

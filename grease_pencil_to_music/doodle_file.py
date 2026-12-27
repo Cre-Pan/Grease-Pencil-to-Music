@@ -151,18 +151,6 @@ def cover_png(project_text, width=640, height=480):
 
 # --- read and write ----------------------------------------------------------------------
 
-def is_doodle(path):
-    return str(path).lower().endswith(EXTENSION) or (zipfile.is_zipfile(path) and _has_manifest(path))
-
-
-def _has_manifest(path):
-    try:
-        with zipfile.ZipFile(path) as zf:
-            return "doodle.json" in zf.namelist()
-    except (OSError, zipfile.BadZipFile):
-        return False
-
-
 def read(path):
     """``(json_text, manifest)``: the project as the web app's .json text, its sounds inside in
     base64 (as :func:`web_project.parse` reads them); a .json file is returned as it is."""

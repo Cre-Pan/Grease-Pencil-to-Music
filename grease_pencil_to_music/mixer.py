@@ -263,7 +263,7 @@ class RenderResult:
     sections: tuple = ()  # start seconds of the keyframe sections (empty = one loop)
     errors: int = 0  # strokes / voices skipped because they could not be rendered
     stems: list = field(default_factory=list)  # [(layer name, audio)] when asked: they add up to audio
-    layers: list = field(default_factory=list)  # [LayerSound] before the master bus (render only)
+    layers: list = field(default_factory=list)  # [LayerSound] before the master bus
     lyrics: list = field(default_factory=list)  # (start, end, text, layer): the words sung
 
 
@@ -1179,8 +1179,10 @@ def sequence(parts, length, sample_rate, loop=True, master_fx=None, stems=False,
                                 )).encode(),
                           digest_size=16).hexdigest()
     notes.sort(key=lambda n: (n.start, n.pitch))
+    layers = [LayerSound(name, tracks[name], f"{key}:{name}", errors=errors)
+              for name in names if name is not None]
     return RenderResult(master, sample_rate, notes, key, voices, curves, duration=total,
                         sections=tuple(start for start, _end, _r in parts), errors=errors,
                         stems=[(name, out) for name, out in zip(names, outs)
                                if name is not None] if stems else [],
-                        lyrics=sorted(lyrics))
+                        layers=layers, lyrics=sorted(lyrics))

@@ -11,17 +11,19 @@ Its sound is the one of the file: the Effects of the Scrivania work on the drawn
 """
 
 import os
+import traceback
 from types import SimpleNamespace
 
 import bpy
 import numpy as np
 
-from . import desk_graph, sound_data
+from . import desk_graph, pilot_data, sound_data
 
 STRIP_KEY = "gp2m_music_file"  # on a strip: the File audio node it plays
 FRAME_KEY = "gp2m_music_frame"  # and the frame it was put on
 EXTENSIONS = (".wav", ".mp3", ".flac", ".ogg", ".aif", ".aiff", ".m4a", ".aac", ".opus")
-KEEP = 4  # sounds kept decoded
+KEEP = 4  # sounds kept decoded (more only when one Scrivania plays more)
+REMEMBER = 64  # curves kept by remember()
 _decoded = {}  # (path, mtime, rate) -> (audio, notes)
 _heard = {}  # see remember()
 
@@ -39,20 +41,20 @@ def is_drum(instrument):
 
 
 def remember(key, make):
-    """``make()``, kept for the next renders: a song is long and stays the same while the
-    drawing changes. ``key`` None (a drawn track is in it): made every time."""
+    """``make()``, kept for the next renders: a song, or a track nobody touched, stays the
+    same while another one is drawn. ``key`` None (it may change): made every time."""
     if key is None:
         return make()
     if key in _heard:
         _heard[key] = _heard.pop(key)
     else:
         _heard[key] = make()
-        while len(_heard) > 64:
+        while len(_heard) > REMEMBER:
             del _heard[next(iter(_heard))]
     return _heard[key]
 
 
-def decode(sound, rate):
+def decode(sound, rate, keep=KEEP):
     """``(stereo audio, notes)`` of a sound at ``rate``, or None when it cannot be read."""
     import aud
     try:
@@ -74,7 +76,7 @@ def decode(sound, rate):
         audio = np.repeat(audio, 2, axis=1)
     notes = sound_data.hits(audio, rate) + sound_data.tones(audio, rate)
     _decoded[key] = (audio, notes)
-    while len(_decoded) > KEEP:
+    while len(_decoded) > max(keep, KEEP):
         del _decoded[next(iter(_decoded))]
     return _decoded[key]
 
@@ -96,53 +98,81 @@ def readable(sound):
 def sources(obj, result, tree):
     """The layers of a render and the File audio nodes, all as layers: a namespace with
     ``names`` (``{node id: layer name}``), ``tracks`` and ``desk`` for
-    :func:`desk_graph.routes`, ``sounds`` (``{layer name: audio}``), ``notes`` and ``key``:
-    what tells apart the sound of some layers, for :func:`remember`."""
-    from . import node_tree
+    :func:`desk_graph.routes`, ``sounds`` (``{layer name: audio}``), ``notes``, ``mono`` (some
+    layers together, on one channel) and ``key``: what tells apart the sound of some layers,
+    for :func:`remember`."""
+    from . import node_tree, reader
     names = dict(node_tree.track_ids(obj.data))
     tracks = [(t, "layer") for t in names]
-    sounds = {sound.name: sound.audio for sound in getattr(result, "layers", ()) or ()}
+    made = getattr(result, "layers", ()) or ()
+    sounds = {sound.name: sound.audio for sound in made}
+    # A muted or hidden layer is not in the render: the others are heard without it.
+    audible = {layer.name for layer in reader.audible_layers(obj.data)}
+    names = {t: name for t, name in names.items() if name in sounds or name in audible}
+    # What tells a sound from another (a layer with errors is rendered again: no key).
+    keys = {sound.name: sound.key for sound in made if sound.key and not sound.errors}
     notes = list(result.notes)
     desk = node_tree.to_desk(tree)
     rate = result.sample_rate
-    files = {}
     wired = {link.from_node for link in tree.links}
-    for node in nodes_of(tree):
-        if node.mute or node not in wired or not readable(node.sound):
-            continue
-        found = decode(node.sound, rate)
+    files = [node for node in nodes_of(tree)
+             if not node.mute and node in wired and readable(node.sound)]
+    for node in files:
+        found = decode(node.sound, rate, len(files))
         if found is None:
             continue
         audio, heard = found
         layer = f"\0{node.web_id}"  # no layer can be called like this
         before = int(round(node.start * rate))
-        files[layer] = (node.sound.session_uid, os.path.getmtime(_path(node.sound)), before, round(node.volume, 4), rate)
+        keys[layer] = (node.sound.session_uid, os.path.getmtime(_path(node.sound)), before,
+                       round(node.volume, 4), rate)
         if before or node.volume != 1.0:
             audio = np.concatenate([np.zeros((before, 2), np.float32), audio * node.volume])
         names[node.web_id], sounds[layer] = layer, audio
         tracks.append((node.web_id, "musicfile"))
         desk["seen"] = list(desk.get("seen") or []) + [node.web_id]  # wires only by hand
-        for n in heard:
-            notes.append(SimpleNamespace(start=n.start + node.start, end=n.end + node.start,
-                                         pitch=n.pitch, velocity=n.velocity,
-                                         instrument=n.instrument, layer=layer))
+        notes.extend(SimpleNamespace(start=n.start + node.start, end=n.end + node.start,
+                                     pitch=n.pitch, velocity=n.velocity,
+                                     instrument=n.instrument, layer=layer) for n in heard)
+    together = {}
 
     def key(layers, *more):
-        if not layers or any(name not in files for name in layers):
+        if not layers or any(name not in keys for name in layers):
             return None
-        return (tuple(sorted(files[name] for name in layers)), *more)
+        return (tuple(sorted((name, keys[name]) for name in layers)), *more)
+
+    def mono(layers):
+        layers = tuple(sorted(set(layers)))
+        if layers not in together:
+            together[layers] = mixed(sounds, layers)
+        return together[layers]
     return SimpleNamespace(names=names, tracks=tracks, sounds=sounds, notes=notes, desk=desk,
-                           key=key)
+                           key=key, mono=mono)
 
 
 def mixed(sounds, layers):
-    """The sound of some layers together."""
-    if len(layers) == 1:
-        return sounds[layers[0]]
-    audio = np.zeros((max((len(sounds[name]) for name in layers), default=0), 2), np.float32)
+    """The sound of some layers together, on one channel."""
+    audio = np.zeros(max((len(sounds[name]) for name in layers), default=0), np.float32)
     for name in layers:
-        audio[:len(sounds[name])] += sounds[name]
+        audio[:len(sounds[name])] += pilot_data.mono(sounds[name])
     return audio
+
+
+def follow(obj, scene, result):
+    """After a render: everything of the Scrivania that follows the music hears it (Pilota,
+    Sabbia and Trama, the nodes that drive something), the same :func:`sources` for all."""
+    from . import drive, node_tree, pilot, visuals
+    tree = node_tree.tree_of(obj.data)
+    if tree is None or result is None or scene is None:
+        return
+    kinds = {n.bl_idname for n in tree.nodes if not n.mute}
+    src = sources(obj, result, tree) \
+        if kinds & {node_tree.PILOT, node_tree.VIS, node_tree.DRIVE} else None
+    for follower in (pilot.follow, visuals.follow, drive.follow):
+        try:
+            follower(obj, scene, result, src)
+        except Exception:  # noqa: BLE001 - the animation must never stop the sound
+            traceback.print_exc()
 
 
 # --- The strips of the Sequencer --------------------------------------------------------------

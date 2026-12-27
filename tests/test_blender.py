@@ -6340,7 +6340,7 @@ def test_drive_never_writes_over_another_animation(comp, cube):
     for _ in range(2):  # not at the second render either
         engine.regenerate(comp, force=True)
         assert "animazione" in mine["gp2m_problem"]
-        curves = sub("drive")._bag(cube.animation_data)
+        curves = sub("curves").of(cube)
         assert [len(c.keyframe_points) for c in curves] == [1] and cube.location.x == 7.0
     cube.driver_add("location", 1)
     mine.prop = "Location Y"
@@ -6479,8 +6479,145 @@ def test_scrivania_strumento_nuovo_disegnando(comp):
     other.gp2m_layer = name
     slot = ops.append_instrument(comp, other)
     add_stroke(comp, 0, line(comp, 1.0, 2.0, 64), material_index=slot)
-    sub("engine").plan_composition(comp, bpy.context.scene)  # the render wires it in
+    sub("engine").prepare(comp, bpy.context.scene, force=True)  # the render wires it in
     assert "PAD" in {n.instrument for n, _l in instruments.wired(track)}
+
+
+def test_a_new_instrument_is_heard_when_only_the_active_layer_is_rendered(comp):
+    """Its Strumento is wired into the Traccia also when the other layers keep their sound."""
+    node_tree, board, ops, engine = sub("node_tree"), sub("board"), sub("operators"), sub("engine")
+    comp.gp2m.auto_update = False
+    first = board.user_layers(comp.data)[0]
+    add_stroke(comp, 0, line(comp, 0.0, 1.0, 60))
+    add_stroke(comp, 1, line(comp, 0.0, 1.0, 55))
+    node_tree.ensure_tree(comp)
+    comp.data.layers.active = first
+    engine.regenerate(comp)
+    other = board.instrument_materials(["PAD"])[0]
+    other.gp2m_layer = first.name
+    slot = ops.append_instrument(comp, other)
+    add_stroke(comp, 0, line(comp, 2.0, 3.0, 64), material_index=slot)
+    result = engine.regenerate(comp, only_active=True, skip_unchanged=True)
+    assert [n.pitch for n in result.notes if n.instrument == "PAD"] == [64]
+
+
+def test_a_muted_layer_does_not_stop_what_follows_the_others(comp):
+    node_tree, engine, board, props = (sub("node_tree"), sub("engine"), sub("board"),
+                                       sub("props"))
+    comp.gp2m.auto_update = False
+    add_stroke(comp, 0, line(comp, 0.0, 1.0, 60))
+    add_stroke(comp, 1, line(comp, 0.0, 1.0, 72))
+    tree = node_tree.ensure_tree(comp)
+    names = [layer.name for layer in board.user_layers(comp.data)[:2]]
+    node = tree.nodes.new(node_tree.PILOT)
+    node.use_singles = True
+    for track in [n for n in tree.nodes if n.bl_idname == node_tree.TRACK and n.layer in names]:
+        tree.links.new(track.outputs[0], node.inputs[0])
+    props.find_layer_settings(comp.data, names[1]).mute = True
+    engine.regenerate(comp, force=True)
+    assert node.target["gp2m_channels"].split(",")[-1] == "nota_C4"
+
+
+def test_work_asked_during_an_update_is_not_forgotten(comp, monkeypatch):
+    """Asked while the timer's own function runs, a new render waited for the next edit."""
+    handlers = sub("handlers")
+    handlers._dirty.clear()
+    handlers._full.clear()
+    asked = []
+
+    def flush(background=False):
+        handlers._dirty.clear()
+        handlers._full.clear()
+        if not asked:
+            asked.append(handlers.mark_dirty(comp))
+    monkeypatch.setattr(handlers, "flush", flush)
+    handlers._last_change[0] = 0.0
+    assert handlers._tick() is not None
+    handlers._last_change[0] = 0.0
+    assert handlers._tick() is None
+
+
+def test_reading_the_evaluated_strokes_is_not_an_edit(comp):
+    """Opening a file with "Modificatori di Blender" on, the render was dropped by the very
+    evaluation it reads: the composition had no sound until the next edit."""
+    engine, handlers = sub("engine"), sub("handlers")
+    comp.gp2m.auto_update = False
+    add_stroke(comp, 0, line(comp, 0.0, 1.0, 60))
+    comp.gp2m.use_modifiers = True
+    comp.gp2m.auto_update = True
+    comp.data.update_tag()  # still to be evaluated, as after opening a file
+    handlers._dirty.clear()
+    handlers._full.clear()
+    engine.regenerate_background(comp)
+    comp.data.update_tag()
+    engine.regenerate_background(comp)  # with the one before still running
+    assert engine._pending[-1].current()
+    assert comp.name not in handlers._dirty
+    assert engine.wait_background() and engine.state(comp)["stats"]["notes"] == 1
+
+
+def _keyed(target):
+    return {c.data_path: [tuple(p.co) for p in c.keyframe_points] for c in sub("curves").of(target)}
+
+
+def test_followers_write_only_what_changed(comp):
+    """The same sound again: no keyframe, node group or data mesh is made again (Blender would
+    compute again everything that reads them, and Sabbia would start from the beginning)."""
+    node_tree, engine, board = sub("node_tree"), sub("engine"), sub("board")
+    comp.gp2m.auto_update = False
+    add_stroke(comp, 0, line(comp, 0.0, 1.0, 60))
+    tree = node_tree.ensure_tree(comp)
+    name = board.user_layers(comp.data)[0].name
+    track = next(n for n in tree.nodes if n.bl_idname == node_tree.TRACK and n.layer == name)
+    nodes = [tree.nodes.new(k) for k in (node_tree.PILOT, node_tree.VIS, node_tree.VIS)]
+    nodes[0].use_bande = nodes[0].use_singles = True
+    nodes[2].kind = "weave"
+    for node in nodes:
+        tree.links.new(track.outputs[0], node.inputs[0])
+    engine.regenerate(comp, force=True)
+    pilot = nodes[0].target
+    group = bpy.data.node_groups[sub("pilot").GN_PREFIX + nodes[0].name]
+    meshes = [bpy.data.objects[n].data for v in nodes[1:] for n in v.target["gp2m_dati"].split(",")]
+    values = [n.as_pointer() for n in group.nodes]
+    before = _keyed(pilot)
+    wrote = []
+    curves = sub("curves")
+    real, curves.write = curves.write, lambda *a: wrote.append(real(*a))
+    try:
+        engine.regenerate(comp, force=True)
+        assert wrote and not any(wrote)
+        assert _keyed(pilot) == before and [n.as_pointer() for n in group.nodes] == values
+        assert meshes == [bpy.data.objects[n].data for v in nodes[1:]
+                          for n in v.target["gp2m_dati"].split(",")]
+        add_stroke(comp, 0, line(comp, 2.0, 3.0, 72))  # and another sound is written
+        engine.regenerate(comp, force=True)
+    finally:
+        curves.write = real
+    assert any(wrote) and _keyed(pilot) != before and '["nota_C5"]' in _keyed(pilot)
+    assert {i.name for i in group.interface.items_tree} >= {"nota_C4", "nota_C5"}
+
+
+def test_pilot_follows_the_keyframe_sections(comp):
+    """With "Sezioni a keyframe" the Pilota was left without a sound to hear."""
+    node_tree, engine, board = sub("node_tree"), sub("engine"), sub("board")
+    comp.gp2m.auto_update = False
+    scene = bpy.context.scene
+    fps = scene.render.fps / scene.render.fps_base
+    add_stroke(comp, 0, line(comp, 0.0, 1.0, 60))
+    second = scene.frame_start + int(round(comp.gp2m.length * fps))
+    add_stroke(comp, 0, line(comp, 0.0, 1.0, 72), frame=second)
+    comp.gp2m.use_sections = True
+    tree = node_tree.ensure_tree(comp)
+    name = board.user_layers(comp.data)[0].name
+    track = next(n for n in tree.nodes if n.bl_idname == node_tree.TRACK and n.layer == name)
+    node = tree.nodes.new(node_tree.PILOT)
+    node.use_singles = True
+    tree.links.new(track.outputs[0], node.inputs[0])
+    engine.regenerate(comp, force=True)
+    keyed = _keyed(node.target)
+    high = [x for x, y in keyed['["nota_C5"]'] if y > 0]
+    assert high and min(high) >= second - 1
+    assert max(y for x, y in keyed['["volume"]'] if x >= second) > 0.1
 
 
 def test_scrivania_di_prima_prende_gli_strumenti(comp):

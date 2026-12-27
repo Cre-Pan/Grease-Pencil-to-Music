@@ -1458,7 +1458,6 @@ def test_web_beat_long_loop_and_track_swing():
 
 
 def test_web_several_beats_become_several_layers():
-    import json
     available = set(synth.INSTRUMENT_BY_ID)
     one = {"on": True, "steps": 16, "tracks": {"KICK": {"p": [2] + [0] * 15}}, "name": "Groove"}
     two = {"on": True, "steps": 16, "tracks": {"SNARE": {"p": [0, 0, 0, 0, 1] + [0] * 11}}, "name": "Fill"}
