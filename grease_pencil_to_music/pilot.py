@@ -303,7 +303,7 @@ class GP2M_OT_follow_music(bpy.types.Operator):
         return context.window_manager.invoke_props_dialog(self, title=f"Segui {self.channel}")
 
     def draw(self, _context):
-        col = self.layout.column(align=True)
+        col = self.layout.column(align=False)
         col.prop(self, "low")
         col.prop(self, "high")
 
