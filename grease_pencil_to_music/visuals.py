@@ -21,12 +21,13 @@ in it can be changed in the modifier and in the groups.
 """
 
 import math
+from functools import partial
 
 import bpy
 import numpy as np
 from mathutils import Vector
 
-from . import desk_graph, vis_data
+from . import desk_graph, pilot_data, vis_data
 
 GROUP_VERSION = 1
 SAND_GROUP = "Doodle Music · Sabbia"
@@ -705,11 +706,29 @@ def ensure_object(node, comp):
     return obj
 
 
+def _holds(mesh, rows, count):
+    if len(mesh.vertices) != count:
+        return False
+    now = np.empty(count, np.float32)
+    for key, values in rows.items():
+        attr = mesh.attributes.get(key)
+        if attr is None or attr.data_type != "FLOAT" or len(attr.data) != count:
+            return False
+        attr.data.foreach_get("value", now)
+        if not np.array_equal(now, np.asarray(values, np.float32)):
+            return False
+    return True
+
+
 def data_object(owner, suffix, rows):
     """The data mesh ``rows`` (``{name: array}``, all the same length): one vertex per row.
-    Its object is not in the scene: the modifier reads it."""
+    Its object is not in the scene: the modifier reads it. Left alone when it already holds
+    these rows (a new mesh throws away the frames of the simulation already computed)."""
     name = f"{owner.name} · {suffix}"
     count = max([len(v) for v in rows.values()], default=0)
+    obj = bpy.data.objects.get(name)
+    if obj is not None and obj.type == "MESH" and _holds(obj.data, rows, count):
+        return obj
     mesh = bpy.data.meshes.new(name)
     mesh.vertices.add(count)
     co = np.zeros(3 * count, np.float32)
@@ -718,7 +737,6 @@ def data_object(owner, suffix, rows):
     for key, values in rows.items():
         attr = mesh.attributes.new(key, "FLOAT", "POINT")
         attr.data.foreach_set("value", np.asarray(values, np.float32))
-    obj = bpy.data.objects.get(name)
     if obj is None or obj.type != "MESH":
         obj = bpy.data.objects.new(name, mesh)
     else:
@@ -828,26 +846,27 @@ def grains_of(grains, groups):
     return round(12000 * min(max(float(grains), 0.25), 2.0) / max(1, groups))
 
 
+_shown = {}  # node id -> (its object, the meshes it reads), as this session left them
+
+
+def new_file():
+    _shown.clear()
+
+
 # --- After a render --------------------------------------------------------------------------
 
-def _sound(layers, sounds):
-    length = max([len(sounds[name]) for name in layers], default=0)
-    audio = np.zeros((length, 2), np.float32)
-    for name in layers:
-        audio[:len(sounds[name])] += sounds[name]
-    return audio
+def _sand(src, layers, sample_rate, fps, count):
+    from . import music_file
+    notes = [n for n in src.notes if n.layer in set(layers)]
+    # ``clamp(rms * 7, 0, 1)`` of the web app.
+    loud = np.minimum(7.0 * pilot_data.loudness(src.mono(layers), sample_rate, fps, count), 1.0)
+    return vis_data.sand_frames(notes, loud, fps, count, music_file.is_drum)
 
 
-def _loudness(audio, sample_rate, fps, count):
-    """The RMS of every frame times 7 (``clamp(rms * 7, 0, 1)`` of the web app)."""
-    mono = audio.mean(axis=1) if audio.ndim == 2 else audio
-    hop = sample_rate / fps
-    out = np.zeros(count)
-    for i in range(count):
-        chunk = mono[int(i * hop):int((i + 1) * hop)]
-        if len(chunk):
-            out[i] = min(1.0, 7.0 * math.sqrt(float(np.mean(chunk.astype(np.float64) ** 2))))
-    return out
+def _weave(src, layers, sample_rate, fps, count):
+    rows = vis_data.weave_frames(src.mono(layers), sample_rate, fps, count)
+    path = vis_data.ribbon_path(rows)
+    return rows, {"x": path[:, 0], "y": path[:, 1], "guida": path[:, 2], "spessore": path[:, 3]}
 
 
 def inputs_of(node, desk, tracks, names):
@@ -868,7 +887,7 @@ def inputs_of(node, desk, tracks, names):
     return groups
 
 
-def follow(obj, scene, result):
+def follow(obj, scene, result, src=None):
     """Every Sabbia and Trama of the composition hears this render and draws it."""
     from . import engine, music_file, node_tree
     tree = node_tree.tree_of(obj.data)
@@ -877,7 +896,7 @@ def follow(obj, scene, result):
     nodes = [n for n in tree.nodes if n.bl_idname == node_tree.VIS and not n.mute]
     if not nodes:
         return []
-    src = music_file.sources(obj, result, tree)
+    src = src or music_file.sources(obj, result, tree)
     sounds, names, desk, tracks = src.sounds, src.names, src.desk, src.tracks
     fps = scene.render.fps / scene.render.fps_base
     start = engine.composition_start_frame(obj, scene)
@@ -893,20 +912,25 @@ def follow(obj, scene, result):
         if node.kind == "sand":
             data = []
             for i, layers in enumerate(groups[:8]):
-                notes = [n for n in src.notes if n.layer in set(layers)]
-                loud = _loudness(_sound(layers, sounds), result.sample_rate, fps, count)
-                rows = vis_data.sand_frames(notes, loud, fps, count, music_file.is_drum)
+                rows = music_file.remember(
+                    src.key(layers, "sand", fps, count),
+                    partial(_sand, src, layers, result.sample_rate, fps, count))
                 data.append(data_object(target, f"dati {i + 1}", rows))
         else:
             layers = sorted({name for g in groups for name in g})
-            rows = vis_data.weave_frames(_sound(layers, sounds), result.sample_rate, fps, count)
-            path = vis_data.ribbon_path(rows)
-            data = [data_object(target, "dati", rows),
-                    data_object(target, "nastro", {"x": path[:, 0], "y": path[:, 1],
-                                                   "guida": path[:, 2], "spessore": path[:, 3]})]
-        target["gp2m_dati"] = ",".join(d.name for d in data)
-        target["gp2m_inizio"], target["gp2m_fps"] = int(start), float(fps)
-        target["gp2m_giro"] = max(1, int(round(float(obj.gp2m.length) * fps)))
-        apply_settings(node)
+            rows, ribbon = music_file.remember(
+                src.key(layers, "weave", fps, count),
+                partial(_weave, src, layers, result.sample_rate, fps, count))
+            data = [data_object(target, "dati", rows), data_object(target, "nastro", ribbon)]
+        shown = {"gp2m_dati": ",".join(d.name for d in data), "gp2m_inizio": int(start),
+                 "gp2m_fps": float(fps),
+                 "gp2m_giro": max(1, int(round(float(obj.gp2m.length) * fps)))}
+        same = (_shown.get(node.web_id) == (target.name, [d.data.name for d in data])
+                and all(target.get(key) == value for key, value in shown.items()))
+        if not same:  # else the picture is the one of this sound: its simulation goes on
+            for key, value in shown.items():
+                target[key] = value
+            apply_settings(node)
+            _shown[node.web_id] = (target.name, [d.data.name for d in data])
         made.append(target)
     return made

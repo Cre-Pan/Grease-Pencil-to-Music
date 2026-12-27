@@ -241,10 +241,6 @@ MODULATIONS = (
 )
 
 
-def _lfo(n, rate, hz, phase):
-    return np.sin(_phase(hz, n, rate) + phase)
-
-
 def _chorus_channel(x, ch, rate, phase, depth):
     one = _read_delayed(x, rate * (0.020 + 0.008 * depth * np.sin(phase + np.pi * ch)))
     two = _read_delayed(x, rate * (0.031 + 0.006 * depth * np.sin(0.73 * phase

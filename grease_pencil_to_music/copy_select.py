@@ -24,23 +24,6 @@ _last = [None]  # the operator already handled (its pointer)
 
 # --- Geometry on screen (pure) ---------------------------------------------------------------
 
-def in_box(point, xmin, xmax, ymin, ymax):
-    return xmin <= point[0] <= xmax and ymin <= point[1] <= ymax
-
-
-def in_polygon(point, polygon):
-    """Even-odd rule: is ``point`` inside the closed ``polygon`` [(x, y), ...]?"""
-    x, y = point
-    inside = False
-    n = len(polygon)
-    for i in range(n):
-        x1, y1 = polygon[i]
-        x2, y2 = polygon[(i + 1) % n]
-        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
-            inside = not inside
-    return inside
-
-
 def _as_array(points):
     """(n, 2) screen points, NaN where a point is None (behind the view)."""
     if isinstance(points, np.ndarray):
@@ -53,7 +36,8 @@ def _as_array(points):
 
 
 def _in_polygon_mask(x, y, polygon):
-    """:func:`in_polygon` for many points at once (NumPy arrays ``x``, ``y``)."""
+    """Even-odd rule: which points (NumPy arrays ``x``, ``y``) are inside the closed
+    ``polygon`` [(x, y), ...]."""
     poly = np.asarray(polygon, dtype=np.float64).reshape(-1, 2)
     inside = np.zeros(len(x), dtype=bool)
     for (x1, y1), (x2, y2) in zip(poly, np.roll(poly, -1, axis=0)):

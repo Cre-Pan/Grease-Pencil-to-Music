@@ -22,6 +22,7 @@ import bpy
 from bpy.props import BoolProperty, EnumProperty, FloatProperty, PointerProperty, StringProperty
 
 from . import animix, board, desk_graph, drive_targets, props, value_nodes, web_project
+from .once import once
 
 TREE = "DoodleMusicTree"
 AUDIO = "DoodleSocketAudio"
@@ -565,8 +566,10 @@ def _signature(tree, tracks):
 def routes(gp_data):
     """``{layer web id: route}`` of the layers that reach a Speaker, or None without tree."""
     tree = tree_of(gp_data)
-    if tree is None:
-        return None
+    return once(("routes", tree.name), _find_routes, gp_data, tree) if tree is not None else None
+
+
+def _find_routes(gp_data, tree):
     tracks = [t for t, _n in track_ids(gp_data)]
     key = _signature(tree, tracks)
     hit = _routes.get(tree.name)
@@ -715,7 +718,11 @@ def value_graph(gp_data):
     """``(value_nodes.Graph, loop seconds)`` of the composition, or None when no grey wire
     moves a number."""
     tree = tree_of(gp_data)
-    if tree is None or not any(link.to_socket.bl_idname == VALUE for link in tree.links):
+    return once(("values", tree.name), _find_values, tree) if tree is not None else None
+
+
+def _find_values(tree):
+    if not any(link.to_socket.bl_idname == VALUE for link in tree.links):
         return None
     comp = tree.composition
     settings = getattr(comp, "gp2m", None) if comp is not None else None
@@ -750,7 +757,7 @@ def follow_envelopes(obj, result):
     a few rounds in a row, as on the web desk)."""
     gp = obj.data
     tree = tree_of(gp)
-    if tree is None or result is None:
+    if tree is None or result is None or obj.gp2m.use_sections:
         return False
     envs = [n for n in tree.nodes if n.bl_idname == VAL and n.kind == "env" and not n.mute]
     store = _env_data.setdefault(tree.name, {})
@@ -789,6 +796,12 @@ def follow_envelopes(obj, result):
     rounds = _env_rounds.get(tree.name, 0) + 1
     _env_rounds[tree.name] = rounds
     return rounds <= MAX_ENV_ROUNDS
+
+
+def new_file():
+    """What was heard belongs to the trees of the previous file."""
+    for kept in (_routes, _graphs, _env_data, _env_rounds):
+        kept.clear()
 
 
 def _loop_curve(found, key, base, count):

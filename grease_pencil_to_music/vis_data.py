@@ -118,12 +118,42 @@ def _db(x):
     return 20.0 * math.log10(max(x, 1e-9))
 
 
+def _weave_levels(mono, hop, count, window, bins, freqs, size=512):
+    """What :func:`weave_frames` hears in the last ``SPEC_N`` samples before the end of every
+    frame, as lists: whether there is sound, the loudness of each register, of the whole, and
+    the two sums of the centre of the spectrum. ``size`` frames at a time."""
+    ends = np.minimum(((np.arange(count) + 1) * hop).astype(int), len(mono))
+    begins = np.maximum(((np.arange(count) + 1) * hop).astype(int) - SPEC_N, 0)
+    length = np.maximum(ends - begins, 0)  # shorter at the start and after the end
+    padded = np.concatenate([np.zeros(SPEC_N, mono.dtype), mono])
+    windows = np.lib.stride_tricks.sliding_window_view(padded, SPEC_N)
+    octaves = np.log2(np.maximum(freqs, 1.0))
+    out = [[], [], [], [], []]
+    for a in range(0, count, size):
+        part = windows[ends[a:a + size]].astype(np.float64)
+        n = length[a:a + size]
+        part[np.arange(SPEC_N) < (SPEC_N - n)[:, None]] = 0.0  # what is before the chunk
+        square = (part * part).sum(axis=1)
+        mag = np.abs(np.fft.rfft(part * window, axis=1)) * 2.0 / SPEC_N * 2.0
+        levels, num, den = [], 0.0, 0.0
+        for i0, i1 in bins:
+            band = mag[:, i0:i1]
+            levels.append(np.sqrt((band * band).sum(axis=1)))
+            num = num + band @ octaves[i0:i0 + band.shape[1]]
+            den = den + band.sum(axis=1)
+        for values, more in zip(out, (np.sqrt(square / np.maximum(n, 1)) > 1e-5,
+                                      np.stack(levels, axis=1), np.sqrt(square / SPEC_N),
+                                      num, den)):
+            values.extend(more.tolist())
+    return out
+
+
 def weave_frames(audio, sample_rate, fps, count):
     """``{name: array(count)}``: ``basso``, ``medio``, ``alto`` (0..1), ``livello``, ``centro``
     (how bright, 0..1), ``guida`` (the register that leads: 0, 1, 2), ``suona`` (1 while
     there is sound), ``nastro_x`` / ``nastro_y`` (the head of the ribbon, 0..1), ``nastro``
     (how many pieces the ribbon has so far, the pieces are :func:`ribbon_path`)."""
-    mono = pilot_data._mono(audio)
+    mono = pilot_data.mono(audio)
     count = int(count)
     dt = 1.0 / float(fps)
     names = ("basso", "medio", "alto", "livello", "centro", "guida", "suona",
@@ -133,28 +163,17 @@ def weave_frames(audio, sample_rate, fps, count):
     freqs = np.arange(SPEC_N // 2 + 1) * sample_rate / SPEC_N
     bins = [(max(1, int(math.floor(a / sample_rate * SPEC_N))),
              int(math.ceil(b / sample_rate * SPEC_N))) for a, b in WEAVE_BANDS]
+    heard = _weave_levels(mono, sample_rate / float(fps), count, window, bins, freqs)
     bands, level, cent = [0.0, 0.0, 0.0], 0.0, 0.5
     ang, pos, t = 0.0, [0.5, 0.5], 0.0
     pieces = 0
-    hop = sample_rate / float(fps)
     for f in range(count):
-        at = int((f + 1) * hop)
-        chunk = mono[max(0, at - SPEC_N):at] if len(mono) else np.zeros(0)
-        loud = len(chunk) and float(np.sqrt(np.mean(chunk.astype(np.float64) ** 2))) > 1e-5
+        loud, now, power, num, den = (v[f] for v in heard)
         if loud:
-            buf = np.zeros(SPEC_N)
-            buf[SPEC_N - len(chunk):] = chunk
-            mag = np.abs(np.fft.rfft(buf * window)) * 2.0 / SPEC_N * 2.0
-            num = den = 0.0
-            for j, (i0, i1) in enumerate(bins):
-                part = mag[i0:min(i1, len(mag))]
-                e = float(np.sqrt(np.sum(part * part)))
+            for j, e in enumerate(now):
                 v = min(max((_db(e) + 54.0) / 54.0, 0.0), 1.0)
                 bands[j] += (v - bands[j]) * min(1.0, dt * (14.0 if v > bands[j] else 4.0))
-                num += float(np.sum(part * np.log2(np.maximum(freqs[i0:i0 + len(part)], 1.0))))
-                den += float(np.sum(part))
-            ss = float(np.mean(buf * buf))
-            lv = min(max((_db(math.sqrt(ss)) + 48.0) / 48.0, 0.0), 1.0)
+            lv = min(max((_db(power) + 48.0) / 48.0, 0.0), 1.0)
             level += (lv - level) * min(1.0, dt * 10.0)
             if den > 0:
                 cent += (min(max((num / den - 6.0) / 7.0, 0.0), 1.0) - cent) * min(1.0, dt * 6.0)

@@ -17,7 +17,7 @@ import math
 
 import numpy as np
 
-from . import mixer, props
+from . import curves, mixer, props
 
 SAMPLES_PER_FRAME = 2  # F-Curves are read twice per frame (a fast Noise stays smooth)
 VOLUME_PROPS = ("clip_volume",)
@@ -28,19 +28,8 @@ def fcurves(id_data):
     """``{data path: F-Curve}`` of the action that animates ``id_data`` (its slot).
 
     Muted curves and curves Blender cannot resolve are left out."""
-    data = getattr(id_data, "animation_data", None)
-    action = getattr(data, "action", None) if data is not None else None
-    if action is None:
-        return {}
-    curves = []
-    try:
-        from bpy_extras import anim_utils
-        bag = anim_utils.action_get_channelbag_for_slot(action, data.action_slot)
-        curves = list(bag.fcurves) if bag is not None else []
-    except Exception:  # noqa: BLE001 - older API: every curve of the action
-        curves = list(getattr(action, "fcurves", ()))
     out = {}
-    for curve in curves:
+    for curve in curves.of(id_data) or ():
         if curve.mute or not getattr(curve, "is_valid", True):
             continue
         if not len(curve.keyframe_points) and not len(curve.modifiers):

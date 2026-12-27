@@ -397,13 +397,6 @@ def _lofi_automated(buffer, sample_rate, amount, seed, offset):
 # curves are read from). The rhythmic ones follow the BPM, with their bars counted from
 # the start of the buffer: every render starts a loop (a section, or a repetition).
 
-def _silent(value):
-    """True when an amount is zero everywhere (the effect does nothing)."""
-    if np.ndim(value) == 0:
-        return float(value) <= 0.0
-    return not np.any(np.asarray(value) > 0.0)
-
-
 def _flat(value):
     """A per-sample array that never changes becomes its number (the fast path)."""
     if np.ndim(value) and len(value) and np.all(value == value[0]):
@@ -956,21 +949,9 @@ def compress_gain(buffer, rate, threshold_db=-16.0, ratio=2.5, knee_db=8.0, atta
 SOFT_CLIP_KNEE = 0.6
 
 
-def soft_clip(buffer, knee=SOFT_CLIP_KNEE):
-    """Linear below ``knee``, then a tanh shoulder that never reaches 1 (web: softClip)."""
-    buffer = np.asarray(buffer)
-    out = buffer.copy() if buffer.dtype.kind == "f" else buffer.astype(np.float64)
-    over = np.abs(out) >= knee
-    if over.any():  # the shoulder only where it is reached (tanh is slow)
-        loud = out[over]
-        a = np.abs(loud)
-        out[over] = np.sign(loud) * (knee + (1.0 - knee) * np.tanh((a - knee) / (1.0 - knee)))
-    return out
-
-
 def _soft_clip_inplace(buffer, over, knee=SOFT_CLIP_KNEE):
-    """:func:`soft_clip` written into ``buffer`` itself (a float array); ``over``: where
-    ``|buffer| >= knee``."""
+    """Linear below ``knee``, then a tanh shoulder that never reaches 1 (web: softClip),
+    written into ``buffer`` itself (a float array); ``over``: where ``|buffer| >= knee``."""
     if over.any():
         loud = buffer[over]
         a = np.abs(loud)
@@ -1172,7 +1153,7 @@ def master_dynamics(stems, rate, loop=True, wrap=2.0, want_stems=False):
     mix = np.multiply(saturated, final, out=saturated)
     np.clip(mix, -ceiling, ceiling, out=mix)
     # gain = glue * (saturated / driven) * final; the ratio is exactly 1 below the knee,
-    # where soft_clip is the identity, so it is computed only above it.
+    # where _soft_clip_inplace is the identity, so it is computed only above it.
     outs = None
     if want_stems:
         gain = glue * final  # one gain per sample, both channels...
