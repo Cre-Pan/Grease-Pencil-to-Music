@@ -858,7 +858,7 @@ def inputs_of(node, desk, tracks, names):
         if link.to_node != node or link.is_muted or link.from_node.mute:
             continue
         a = link.from_node
-        if a.bl_idname == node_tree.TRACK:
+        if a.bl_idname in (node_tree.TRACK, node_tree.FILE):
             ids = [a.web_id]
         else:
             ids = list(desk_graph.routes(desk, tracks, target=a.web_id))
@@ -870,18 +870,15 @@ def inputs_of(node, desk, tracks, names):
 
 def follow(obj, scene, result):
     """Every Sabbia and Trama of the composition hears this render and draws it."""
-    from . import engine, node_tree
-    from .note_nodes import _drum
+    from . import engine, music_file, node_tree
     tree = node_tree.tree_of(obj.data)
     if tree is None or result is None or scene is None:
         return []
     nodes = [n for n in tree.nodes if n.bl_idname == node_tree.VIS and not n.mute]
     if not nodes:
         return []
-    sounds = {sound.name: sound.audio for sound in getattr(result, "layers", ()) or ()}
-    names = dict(node_tree.track_ids(obj.data))
-    desk = node_tree.to_desk(tree)
-    tracks = [(t, "layer") for t in names]
+    src = music_file.sources(obj, result, tree)
+    sounds, names, desk, tracks = src.sounds, src.names, src.desk, src.tracks
     fps = scene.render.fps / scene.render.fps_base
     start = engine.composition_start_frame(obj, scene)
     made = []
@@ -896,9 +893,9 @@ def follow(obj, scene, result):
         if node.kind == "sand":
             data = []
             for i, layers in enumerate(groups[:8]):
-                notes = [n for n in result.notes if n.layer in set(layers)]
+                notes = [n for n in src.notes if n.layer in set(layers)]
                 loud = _loudness(_sound(layers, sounds), result.sample_rate, fps, count)
-                rows = vis_data.sand_frames(notes, loud, fps, count, _drum)
+                rows = vis_data.sand_frames(notes, loud, fps, count, music_file.is_drum)
                 data.append(data_object(target, f"dati {i + 1}", rows))
         else:
             layers = sorted({name for g in groups for name in g})

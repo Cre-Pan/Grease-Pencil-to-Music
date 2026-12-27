@@ -3292,3 +3292,53 @@ def test_vis_data_trama_bands_ribbon_and_weave():
     assert vis_data.weave_cell_frame(10, 9, loop) == -1  # not painted yet
     assert vis_data.weave_cell_frame(64 + 10, 9, loop) == 19  # painted in the turn before
     assert vis_data.weave_cell_frame(-1, 0, loop) == -1
+
+
+# --- Imported sounds (sound_data) --------------------------------------------------------
+
+from grease_pencil_to_music import pilot_data, sound_data  # noqa: E402
+
+
+def _song(rate=44100, seconds=8.0):
+    """A kick on every beat (120 BPM), a hi-hat on the off-beats, A4 then C5 over them."""
+    n = int(rate * seconds)
+    t = np.arange(n) / rate
+    rng = np.random.default_rng(3)
+    out = 0.12 * np.sin(2 * np.pi * np.where(t < seconds / 2, 440.0, 523.25) * t)
+    kicks, hats = np.arange(0.5, seconds - 0.3, 0.5), np.arange(0.75, seconds - 0.3, 0.5)
+    for at in kicks:
+        i = int(at * rate)
+        u = np.arange(int(0.18 * rate)) / rate
+        out[i:i + len(u)] += 0.7 * np.sin(2 * np.pi * (55 * u + 3 * (1 - np.exp(-u * 40)))) \
+            * np.exp(-u * 22)
+    for at in hats:
+        i = int(at * rate)
+        noise = np.diff(rng.uniform(-1, 1, int(0.05 * rate) + 2), 2)
+        out[i:i + len(noise)] += 0.12 * noise * np.exp(-np.arange(len(noise)) / rate * 90)
+    return np.repeat(out[:, None], 2, axis=1).astype(np.float32), kicks, hats
+
+
+def test_imported_sound_hits_and_notes():
+    audio, kicks, hats = _song()
+    found = sound_data.hits(audio, 44100)
+    lows = [n.start for n in found if n.instrument == "BASSI"]
+    highs = [n.start for n in found if n.instrument == "ACUTI"]
+    assert len(lows) == len(kicks) and np.abs(np.array(lows) - kicks).max() < 0.03
+    assert len(highs) == len(hats) and np.abs(np.array(highs) - hats).max() < 0.03
+    assert all(n.end > n.start and 1 <= n.velocity <= 127 for n in found)
+    tones = sound_data.tones(audio, 44100)
+    at = lambda s: next((n.pitch for n in tones if n.start <= s < n.end), None)  # noqa: E731
+    assert at(1.4) == 69 and at(6.4) == 72
+    assert sound_data.hits(np.zeros((44100, 2)), 44100) == []
+    assert sound_data.tones(np.zeros((0, 2)), 44100) == []
+
+
+def test_bands_and_release():
+    audio, kicks, _hats = _song()
+    fps, count = 24, 24 * 10  # longer than the sound: silence after it
+    low = pilot_data.band(audio, 44100, fps, count, "BASS")
+    assert low.max() == 1.0 and low[-20:].max() == 0.0
+    assert low[int(1.0 * fps) + 1] > 0.5 > 0.1 > low[int(1.4 * fps)]
+    assert pilot_data.spectrum(audio, 44100, fps, count, 8).shape == (count, 8)
+    soft = pilot_data.released(np.array([0, 1.0, 0, 0, 0, 0]), 4, 1.0)
+    assert list(soft) == [0, 1.0, 0.75, 0.5, 0.25, 0]

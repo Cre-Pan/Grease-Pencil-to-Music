@@ -22,7 +22,7 @@ from types import SimpleNamespace
 import bpy
 import numpy as np
 
-from . import desk_graph, pilot_data
+from . import desk_graph, pilot_data, sound_data
 
 EVENTS_KEY = "better_addons_events"  # shared/events.py of Frame By Plane and the Better
 GN_PREFIX = "Doodle Music · Leggi · "
@@ -195,7 +195,7 @@ def gn_group(node, target, names=None):
 
 def follow(obj, scene, result):
     """Every Pilota of the composition hears this render and writes its channels."""
-    from . import engine, node_tree
+    from . import engine, music_file, node_tree
     gp = obj.data
     tree = node_tree.tree_of(gp)
     if tree is None or result is None or scene is None:
@@ -204,26 +204,24 @@ def follow(obj, scene, result):
     if not pilots:
         _hits.pop(obj.name, None)
         return []
-    sounds = {sound.name: sound.audio for sound in getattr(result, "layers", ()) or ()}
-    names = dict(node_tree.track_ids(gp))
-    desk = node_tree.to_desk(tree)
-    tracks = [(t, "layer") for t in names]
+    src = music_file.sources(obj, result, tree)
+    sounds, layer_of = src.sounds, src.names
     fps = scene.render.fps / scene.render.fps_base
     start = engine.composition_start_frame(obj, scene)
     written, heard = [], []
     for node in pilots:
-        reach = desk_graph.routes(desk, tracks, target=node.web_id)
-        layers = [names[t] for t in reach if t in names]
+        reach = desk_graph.routes(src.desk, src.tracks, target=node.web_id)
+        layers = [layer_of[t] for t in reach if t in layer_of]
         if any(name not in sounds for name in layers):
             continue  # this render did not make them all (only the active layer)
         length = max([len(sounds[name]) for name in layers], default=0)
-        audio = np.zeros((length, 2), np.float32)
-        for name in layers:
-            audio[:len(sounds[name])] += sounds[name]
-        notes = [n for n in result.notes if n.layer in layers]
+        notes = [n for n in src.notes if n.layer in layers]
         seconds = max(length / result.sample_rate, float(obj.gp2m.length))
-        data = pilot_data.analyse(audio, result.sample_rate, fps, notes, seconds,
-                                  node.bands, node.tail * 60.0 / max(obj.gp2m.bpm, 1e-6))
+        tail = node.tail * 60.0 / max(obj.gp2m.bpm, 1e-6)
+        data = music_file.remember(
+            src.key(layers, "pilot", node.bands, tail, fps, seconds),
+            lambda: pilot_data.analyse(music_file.mixed(sounds, layers), result.sample_rate, fps,
+                                       notes, seconds, node.bands, tail))
         target = ensure_target(node, obj)
         names = channel_names(node)
         for key in names:
@@ -233,10 +231,8 @@ def follow(obj, scene, result):
                 values = data[key]
             write_curve(target, key, values, start)
         if node.use_singles:  # one output per note and per drum: a light, an emission...
-            from .note_nodes import _drum
-            singles = pilot_data.singles(notes, fps, len(data["volume"]), _drum,
-                                         node.singles_mode,
-                                         node.tail * 60.0 / max(obj.gp2m.bpm, 1e-6))
+            singles = pilot_data.singles(notes, fps, len(data["volume"]), music_file.is_drum,
+                                         node.singles_mode, tail)
             for key, values in singles.items():
                 write_curve(target, key, values, start)
             names = names + list(singles)
@@ -246,7 +242,7 @@ def follow(obj, scene, result):
         heard.append({"pilot": node.label or node.name, "start": start, "fps": fps,
                       "bpm": float(obj.gp2m.bpm), "seconds": seconds,
                       "notes": sorted((float(n.start), int(n.pitch), int(n.velocity))
-                                      for n in notes)})
+                                      for n in notes if n.instrument != sound_data.TONE)})
         written.append(target)
     _hits[obj.name] = heard
     return written
@@ -350,16 +346,74 @@ class GP2M_OT_follow_music(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class GP2M_OT_follow_node(bpy.types.Operator):
+    """Aggiunge alla Scrivania un nodo che guida questa proprietà: collegagli una traccia o un
+    File audio"""
+
+    bl_idname = "gp2m.follow_node"
+    bl_label = "Nuovo nodo sulla Scrivania"
+    bl_options = {"REGISTER", "UNDO"}
+
+    tree: bpy.props.StringProperty(options={"HIDDEN"})
+
+    @classmethod
+    def poll(cls, context):
+        return _button(context) is not None
+
+    def execute(self, context):
+        button = _button(context)
+        tree = bpy.data.node_groups.get(self.tree)
+        node = property_node(tree, *button) if button is not None and tree is not None else None
+        _last_button[0] = None
+        if node is None:
+            self.report({"WARNING"}, "Questa proprietà non si può guidare da un nodo")
+            return {"CANCELLED"}
+        self.report({"INFO"}, "Nodo aggiunto alla Scrivania: collegagli la musica")
+        return {"FINISHED"}
+
+
+def property_node(tree, id_data, path, index, value):
+    """A Proprietà node that moves ``path`` of ``id_data`` (item ``index``, -1 = all of it)."""
+    from . import drive_targets, node_tree
+    owner, embedded = drive_targets.owner_of(id_data)
+    if owner is None:
+        return None
+    now = id_data.path_resolve(path)
+    size = len(now) if hasattr(now, "__len__") else 0
+    kind = "BOOLEAN" if isinstance(now, bool) else "INT" if isinstance(now, int) else "FLOAT"
+    node = tree.nodes.new(node_tree.DRIVE)
+    node.kind = "prop"
+    node["gp2m_prop_owner"] = owner
+    node["gp2m_prop_embedded"] = embedded
+    node["gp2m_prop_type"] = kind
+    if size:
+        node["gp2m_prop_indexes"] = [index] if index >= 0 else list(range(size))
+    node.prop = path
+    node.low = 0.0
+    node.high = 1.0 if kind == "BOOLEAN" or abs(value) < 1e-6 else value
+    xs = [n.location.x + n.width for n in tree.nodes if n != node]
+    node.location = (max(xs, default=0.0) + 60.0,
+                     min((n.location.y for n in tree.nodes if n != node
+                          and n.bl_idname == node_tree.DRIVE), default=200.0) - 200.0)
+    return node
+
+
 class GP2M_MT_follow_music(bpy.types.Menu):
     bl_idname = "GP2M_MT_follow_music"
     bl_label = "Segui la musica"
 
     def draw(self, context):
         layout = self.layout
+        from . import node_tree
+        for tree in bpy.data.node_groups:
+            if tree.bl_idname == node_tree.TREE and tree.composition is not None:
+                layout.operator(GP2M_OT_follow_node.bl_idname, icon="NODETREE",
+                                text=f"Nuovo nodo in {tree.name}").tree = tree.name
         found = pilots()
         if not found:
             layout.label(text="Nessun Pilota: aggiungine uno sulla Scrivania", icon="INFO")
             return
+        layout.separator()
         row = layout.row()
         for target, names in found:
             col = row.column()
@@ -379,7 +433,7 @@ def _button_menu(self, context):
     self.layout.menu(GP2M_MT_follow_music.bl_idname, icon="SOUND")
 
 
-classes = (GP2M_OT_follow_music, GP2M_MT_follow_music)
+classes = (GP2M_OT_follow_music, GP2M_OT_follow_node, GP2M_MT_follow_music)
 
 
 # --- During Play ----------------------------------------------------------------------------

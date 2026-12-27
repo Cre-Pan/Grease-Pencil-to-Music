@@ -1152,6 +1152,7 @@ def draw_actions(layout, comp):
     has_desk = getattr(comp.data, "gp2m_tree", None) is not None
     layout.operator("gp2m.desk_open", icon="NODETREE",
                     text="Apri la Scrivania" if has_desk else "Scrivania a nodi")
+    layout.operator("gp2m.import_music", icon="FILE_SOUND")
 
 
 def _split_layout(layout):

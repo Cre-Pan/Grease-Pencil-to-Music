@@ -1081,6 +1081,22 @@ Allineata all'add-on 0.2.0.
   nota (C4) o uno strumento del ritmo (kick), scelti tra quelli che si sentono; Minimo e Massimo.
   A ogni render diventano keyframe; luce e materiale si creano da soli se non ne scegli uno.
   Sono nodi solo dell'add-on: la web app non li tiene.
+- **File audio** (*Importa musica…* nel pannello Doodle Music, Aggiungi › File audio, o un file
+  trascinato sulla Scrivania): un .wav, .mp3, .flac o .ogg diventa un nodo. Collegato allo Speaker
+  (anche passando da un Mixer) è una strip del Sequencer, con Inizio e Volume; collegato a Pilota,
+  Luce, Materiale, Sabbia, Trama e ai nodi qui sotto li guida come una traccia disegnata. Dal suono
+  si ricavano il volume, i colpi dei bassi (circa la cassa), dei medi e degli acuti (circa il
+  charleston) e la nota che spicca: in un brano pieno sono una stima. Gli Effetti della Scrivania
+  valgono solo per le tracce disegnate: il file suona com'è.
+- **La musica guida tutto Blender**: nodi **Geometry Nodes** (gli ingressi del modificatore),
+  **Modificatore**, **Effetto Grease Pencil**, **Compositor** (gli ingressi di un effetto o di un
+  suo nodo) e **Oggetto** (posizione, rotazione, scala, visibilità, colore). Scegli dove e quale
+  valore, dal Minimo al Massimo. **Luce** e **Materiale** ora muovono anche gli altri valori: colore,
+  raggio, qualsiasi ingresso di un nodo del materiale. *Segue* ha anche Bassi, Medi e Acuti;
+  **Morbidezza** fa scendere il valore piano piano. Per tutto il resto, tasto destro su un valore ›
+  Segui la musica › *Nuovo nodo in Scrivania*.
+  Un nodo non scrive sopra un'animazione o un driver che c'erano già: lo dice e li lascia stare.
+  Se gli dai un altro valore da muovere, il primo torna com'era.
 - **Tracce solo con uno Strumento** (.doodle della web app): in una traccia che segue la regola
   nuova (`off` nel livello) suonano solo i tratti degli strumenti collegati; i progetti di prima
   suonano come prima.
