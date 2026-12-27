@@ -1112,6 +1112,9 @@ Allineata all'add-on 0.2.0.
   strumento che usa: suona come prima. Ritmiche, Voce e suoni campionati restano fuori dalla regola.
   Il .doodle porta nodi, cavi, livelli e `off` in entrambi i sensi (i tratti degli strumenti
   staccati ora restano nel progetto).
+- **Nodi Note anche nella Timeline e sui livelli legati:** le note cambiate da Accordo, Trasponi,
+  Scala, Arpeggiatore e gli altri nodi Note si vedono subito nella Timeline (prima comparivano solo
+  dopo il render) e valgono anche per i livelli in modalità Legato, che prima li ignoravano.
 - **Sabbia e Trama in Geometry Nodes** (Aggiungi › Sabbia / Trama nella Scrivania): la musica
   che arriva al nodo diventa un oggetto nella scena, "Sabbia · nome" o "Trama · nome", con un
   modificatore Geometry Nodes che si vede nella vista 3D e nel render.
