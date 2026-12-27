@@ -1,0 +1,46 @@
+# GitHub gives up on a macOS job when no runner is free for 15 minutes, and marks the run as failed
+# although nothing was built. This starts such a run again. A real build error is left alone.
+name: iPad app retry
+
+on:
+  workflow_run:
+    workflows: ["iPad app"]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  retry:
+    # At most 8 attempts, about two hours of waiting.
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 8
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Run again if no macOS runner was free
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          jobs=$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" --jq '.jobs[] | select(.conclusion != "success") | .id')
+          [ -n "$jobs" ] || { echo "No failed job."; exit 0; }
+          for job in $jobs; do
+            messages=$(gh api "repos/$REPO/check-runs/$job/annotations" --jq '.[].message')
+            if ! grep -q "not acquired by Runner" <<< "$messages"; then
+              echo "Job $job failed for another reason: not retrying."
+              exit 0
+            fi
+          done
+          # an old build must not replace a newer one in the release
+          newest=$(gh api -X GET "repos/$REPO/actions/workflows/$WORKFLOW_ID/runs" -f branch="$BRANCH" -F per_page=1 --jq '.workflow_runs[0].id')
+          if [ "$newest" != "$RUN_ID" ]; then
+            echo "A newer run exists for $BRANCH: not retrying."
+            exit 0
+          fi
+          gh api -X POST "repos/$REPO/actions/runs/$RUN_ID/rerun-failed-jobs"
+          echo "::notice::No macOS runner was free: the build was started again."

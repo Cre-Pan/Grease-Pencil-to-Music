@@ -1,17 +1,25 @@
 # Builds the iPad app (ios/) on a macOS runner and uploads an unsigned .ipa as an artifact.
 # Install it with Sideloadly (Windows/Mac) or SideStore, signing it with your own Apple ID.
+# When GitHub has no free macOS runner, ios-retry.yml starts the build again.
 name: iPad app
 
 on:
   push:
     branches: [main]
     paths: ["ios/**", "docs/app/**", ".github/workflows/ios.yml"]
+  # The app loads the live site, so a pull request that only changes the web app needs no build:
+  # macOS runners are scarce and main rebuilds the .ipa anyway.
   pull_request:
-    paths: ["ios/**", "docs/app/**", ".github/workflows/ios.yml"]
+    paths: ["ios/**", ".github/workflows/ios.yml"]
   workflow_dispatch:
 
 permissions:
   contents: write
+
+# On main a build is never stopped halfway, or the release could be left without its .ipa.
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   build:
