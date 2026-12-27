@@ -3160,7 +3160,6 @@ const FAMILY_GROUPS = Object.fromEntries([...MEL_GROUPS, ...DRUM_GROUPS]);
 /* In the list of families a line comes before these: keys and tuned percussion | strings and
    plucked | winds | medieval | voices and synths; the drum kits | the other percussion. */
 const FAMILY_LINE_BEFORE = new Set(["Archi", "Legni", "Medievali e antichi", "Voci e pad", "Membrane"]);
-const DRAW_DRUMS = DRUM_FAMILIES.flatMap(f => f[1]);
 const BEAT_TRACKS = ["KICK", "SNARE", "CLAP", "HAT", "OHAT", "TOM", "RIM", "SHAKER"];  // the beat's tracks to start with
 const BEAT_MAX = 16;
 /* The beat's tracks in their order: the eight above, plus any percussion you added, as you arranged them. */
@@ -14269,7 +14268,6 @@ async function exportNodes() {
 }
 /* The Sabbia wired into the Esporta node (its Video): the video is that sand, not the board. */
 const exportVis = () => { const id = deskExportTarget(), l = id && ((state.desk && state.desk.links) || []).find(k => k.out === "v" && k.to === id); return l ? l.from : null; };
-const exportSand = exportVis;  // its old name
 const EX_RUN = { nodes: guarded(() => exportNodes()), png: guarded(() => exportPng()), audio: guarded(exportAudio), video: guarded(() => exportVis() ? visExportVideo(exportVis()) : exportVideo()), midi: guarded(exportMidi) };
 $("#exGo").onclick = () => EX_RUN[exKind()]();
 $("#actMidi").onclick = () => { closePopovers(); EX_RUN.midi(); };
@@ -16600,8 +16598,6 @@ function deskCarry(idx) {
 }
 /* How the wires look, chosen in Preferenze › Interfaccia (a second tap on the knife or the tie opens it):
    w thickness, shape curve | line | grid, flow dots | arrows | anim | none, c the colour of each kind. */
-const WIRE_DEF = { w: 1, shape: "curve", flow: "dots", c: {} };
-const WIRE_HUES = { one: "green", many: "green", notes: "indigo", value: "gray", inst: "orange", video: "pink" };  // a wire wears the colour of the data it carries
 /* The design system of the desk: a colour is a type of data, never a family of nodes. A wire wears the
    colour of what it carries, a node the colour of what it gives (or, giving nothing, of what it takes). */
 const DATA_TYPES = [["audio", "Audio"], ["notes", "Note"], ["inst", "Strumento"], ["value", "Valori"], ["visual", "Video e immagini"]];
@@ -16712,6 +16708,12 @@ function deskWatchSize() {
   });
   for (const n of deskNodes) if (n.el && n.kind !== "tie") deskRO.observe(n.el);
 }
+/* What deleted nodes left behind: the listening of a Nebbia or a Fluido (an analyser on the live
+   sound, still connected), the grains of a Sabbia, a picture, the levels of a meter. */
+function deskForget(ids) {
+  for (const [id, S] of genStates) if (!ids.has(id)) { try { if (S.an) S.an.disconnect(); } catch (e) { /* already gone */ } genStates.delete(id); }
+  for (const m of [sandSims, lookImgs, deskMeterData, deskEnvData, rampSel]) for (const id of m.keys()) if (!ids.has(id)) m.delete(id);
+}
 function renderDesk() {
   deskStale = false;
   if (ui.view !== "desk") return;
@@ -16720,6 +16722,7 @@ function renderDesk() {
   deskNodes = deskList();
   deskLayout(deskNodes);
   const ids = new Set(deskNodes.map(n => n.id));
+  deskForget(ids);
   for (const id of [...deskSel]) if (!ids.has(id)) deskSel.delete(id);
   if (!ids.has(deskActiveId)) deskActiveId = null;
   deskLive = deskLiveSet();
@@ -17975,9 +17978,15 @@ function visCol(x, slot, def, f = headFrac(), t = 0.5) {
   return colRgb((x.set || {})["col_" + slot], def) || [0, 0, 0, 0];
 }
 let lookAvgCv = null;
+const lookAvgMemo = new WeakMap();  // picture -> [time, colour]: reading a WebGL canvas back stalls the GPU, so a moving picture is read at most every 120 ms, a still image once
 function lookAvg(img) {  // the average colour of a picture (one pixel of it, scaled down)
+  const now = performance.now(), still = img instanceof HTMLImageElement && img.complete, memo = lookAvgMemo.get(img);
+  if (memo && (still ? memo[2] === img.src : !exporting && now - memo[0] < 120)) return memo[1];  // a video export steps faster than the clock: every frame its own colour
   const c = (lookAvgCv || (lookAvgCv = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }))).getContext("2d", { willReadFrequently: true });
-  try { c.clearRect(0, 0, 1, 1); c.drawImage(img, 0, 0, 1, 1); const d = c.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; } catch (e) { return [128, 128, 128, 1]; }
+  let out;
+  try { c.clearRect(0, 0, 1, 1); c.drawImage(img, 0, 0, 1, 1); const d = c.getImageData(0, 0, 1, 1).data; out = [d[0], d[1], d[2], d[3] / 255]; } catch (e) { return [128, 128, 128, 1]; }
+  lookAvgMemo.set(img, [now, out, img.src]);
+  return out;
 }
 const lookImgs = new Map();
 function lookImg(x) {

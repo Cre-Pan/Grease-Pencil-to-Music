@@ -111,7 +111,7 @@ test("Sabbia: its buttons work under a finger, a colour for each input, Video in
   await expect(page.locator(".sand-big")).toBeVisible();
   await page.keyboard.press("Escape");
   // its Video into Esporta: the export page records the sand
-  const ok = await page.evaluate(id => { const exp = deskExportTarget(); deskGraph().links.push({ id: newId("w"), from: id, out: "v", to: exp }); changed(); renderDesk(); return [exportSand() === id, sanitize(JSON.parse(JSON.stringify(state))).desk.links.some(l => l.out === "v")]; }, id);
+  const ok = await page.evaluate(id => { const exp = deskExportTarget(); deskGraph().links.push({ id: newId("w"), from: id, out: "v", to: exp }); changed(); renderDesk(); return [exportVis() === id, sanitize(JSON.parse(JSON.stringify(state))).desk.links.some(l => l.out === "v")]; }, id);
   expect(ok).toEqual([true, true]);
   expect(await page.evaluate(id => sandSim(id, 2).groups.length, id)).toBe(2);
   expect(errors).toEqual([]);
