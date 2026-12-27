@@ -1985,6 +1985,67 @@ def test_composition_goes_to_and_from_a_doodle_file(addon, tmp_path):
         sub("engine")._state.pop(comp.name, None)
 
 
+def _saved_state(path):
+    import json
+    assert bpy.ops.gp2m.export_web(filepath=str(path)) == {"FINISHED"}
+    return json.loads(path.read_text(encoding="utf-8"))["state"]
+
+
+@pytest.mark.parametrize("desk", [False, True])
+def test_web_file_keeps_volumes_groups_and_clips(addon, comp, tmp_path, desk):
+    """What the web app has no place for in the add-on's way (groups of layers, clips, the
+    volume of an instrument) is written where it has one."""
+    gp = comp.data
+
+    def settings(name):
+        return sub("props").find_layer_settings(gp, name)
+
+    layers = sub("board").user_layers(gp)
+    loud, quiet = layers[0], layers[1]
+    for i in (0, 1):
+        add_stroke(comp, i, [(0.0, 1.0), (0.5, 1.0)], material_index=i)
+        gp.materials[i].gp2m_volume = 0.4
+    group = gp.layer_groups.new("Gruppo")
+    gp.layers.move_to_layer_group(quiet, group)
+    sub("props").ensure_layer_settings(gp)
+    settings("Gruppo").mute = True
+    loud.opacity = 0.5
+    settings(loud.name).clip_volume = 1.4
+    settings(loud.name).clip_pan = 0.75
+    if desk:
+        sub("node_tree").ensure_tree(comp)
+    state = _saved_state(tmp_path / "out.json")
+    saved = {layer["name"]: layer for layer in state["layers"]}
+    assert saved[quiet.name]["muted"] and not saved[loud.name]["muted"]
+    out = saved[loud.name]
+    if desk:
+        wire = next(w for w in state["desk"]["links"] if w["from"] == out["id"])
+        assert (out["volume"], out["pan"]) == (0.5, 0)
+        assert (wire["vol"], wire["pan"]) == (pytest.approx(1.4), pytest.approx(0.75))
+    else:
+        assert (out["volume"], out["pan"]) == (pytest.approx(0.7), pytest.approx(0.75))
+    inst = next(st["inst"] for st in state["strokes"] if st["layer"] == out["id"])
+    level = next(v for v in out["levels"] if v["inst"] == inst)
+    assert level["vol"] == pytest.approx(0.4)
+
+
+def test_ritmica_saves_the_drum_of_each_lane(addon, comp, tmp_path):
+    beat = sub("beat")
+    s = comp.gp2m
+    s.kind = "BEAT"
+    for i, drum in enumerate(("KICK", "SNARE")):
+        while len(s.lane_drums) <= i:
+            s.lane_drums.add()
+        s.lane_drums[i].drum = drum
+    h = beat.lane_height(s)
+    for lane in (0, 1):
+        z = (lane + 0.5) * h
+        add_stroke(comp, 0, [(0.5 * lane, z), (0.5 * lane + 0.1, z)])
+    state = _saved_state(tmp_path / "out.json")
+    assert [st["inst"] for st in state["strokes"]] == ["KICK", "SNARE"]
+    assert {q[1] for st in state["strokes"] for q in st["pts"]} == {60.5}
+
+
 def test_doodle_file_handler_takes_dropped_files(addon):
     handler = sub("web_io").GP2M_FH_doodle
     assert handler.bl_file_extensions == ".doodle"

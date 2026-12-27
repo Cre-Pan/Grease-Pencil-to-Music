@@ -206,6 +206,7 @@ KEY_CHANGES_MAX = 64
 GRIDS = ((0.0, "OFF"), (1.0, "1_4"), (0.5, "1_8"), (1 / 3, "1_8T"), (0.25, "1_16"),
          (1 / 6, "1_16T"), (0.125, "1_32"))
 HARMONIES = ("OFF", "THIRD", "SIXTH", "TRIAD", "FIFTH", "OCTAVE")
+LEVEL_MAX = 1.5  # the loudest a level of a web track gets
 ADDON_MIN_ROW_WIDTH = 0.04  # thinnest width (rows) written to the web file
 
 
@@ -250,6 +251,7 @@ class Layer:
     visible: bool = True
     muted: bool = False
     volume: float = 0.85
+    pan: float = 0.0  # written to the web file only (an import has it on the Mixer's wire)
     reverb: float = 0.0
     harmony: str = "OFF"
     strokes: list = field(default_factory=list)
@@ -262,6 +264,9 @@ class Layer:
     # A track that follows "only through a Strumento": {"levels": [{id, inst, color}], "off": [...]}
     # as the web app wrote them (written back as they came); None for the others.
     plugs: dict = None
+    # The volume of its instruments, by Stroke.instrument ("Volume" of the instrument in the
+    # add-on, vol of the level in the web app); the ones that are not here play at 1.
+    gains: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -297,7 +302,7 @@ def _levels(raw):
     out = {}
     for v in _list(raw.get("levels")):
         if isinstance(v, dict) and isinstance(v.get("inst"), str):
-            out[v["inst"]] = 0.0 if v.get("muted") else _clamp(_num(v.get("vol"), 1.0), 0.0, 1.5)
+            out[v["inst"]] = 0.0 if v.get("muted") else _clamp(_num(v.get("vol"), 1.0), 0.0, LEVEL_MAX)
     return out
 
 
@@ -521,10 +526,8 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
         if level is None and _ident(st["layer"]) in plugged and not keep_unplugged:
             continue  # its instrument is not plugged into the track (layer.off): silent
         # (kept, the Scrivania silences them: plugging an instrument back brings them in)
-        if level is not None:  # the track's level of this instrument: muted, or quieter
-            if level <= 0:
-                continue
-            st = {**st, "op": _clamp(_num(st.get("op"), 1.0) * level, 0.05, 1.0)}
+        if level is not None and level <= 0:
+            continue  # the track's level of this instrument is muted
         web_inst = str(st.get("inst") or "EPIANO")
         if web_inst in sound_ids:
             inst = web_inst
@@ -537,6 +540,8 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
         stroke = _stroke_from_web(st, board, inst)
         if stroke is not None:
             by_id[_ident(st["layer"])].strokes.append(stroke)
+            if level is not None and level != 1.0:
+                by_id[_ident(st["layer"])].gains[stroke.instrument] = level
     beats = _beats(state)
     for i, b in enumerate(beats):
         own = b.get("name") if isinstance(b.get("name"), str) and b.get("name").strip() else ""
@@ -897,7 +902,8 @@ def _blank_beat(on=False):
 def dump(project):
     """A web project (.json text) from a :class:`Project`."""
     board = project.board
-    bars = int(_clamp(round(board.length / board.seconds_per_beat / 4), 1, 32))
+    # Every bar begun: the end of a composition that stops inside a bar is not cut.
+    bars = int(_clamp(math.ceil(board.length / board.seconds_per_beat / 4 - 0.01), 1, 32))
     layers, strokes, samples, sounds = [], [], [], {}
     sound_ids = {}
     for index, sound in enumerate(project.sounds):
@@ -913,7 +919,8 @@ def dump(project):
         lid = layer.ident or _new_id("l", li)
         entry = {"id": lid, "name": layer.name, "mode": layer.mode if layer.mode in WEB_MODES
                  else "QUANTIZED", "visible": layer.visible, "muted": layer.muted,
-                 "volume": round(_clamp(layer.volume, 0, 1), 3), "pan": 0,
+                 "volume": round(_clamp(layer.volume, 0, 1), 3),
+                 "pan": round(_clamp(layer.pan, -1, 1), 3),
                  "reverb": round(_clamp(layer.reverb, 0, 1), 3)}
         if layer.harmony in HARMONIES and layer.harmony != "OFF":
             entry["harmony"] = layer.harmony
@@ -934,6 +941,18 @@ def dump(project):
         if isinstance(layer.plugs, dict):  # its Strumenti, so that an unplugged one stays off
             entry["levels"] = [dict(v) for v in layer.plugs.get("levels") or []]
             entry["off"] = list(layer.plugs.get("off") or [])
+        web_inst = {i: sound_ids.get(i) or ADDON_TO_WEB.get(i, "EPIANO")
+                    for i in dict.fromkeys(st.instrument for st in layer.strokes)}
+        if any(abs(layer.gains.get(i, 1.0) - 1.0) > 1e-4 for i in web_inst):
+            have = {v.get("inst") for v in entry.get("levels") or []}
+            if not isinstance(layer.plugs, dict):
+                entry["levels"] = [{"id": f"v{n:x}{lid}"[:39], "inst": inst} for n, inst
+                                   in enumerate(dict.fromkeys(web_inst.values())) if inst not in have]
+            vols = {inst: round(_clamp(layer.gains.get(i, 1.0), 0, LEVEL_MAX), 4)
+                    for i, inst in web_inst.items()}
+            for level in entry["levels"]:
+                if vols.get(level.get("inst"), 1.0) != 1.0:
+                    level["vol"] = vols[level["inst"]]
         layers.append(entry)
         for stroke in layer.strokes:
             if len(stroke.x) == 0:
