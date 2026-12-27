@@ -3105,3 +3105,66 @@ def test_value_nodes_like_the_web_app():
     assert g.param_fn("f:f:gone", 0.4) is None  # a muted wire moves nothing
     assert g.curve("f:f:mix", 0.5, 8).shape == (8,)
     assert 0 <= value_nodes.rand_step(1, 0) < 1
+
+
+def test_note_nodes_progressione_like_the_web_app():
+    from types import SimpleNamespace
+    spec = SimpleNamespace(bpm=120.0, scale="MAJOR", root=2, changes=(), length=8.0)
+    got, prev = [], None
+    for m, v in ((62, "triad"), (66, "seventh"), (69, "ninth"), (71, "triad")):
+        c = note_nodes.prog_scale_chord(m, 0, v, spec)
+        prev = note_nodes.prog_voice(c, 62, prev)
+        got.append([c, prev])
+    # progScaleChord / progVoice of the web app (node) on the same notes, in D major
+    assert got == [[[62, 66, 69], [57, 62, 66]], [[66, 69, 73, 76], [57, 61, 64, 66]],
+                   [[69, 73, 76, 79, 83], [57, 61, 64, 67, 71]], [[71, 74, 78], [59, 62, 66]]]
+    assert note_nodes.prog_chord(50, "m7", "triad") == [50, 53, 57, 60]
+    assert note_nodes.prog_chord(48, "m", "seventh") == [48, 51, 55, 58]
+    # A note coming in: its chord of the scale, plus the bass; nothing coming: the Giro.
+    spec0 = SimpleNamespace(bpm=120.0, scale="MAJOR", root=0, changes=(), length=8.0)
+    items = [("a", _nvoice(0, 2.0, 60))]
+    out, notes = note_nodes.chain(items, [], [{"id": "p", "kind": "prog", "set": {}}], spec0)
+    assert sorted({n.pitch % 12 for n in notes}) == [0, 4, 7] and len(out) == 4
+    out, notes = note_nodes.chain([("a", _nvoice(0, 0.1, 36, "KICK"))], [],
+                                  [{"id": "p", "kind": "prog", "set": {"every": 4}}], spec0)
+    assert len({n.start for n in notes}) == 4  # 8 s at 120 bpm, a chord every 4 beats
+
+
+def test_value_nodes_inviluppo_follows_the_loudness():
+    import numpy as np
+    from grease_pencil_to_music import value_nodes
+    sr = 1000
+    audio = np.zeros((sr, 2), np.float32)
+    audio[:100] = 0.5  # loud at the start, then silence
+    env = value_nodes.loudness(audio, sr, 0.0)
+    assert len(env) == 100 and env[0] == pytest.approx(1.0) and env[-1] < 0.05
+    g = value_nodes.Graph({"extra": [{"id": "e", "kind": "env", "set": {"amount": -1}},
+                                     {"id": "f", "kind": "fx"}],
+                           "links": [{"id": "a", "from": "e", "to": "f", "param": "f:f:mix"}]}, 4)
+    g.env_data = {"e": env}
+    fn = g.param_fn("f:f:mix", 1.0)
+    assert fn(0.0) == pytest.approx(0.5) and fn(0.9) > 0.95  # ducked while it is loud
+
+
+def test_pilot_data_channels():
+    import numpy as np
+    from types import SimpleNamespace
+    from grease_pencil_to_music import pilot_data
+    sr, fps = 8000, 25
+    t = np.arange(sr * 2) / sr
+    tone = (np.sin(2 * np.pi * 220 * t) * (t < 1.0)).astype(np.float32)
+    audio = np.stack([tone, tone], axis=1)
+    notes = [SimpleNamespace(start=0.0, end=1.0, pitch=57, velocity=100),
+             SimpleNamespace(start=0.5, end=1.0, pitch=64, velocity=64)]
+    data = pilot_data.analyse(audio, sr, fps, notes, 2.0, bands=6, tail=0.2)
+    assert len(data["volume"]) == 50 and data["volume"].max() == pytest.approx(1.0)
+    assert data["volume"][10] > 0.9 and data["volume"][40] == 0.0  # loud, then silence
+    assert data["colpo"][0] == pytest.approx(1.0) and data["colpo"][13] > 0.7  # 0.52 s
+    assert data["colpo"][12] < 0.01  # fell in its tail before the second note (0.5 s)
+    assert data["nota"][5] == pytest.approx(57 / 127) and data["nota"][15] == pytest.approx(64 / 127)
+    assert data["nota"][40] == 0.0 and data["forza"][15] == pytest.approx(64 / 127)
+    bands = data["bande"]
+    assert bands.shape == (50, 6)
+    loud = int(np.argmax(bands[10]))
+    lo, hi = pilot_data.band_edges(6, sr)[loud:loud + 2]
+    assert lo <= 220 <= hi  # the 220 Hz tone is in its own band
