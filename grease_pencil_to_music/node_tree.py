@@ -19,15 +19,26 @@ import json
 import bpy
 from bpy.props import BoolProperty, EnumProperty, FloatProperty, PointerProperty, StringProperty
 
-from . import board, desk_graph, props, web_project
+from . import animix, board, desk_graph, props, value_nodes, web_project
 
 TREE = "DoodleMusicTree"
 AUDIO = "DoodleSocketAudio"
+VALUE = "DoodleSocketValue"
 TRACK, MIXER, SPEAKER, EXPORT, WEB = ("DoodleTrackNode", "DoodleMixerNode", "DoodleSpeakerNode",
                                        "DoodleExportNode", "DoodleWebNode")
-FX, MIX, NOTE = "DoodleFxNode", "DoodleMixNode", "DoodleNoteNode"
+FX, MIX, NOTE, VAL = "DoodleFxNode", "DoodleMixNode", "DoodleNoteNode", "DoodleValueNode"
 KIND_OF = {MIXER: "mixer", SPEAKER: "speaker", EXPORT: "export", FX: "fx", MIX: "mix"}
-OURS = (TRACK, MIXER, SPEAKER, EXPORT, WEB, FX, MIX, NOTE)
+OURS = (TRACK, MIXER, SPEAKER, EXPORT, WEB, FX, MIX, NOTE, VAL)
+VALUE_NAMES = {"lfo": "Oscillatore", "num": "Numero", "steps": "Passi", "rand": "Casuale",
+               "inv": "Inverti", "shift": "Trasla"}
+# The numbers of each value node a grey wire can move (deskValueControls of the web app),
+# and the ones it only shows.
+VALUE_PARAMS = {"lfo": ("rate", "depth", "shape", "rand"), "num": ("value",),
+                "steps": ("glide",), "rand": ("glide",), "inv": ("amount",),
+                "shift": ("delay", "offset")}
+VALUE_FIXED = {"steps": ("n", "len"), "rand": ("len", "seed")}
+# The Note node numbers a grey wire can move.
+NOTE_DRIVEN = ("semi", "octs", "time", "vel", "amount", "oct", "gate")
 NOTE_NAMES = {"transpose": "Trasponi", "human": "Umanizza", "scale": "Scala",
               "quant": "Quantizza", "chord": "Accordi", "arp": "Arpeggiatore"}
 # What each Note node shows (the web app's deskNoteControls).
@@ -55,11 +66,18 @@ FX_WEB_DEFAULTS = {"filter_type": "LOWPASS", "filter_cutoff": 0.5, "filter_reson
                    "filter_mix": 1.0, "reverb_mix": 0.5}  # DESK_FX_DEFAULT of the web app
 NODE_OF = {kind: idname for idname, kind in KIND_OF.items()}
 
-# The colours of the web app's wires (one colour per type of data): audio green, the audio
-# of several tracks (after a Mixer) a darker green, values grey.
-GREEN = (0.20, 0.78, 0.35, 1.0)
+# The colours of the web app (SYS, one colour per type of data): audio green (a darker green
+# for the audio of several tracks, after a Mixer), notes indigo, instruments orange, values
+# grey, pictures pink; Esporta, which gives a file, slate.
+GREEN = (0.204, 0.780, 0.349, 1.0)
 DARK_GREEN = (0.12, 0.52, 0.24, 1.0)
-GREY = (0.56, 0.56, 0.58, 1.0)
+GREY = (0.557, 0.557, 0.576, 1.0)
+TYPE_COLORS = {"audio": GREEN[:3], "notes": (0.380, 0.333, 0.961), "inst": (1.0, 0.553, 0.157),
+               "value": GREY[:3], "visual": (1.0, 0.176, 0.333), "export": (0.333, 0.376, 0.431)}
+VISUAL_KINDS = ("meter", "spectrum", "scope", "weave", "sand", "color", "ramp", "tex", "image",
+                "video")
+NODE_SHADE = (0.16, 0.16, 0.16)  # the colour of a node is its type over this dark grey
+NODE_TINT = 0.32
 
 # Names of the web nodes the add-on keeps but does not play yet (web app's DESK_KIND).
 WEB_NAMES = {
@@ -234,8 +252,8 @@ def to_desk(tree):
             continue
         x = _data(node)
         x["id"] = node.web_id
-        x["kind"] = node.kind if node.bl_idname in (WEB, NOTE) else KIND_OF[node.bl_idname]
-        if node.bl_idname == NOTE:
+        x["kind"] = node.kind if node.bl_idname in (WEB, NOTE, VAL) else KIND_OF[node.bl_idname]
+        if node.bl_idname in (NOTE, VAL):
             x["set"] = {**(x.get("set") if isinstance(x.get("set"), dict) else {}),
                         **node.web_set()}
         if node.bl_idname == FX:
@@ -253,6 +271,20 @@ def to_desk(tree):
         if not (_ours(a) and _ours(b) and a.web_id and b.web_id):
             continue
         sock = link.to_socket
+        if (link.from_socket.bl_idname == VALUE) != (sock.bl_idname == VALUE):
+            continue  # a number into a sound, or a sound into a number: nothing
+        if sock.bl_idname == VALUE:  # a grey wire: a value node moves a number
+            try:
+                ids = json.loads(sock.link_ids or "{}")
+            except ValueError:
+                ids = {}
+            entry = {"id": ids.get(a.web_id) or _link_id(link, a.web_id, b.web_id),
+                     "from": a.web_id, "out": "o", "to": b.web_id,
+                     "param": param_key(b, sock)}
+            if link.is_muted:
+                entry["mute"] = True
+            links.append(entry)
+            continue
         entry = {"id": getattr(sock, "link_id", "") or _link_id(link, a.web_id, b.web_id),
                  "from": a.web_id, "out": "o", "to": b.web_id}
         if b.bl_idname == MIXER and sock.bl_idname == AUDIO:
@@ -300,7 +332,8 @@ def from_desk(tree, desk, gp_data):
         if x["kind"] in FRAME_KINDS:
             frames[x["id"]] = _frame_from(tree, x)
             continue
-        idname = NOTE if x["kind"] in NOTE_NAMES else NODE_OF.get(x["kind"], WEB)
+        idname = NOTE if x["kind"] in NOTE_NAMES else VAL if x["kind"] in VALUE_NAMES \
+            else NODE_OF.get(x["kind"], WEB)
         if idname == FX and x.get("effect") not in FX_PARAMS:
             idname = WEB  # an effect this add-on does not know: kept as it is
         node = tree.nodes.new(idname)
@@ -310,7 +343,7 @@ def from_desk(tree, desk, gp_data):
             node.setup()
         elif idname == FX:
             _fx_load(node, x["effect"], x.get("set"))
-        elif idname == NOTE:
+        elif idname in (NOTE, VAL):
             node.kind = x["kind"]
             node.load_set(x.get("set"))
         elif idname == MIX:
@@ -331,8 +364,22 @@ def from_desk(tree, desk, gp_data):
     for link in desk["links"]:
         a, b = made.get(link["from"]), made.get(link["to"])
         out = link.get("out") or "o"
-        if a is None or b is None or out != "o" or link.get("param") or not len(a.outputs) \
-                or not len(b.inputs):
+        if link.get("param"):
+            sock = _param_socket(b, link["param"]) if a is not None and b is not None else None
+            if sock is None or out != "o" or not len(a.outputs) \
+                    or a.outputs[0].bl_idname != VALUE:
+                kept.append(link)
+                continue
+            new = tree.links.new(a.outputs[0], sock)
+            ids = json.loads(sock.link_ids or "{}")
+            ids[link["from"]] = link["id"]
+            sock.link_ids = json.dumps(ids)
+            if link.get("mute"):
+                new.is_muted = True
+            continue
+        audio_in = [s for s in b.inputs if s.bl_idname == AUDIO] if b is not None else []
+        if a is None or b is None or out != "o" or not len(a.outputs) or not audio_in \
+                or a.outputs[0].bl_idname != AUDIO:
             kept.append(link)
             continue
         if b.bl_idname == MIXER:
@@ -347,7 +394,7 @@ def from_desk(tree, desk, gp_data):
             b.update_rows()
         else:
             sock = b.inputs.get("B") if link.get("port") == "b" and b.inputs.get("B") \
-                else b.inputs[0]
+                else audio_in[0]
             new = tree.links.new(a.outputs[0], sock)
             if link.get("mute"):
                 new.is_muted = True
@@ -358,6 +405,7 @@ def from_desk(tree, desk, gp_data):
     base["nodes"] = {k: v for k, v in desk["nodes"].items() if k not in made and k not in frames}
     base["kept"] = kept
     tree.desk_json = json.dumps(base, ensure_ascii=False, separators=(",", ":"))
+    refresh(tree)
 
 
 def _frame_from(tree, x):
@@ -403,6 +451,9 @@ def sync_tracks(gp_data):
     tree = tree_of(gp_data)
     if tree is None:
         return
+    if any(n.bl_idname == TRACK and _param_socket(n, f"v:{n.web_id}") is None
+           for n in tree.nodes):
+        refresh(tree)  # a tree of an earlier version
     base = _base(tree)
     seen = set(base.get("seen") or [])
     have = {n.web_id: n for n in tree.nodes if n.bl_idname == TRACK}
@@ -440,7 +491,7 @@ _routes = {}
 def _signature(tree, tracks):
     nodes = tuple((n.web_id, n.bl_idname, n.mute, getattr(n, "kind", ""),
                    getattr(n, "data_json", ""), getattr(n, "effect", ""), getattr(n, "fac", 0.0),
-                   tuple(sorted(n.web_set().items())) if n.bl_idname == NOTE else (),
+                   tuple(sorted(n.web_set().items())) if n.bl_idname in (NOTE, VAL) else (),
                    tuple((s.identifier, s.vol, s.pan, s.mute) for s in n.inputs
                          if s.bl_idname == AUDIO))
                   for n in tree.nodes if _ours(n))
@@ -494,12 +545,21 @@ def route_effects(gp_data, layer_name):
     if not route or not route["ways"][0]["fx"]:
         return []
     nodes = {n.web_id: n for n in tree.nodes if n.bl_idname == FX}
+    found = value_graph(gp_data)
     out = []
     for ident in route["ways"][0]["fx"]:
         node = nodes.get(ident)
         if node is None:
             continue
         values = {name: getattr(node.fx, name) for name in FX_PARAMS[node.effect]}
+        moving = {}
+        for name, web in fx_moving(node.effect) if found else ():
+            count = max(LOOP_SAMPLES, int(found[1] * SAMPLES_PER_SECOND))
+            curve = _loop_curve(found, f"f:{ident}:{web}", values[name], count)
+            if curve is not None:
+                moving[name] = curve
+        if moving:
+            values["_curves"] = (moving, found[1])
         if node.effect == "filter":
             values["use_filter"] = True
         elif node.effect == "reverb":
@@ -523,8 +583,95 @@ def route_notes(gp_data, layer_name):
     if not route:
         return ()
     nodes = {n.web_id: n for n in tree.nodes if n.bl_idname == NOTE}
-    return tuple({"id": i, "kind": nodes[i].kind, "set": nodes[i].web_set()}
-                 for i in route["ways"][0]["notes"] if i in nodes)
+    found = value_graph(gp_data)
+    out = []
+    for i in route["ways"][0]["notes"]:
+        if i not in nodes:
+            continue
+        x = {"id": i, "kind": nodes[i].kind, "set": nodes[i].web_set()}
+        curves = {}
+        for key in NOTE_PARAMS[x["kind"]] if found else ():
+            if key in NOTE_DRIVEN:
+                curve = _loop_curve(found, f"f:{i}:{key}", x["set"][key], LOOP_SAMPLES)
+                if curve is not None:
+                    curves[key] = tuple(round(float(v), 5) for v in curve)
+        if curves:
+            x["curves"] = curves
+        out.append(x)
+    return tuple(out)
+
+
+def route_envelope(gp_data, layer_name):
+    """``(volume, pan, loop seconds)``: the Volume and Pan of a Traccia along one loop when
+    grey wires move them (each an array or None), or None."""
+    found = value_graph(gp_data)
+    item = props.find_layer_settings(gp_data, layer_name) if found else None
+    layer = gp_data.layers.get(layer_name) if item is not None else None
+    if layer is None or not item.web_id:
+        return None
+    count = max(LOOP_SAMPLES, int(found[1] * SAMPLES_PER_SECOND))
+    volume = _loop_curve(found, f"v:{item.web_id}", float(layer.opacity), count)
+    pan = _loop_curve(found, f"p:{item.web_id}", float(item.clip_pan), count)
+    if volume is None and pan is None:
+        return None
+    return volume, pan, found[1]
+
+
+# --- Values (the grey wires) ----------------------------------------------------------------
+
+_graphs = {}
+LOOP_SAMPLES = 256  # samples of a number along one loop (Note nodes)
+SAMPLES_PER_SECOND = 200  # of the numbers the sound follows (effects, volume, pan)
+
+
+def _range_of(tree, key):
+    """The limits a number has in Blender (soft ones first), for ``value_nodes.Graph``."""
+    parts = key.split(":")
+    if parts[0] == "v":
+        return 0.0, 1.0
+    if len(parts) != 3 or parts[0] != "f":
+        return None
+    node = next((n for n in tree.nodes if _ours(n) and n.web_id == parts[1]), None)
+    if node is None or node.bl_idname == VAL:
+        return None
+    sock = _param_socket(node, key)
+    owner, attr = _owner(node, sock.prop) if sock is not None and sock.prop else (None, "")
+    rna = owner.bl_rna.properties.get(attr) if owner is not None else None
+    if rna is None or rna.type not in ("FLOAT", "INT"):
+        return None
+    return float(rna.soft_min), float(rna.soft_max)
+
+
+def value_graph(gp_data):
+    """``(value_nodes.Graph, loop seconds)`` of the composition, or None when no grey wire
+    moves a number."""
+    tree = tree_of(gp_data)
+    if tree is None or not any(link.to_socket.bl_idname == VALUE for link in tree.links):
+        return None
+    comp = tree.composition
+    settings = getattr(comp, "gp2m", None) if comp is not None else None
+    seconds = float(settings.length) if settings is not None else 8.0
+    bpm = float(settings.bpm) if settings is not None else 120.0
+    desk = to_desk(tree)
+    key = (json.dumps(desk, sort_keys=True), seconds, bpm)
+    hit = _graphs.get(tree.name)
+    if hit is not None and hit[0] == key:
+        return hit[1]
+    ranges = {}
+
+    def range_of(k):
+        if k not in ranges:
+            ranges[k] = _range_of(tree, k)
+        return ranges[k]
+    graph = value_nodes.Graph(desk, seconds * bpm / 60.0, range_of)
+    _graphs[tree.name] = (key, (graph, seconds))
+    return graph, seconds
+
+
+def _loop_curve(found, key, base, count):
+    if found is None:
+        return None
+    return found[0].curve(key, base, count)
 
 
 def route_gain(gp_data, layer_name):
@@ -548,6 +695,11 @@ def _changed(self, _context):
     if gp is not None and hasattr(bpy.types.Object, "gp2m"):  # not while the add-on goes away
         from . import handlers
         handlers.mark_data_dirty(gp)
+
+
+def _sockets_changed(self, context):
+    self.value_sockets()
+    _changed(self, context)
 
 
 class DoodleMusicTree(bpy.types.NodeTree):
@@ -607,6 +759,136 @@ class DoodleSocketAudio(bpy.types.NodeSocket):
         return GREEN if node.bl_idname == MIXER and not self.is_output else DARK_GREEN
 
 
+def _owner(node, path):
+    """``(owner, attribute)`` of the number a value socket stands for: ``fx:name`` (the
+    settings of an effect node), ``layer:name`` (the Grease Pencil layer of a Traccia),
+    ``item:name`` (its Doodle Music settings), else a property of the node."""
+    where, _sep, attr = path.rpartition(":")
+    if where == "fx":
+        return node.fx, attr
+    if where in ("layer", "item"):
+        gp = _gp_of(node.id_data)
+        if gp is None or not getattr(node, "layer", ""):
+            return None, attr
+        owner = gp.layers.get(node.layer) if where == "layer" \
+            else props.find_layer_settings(gp, node.layer)
+        return owner, attr
+    return node, attr
+
+
+class DoodleSocketValue(bpy.types.NodeSocket):
+    """Un numero (grigio): un Valore lo muove lungo il loop, come i cavi grigi della web app"""
+
+    bl_idname = VALUE
+    bl_label = "Valore"
+
+    key: StringProperty(options={"HIDDEN"})  # the web app's name of the number
+    prop: StringProperty(options={"HIDDEN"})  # where the number is (see _owner)
+    link_ids: StringProperty(options={"HIDDEN"})  # {from node: web link id}
+
+    def draw(self, _context, layout, node, text):
+        if self.is_output or self.is_linked or not self.prop:
+            layout.label(text=text)
+            return
+        owner, attr = _owner(node, self.prop)
+        if owner is None or not hasattr(owner, attr):
+            layout.label(text=text)
+            return
+        layout.prop(owner, attr, text=text, slider=True)
+
+    def draw_color(self, _context, _node):
+        return GREY
+
+
+def param_key(node, sock):
+    """The web app's key of the number of a value socket (``v:<track>``, ``f:<node>:<name>``)."""
+    if node.bl_idname == TRACK:
+        return f"{sock.key}:{node.web_id}"
+    return f"f:{node.web_id}:{sock.key}"
+
+
+def _param_socket(node, key):
+    for sock in node.inputs:
+        if sock.bl_idname == VALUE and param_key(node, sock) == key:
+            return sock
+    return None
+
+
+def _value_inputs(node, specs):
+    """Value sockets ``[(key, prop, label, multi)]`` on ``node``, after its audio inputs:
+    the ones it has keep their wires, the others go away."""
+    want = {spec[0]: spec for spec in specs}
+    for sock in list(node.inputs):
+        if sock.bl_idname == VALUE and sock.key not in want:
+            node.inputs.remove(sock)
+    have = {sock.key for sock in node.inputs if sock.bl_idname == VALUE}
+    for key, prop, label, multi in specs:
+        if key in have:
+            continue
+        sock = node.inputs.new(VALUE, label, identifier="v_" + key, use_multi_input=multi)
+        sock.key, sock.prop = key, prop
+
+
+def node_type(node):
+    """The type of data a node gives (``nodeType`` of the web app): its colour."""
+    idname = node.bl_idname
+    if idname in (TRACK, NOTE):
+        return "notes"  # a drawn track is notes (the sound is its instrument's)
+    if idname in (MIXER, FX, MIX, SPEAKER):
+        return "audio"
+    if idname == EXPORT:
+        return "export"
+    if idname == VAL:
+        return "value"
+    if idname == WEB:
+        kind = node.kind
+        if kind in desk_graph.VALUES:
+            return "value"
+        if kind in VISUAL_KINDS:
+            return "visual"
+        if kind == "inst":
+            return "inst"
+        if kind in ("mod", "midiin") or kind in desk_graph.NOTE_FX:
+            return "notes"
+        if kind in ("mixer", "mix", "fx", "tele", "speaker", "audio", "gen", "voice"):
+            return "audio"
+    return None
+
+
+def tint(kind):
+    rgb = TYPE_COLORS[kind]
+    return tuple(NODE_SHADE[i] + (rgb[i] - NODE_SHADE[i]) * NODE_TINT for i in range(3))
+
+
+def paint(node):
+    """Colour a node by its type, unless someone gave it a colour of their own."""
+    kind = node_type(node)
+    mine = node.get("gp2m_paint")
+    if node.use_custom_color:
+        if mine is None:
+            return  # a colour of their own
+        if mine in TYPE_COLORS and any(abs(a - b) > 2e-3 for a, b in zip(node.color, tint(mine))):
+            del node["gp2m_paint"]  # changed by hand since
+            return
+    if kind is None:
+        if mine is not None:
+            node.use_custom_color = False
+            del node["gp2m_paint"]
+        return
+    node.color = tint(kind)
+    node.use_custom_color = True
+    node["gp2m_paint"] = kind
+
+
+def refresh(tree):
+    """Trees made by an earlier version: the value sockets of the Tracce, the colours."""
+    for node in tree.nodes:
+        if node.bl_idname == TRACK and _param_socket(node, f"v:{node.web_id}") is None:
+            node.value_sockets()
+        if _ours(node):
+            paint(node)
+
+
 def _title(node):
     if node.label:
         return node.label
@@ -618,6 +900,8 @@ def _title(node):
         return NOTE_NAMES.get(node.kind, "Note")
     if node.bl_idname == FX:
         return FX_NAMES.get(node.effect, "Effetto")
+    if node.bl_idname == VAL:
+        return VALUE_NAMES.get(node.kind, "Valore")
     return node.bl_label
 
 
@@ -632,6 +916,7 @@ class DoodleNode:
     def init(self, _context):
         self.web_id = desk_graph.new_id("x")
         self.setup()
+        paint(self)
 
     def copy(self, _node):
         self.web_id = desk_graph.new_id("x")
@@ -678,20 +963,23 @@ class DoodleTrackNode(DoodleNode, bpy.types.Node):
     def init(self, _context):
         self.web_id = ""
         self.outputs.new(AUDIO, "Audio")
+        self.value_sockets()
+        paint(self)
+
+    def value_sockets(self):
+        _value_inputs(self, [("v", "layer:opacity", "Volume", False),
+                             ("p", "item:clip_pan", "Pan", False)])
 
     def copy(self, _node):
         self.web_id, self.layer = "", ""
 
     def draw_buttons(self, _context, layout):
-        layout.prop(self, "layer", text="", icon="OUTLINER_DATA_GP_LAYER")
+        row = layout.row(align=True)
         gp = _gp_of(self.id_data)
         item = props.find_layer_settings(gp, self.layer) if gp is not None else None
-        gp_layer = gp.layers.get(self.layer) if gp is not None else None
-        if item is None or gp_layer is None:
-            return
-        row = layout.row(align=True)
-        row.prop(item, "mute", text="", icon="MUTE_IPO_ON" if item.mute else "MUTE_IPO_OFF")
-        row.prop(gp_layer, "opacity", text="Volume", slider=True)
+        if item is not None:
+            row.prop(item, "mute", text="", icon="MUTE_IPO_ON" if item.mute else "MUTE_IPO_OFF")
+        row.prop(self, "layer", text="", icon="OUTLINER_DATA_GP_LAYER")
 
 
 class DoodleMixerNode(DoodleNode, bpy.types.Node):
@@ -767,7 +1055,7 @@ class DoodleWebNode(DoodleNode, bpy.types.Node):
         if not self.kind or len(self.inputs) or len(self.outputs) or self.kind in SILENT:
             return
         if self.kind in desk_graph.VALUES:
-            self.outputs.new(AUDIO, "Valore")
+            self.outputs.new(VALUE, "Valore")
             if self.kind == "env":
                 self.inputs.new(AUDIO, "Audio", use_multi_input=True)
             return
@@ -805,9 +1093,26 @@ def _fx_group():
 GP2M_DeskFx = _fx_group()
 
 
+# The effect settings the sound can follow in time (animix: keyframes, value nodes).
+FX_MOVING = set(animix.FX_PROPS) | set(animix.PERFORMANCE_PROPS) | set(animix.COLOR_PROPS)
+WEB_FX_NAME = {name: web for web, name in WEB_FILTER.items()}
+WEB_FX_NAME["reverb_mix"] = "amount"
+
+
+def fx_moving(effect):
+    """``[(setting, web name)]`` of an effect that a grey wire can move."""
+    out = []
+    for name in FX_PARAMS.get(effect, ()):
+        rna = GP2M_DeskFx.bl_rna.properties.get(name)
+        if name in FX_MOVING and rna is not None and rna.type in ("FLOAT", "INT"):
+            out.append((name, WEB_FX_NAME.get(name, name)))
+    return out
+
+
 def _effect_changed(self, context):
     if self.effect == "reverb" and self.fx.reverb_mix <= 0:
         self.fx.reverb_mix = 0.5
+    self.value_sockets()
     _changed(self, context)
 
 
@@ -827,12 +1132,19 @@ class DoodleFxNode(DoodleNode, bpy.types.Node):
     def setup(self):
         self.inputs.new(AUDIO, "Audio", use_multi_input=True)
         self.outputs.new(AUDIO, "Audio")
+        self.value_sockets()
+
+    def value_sockets(self):
+        rna = GP2M_DeskFx.bl_rna.properties
+        _value_inputs(self, [(web, "fx:" + name, rna[name].name, False)
+                             for name, web in fx_moving(self.effect)])
 
     def draw_buttons(self, _context, layout):
         layout.prop(self, "effect", text="")
+        moving = {name for name, _web in fx_moving(self.effect)}
         col = layout.column(align=True)
         for name in FX_PARAMS[self.effect]:
-            if hasattr(self.fx, name):
+            if hasattr(self.fx, name) and name not in moving:
                 col.prop(self.fx, name)
 
     def draw_label(self):
@@ -872,7 +1184,7 @@ class DoodleNoteNode(DoodleNode, bpy.types.Node):
     bl_width_default = 200
 
     kind: EnumProperty(name="Nodo", items=[(k, v, "") for k, v in NOTE_NAMES.items()],
-                       default="transpose", update=_changed)
+                       default="transpose", update=_sockets_changed)
     semi: bpy.props.IntProperty(name="Semitoni", default=0, min=-24, max=24, update=_changed)
     octs: bpy.props.IntProperty(name="Ottave", default=0, min=-3, max=3, update=_changed)
     time: FloatProperty(name="Tempo", default=0.3, min=0.0, max=1.0, subtype="FACTOR",
@@ -900,6 +1212,12 @@ class DoodleNoteNode(DoodleNode, bpy.types.Node):
     def setup(self):
         self.inputs.new(AUDIO, "Audio", use_multi_input=True)
         self.outputs.new(AUDIO, "Audio")
+        self.value_sockets()
+
+    def value_sockets(self):
+        rna = self.bl_rna.properties
+        _value_inputs(self, [(key, key, rna[key].name, False) for key in NOTE_PARAMS[self.kind]
+                             if key in NOTE_DRIVEN])
 
     def web_set(self):
         out = {}
@@ -931,10 +1249,94 @@ class DoodleNoteNode(DoodleNode, bpy.types.Node):
         layout.prop(self, "kind", text="")
         col = layout.column(align=True)
         for key in NOTE_PARAMS[self.kind]:
-            col.prop(self, key)
+            if key not in NOTE_DRIVEN:
+                col.prop(self, key)
 
     def draw_label(self):
         return self.label or NOTE_NAMES.get(self.kind, "Note")
+
+
+def _value_kind_changed(self, context):
+    for key, v in value_nodes.DEFAULTS.get(self.kind, {}).items():
+        if key != "v" and hasattr(self, key):
+            setattr(self, key, v)
+    self.value_sockets()
+    _changed(self, context)
+
+
+class DoodleValueNode(DoodleNode, bpy.types.Node):
+    """Un numero che si muove lungo il loop: col cavo grigio muove un numero di un altro nodo
+    (il volume di una traccia, un effetto, una nota), come i Valori della web app"""
+
+    bl_idname = VAL
+    bl_label = "Valore"
+    bl_icon = "FCURVE"
+    bl_width_default = 200
+
+    kind: EnumProperty(name="Valore", items=[(k, v, "") for k, v in VALUE_NAMES.items()],
+                       default="lfo", update=_value_kind_changed)
+    rate: FloatProperty(name="Velocità", default=1.0, min=0.25, max=16.0, update=_changed,
+                        description="Giri per battuta (4 battiti)")
+    depth: FloatProperty(name="Quanto", default=0.5, min=0.0, max=1.0, subtype="FACTOR",
+                         update=_changed, description="Quanto muove il numero attorno al suo "
+                         "valore")
+    shape: FloatProperty(name="Forma", default=0.0, min=0.0, max=1.0, subtype="FACTOR",
+                         update=_changed, description="0 = onda morbida, 1 = triangolo")
+    rand: FloatProperty(name="Caso", default=0.0, min=0.0, max=1.0, subtype="FACTOR",
+                        update=_changed, description="Quanto l'onda va a caso")
+    value: FloatProperty(name="Valore", default=0.5, min=0.0, max=1.0, subtype="FACTOR",
+                         update=_changed, description="Il numero, dentro il suo intervallo")
+    n: bpy.props.IntProperty(name="Passi", default=8, min=2, max=16, update=_changed)
+    len: FloatProperty(name="Durata", default=1.0, min=0.125, max=4.0, update=_changed,
+                       description="Battiti di ogni passo")
+    glide: FloatProperty(name="Scivola", default=0.0, min=0.0, max=1.0, subtype="FACTOR",
+                         update=_changed, description="Quanto scivola da un passo al "
+                         "successivo")
+    seed: bpy.props.IntProperty(name="Seme", default=1, min=0, max=9999, update=_changed,
+                                description="Un altro seme, altri numeri a caso")
+    amount: FloatProperty(name="Quanto", default=1.0, min=0.0, max=1.0, subtype="FACTOR",
+                          update=_changed, description="1 = capovolto, 0 = com'è")
+    delay: FloatProperty(name="Ritardo", default=1.0, min=-16.0, max=16.0, update=_changed,
+                         description="Battiti di ritardo (meno = in anticipo)")
+    offset: FloatProperty(name="Sposta", default=0.0, min=-1.0, max=1.0, update=_changed,
+                          description="Più su o più giù")
+
+    def setup(self):
+        self.outputs.new(VALUE, "Valore")
+        self.value_sockets()
+
+    def value_sockets(self):
+        rna = self.bl_rna.properties
+        specs = [("in", "", "Valore", True)] if self.kind in ("inv", "shift") else []
+        specs += [(key, key, rna[key].name, False) for key in VALUE_PARAMS[self.kind]]
+        _value_inputs(self, specs)
+
+    def web_set(self):
+        out = {}
+        for key in VALUE_PARAMS[self.kind] + VALUE_FIXED.get(self.kind, ()):
+            v = getattr(self, key)
+            out[key] = round(v, 4) if isinstance(v, float) else v
+        return out
+
+    def load_set(self, values):
+        values = values if isinstance(values, dict) else {}
+        defaults = value_nodes.DEFAULTS.get(self.kind, {})
+        for key in VALUE_PARAMS.get(self.kind, ()) + VALUE_FIXED.get(self.kind, ()):
+            v = values.get(key, defaults.get(key))
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                try:
+                    setattr(self, key, int(round(v)) if key in ("n", "seed") else float(v))
+                except (TypeError, ValueError):
+                    pass
+
+    def draw_buttons(self, _context, layout):
+        layout.prop(self, "kind", text="")
+        col = layout.column(align=True)
+        for key in VALUE_FIXED.get(self.kind, ()):
+            col.prop(self, key)
+
+    def draw_label(self):
+        return self.label or VALUE_NAMES.get(self.kind, "Valore")
 
 
 # --- Operators and menus ---------------------------------------------------------------
@@ -1006,6 +1408,7 @@ def _add_menu(self, context):
     for idname, label, icon in ((TRACK, "Traccia", "OUTLINER_DATA_GP_LAYER"),
                                 (MIXER, "Mixer", "SOUND"), (MIX, "Mix A/B", "MOD_MASK"),
                                 (FX, "Effetto", "SHADERFX"), (NOTE, "Note", "SEQUENCE"),
+                                (VAL, "Valore", "FCURVE"),
                                 (SPEAKER, "Speaker", "SPEAKER"),
                                 (EXPORT, "Esporta", "EXPORT")):
         op = layout.operator("node.add_node", text=label, icon=icon)
@@ -1016,9 +1419,9 @@ def _add_menu(self, context):
     op.type, op.use_transform = "NodeFrame", True
 
 
-classes = (GP2M_DeskFx, DoodleMusicTree, DoodleSocketAudio, DoodleTrackNode, DoodleMixerNode,
-           DoodleSpeakerNode, DoodleExportNode, DoodleWebNode, DoodleFxNode, DoodleMixNode,
-           DoodleNoteNode,
+classes = (GP2M_DeskFx, DoodleMusicTree, DoodleSocketAudio, DoodleSocketValue, DoodleTrackNode,
+           DoodleMixerNode, DoodleSpeakerNode, DoodleExportNode, DoodleWebNode, DoodleFxNode,
+           DoodleMixNode, DoodleNoteNode, DoodleValueNode,
            GP2M_OT_desk_open, GP2M_OT_desk_reset)
 
 
@@ -1037,3 +1440,4 @@ def unregister():
     bpy.types.NODE_MT_add.remove(_add_menu)
     del bpy.types.GreasePencil.gp2m_tree
     _routes.clear()
+    _graphs.clear()

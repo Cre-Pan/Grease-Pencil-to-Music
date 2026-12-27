@@ -17,6 +17,7 @@ from dataclasses import replace
 import numpy as np
 
 from . import interpret, music, synth
+from .value_nodes import hash_rand  # noqa: F401 - the web app's numbers
 
 KINDS = ("transpose", "human", "scale", "quant", "chord", "arp")
 # NOTE_DEFAULT of the web app.
@@ -34,21 +35,21 @@ def value(node, key):
     return got if got is not None and not isinstance(got, bool) else DEFAULTS[key]
 
 
+def value_at(node, key, seconds, spec):
+    """A number of the node at a time: its curve along the loop when a value node drives it
+    (``node["curves"][key]``, samples over one loop), else its setting (``noteAt``)."""
+    curve = (node.get("curves") or {}).get(key)
+    if curve:
+        length = max(float(getattr(spec, "length", 0.0) or 0.0), 1e-6)
+        f = (seconds / length) % 1.0
+        return curve[min(len(curve) - 1, int(f * len(curve)))]
+    return value(node, key)
+
+
 def _clamp(v, low, high):
     return min(max(v, low), high)
 
 
-def _imul(a, b):
-    return (a * b) & 0xFFFFFFFF
-
-
-def hash_rand(ident, n):
-    """``hashRand`` of the web app: -1..1, the same for the same node and number."""
-    h = (2166136261 ^ n) & 0xFFFFFFFF
-    for ch in str(ident):
-        h = _imul(h ^ ord(ch), 16777619)
-    h = _imul(h ^ (h >> 13), 1274126177)
-    return h / 4294967296 * 2 - 1
 
 
 def _drum(instrument):
@@ -125,26 +126,26 @@ def chain(items, notes, nodes, spec):
         nkeep = [n for n in notes if _drum(n.instrument)]
         ntone = [n for n in notes if not _drum(n.instrument)]
         if kind == "transpose":
-            up = int(_clamp(round(value(x, "semi")), -24, 24)) \
-                + 12 * int(_clamp(round(value(x, "octs")), -3, 3))
-            if up:
-                tone = [(tag, _shift(v, up)) for tag, v in tone]
-                ntone = [replace(n, pitch=int(_clamp(n.pitch + up, 0, 127))) for n in ntone]
+            def up_at(t):
+                return int(_clamp(round(value_at(x, "semi", t, spec)), -24, 24)) \
+                    + 12 * int(_clamp(round(value_at(x, "octs", t, spec)), -3, 3))
+            tone = [(tag, _shift(v, up_at(v.start)) if up_at(v.start) else v) for tag, v in tone]
+            ntone = [replace(n, pitch=int(_clamp(n.pitch + up_at(n.start), 0, 127)))
+                     for n in ntone]
         elif kind == "human":
-            tm = _clamp(value(x, "time"), 0, 1) * 0.04
-            vl = _clamp(value(x, "vel"), 0, 1) * 0.45
-
-            def moved(i):
+            def moved(i, t):
+                tm = _clamp(value_at(x, "time", t, spec), 0, 1) * 0.04
+                vl = _clamp(value_at(x, "vel", t, spec), 0, 1) * 0.45
                 return hash_rand(ident, i * 2) * tm, max(0.1, 1 + hash_rand(ident, i * 2 + 1) * vl)
             out = []
             for i, (tag, v) in enumerate(tone):
-                dt, g = moved(i)
+                dt, g = moved(i, v.start)
                 out.append((tag, replace(v, start=max(0.0, v.start + dt),
                                          amp=np.minimum(1.0, v.amp * g))))
             tone = out
-            ntone = [replace(n, start=max(0.0, n.start + moved(i)[0]),
-                             end=n.end + moved(i)[0],
-                             velocity=int(_clamp(round(n.velocity * moved(i)[1]), 1, 127)))
+            ntone = [replace(n, start=max(0.0, n.start + moved(i, n.start)[0]),
+                             end=n.end + moved(i, n.start)[0],
+                             velocity=int(_clamp(round(n.velocity * moved(i, n.start)[1]), 1, 127)))
                      for i, n in enumerate(ntone)]
         elif kind == "scale":
             name = value(x, "scale")
@@ -158,9 +159,9 @@ def chain(items, notes, nodes, spec):
             ntone = [replace(n, pitch=snap(n.pitch, *_steps(spec, n.start, own))) for n in ntone]
         elif kind == "quant":
             g = _clamp(value(x, "grid"), 1 / 16, 4) * spb
-            amount = _clamp(value(x, "amount"), 0, 1)
 
             def q(t):
+                amount = _clamp(value_at(x, "amount", t, spec), 0, 1)
                 return max(0.0, t + (round(t / g) * g - t) * amount)
             tone = [(tag, replace(v, start=q(v.start))) for tag, v in tone]
             ntone = [replace(n, start=q(n.start), end=q(n.start) + (n.end - n.start))
@@ -175,16 +176,14 @@ def chain(items, notes, nodes, spec):
             ntone = [replace(n, pitch=int(_clamp(n.pitch + iv, 0, 127)))
                      for n in ntone for iv in chord_of(n.pitch, kind_of, spec, n.start)]
         elif kind == "arp":
-            tone, ntone = _arp(x, ident, tone, spb)
+            tone, ntone = _arp(x, ident, tone, spb, spec)
         items, notes = keep + tone, nkeep + ntone
     return items, notes
 
 
-def _arp(x, ident, tone, spb):
+def _arp(x, ident, tone, spb, spec):
     r = _clamp(value(x, "step"), 1 / 16, 4) * spb
     order = value(x, "order")
-    octs = int(_clamp(round(value(x, "oct")), 1, 4))
-    gate = _clamp(value(x, "gate"), 0.05, 1)
     end = max([v.start + v.duration for _t, v in tone], default=0.0)
     out, notes, k, i = [], [], 0, 0
     while True:
@@ -195,6 +194,8 @@ def _arp(x, ident, tone, spb):
         if not on:
             k, i = 0, i + 1
             continue
+        octs = int(_clamp(round(value_at(x, "oct", t, spec)), 1, 4))
+        gate = _clamp(value_at(x, "gate", t, spec), 0.05, 1)
         ps = sorted({int(round(_pitch_at(v, t))) for _tag, v in on})
         every = [p + 12 * o for o in range(octs) for p in ps]
         n = len(every)

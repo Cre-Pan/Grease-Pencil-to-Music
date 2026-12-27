@@ -3086,3 +3086,22 @@ def test_note_nodes_arpeggiator_plays_held_notes_one_at_a_time():
     assert [n.start for n in notes][:3] == pytest.approx([0, 0.125, 0.25])
     out, _notes = _run("arp", items, step=0.25, order="updown")
     assert [float(v.pitch[0]) for _t, v in out][:5] == [60, 64, 67, 64, 60]
+
+
+def test_value_nodes_like_the_web_app():
+    from grease_pencil_to_music import value_nodes
+    desk = {"extra": [{"id": "o", "kind": "lfo", "set": {"rate": 1, "depth": 1}},
+                      {"id": "n", "kind": "num", "set": {"value": 0.25}},
+                      {"id": "i", "kind": "inv", "set": {"amount": 1}},
+                      {"id": "f", "kind": "fx"}],
+            "links": [{"id": "a", "from": "o", "to": "f", "param": "f:f:mix"},
+                      {"id": "b", "from": "n", "to": "i", "param": "f:i:in"},
+                      {"id": "c", "from": "i", "to": "f", "param": "f:f:res"},
+                      {"id": "d", "from": "n", "to": "f", "param": "f:f:gone", "mute": True}]}
+    g = value_nodes.Graph(desk, 4)
+    mix = g.param_fn("f:f:mix", 0.5)
+    assert mix(0.0) == 0.0 and abs(mix(0.5) - 1.0) < 1e-9  # -cos: low at 0, high at half
+    assert abs(g.param_fn("f:f:res", 0.1)(0.3) - 0.75) < 1e-9  # Numero 0.25, inverted
+    assert g.param_fn("f:f:gone", 0.4) is None  # a muted wire moves nothing
+    assert g.curve("f:f:mix", 0.5, 8).shape == (8,)
+    assert 0 <= value_nodes.rand_step(1, 0) < 1

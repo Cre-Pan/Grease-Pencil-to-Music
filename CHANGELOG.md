@@ -967,6 +967,13 @@ Allineata all'add-on 0.2.0.
   E i nodi **Note**: Trasponi, Scala, Quantizza, Umanizza, Accordi e Arpeggiatore cambiano le
   note delle tracce disegnate prima che suonino (anche nell'export MIDI), come sulla web app e con
   gli stessi numeri a caso, quindi la traccia suona uguale nei due posti.
+  E i **Valori**: Oscillatore, Numero, Passi, Casuale, Inverti e Trasla. Un cavo grigio da un
+  Valore a un numero (il Volume o il Pan di una Traccia, un parametro di un Effetto o di un nodo
+  Note) lo muove lungo il loop, con gli stessi conti della web app. Ogni numero che si può muovere
+  ha la sua presa grigia; finché non è collegata è il suo slider.
+  I nodi hanno il **colore del tipo di dato** che danno, come nell'app: note indaco (Tracce e nodi
+  Note), audio verde (Mixer, Effetto, Mix, Speaker), valori grigio, immagini rosa, Esporta ardesia.
+  Un colore dato a mano a un nodo resta suo.
 
 - **Progetti .doodle** (File › Importa / Esporta › *Progetto Doodle Music*): l'add-on apre e salva
   il file dell'app iPad, coi campioni dentro come WAV e il disegno come copertina. Un .doodle

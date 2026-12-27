@@ -5526,7 +5526,11 @@ def test_scrivania_goes_both_ways_with_the_web_desk(addon, tmp_path):
         assert by_id["m"].label == "Il mio mixer"
         assert by_id["f"].bl_idname == "DoodleFxNode" and by_id["f"].effect == "filter"
         assert by_id["f"].fx.filter_cutoff == pytest.approx(0.3)
-        assert by_id["o"].bl_idname == "DoodleWebNode" and by_id["o"].kind == "lfo"
+        assert by_id["o"].bl_idname == "DoodleValueNode" and by_id["o"].kind == "lfo"
+        cutoff = next(x for x in by_id["f"].inputs if x.bl_idname == "DoodleSocketValue"
+                      and x.key == "cutoff")
+        assert cutoff.is_linked and cutoff.links[0].from_node == by_id["o"]
+        assert tuple(by_id["f"].color) != (0, 0, 0) and by_id["f"].use_custom_color
         assert tuple(by_id["m"].location) == (300.0, 0.0)
         assert node_tree.route_gain(gp, "Melodia") == pytest.approx((0.7, 0.0))
         # The Beat is a new track for this desk: it went into the Mixer and is heard.
@@ -5611,3 +5615,80 @@ def test_scrivania_note_nodes_change_what_plays(comp):
     again = {n.kind: n for n in tree.nodes if n.bl_idname == "DoodleNoteNode"}
     assert again["chord"].chord == "maj" and again["transpose"].octs == 1
     assert sorted(n.pitch for n in engine.regenerate(comp, force=True).notes) == [72, 76, 79]
+
+
+def test_scrivania_value_nodes_move_the_sound(comp):
+    import numpy as np
+    node_tree, engine, effects = sub("node_tree"), sub("engine"), sub("effects")
+    gp = comp.data
+    comp.gp2m.length, comp.gp2m.bpm = 8.0, 120.0  # 16 beats: an Oscillatore at 1 = 4 turns
+    tree = node_tree.ensure_tree(comp)
+    names = [layer.name for layer in sub("board").user_layers(gp)]
+    # Colours by type, as in the web app: tracks are notes (indigo), the Mixer audio (green).
+    track = next(n for n in tree.nodes if n.bl_idname == "DoodleTrackNode" and n.layer == names[0])
+    mixer = next(n for n in tree.nodes if n.bl_idname == "DoodleMixerNode")
+    assert node_tree.node_type(track) == "notes" and node_tree.node_type(mixer) == "audio"
+    assert track.use_custom_color and mixer.use_custom_color
+    assert track.color[2] > track.color[1] and mixer.color[1] > mixer.color[2]
+    # An effect node whose cutoff an Oscillatore moves: an Automation around its value.
+    speaker = next(n for n in tree.nodes if n.bl_idname == "DoodleSpeakerNode")
+    tree.links.remove(speaker.inputs[0].links[0])
+    flt = tree.nodes.new("DoodleFxNode")
+    flt.fx.filter_cutoff = 0.5
+    tree.links.new(mixer.outputs[0], flt.inputs[0])
+    tree.links.new(flt.outputs[0], speaker.inputs[0])
+    lfo = tree.nodes.new("DoodleValueNode")
+    assert lfo.kind == "lfo" and node_tree.node_type(lfo) == "value"
+    cutoff = next(x for x in flt.inputs if getattr(x, "key", "") == "cutoff")
+    tree.links.new(lfo.outputs[0], cutoff)
+    fx = engine.desk_fx(gp, names[0], 8.0)
+    assert isinstance(fx[0].filter_cutoff, effects.Automation)
+    values = fx[0].filter_cutoff.values
+    assert values.min() == pytest.approx(0.25, abs=0.02) and values.max() == pytest.approx(0.75, abs=0.02)
+    desk = node_tree.to_desk(tree)
+    wire = next(l for l in desk["links"] if l.get("param"))
+    assert wire == {"id": wire["id"], "from": lfo.web_id, "out": "o", "to": flt.web_id,
+                    "param": f"f:{flt.web_id}:cutoff"}
+    # A Numero on the volume of a Traccia: the layer plays at that volume.
+    num = tree.nodes.new("DoodleValueNode")
+    num.kind, num.value = "num", 0.25
+    vol = next(x for x in track.inputs if getattr(x, "key", "") == "v")
+    tree.links.new(num.outputs[0], vol)
+    env, moved = engine.desk_envelope(gp, names[0], None, 8.0)
+    assert moved and np.allclose(env.volume, 0.25)
+    # A value into a sound socket is no wire for the desk.
+    tree.links.new(num.outputs[0], mixer.inputs[-1])
+    assert not any(l["from"] == num.web_id and not l.get("param")
+                   for l in node_tree.to_desk(tree)["links"])
+    # And back from the desk: the same grey wires (the old nodes are gone: keep their ids).
+    num_id, flt_id = num.web_id, flt.web_id
+    node_tree.from_desk(tree, node_tree.to_desk(tree), gp)
+    again = {n.web_id: n for n in tree.nodes if getattr(n, "web_id", "")}
+    assert again[num_id].kind == "num" and again[num_id].value == pytest.approx(0.25)
+    assert any(x.is_linked for x in again[flt_id].inputs if getattr(x, "key", "") == "cutoff")
+    result = engine.regenerate(comp, force=True)
+    assert result is not None
+
+
+def test_scrivania_value_moves_a_note_node(comp):
+    node_tree, engine = sub("node_tree"), sub("engine")
+    s = comp.gp2m
+    s.scale, s.root, s.bpm, s.length = "MAJOR", "C", 120.0, 8.0
+    add_stroke(comp, 0, line(comp, 1.0, 3.0, 60))
+    gp = comp.data
+    tree = node_tree.ensure_tree(comp)
+    name = sub("board").user_layers(gp)[0].name
+    track = next(n for n in tree.nodes if n.bl_idname == "DoodleTrackNode" and n.layer == name)
+    mixer = next(n for n in tree.nodes if n.bl_idname == "DoodleMixerNode")
+    tree.links.remove(track.outputs[0].links[0])
+    up = tree.nodes.new("DoodleNoteNode")
+    up.kind = "transpose"
+    tree.links.new(track.outputs[0], up.inputs[0])
+    tree.links.new(up.outputs[0], mixer.inputs[-1])
+    num = tree.nodes.new("DoodleValueNode")
+    num.kind, num.value = "num", 0.75  # semitones -24..24: +12
+    semi = next(x for x in up.inputs if getattr(x, "key", "") == "semi")
+    tree.links.new(num.outputs[0], semi)
+    found = node_tree.route_notes(gp, name)
+    assert found[0]["curves"]["semi"][0] == pytest.approx(12.0)
+    assert [n.pitch for n in engine.regenerate(comp, force=True).notes] == [72]
