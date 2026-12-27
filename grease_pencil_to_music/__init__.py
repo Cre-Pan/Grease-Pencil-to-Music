@@ -9,7 +9,7 @@ sound. Inspired by the drawn sound of Norman McLaren and Daphne Oram.
 import bpy
 
 from . import (copy_select, dj_pad, draw_sound, fonttext, handlers, help, icons,  # noqa: F401
-               keyboard, midi_control, midi_import, midi_input, node_tree, operators, perform, prefs, props, rig, samples,
+               keyboard, midi_control, midi_import, midi_input, node_tree, operators, perform, pilot, prefs, props, rig, samples,
                seqsync, table,
                theme, timeline, ui, voice, web_io)
 
@@ -31,6 +31,7 @@ def register():
     midi_import.register()
     web_io.register()
     node_tree.register()
+    pilot.register()
     handlers.register()
     timeline.register()
     draw_sound.register()
@@ -53,6 +54,7 @@ def unregister():
     timeline.unregister()
     seqsync.unregister()
     handlers.unregister()
+    pilot.unregister()
     node_tree.unregister()
     web_io.unregister()
     midi_import.unregister()

@@ -1,0 +1,113 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""What a Pilota node hears, without bpy: the channels of a sound, one value per frame.
+
+* ``volume``: the loudness (RMS of each frame), 0..1 of the loudest frame;
+* ``colpo``: 1 on every note that starts, falling to 0 in ``tail`` seconds;
+* ``nota`` / ``forza``: the pitch (0..1 of MIDI 0..127) and the strength of the newest note
+  that sounds, 0 in the silences;
+* ``bande``: the loudness of ``bands`` bands of the spectrum (40 Hz..16 kHz, spaced as the
+  ear hears them), each 0..1 of its own loudest frame.
+
+The idea of turning a sound into curves that animation reads comes from Sound Nodes Lite
+(negdo, GPL-3, https://github.com/negdo/Sound_Nodes); the code is this add-on's own.
+"""
+
+import math
+
+import numpy as np
+
+CHANNELS = ("volume", "colpo", "nota", "forza")
+LOW_HZ, HIGH_HZ = 40.0, 16000.0
+WINDOW = 2048
+
+
+def _mono(audio):
+    audio = np.asarray(audio, dtype=np.float32)
+    if audio.ndim == 2:
+        return audio.mean(axis=1)
+    return audio
+
+
+def frame_count(seconds, fps):
+    return max(1, int(math.ceil(max(float(seconds), 0.0) * float(fps))))
+
+
+def volume(audio, sample_rate, fps, count):
+    mono = _mono(audio)
+    hop = sample_rate / fps
+    out = np.zeros(count)
+    for i in range(count):
+        a, b = int(i * hop), int((i + 1) * hop)
+        chunk = mono[a:b]
+        if len(chunk):
+            out[i] = math.sqrt(float(np.mean(chunk.astype(np.float64) ** 2)))
+    top = out.max()
+    return out / top if top > 0 else out
+
+
+def hits(notes, fps, count, tail):
+    """``colpo`` from the starts of ``notes`` (anything with ``start``)."""
+    out = np.zeros(count)
+    starts = sorted({round(float(n.start), 4) for n in notes})
+    if not starts:
+        return out
+    t = np.arange(count) / float(fps)
+    k = 3.0 / max(float(tail), 1e-3)  # ~5 % left after the tail
+    idx = np.searchsorted(np.array(starts), t + 1e-6, side="right") - 1
+    ok = idx >= 0
+    last = np.array(starts)[np.maximum(idx, 0)]
+    out[ok] = np.exp(-(t[ok] - last[ok]) * k)
+    return out
+
+
+def pitches(notes, fps, count):
+    """``(nota, forza)``: the newest note that sounds at every frame."""
+    nota, forza = np.zeros(count), np.zeros(count)
+    for n in sorted(notes, key=lambda n: (n.start, n.pitch)):
+        a = max(0, int(math.floor(float(n.start) * fps)))
+        b = min(count, int(math.ceil(float(n.end) * fps)))
+        if b > a:
+            nota[a:b] = min(max(int(n.pitch), 0), 127) / 127.0
+            forza[a:b] = min(max(int(n.velocity), 0), 127) / 127.0
+    return nota, forza
+
+
+def band_edges(bands, sample_rate):
+    high = min(HIGH_HZ, sample_rate / 2 * 0.95)
+    return np.geomspace(LOW_HZ, high, int(bands) + 1)
+
+
+def spectrum(audio, sample_rate, fps, count, bands):
+    """``(count, bands)``: the loudness of each band at every frame."""
+    mono = _mono(audio)
+    bands = int(min(max(bands, 1), 32))
+    out = np.zeros((count, bands))
+    if not len(mono):
+        return out
+    window = np.hanning(WINDOW).astype(np.float32)
+    freqs = np.fft.rfftfreq(WINDOW, 1.0 / sample_rate)
+    edges = band_edges(bands, sample_rate)
+    which = np.digitize(freqs, edges) - 1  # band of every bin, -1 / bands outside
+    padded = np.concatenate([np.zeros(WINDOW // 2, np.float32), mono,
+                             np.zeros(WINDOW, np.float32)])
+    hop = sample_rate / fps
+    starts = (np.arange(count) * hop).astype(int)
+    frames = np.stack([padded[s:s + WINDOW] for s in starts]) * window
+    mags = np.abs(np.fft.rfft(frames, axis=1))
+    for j in range(bands):
+        cols = which == j
+        if cols.any():
+            out[:, j] = mags[:, cols].mean(axis=1)
+    top = out.max(axis=0)
+    top[top <= 0] = 1.0
+    return out / top
+
+
+def analyse(audio, sample_rate, fps, notes, seconds, bands=8, tail=0.25):
+    """Every channel of a sound for ``seconds``: ``{name: array}``, ``bande`` ``(n, bands)``."""
+    count = frame_count(seconds, fps)
+    nota, forza = pitches(notes, fps, count)
+    return {"volume": volume(audio, sample_rate, fps, count),
+            "colpo": hits(notes, fps, count, tail),
+            "nota": nota, "forza": forza,
+            "bande": spectrum(audio, sample_rate, fps, count, bands)}

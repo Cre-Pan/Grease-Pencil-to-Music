@@ -79,6 +79,7 @@ class Graph:
                 self.drivers.setdefault(link["param"], []).append(x)
         self.loop_beats = max(float(loop_beats), 1e-6)
         self.ranges = ranges
+        self.env_data = {}  # Inviluppo id -> loudness along the loop (0..1), from the last render
         self.depth = 0
 
     # -- settings -----------------------------------------------------------------------
@@ -170,8 +171,12 @@ class Graph:
         kind = x.get("kind")
         if kind == "num":
             return True, float(self.param_at(x, "value", f))
-        if kind == "env":
-            return False, 0.0  # the loudness of a sound: not followed in Blender yet
+        if kind == "env":  # the loudness of what reaches it, times Quantità (envAt)
+            d = self.env_data.get(x["id"])
+            if d is None or not len(d):
+                return False, 0.0
+            amount = _clamp(float(self.param_at(x, "amount", f)), -1, 1)
+            return False, amount * float(d[min(len(d) - 1, int(f * len(d)))])
         if kind == "steps":
             return True, self.steps_at(x, f)
         if kind == "rand":
@@ -251,3 +256,27 @@ class Graph:
         if fn is None:
             return None
         return np.array([fn(i / count) for i in range(count)], dtype=np.float64)
+
+
+def loudness(audio, sample_rate, release):
+    """The Inviluppo of a sound (the web app's deskEnvData): peaks every 1/100 s, a quick
+    attack and a fall of ``release`` (0..1), twice round the loop so its start knows how its
+    end fades, divided by the loudest. ``audio``: ``(n, 2)``."""
+    audio = np.asarray(audio, dtype=np.float32)
+    block = max(1, int(round(sample_rate / 100)))
+    n = len(audio)
+    cols = max(1, -(-n // block))
+    level = np.zeros(cols * block, dtype=np.float32)
+    if n:
+        level[:n] = np.abs(audio[:, 0]) + np.abs(audio[:, 1]) if audio.ndim == 2 \
+            else np.abs(audio)
+    peaks = level.reshape(cols, block).max(axis=1)
+    rel = math.exp(-block / sample_rate / (0.02 + _clamp(float(release), 0, 1) * 0.8))
+    env = np.zeros(cols)
+    lv = 0.0
+    for _round in range(2):
+        for k in range(cols):
+            lv = max(float(peaks[k]), lv * rel)
+            env[k] = lv
+    top = env.max()
+    return env / top if top > 0 else env

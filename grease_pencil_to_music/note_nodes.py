@@ -20,14 +20,26 @@ import numpy as np
 from . import interpret, music, synth
 from .value_nodes import hash_rand  # noqa: F401 - the web app's numbers
 
-KINDS = ("transpose", "human", "scale", "quant", "chord", "arp", "chance", "pfilter", "echo", "len",
-         "vel")
+KINDS = ("transpose", "human", "scale", "quant", "chord", "arp", "prog", "chance", "pfilter",
+         "echo", "len", "vel")
 # NOTE_DEFAULT of the web app.
 DEFAULTS = {"grid": 0.25, "amount": 1.0, "chord": "scale", "order": "up", "step": 0.25,
             "oct": 1, "gate": 0.8, "semi": 0, "octs": 0, "time": 0.3, "vel": 0.3,
-            "scale": "song", "prob": 0.75, "lo": 36, "hi": 84, "keep": "in", "reps": 3,
+            "scale": "song", "giro": "pop", "every": 4, "voicing": "triad", "rhythm": "hold",
+            "bass": "on", "center": 62, "prob": 0.75, "lo": 36, "hi": 84, "keep": "in", "reps": 3,
             "etime": 0.5, "fb": 0.6, "esemi": 0, "lmode": "scale", "lfac": 1.0, "lfix": 0.5,
             "gain": 1.0, "vrand": 0.0}
+# Progressione (PROG_GIRI, PROG_Q of the web app): [semitones from the key, quality].
+GIRI = {"pop": ((0, "M"), (7, "M"), (9, "m"), (5, "M")),
+        "canon": ((0, "M"), (7, "M"), (9, "m"), (4, "m"), (5, "M"), (0, "M"), (5, "M"), (7, "M")),
+        "jazz": ((2, "m7"), (7, "d7"), (0, "M7"), (0, "M7")),
+        "blues": ((0, "d7"),) * 4 + ((5, "d7"),) * 2 + ((0, "d7"),) * 2
+        + ((7, "d7"), (5, "d7"), (0, "d7"), (7, "d7")),
+        "minor": ((0, "m"), (8, "M"), (3, "M"), (10, "M")),
+        "andal": ((0, "m"), (10, "M"), (8, "M"), (7, "M")),
+        "drone": ((0, "M"),)}
+QUALITIES = {"M": (0, 4, 7), "m": (0, 3, 7), "d7": (0, 4, 7, 10), "m7": (0, 3, 7, 10),
+             "M7": (0, 4, 7, 11)}
 CHORDS = {"maj": (0, 4, 7), "min": (0, 3, 7), "sus": (0, 5, 7), "seventh": (0, 4, 7, 10),
           "fifth": (0, 7), "octave": (0, 12)}
 WEB_SCALES = {"CHROMATIC": "CHROMATIC", "MAJOR": "MAJOR", "MINOR": "MINOR", "DORIAN": "DORIAN",
@@ -210,6 +222,11 @@ def chain(items, notes, nodes, spec):
                      for n in ntone for iv in chord_of(n.pitch, kind_of, spec, n.start)]
         elif kind == "arp":
             tone, ntone = _arp(x, ident, tone, spb, spec)
+        elif kind == "prog":
+            tag = (tone or keep or [(None, None)])[0][0]
+            if tag is not None or tone or keep:
+                instrument = tone[0][1].instrument if tone else "EPIANO"
+                tone, ntone = _prog(x, tone, spb, spec, tag, instrument)
         elif kind == "chance":  # keyed by where a note is, not by its place in the list
             def plays(t, p):
                 return (hash_rand(ident, _round(t * 1000) * 131 + _round(p)) + 1) / 2 \
@@ -300,4 +317,133 @@ def _arp(x, ident, tone, spb, spec):
         notes.append(interpret.MidiNote(t, t + r * gate, int(_clamp(pick, 0, 127)),
                                         int(_clamp(round(a * 127), 1, 127)), src.instrument))
         k, i = k + 1, i + 1
+    return out, notes
+
+
+# --- Progressione --------------------------------------------------------------------------
+
+def prog_chord(root, quality, voicing):
+    base = QUALITIES.get(quality, QUALITIES["M"])
+    out = list(base[:3])
+    if voicing != "triad" or len(base) > 3:
+        out.append(base[3] if len(base) > 3 else (10 if quality == "m" else 11))
+    if voicing == "ninth":
+        out.append(14)
+    return [root + iv for iv in out]
+
+
+def prog_scale_chord(m, seconds, voicing, spec):
+    """The chord of the scale on a note (its own degree), as ``progScaleChord``."""
+    scale, root = music.key_at(spec.scale, spec.root, spec.changes, seconds)
+    st = list(music.SCALE_INTERVALS.get(scale) or ())
+    st = st if len(st) >= 5 else list(music.SCALE_INTERVALS["MAJOR"])
+    n = len(st)
+    m = int(round(float(m)))
+    pc = (m - root) % 12
+    i = 0
+    for j in range(n):
+        if abs(st[j] - pc) < abs(st[i] - pc):
+            i = j
+
+    def at(j):
+        return st[(i + j) % n] + 12 * ((i + j) // n) - st[i]
+    ivs = [0, at(2), at(4)]
+    if voicing != "triad":
+        ivs.append(at(6))
+    if voicing == "ninth":
+        ivs.append(at(8))
+    return [m + iv for iv in ivs]
+
+
+def prog_voice(chord, center, prev):
+    """The inversion and octave nearest the chord before (or the Registro): ``progVoice``."""
+    pcs = [p % 12 for p in chord]
+    best, cost = None, math.inf
+    for inv in range(len(pcs)):
+        for o in range(2, 8):
+            v, last = [], -math.inf
+            for j in range(len(pcs)):
+                p = pcs[(inv + j) % len(pcs)] + 12 * o
+                while p <= last:
+                    p += 12
+                v.append(p)
+                last = p
+            mid = (v[0] + v[-1]) / 2
+            if abs(mid - center) > 9:
+                continue
+            if prev:
+                c = sum(abs(p - prev[min(j, len(prev) - 1)]) for j, p in enumerate(v)) \
+                    + abs(mid - center) * 0.3
+            else:
+                c = abs(mid - center)
+            if c < cost:
+                cost, best = c, v
+    return best or list(chord)
+
+
+def _held(start, duration, pitch, amp, instrument):
+    n = max(2, int(math.ceil(duration * interpret.CONTROL_RATE)) + 1)
+    return interpret.Voice(start=start, duration=duration, pitch=np.full(n, float(pitch)),
+                           amp=np.full(n, float(amp)), vibrato=np.zeros(n),
+                           brightness=np.full(n, 0.6), pan=np.zeros(n), instrument=instrument)
+
+
+def _prog(x, tone, spb, spec, tag, instrument):
+    """Chords on the notes that come in (each its chord of the scale, held until the next),
+    or the Giro in the song's key when none come: ``progNotes`` of the web app."""
+    loop = max(float(spec.length), 1e-6)
+    voicing, rhythm = value(x, "voicing"), value(x, "rhythm")
+    bass = value(x, "bass") != "off"
+    chords = []
+    roots = sorted(((v.start, v.start + v.duration, int(round(float(v.pitch[0]))))
+                    for _t, v in tone if v.start < loop), key=lambda r: (r[0], r[2]))
+    if roots:
+        firsts = [r for i, r in enumerate(roots) if not i or r[0] - roots[i - 1][0] > 0.02]
+        for i, (t, end, m) in enumerate(firsts):
+            nxt = firsts[i + 1][0] if i + 1 < len(firsts) else loop
+            chords.append((t, max(nxt, min(end, loop)), prog_scale_chord(m, t, voicing, spec), m))
+    else:
+        giro = GIRI.get(value(x, "giro"), GIRI["pop"])
+        length = _clamp(float(value(x, "every")), 1, 16) * spb
+        i, t0 = 0, 0.0
+        while t0 < loop - 1e-4:
+            semi, q = giro[i % len(giro)]
+            _scale, key_root = music.key_at(spec.scale, spec.root, spec.changes, t0)
+            root = 48 + (key_root + semi) % 12
+            chords.append((t0, min(loop, t0 + length), prog_chord(root, q, voicing), root))
+            i += 1
+            t0 = i * length
+    step = spb if rhythm == "beat" else spb / 2 if rhythm == "half" else 0.0
+    out, notes, prev = [], [], None
+    for a, b, chord, root in chords:
+        center = _clamp(round(value_at(x, "center", a, spec)), 36, 84)
+        v = prog_voice(chord, center, prev)
+        prev = v
+        hits = []
+        if rhythm == "push":
+            for o, length in ((0, 1.5), (1.5, 1), (2.5, 1.5)):
+                s0 = a + o * spb
+                if s0 < b - 1e-4:
+                    hits.append((s0, min(b, s0 + length * spb), not o))
+        elif step:
+            s0 = a
+            while s0 < b - 1e-4:
+                hits.append((s0, min(b, s0 + step), s0 == a))
+                s0 += step
+        else:
+            hits.append((a, b, True))
+        for s0, s1, accent in hits:
+            dur = max(0.05, (s1 - s0) * (0.85 if step or rhythm == "push" else 0.98))
+            amp = 0.78 if accent else 0.62
+            pitches = list(v)
+            if bass:
+                bm = root % 12 + 12 * math.floor((v[0] - 12) / 12)
+                if bm > v[0] - 5:
+                    bm -= 12
+                pitches.append(bm)
+            for j, m in enumerate(pitches):
+                a_m = amp * 0.9 if bass and j == len(pitches) - 1 else amp
+                out.append((tag, _held(s0, dur, m, a_m, instrument)))
+                notes.append(interpret.MidiNote(s0, s0 + dur, int(_clamp(m, 0, 127)),
+                                                int(round(a_m * 127)), instrument))
     return out, notes
