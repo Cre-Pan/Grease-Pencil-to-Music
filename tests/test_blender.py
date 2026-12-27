@@ -5530,7 +5530,7 @@ def test_scrivania_goes_both_ways_with_the_web_desk(addon, tmp_path):
         cutoff = next(x for x in by_id["f"].inputs if x.bl_idname == "DoodleSocketValue"
                       and x.key == "cutoff")
         assert cutoff.is_linked and cutoff.links[0].from_node == by_id["o"]
-        assert tuple(by_id["f"].color) != (0, 0, 0) and by_id["f"].use_custom_color
+        assert not by_id["f"].use_custom_color
         assert tuple(by_id["m"].location) == (300.0, 0.0)
         assert node_tree.route_gain(gp, "Melodia") == pytest.approx((0.7, 0.0))
         # The Beat is a new track for this desk: it went into the Mixer and is heard.
@@ -5628,8 +5628,18 @@ def test_scrivania_value_nodes_move_the_sound(comp):
     track = next(n for n in tree.nodes if n.bl_idname == "DoodleTrackNode" and n.layer == names[0])
     mixer = next(n for n in tree.nodes if n.bl_idname == "DoodleMixerNode")
     assert node_tree.node_type(track) == "notes" and node_tree.node_type(mixer) == "audio"
-    assert track.use_custom_color and mixer.use_custom_color
-    assert track.color[2] > track.color[1] and mixer.color[1] > mixer.color[2]
+    # Bodies stay grey (the header of a Python node is always red): sockets carry the type.
+    assert not track.use_custom_color and not mixer.use_custom_color
+    assert tuple(track.outputs[0].draw_color(bpy.context, track)) == pytest.approx(node_tree.GREEN)
+    assert tuple(mixer.outputs[0].draw_color(bpy.context, mixer)) == \
+        pytest.approx(node_tree.DARK_GREEN)
+    speaker = next(n for n in tree.nodes if n.bl_idname == "DoodleSpeakerNode")
+    assert tuple(speaker.inputs[0].draw_color(bpy.context, speaker)) == \
+        pytest.approx(node_tree.DARK_GREEN)  # an input wears what comes in
+    mixer.use_custom_color, mixer["gp2m_paint"] = True, "audio"
+    mixer.color = node_tree.tint("audio")
+    node_tree.refresh(tree)  # a body an earlier version tinted goes back to grey
+    assert not mixer.use_custom_color
     # An effect node whose cutoff an Oscillatore moves: an Automation around its value.
     speaker = next(n for n in tree.nodes if n.bl_idname == "DoodleSpeakerNode")
     tree.links.remove(speaker.inputs[0].links[0])
