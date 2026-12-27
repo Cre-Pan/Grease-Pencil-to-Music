@@ -5569,8 +5569,12 @@ def test_scrivania_goes_both_ways_with_the_web_desk(addon, tmp_path):
                   {"id": "s", "kind": "speaker"}, {"id": "e", "kind": "export", "what": "audio"},
                   {"id": "o", "kind": "lfo", "rate": 2},
                   {"id": "c", "kind": "frame", "name": "Idee", "w": 500, "h": 260},
-                  {"id": "t", "kind": "text", "text": "# Ritornello\nPiù forte"}],
+                  {"id": "t", "kind": "text", "text": "# Ritornello\nPiù forte"},
+                  {"id": "i1", "kind": "inst", "inst": "EPIANO"},
+                  {"id": "i2", "kind": "inst", "inst": "GUITAR", "auto": True}],
         "links": [{"id": "w1", "from": "la", "out": "o", "to": "m", "vol": 0.7},
+                  {"id": "w6", "from": "i1", "out": "i", "to": "la", "port": "v1"},
+                  {"id": "w7", "from": "i2", "out": "i", "to": "la", "port": "v2"},
                   {"id": "w2", "from": "m", "out": "o", "to": "s"},
                   {"id": "w3", "from": "lb", "out": "o", "to": "f"},
                   {"id": "w4", "from": "f", "out": "o", "to": "e"},
@@ -5599,14 +5603,39 @@ def test_scrivania_goes_both_ways_with_the_web_desk(addon, tmp_path):
         assert node_tree.route_gain(gp, "Melodia") == pytest.approx((0.7, 0.0))
         # The Beat is a new track for this desk: it went into the Mixer and is heard.
         assert not props.layer_silent(gp, "Beat")
+        # The Strumenti are nodes wired into the Traccia: PAD is unplugged, its strokes silent.
+        instruments = sub("instruments")
+        assert by_id["i1"].bl_idname == "DoodleInstNode" and by_id["i1"].instrument == "EPIANO"
+        assert by_id["i2"].auto and not by_id["i1"].auto
+        assert instruments.plugged(gp, "Melodia") == {"EPIANO", "PLUCK"}
+        assert "PAD" in instruments.used(comp, "Melodia")
         out = tmp_path / "out.json"
         assert bpy.ops.gp2m.export_web(filepath=str(out)) == {"FINISHED"}
         state = json.loads(out.read_text(encoding="utf-8"))["state"]
         layers = {x["id"]: x for x in state["layers"]}
         assert layers["la"]["off"] == ["PAD"]
         assert layers["la"]["levels"] == melodia["levels"]
-        assert "off" not in layers["lb"]  # a track from before the rule stays one
-        assert {st["inst"] for st in state["strokes"] if st["layer"] == "la"} == {"EPIANO", "GUITAR"}
+        assert layers["lb"]["off"] == []  # a track from before the rule: wired as it sounded
+        assert {v["inst"] for v in layers["lb"]["levels"]} == {
+            st["inst"] for st in state["strokes"] if st["layer"] == "lb"}
+        # The unplugged strokes stay in the project (plugging an instrument brings them back).
+        assert {st["inst"] for st in state["strokes"] if st["layer"] == "la"} == {
+            "EPIANO", "GUITAR", "PAD"}
+        assert {(l["from"], l["port"]) for l in state["desk"]["links"] if l["out"] == "i"
+                and l["to"] == "la"} == {("i1", "v1"), ("i2", "v2")}
+        # Once more through Blender: the sounds of their own keep one Strumento each.
+        assert bpy.ops.gp2m.import_web(filepath=str(out)) == {"FINISHED"}
+        again_comp = bpy.context.view_layer.objects.active
+        again = tmp_path / "again.json"
+        assert bpy.ops.gp2m.export_web(filepath=str(again)) == {"FINISHED"}
+        twice = json.loads(again.read_text(encoding="utf-8"))["state"]
+        sub("engine")._state.pop(again_comp.name, None)
+        assert [x["id"] for x in twice["desk"]["extra"] if x["kind"] == "inst"] == [
+            x["id"] for x in state["desk"]["extra"] if x["kind"] == "inst"]
+        assert sorted(l["id"] for l in twice["desk"]["links"] if l["out"] == "i") == sorted(
+            l["id"] for l in state["desk"]["links"] if l["out"] == "i")
+        assert {x["id"]: x["levels"] for x in twice["layers"] if "levels" in x} == {
+            x["id"]: x["levels"] for x in state["layers"] if "levels" in x}
         desk = state["desk"]
         extra = {x["id"]: x for x in desk["extra"]}
         assert extra["f"] == {"id": "f", "kind": "fx", "effect": "filter",
@@ -6072,3 +6101,119 @@ def test_scrivania_luce_e_materiale_seguono_la_musica(comp):
     x = next(e for e in desk["extra"] if e["kind"] == "light")
     assert x["set"]["only"] == "C4" and x["set"]["high"] == 1000.0
     assert any(e["kind"] == "material" for e in desk["extra"])
+
+
+def test_scrivania_strumenti_fanno_suonare_le_tracce(comp):
+    node_tree, board, ops, instruments = (sub("node_tree"), sub("board"), sub("operators"),
+                                          sub("instruments"))
+    name = board.user_layers(comp.data)[0].name
+    first = board.layer_instruments(comp, name)[0][1]
+    first_ident = first.gp2m_instrument
+    other = board.instrument_materials(["BELL" if first_ident != "BELL" else "PLUCK"])[0]
+    other.gp2m_layer = name
+    slot = ops.append_instrument(comp, other)
+    add_stroke(comp, 0, line(comp, 0.0, 1.0, 60))
+    add_stroke(comp, 0, line(comp, 1.0, 2.0, 64), material_index=slot)
+    settings = sub("props").find_layer_settings(comp.data, name)
+    assert settings.web_plugs == ""
+    # An old layer: opening the Scrivania wires a Strumento for every instrument it uses.
+    tree = node_tree.ensure_tree(comp)
+    track = instruments.track_node(tree, name)
+    wired = {n.instrument for n, _l in instruments.wired(track)}
+    assert wired == {first_ident, other.gp2m_instrument}
+    assert all(n.auto for n, _l in instruments.wired(track))
+    assert instruments.plugs_of(settings)["off"] == []
+    assert node_tree.node_type(next(n for n, _l in instruments.wired(track))) == "inst"
+    assert instruments.plugged(comp.data, name) == wired
+    reads = sub("reader").read_composition(comp, bpy.context.scene.frame_current)
+    layer = sub("engine")._layer_inputs(comp, reads, bpy.context.scene)[0]
+    assert len(layer.strokes) == 2
+    # Unplugged: its strokes are silent, the instrument goes into off.
+    bell = next((n, l) for n, l in instruments.wired(track)
+                if n.instrument == other.gp2m_instrument)
+    tree.links.remove(bell[1])
+    instruments.sync(comp)
+    assert instruments.plugs_of(settings)["off"] == [instruments.web_name(other.gp2m_instrument)]
+    layer = sub("engine")._layer_inputs(comp, reads, bpy.context.scene)[0]
+    assert [s.instrument for s in layer.strokes] == [first_ident]
+    # The unplugged node is not wired in again by the render's sync.
+    instruments.sync(comp)
+    assert other.gp2m_instrument not in {n.instrument for n, _l in instruments.wired(track)}
+    # A new instrument plugged in takes over the strokes of the unplugged one.
+    marimba = tree.nodes.new("DoodleInstNode")
+    marimba.instrument = "MARIMBA"
+    tree.links.new(marimba.outputs[0], track.inputs["Strumenti"])
+    instruments.sync(comp)
+    assert instruments.plugs_of(settings)["off"] == []
+
+    def heard():
+        reads = sub("reader").read_composition(comp, bpy.context.scene.frame_current)
+        return sorted(s.instrument for s in
+                      sub("engine")._layer_inputs(comp, reads, bpy.context.scene)[0].strokes)
+    assert heard() == sorted([first_ident, "MARIMBA"])
+    assert [i for i in instruments.used(comp, name)] == sorted(
+        [first_ident, "MARIMBA"], key=[m.gp2m_instrument for m in comp.data.materials].index)
+    # Another instrument in the node: its strokes come along, nothing goes off.
+    marimba.instrument = "BELL"
+    assert not marimba.auto
+    instruments.sync(comp)
+    assert heard() == sorted([first_ident, "BELL"])
+    assert instruments.plugs_of(settings)["off"] == []
+    # No Strumento at all: the track is silent.
+    for link in list(track.inputs["Strumenti"].links):
+        tree.links.remove(link)
+    instruments.sync(comp)
+    layer = sub("engine")._layer_inputs(comp, sub("reader").read_composition(
+        comp, bpy.context.scene.frame_current), bpy.context.scene)[0]
+    assert layer.strokes == []
+    # The desk keeps the Strumenti and their wires (with the level ids).
+    tree.links.new(marimba.outputs[0], track.inputs["Strumenti"])
+    instruments.sync(comp)
+    desk = node_tree.to_desk(tree)
+    inst = [x for x in desk["extra"] if x["kind"] == "inst"]
+    assert {x["inst"] for x in inst} >= {"BELL"}
+    wires = [w for w in desk["links"] if w["out"] == "i"]
+    assert len(wires) == 1 and wires[0]["to"] == track.web_id and wires[0]["port"]
+    levels = instruments.levels(tree, name)
+    assert levels == [{"id": wires[0]["port"], "inst": "BELL"}]
+    node_tree.from_desk(tree, desk, comp.data)
+    again = node_tree.to_desk(tree)
+    assert [w for w in again["links"] if w["out"] == "i"] == wires
+    assert instruments.levels(tree, name) == levels
+
+
+def test_scrivania_strumento_nuovo_disegnando(comp):
+    node_tree, board, ops, instruments = (sub("node_tree"), sub("board"), sub("operators"),
+                                          sub("instruments"))
+    name = board.user_layers(comp.data)[0].name
+    add_stroke(comp, 0, line(comp, 0.0, 1.0, 60))
+    tree = node_tree.ensure_tree(comp)
+    track = instruments.track_node(tree, name)
+    assert len(instruments.wired(track)) == 1
+    other = board.instrument_materials(["PAD"])[0]
+    other.gp2m_layer = name
+    slot = ops.append_instrument(comp, other)
+    add_stroke(comp, 0, line(comp, 1.0, 2.0, 64), material_index=slot)
+    sub("engine").plan_composition(comp, bpy.context.scene)  # the render wires it in
+    assert "PAD" in {n.instrument for n, _l in instruments.wired(track)}
+
+
+def test_scrivania_di_prima_prende_gli_strumenti(comp):
+    node_tree, instruments, props = sub("node_tree"), sub("instruments"), sub("props")
+    name = sub("board").user_layers(comp.data)[0].name
+    add_stroke(comp, 0, line(comp, 0.0, 1.0, 60))
+    tree = node_tree.ensure_tree(comp)
+    track = instruments.track_node(tree, name)
+    # As an earlier version left it: no Strumenti socket, a web Strumento kept as data.
+    for node, _l in instruments.wired(track):
+        tree.nodes.remove(node)
+    track.inputs.remove(track.inputs["Strumenti"])
+    props.find_layer_settings(comp.data, name).web_plugs = ""
+    web = tree.nodes.new("DoodleWebNode")
+    web.kind, web.web_id, web.data_json = "inst", "i9", '{"inst": "MARIMBA"}'
+    assert node_tree.ensure_tree(comp) == tree
+    track = instruments.track_node(tree, name)
+    assert track.inputs.get("Strumenti") is not None
+    assert {n.instrument for n, _l in instruments.wired(track)} == {"SINE"}
+    marimba = next(n for n in tree.nodes if getattr(n, "web_id", "") == "i9")
+    assert marimba.bl_idname == "DoodleInstNode" and marimba.instrument == "MARIMBA"

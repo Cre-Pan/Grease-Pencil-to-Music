@@ -4,6 +4,12 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Una Traccia suona solo con uno Strumento collegato.** Ogni Strumento collegato è un livello e ogni
+  livello ha il suo Strumento: scollegandolo il livello sparisce e i suoi tratti restano disegnati ma
+  muti; disegnando con uno strumento nuovo compaiono livello e nodo Strumento già collegati. Uno
+  Strumento collegato a una traccia muta ne fa suonare i tratti. I progetti di prima si aprono con gli
+  Strumenti già collegati e suonano come prima.
+
 - **Nodi nuovi per le note:** **Probabilità** (ogni nota suona o no, sempre uguale a ogni giro),
   **Filtro note** (solo le note tra Min e Max, o le altre), **Eco note** (ripetizioni, tempo, coda e
   semitoni), **Lunghezza** (per un fattore, tutte uguali o legate fino alla successiva), **Forza**
@@ -1086,9 +1092,15 @@ Allineata all'add-on 0.2.0.
   nota (C4) o uno strumento del ritmo (kick), scelti tra quelli che si sentono; Minimo e Massimo.
   A ogni render diventano keyframe; luce e materiale si creano da soli se non ne scegli uno.
   Sono nodi solo dell'add-on: la web app non li tiene.
-- **Tracce solo con uno Strumento** (.doodle della web app): in una traccia che segue la regola
-  nuova (`off` nel livello) suonano solo i tratti degli strumenti collegati; i progetti di prima
-  suonano come prima.
+- **Nodo Strumento nella Scrivania** (Aggiungi › Strumento): una Traccia suona solo i tratti degli
+  strumenti collegati alla sua presa arancione **Strumenti**, come nella web app. Staccando uno
+  Strumento i suoi tratti tacciono (restano disegnati); collegandone uno nuovo prende i tratti
+  dell'ultimo staccato; cambiando lo strumento nel nodo i tratti lo seguono. Disegnando con uno
+  strumento che la traccia non ha, il suo nodo si collega da solo (e se ne va con l'ultimo tratto).
+  Aprendo la Scrivania su una composizione di prima, ogni traccia riceve uno Strumento per ogni
+  strumento che usa: suona come prima. Ritmiche, Voce e suoni campionati restano fuori dalla regola.
+  Il .doodle porta nodi, cavi, livelli e `off` in entrambi i sensi (i tratti degli strumenti
+  staccati ora restano nel progetto).
 - **Sabbia e Trama in Geometry Nodes** (Aggiungi › Sabbia / Trama nella Scrivania): la musica
   che arriva al nodo diventa un oggetto nella scena, "Sabbia · nome" o "Trama · nome", con un
   modificatore Geometry Nodes che si vede nella vista 3D e nel render.

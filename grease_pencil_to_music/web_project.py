@@ -446,7 +446,8 @@ def _decode_sound(b64):
     return (data.astype(np.float32) / 32767.0) if len(data) else None
 
 
-def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="Beat"):
+def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="Beat",
+          keep_unplugged=False):
     """Read a web project (.json text) into a :class:`Project`.
 
     ``available``: instrument ids the add-on knows (``synth.INSTRUMENT_BY_ID``);
@@ -522,8 +523,9 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
         if not isinstance(st, dict) or _ident(st.get("layer")) not in by_id:
             continue
         level = levels[_ident(st["layer"])].get(str(st.get("inst") or "EPIANO"))
-        if level is None and _ident(st["layer"]) in plugged:
+        if level is None and _ident(st["layer"]) in plugged and not keep_unplugged:
             continue  # its instrument is not plugged into the track (layer.off): silent
+        # (kept, the Scrivania silences them: plugging an instrument back brings them in)
         if level is not None and level <= 0:
             continue  # the track's level of this instrument is muted
         web_inst = str(st.get("inst") or "EPIANO")

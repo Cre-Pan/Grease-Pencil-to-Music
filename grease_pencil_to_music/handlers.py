@@ -410,6 +410,8 @@ def _layer_sync_tick():
             props.ensure_layer_settings(obj.data)
             from .node_tree import sync_tracks
             sync_tracks(obj.data)  # new layers: an id, and a Traccia on the Scrivania
+            from . import instruments
+            instruments.sync(obj)  # a Strumento for every instrument the layer draws with
             if board.structure_busy(obj):
                 if board.needs_order(obj.data):
                     _layer_syncs.add(obj.data.name)  # ordered when it leaves Edit Mode
