@@ -5956,3 +5956,49 @@ def test_scrivania_sabbia_e_trama_in_geometry_nodes(comp):
     assert y["set"]["style"] == "fog"
     assert {(link["from"], link["to"]) for link in desk["links"]} >= {
         (track.web_id, sand.web_id), (track.web_id, weave.web_id)}
+
+
+def test_scrivania_luce_e_materiale_seguono_la_musica(comp):
+    node_tree, engine = sub("node_tree"), sub("engine")
+    s = comp.gp2m
+    s.bpm, s.length = 120.0, 4.0
+    add_stroke(comp, 0, line(comp, 0.0, 1.0, 60))
+    add_stroke(comp, 0, line(comp, 2.0, 3.0, 64))
+    tree = node_tree.ensure_tree(comp)
+    name = sub("board").user_layers(comp.data)[0].name
+    track = next(n for n in tree.nodes if n.bl_idname == "DoodleTrackNode" and n.layer == name)
+    lamp = tree.nodes.new("DoodleDriveNode")
+    lamp.label, lamp.only = "Palco", "C4"
+    glow = tree.nodes.new("DoodleDriveNode")
+    glow.kind, glow.label, glow.source = "material", "Neon", "GATE"
+    assert glow.high == 10.0 and glow.draw_label() == "Neon"
+    assert node_tree.node_type(lamp) == "export"
+    tree.links.new(track.outputs[0], lamp.inputs[0])
+    tree.links.new(track.outputs[0], glow.inputs[0])
+    engine.regenerate(comp, force=True)
+    scene = bpy.context.scene
+    start = engine.composition_start_frame(comp, scene)
+    fps = scene.render.fps / scene.render.fps_base
+    light = lamp.light
+    assert light is not None and light.type == "LIGHT" and light.name == "Luce · Palco"
+    assert set(lamp["gp2m_heard"].split(",")) >= {"C4", "E4"}
+    mat = glow.material
+    assert mat is not None and mat.name == "Materiale · Neon"
+    sign = bpy.data.objects.new("Insegna", bpy.data.meshes.new("Insegna"))
+    sign.data.materials.append(mat)
+    scene.collection.objects.link(sign)
+
+    def at(t):
+        scene.frame_set(int(start + t * fps))
+        deps = bpy.context.evaluated_depsgraph_get()
+        energy = light.evaluated_get(deps).data.energy
+        nodes = mat.evaluated_get(deps).node_tree.nodes
+        bsdf = next(n for n in nodes if n.bl_idname == "ShaderNodeBsdfPrincipled")
+        return energy, bsdf.inputs["Emission Strength"].default_value
+    assert at(0.5) == pytest.approx((1000.0, 10.0), abs=1e-3)
+    assert at(2.5) == pytest.approx((0.0, 10.0), abs=1e-3)  # E4: only the neon, the light wants C4
+    assert at(1.5) == pytest.approx((0.0, 0.0), abs=1e-3)  # silence
+    desk = node_tree.to_desk(tree)
+    x = next(e for e in desk["extra"] if e["kind"] == "light")
+    assert x["set"]["only"] == "C4" and x["set"]["high"] == 1000.0
+    assert any(e["kind"] == "material" for e in desk["extra"])

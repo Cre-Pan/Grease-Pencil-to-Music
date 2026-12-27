@@ -477,7 +477,7 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
                 data=_decode_sound(sounds[meta["id"]]) if meta["id"] in sounds else None))
     sound_ids = {s.ident for s in project.sounds if s.data is not None}
 
-    by_id, levels = {}, {}
+    by_id, levels, plugged = {}, {}, set()
     for raw in state["layers"]:
         if not isinstance(raw, dict):
             continue
@@ -503,10 +503,14 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
         project.layers.append(layer)
         by_id[_ident(raw.get("id"))] = layer
         levels[_ident(raw.get("id"))] = _levels(raw)
+        if isinstance(raw.get("off"), list) and not raw.get("sing"):
+            plugged.add(_ident(raw.get("id")))  # follows the rule: no Strumento, no sound
     for st in _list(state.get("strokes")):
         if not isinstance(st, dict) or _ident(st.get("layer")) not in by_id:
             continue
         level = levels[_ident(st["layer"])].get(str(st.get("inst") or "EPIANO"))
+        if level is None and _ident(st["layer"]) in plugged:
+            continue  # its instrument is not plugged into the track (layer.off): silent
         if level is not None:  # the track's level of this instrument: muted, or quieter
             if level <= 0:
                 continue

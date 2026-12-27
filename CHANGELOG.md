@@ -1075,6 +1075,15 @@ Allineata all'add-on 0.2.0.
   funziona anche senza script Python).
 - **Splash di Frame By Plane e delle Better**: Doodle Music ne porta una copia ed è la quinta
   scheda (Menu Blender › Frame By Plane e Better Add-on).
+- **Luce e Materiale** (Aggiungi › Luce / Materiale nella Scrivania): collega una traccia e la
+  musica accende una luce (la sua Potenza) o fa brillare un materiale (la sua Emission Strength).
+  *Segue*: Note (accesa mentre suona), Forza, Colpo (con Coda) o Volume; *Solo* tiene una sola
+  nota (C4) o uno strumento del ritmo (kick), scelti tra quelli che si sentono; Minimo e Massimo.
+  A ogni render diventano keyframe; luce e materiale si creano da soli se non ne scegli uno.
+  Sono nodi solo dell'add-on: la web app non li tiene.
+- **Tracce solo con uno Strumento** (.doodle della web app): in una traccia che segue la regola
+  nuova (`off` nel livello) suonano solo i tratti degli strumenti collegati; i progetti di prima
+  suonano come prima.
 - **Sabbia e Trama in Geometry Nodes** (Aggiungi › Sabbia / Trama nella Scrivania): la musica
   che arriva al nodo diventa un oggetto nella scena, "Sabbia · nome" o "Trama · nome", con un
   modificatore Geometry Nodes che si vede nella vista 3D e nel render.
