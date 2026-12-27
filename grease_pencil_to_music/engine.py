@@ -2391,12 +2391,15 @@ def _follow_envelopes(obj, result, scene):
     if again:
         from . import handlers
         handlers.mark_dirty(obj)
-    from . import pilot
+    from . import drive, music_file, pilot, visuals
+    try:
+        music_file.sync(obj, scene)  # the imported songs, before what follows them
+    except Exception:  # noqa: BLE001 - a broken file must never stop the sound
+        traceback.print_exc()
     try:
         pilot.follow(obj, scene, result)
     except Exception:  # noqa: BLE001 - the animation must never stop the sound
         traceback.print_exc()
-    from . import drive, visuals
     for follower in (visuals.follow, drive.follow):
         try:
             follower(obj, scene, result)

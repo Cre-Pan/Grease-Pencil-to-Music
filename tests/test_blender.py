@@ -6118,6 +6118,276 @@ def test_scrivania_luce_e_materiale_seguono_la_musica(comp):
     assert any(e["kind"] == "material" for e in desk["extra"])
 
 
+# --- File audio, and every number of Blender that follows the music -------------------------
+
+def _beats(path, fmt="WAV", seconds=4.0, rate=44100):
+    """A kick at every second and a high tone under it from 2 s, as a file."""
+    n = int(seconds * rate)
+    t = np.arange(n) / rate
+    out = np.where(t >= 2.0, 0.05, 0.0) * np.sin(2 * np.pi * 9000 * t)
+    for at in np.arange(0.0, seconds, 1.0) + 0.25:
+        i = int(at * rate)
+        u = np.arange(int(0.2 * rate)) / rate
+        out[i:i + len(u)] += 0.8 * np.sin(2 * np.pi * 60 * u) * np.exp(-u * 20)
+    sub("engine").write_audio(str(path), np.repeat(out[:, None], 2, 1).astype(np.float32), rate, fmt)
+    return str(path)
+
+
+def _drive(tree, source_node, kind, **values):
+    node = tree.nodes.new("DoodleDriveNode")
+    node.kind = kind
+    for key, value in values.items():
+        setattr(node, key, value)
+    tree.links.new(source_node.outputs[0], node.inputs[0])
+    return node
+
+
+def _music_strips(scene):
+    return [s for s in scene.sequence_editor.strips if s.get("gp2m_music_file")]
+
+
+@pytest.fixture
+def cube(comp):
+    obj = bpy.data.objects.new("Cubo", bpy.data.meshes.new("Cubo"))
+    bpy.context.scene.collection.objects.link(obj)
+    yield obj
+    bpy.data.objects.remove(obj)
+
+
+@pytest.mark.parametrize("fmt", ["WAV", "MP3"])
+def test_file_audio_plays_and_drives(comp, cube, tmp_path, fmt):
+    engine = sub("engine")
+    comp.gp2m.length = 2.0
+    path = _beats(tmp_path / f"brano.{fmt.lower()}", fmt)
+    assert bpy.ops.gp2m.import_music("EXEC_DEFAULT", filepath=path) == {"FINISHED"}
+    tree = comp.data.gp2m_tree  # made by the import
+    node = next(n for n in tree.nodes if n.bl_idname == "DoodleMusicFileNode")
+    assert node.outputs[0].links[0].to_node.bl_idname == "DoodleSpeakerNode"
+    size = _drive(tree, node, "object", object=cube, prop="Scale", source="BASS")
+    assert (size.low, size.high) == (0.0, 1.0)
+    size.low = 1.0
+    size.high = 3.0
+    kick = _drive(tree, node, "object", object=cube, prop="Location Z", source="HIT", only="bassi")
+    high = _drive(tree, node, "object", object=cube, prop="Location X", source="HIGH")
+    engine.regenerate(comp, force=True)
+    assert not any(n.get("gp2m_problem") for n in (size, kick, high))
+    assert "bassi" in kick["gp2m_heard"]
+    scene = bpy.context.scene
+    start, fps = engine.composition_start_frame(comp, scene), scene.render.fps / scene.render.fps_base
+
+    def at(t):
+        scene.frame_set(int(round(start + t * fps)))
+        return tuple(cube.scale), cube.location.x, cube.location.z
+    scale, _x, z = at(1.3)
+    assert min(scale) > 2.0 and scale[0] == scale[2] and z > 0.5
+    scale, x, z = at(1.95)
+    assert max(scale) < 1.1 and x < 0.1 and z < 0.05
+    assert at(3.6)[1] > 0.8  # past the end of the composition: the song goes on
+    # its strip
+    strip, = _music_strips(scene)
+    assert strip.sound == node.sound and not strip.mute
+    assert strip.content_start == start
+    node.start, node.volume = 1.0, 0.5
+    engine.regenerate(comp, force=True)
+    strip, = _music_strips(scene)
+    assert strip.content_start == round(start + fps) and strip.volume == pytest.approx(0.5)
+    assert at(2.3)[2] > 0.5 and at(0.3)[2] < 0.05  # the keyframes moved with it
+    strip.content_start += 2 * fps  # by hand in the Sequencer: the node follows
+    engine.regenerate(comp, force=True)
+    assert node.start == pytest.approx(3.0, abs=0.05) and at(3.3)[2] > 0.5
+    tree.links.remove(node.outputs[0].links[0])  # no wire to the Speaker: silent, still drives
+    engine.regenerate(comp, force=True)
+    assert _music_strips(scene)[0].mute and at(3.3)[2] > 0.5
+    tree.nodes.remove(node)
+    engine.regenerate(comp, force=True)
+    assert _music_strips(scene) == []
+
+
+def test_file_audio_in_the_desk_dict(comp, tmp_path):
+    node_tree = sub("node_tree")
+    bpy.ops.gp2m.import_music("EXEC_DEFAULT", filepath=_beats(tmp_path / "a.wav"))
+    tree = comp.data.gp2m_tree
+    node = next(n for n in tree.nodes if n.bl_idname == "DoodleMusicFileNode")
+    node.start = 1.5
+    drive = _drive(tree, node, "modifier", item="Build", source="MID", release=0.5, low=-2.0)
+    tree.links.new(node.outputs[0], next(
+        n for n in tree.nodes if n.bl_idname == "DoodleMixerNode").inputs[-1])
+    desk = node_tree.to_desk(tree)
+    node_tree.from_desk(tree, desk, comp.data)
+    again = node_tree.to_desk(tree)
+    pick = lambda d: sorted((x["id"], x["kind"], str(x.get("set"))) for x in d["extra"])  # noqa: E731
+    assert pick(again) == pick(desk)
+    assert {(a["from"], a["to"]) for a in again["links"]} == \
+        {(a["from"], a["to"]) for a in desk["links"]}
+    back = next(n for n in tree.nodes if n.bl_idname == "DoodleMusicFileNode")
+    assert back.sound is not None and back.start == 1.5 and drive is not None
+
+
+def _amount_group():
+    group = bpy.data.node_groups.new("Onda", "GeometryNodeTree")
+    group.interface.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
+    amount = group.interface.new_socket("Quanto", in_out="INPUT", socket_type="NodeSocketFloat")
+    amount.default_value = 0.4
+    group.interface.new_socket("Quanti", in_out="INPUT", socket_type="NodeSocketInt")
+    group.interface.new_socket("Verso", in_out="INPUT", socket_type="NodeSocketVector")
+    group.interface.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+    a, b = group.nodes.new("NodeGroupInput"), group.nodes.new("NodeGroupOutput")
+    group.links.new(a.outputs[0], b.inputs[0])
+    return group
+
+
+def test_drawn_track_drives_every_part_of_blender(comp, cube):
+    """Geometry Nodes, a modifier, a Grease Pencil effect, the compositor, a light, a material."""
+    node_tree, engine, targets = sub("node_tree"), sub("engine"), sub("drive_targets")
+    s = comp.gp2m
+    s.bpm, s.length = 120.0, 4.0
+    add_stroke(comp, 0, line(comp, 0.0, 1.0, 60))
+    tree = node_tree.ensure_tree(comp)
+    name = sub("board").user_layers(comp.data)[0].name
+    track = next(n for n in tree.nodes if n.bl_idname == "DoodleTrackNode" and n.layer == name)
+    scene = bpy.context.scene
+
+    mod = cube.modifiers.new("Onda", "NODES")
+    mod.node_group = _amount_group()
+    cube.modifiers.new("Array", "ARRAY")
+    gp = bpy.data.objects.new("Disegno", bpy.data.grease_pencils.new("Disegno"))
+    scene.collection.objects.link(gp)
+    blur = gp.shader_effects.new("Sfoca", "FX_BLUR")
+    comp_group = bpy.data.node_groups.new("Bagliore", "CompositorNodeTree")
+    comp_group.interface.new_socket("Image", in_out="INPUT", socket_type="NodeSocketColor")
+    comp_group.interface.new_socket("Forza", in_out="INPUT", socket_type="NodeSocketFloat")
+    comp_group.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+    glare = comp_group.nodes.new("CompositorNodeGlare")
+    effect = None
+    if hasattr(scene, "compositor_effects"):
+        effect = scene.compositor_effects.new("Bagliore")
+        effect.node_group = comp_group
+    else:  # Blender 5.2: one group, with no inputs of its own
+        scene.compositing_node_group = comp_group
+    lamp = bpy.data.objects.new("Faro", bpy.data.lights.new("Faro", "POINT"))
+    scene.collection.objects.link(lamp)
+    mat = bpy.data.materials.new("Pelle")
+    if mat.node_tree is None:
+        mat.use_nodes = True
+    bsdf = next(n for n in mat.node_tree.nodes if n.bl_idname == "ShaderNodeBsdfPrincipled")
+    bpy.context.view_layer.update()
+
+    geo = _drive(tree, track, "geonodes", object=cube)
+    assert geo.item == "Onda"  # the only one: chosen by itself
+    scene_choices = targets.choices(geo, scene)
+    assert {"Quanto", "Quanti", "Verso", "Verso X"} <= set(scene_choices)
+    geo.prop = "Quanto"
+    assert (geo.low, geo.high) == pytest.approx((0.0, 0.4))
+    count = _drive(tree, track, "geonodes", object=cube, prop="Quanti", high=5.0)
+    array = _drive(tree, track, "modifier", object=cube, item="Array", prop="Count", low=1, high=4)
+    show = _drive(tree, track, "modifier", object=cube, item="Array", prop="Realtime")
+    fx = _drive(tree, track, "gpfx", object=gp, item="Sfoca", prop="Size X", high=80.0)
+    listed = targets.items(_drive(tree, track, "compositor"), scene)
+    assert "Bagliore › Glare" in listed and ("Bagliore" in listed) == (effect is not None)
+    out = _drive(tree, track, "compositor", item="Bagliore", prop="Forza", high=0.7)
+    inner = _drive(tree, track, "compositor", item="Bagliore › Glare", prop="Strength", high=0.9)
+    radius = _drive(tree, track, "light", light=lamp, prop="Color G")
+    rough = _drive(tree, track, "material", material=mat, item=bsdf.name, prop="Roughness", high=0.8)
+    engine.regenerate(comp, force=True)
+    nodes = (geo, count, array, show, fx, out, inner, radius, rough)
+    assert [n.get("gp2m_problem") for n in nodes if n != out or effect] \
+        == [None] * (len(nodes) - (effect is None))
+    start, fps = engine.composition_start_frame(comp, scene), scene.render.fps / scene.render.fps_base
+
+    def at(t):
+        scene.frame_set(int(start + t * fps))
+        forza = 0.7 * (t < 1.0) if effect is None else next(
+            getattr(effect.properties.inputs, i.identifier).value
+            for i in comp_group.interface.items_tree if i.name == "Forza")
+        return [sub("visuals").get_input(mod, "Quanto"), sub("visuals").get_input(mod, "Quanti"),
+                cube.modifiers["Array"].count, cube.modifiers["Array"].show_viewport,
+                blur.size[0], forza, glare.inputs["Strength"].default_value,
+                lamp.data.color[1], bsdf.inputs["Roughness"].default_value]
+    assert at(0.5) == pytest.approx([0.4, 5, 4, True, 80, 0.7, 0.9, 1.0, 0.8])
+    assert at(2.5) == pytest.approx([0.0, 0, 1, False, 0, 0.0, 0.0, 0.0, 0.0])
+
+    # Another number: the first one gets its value back.
+    radius.prop = "Color B"
+    engine.regenerate(comp, force=True)
+    scene.frame_set(int(start + 2.5 * fps))
+    assert tuple(lamp.data.color) == pytest.approx((1.0, 1.0, 0.0))
+    # A second render of the same music writes nothing.
+    write = []
+    action = lamp.data.animation_data.action
+    handler = lambda _s, d: write.extend(u.id.name for u in d.updates  # noqa: E731
+                                         if isinstance(u.id, bpy.types.Action))
+    bpy.context.view_layer.update()
+    bpy.app.handlers.depsgraph_update_post.append(handler)
+    try:
+        engine.regenerate(comp, force=True)
+        bpy.context.view_layer.update()
+    finally:
+        bpy.app.handlers.depsgraph_update_post.remove(handler)
+    assert action.name not in write
+
+
+def test_drive_never_writes_over_another_animation(comp, cube):
+    node_tree, engine = sub("node_tree"), sub("engine")
+    add_stroke(comp, 0, line(comp, 0.0, 1.0, 60))
+    tree = node_tree.ensure_tree(comp)
+    track = next(n for n in tree.nodes if n.bl_idname == "DoodleTrackNode")
+    for n in tree.nodes:
+        if n.bl_idname == "DoodleTrackNode" and n.layer == sub("board").user_layers(comp.data)[0].name:
+            track = n
+    cube.location.x = 7.0
+    cube.keyframe_insert("location", index=0, frame=1)
+    mine = _drive(tree, track, "object", object=cube, prop="Location X")
+    for _ in range(2):  # not at the second render either
+        engine.regenerate(comp, force=True)
+        assert "animazione" in mine["gp2m_problem"]
+        curves = sub("drive")._bag(cube.animation_data)
+        assert [len(c.keyframe_points) for c in curves] == [1] and cube.location.x == 7.0
+    cube.driver_add("location", 1)
+    mine.prop = "Location Y"
+    engine.regenerate(comp, force=True)
+    assert "driver" in mine["gp2m_problem"]
+    mine.prop = "Location Z"
+    engine.regenerate(comp, force=True)
+    assert mine.get("gp2m_problem") is None
+    # A copy of the node does not take what the first one moves.
+    copy = tree.nodes.new("DoodleDriveNode")
+    copy.kind = "object"
+    copy.object, copy.prop = cube, "Location Z"
+    for key in ("gp2m_owner", "gp2m_driven", "gp2m_heard", "gp2m_drive_version"):
+        copy[key] = mine[key]  # as Shift+D leaves them, before copy()
+    copy.copy(mine)
+    assert "gp2m_driven" not in copy.keys() and "gp2m_driven" in mine.keys()
+    tree.links.new(track.outputs[0], copy.inputs[0])
+    engine.regenerate(comp, force=True)
+    assert "animazione" in copy["gp2m_problem"] and mine.get("gp2m_problem") is None
+
+
+def test_right_click_makes_a_node(comp, cube):
+    node_tree, engine, pilot = sub("node_tree"), sub("engine"), sub("pilot")
+    add_stroke(comp, 0, line(comp, 0.0, 1.0, 60))
+    tree = node_tree.ensure_tree(comp)
+    track = next(n for n in tree.nodes if n.bl_idname == "DoodleTrackNode"
+                 and n.layer == sub("board").user_layers(comp.data)[0].name)
+    mat = bpy.data.materials.new("Vetro")
+    if mat.node_tree is None:
+        mat.use_nodes = True
+    sock = next(n for n in mat.node_tree.nodes
+                if n.bl_idname == "ShaderNodeBsdfPrincipled").inputs["Metallic"]
+    cube["forza"] = 2.0
+    a = pilot.property_node(tree, mat.node_tree, sock.path_from_id("default_value"), -1, 0.0)
+    b = pilot.property_node(tree, cube, '["forza"]', -1, 2.0)
+    c = pilot.property_node(tree, cube, "rotation_euler", 2, 0.0)
+    for node in (a, b, c):
+        tree.links.new(track.outputs[0], node.inputs[0])
+    engine.regenerate(comp, force=True)
+    assert [n.get("gp2m_problem") for n in (a, b, c)] == [None] * 3
+    scene = bpy.context.scene
+    start = engine.composition_start_frame(comp, scene)
+    scene.frame_set(int(start + 0.5 * scene.render.fps))
+    assert (sock.default_value, cube["forza"], cube.rotation_euler.z) == pytest.approx((1, 2, 1))
+    assert cube.rotation_euler.x == 0.0
+
+
 def test_scrivania_strumenti_fanno_suonare_le_tracce(comp):
     node_tree, board, ops, instruments = (sub("node_tree"), sub("board"), sub("operators"),
                                           sub("instruments"))

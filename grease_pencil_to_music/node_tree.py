@@ -21,7 +21,7 @@ import numpy as np
 import bpy
 from bpy.props import BoolProperty, EnumProperty, FloatProperty, PointerProperty, StringProperty
 
-from . import animix, board, desk_graph, props, value_nodes, web_project
+from . import animix, board, desk_graph, drive_targets, props, value_nodes, web_project
 
 TREE = "DoodleMusicTree"
 AUDIO = "DoodleSocketAudio"
@@ -33,12 +33,14 @@ TRACK, MIXER, SPEAKER, EXPORT, WEB = ("DoodleTrackNode", "DoodleMixerNode", "Doo
 FX, MIX, NOTE, VAL = "DoodleFxNode", "DoodleMixNode", "DoodleNoteNode", "DoodleValueNode"
 PILOT = "DoodlePilotNode"
 VIS = "DoodleVisualNode"
-VIS_KINDS = ("sand", "weave")
+VIS_KINDS = ("sand", "weave")  # Sabbia and Trama: drawn in Geometry Nodes (visuals.py)
 DRIVE = "DoodleDriveNode"
-DRIVE_KINDS = ("light", "material")  # Luce and Materiale: nodes of the add-on only (drive.py)  # Sabbia and Trama: drawn in Geometry Nodes (visuals.py)
+DRIVE_KINDS = tuple(drive_targets.KINDS)  # Luce, Materiale...: only of the add-on (drive.py)
+FILE = "DoodleMusicFileNode"  # an imported .wav or .mp3 (music_file.py)
 KIND_OF = {MIXER: "mixer", SPEAKER: "speaker", EXPORT: "export", FX: "fx", MIX: "mix",
-           PILOT: "pilot", INST: "inst"}
-OURS = (TRACK, MIXER, SPEAKER, EXPORT, WEB, FX, MIX, NOTE, VAL, PILOT, VIS, DRIVE, INST)
+           PILOT: "pilot", FILE: "musicfile", INST: "inst"}
+OURS = (TRACK, MIXER, SPEAKER, EXPORT, WEB, FX, MIX, NOTE, VAL, PILOT, VIS, DRIVE, FILE,
+        INST)
 VALUE_NAMES = {"lfo": "Oscillatore", "num": "Numero", "steps": "Passi", "rand": "Casuale",
                "inv": "Inverti", "shift": "Trasla", "env": "Inviluppo", "map": "Mappa",
                "smooth": "Liscia"}
@@ -283,7 +285,7 @@ def to_desk(tree):
         elif node.bl_idname == MIX:
             x["set"] = {**(x.get("set") if isinstance(x.get("set"), dict) else {}),
                         "fac": round(node.fac, 4)}
-        elif node.bl_idname == PILOT:
+        elif node.bl_idname in (PILOT, FILE):
             x["set"] = node.web_set()
         elif node.bl_idname == INST:
             x["kind"], x["inst"] = "inst", node.web_inst_name()
@@ -386,7 +388,7 @@ def from_desk(tree, desk, gp_data):
         elif idname in (NOTE, VAL, VIS, DRIVE):
             node.kind = x["kind"]
             node.load_set(x.get("set"))
-        elif idname == PILOT:
+        elif idname in (PILOT, FILE):
             node.load_set(x.get("set"))
         elif idname == INST:
             node.load_web(x)
@@ -912,7 +914,7 @@ class DoodleSocketAudio(bpy.types.NodeSocket):
             return GREEN
         if node.bl_idname == WEB and node.kind in desk_graph.VALUES and self.is_output:
             return GREY
-        if node.bl_idname in (FX, MIX, NOTE):
+        if node.bl_idname in (FX, MIX, NOTE, FILE):
             return GREEN
         return GREEN if node.bl_idname == MIXER and not self.is_output else DARK_GREEN
 
@@ -992,7 +994,7 @@ def node_type(node):
     idname = node.bl_idname
     if idname in (TRACK, NOTE):
         return "notes"  # a drawn track is notes (the sound is its instrument's)
-    if idname in (MIXER, FX, MIX, SPEAKER):
+    if idname in (MIXER, FX, MIX, SPEAKER, FILE):
         return "audio"
     if idname in (EXPORT, PILOT, DRIVE):
         return "export"
@@ -1054,7 +1056,9 @@ def _title(node):
     if node.bl_idname in (WEB, VIS):
         return WEB_NAMES.get(node.kind, node.kind)
     if node.bl_idname == DRIVE:
-        return "Luce" if node.kind == "light" else "Materiale"
+        return drive_targets.KINDS.get(node.kind, ("Luce",))[0]
+    if node.bl_idname == FILE:
+        return node.sound.name if node.sound is not None else "File audio"
     if node.bl_idname == INST:
         inst = synth_label(node.instrument)
         return inst or "Strumento"
@@ -1759,11 +1763,56 @@ class DoodleVisualNode(DoodleNode, bpy.types.Node):
 
 
 
+class DoodleMusicFileNode(DoodleNode, bpy.types.Node):
+    """Una musica importata (.wav, .mp3): collegata allo Speaker si sente nel Sequencer,
+    collegata a Pilota, Luce, Materiale, Geometry Nodes... li guida come una traccia"""
+
+    bl_idname = FILE
+    bl_label = "File audio"
+    bl_icon = "FILE_SOUND"
+    bl_width_default = 220
+
+    sound: PointerProperty(type=bpy.types.Sound, name="Musica", update=_changed,
+                           description="Il suono di questo nodo")
+    start: FloatProperty(name="Inizio", default=0.0, min=0.0, soft_max=60.0, unit="TIME_ABSOLUTE",
+                         update=_changed,
+                         description="Dopo quanti secondi dall'inizio della composizione parte")
+    volume: FloatProperty(name="Volume", default=1.0, min=0.0, max=2.0, update=_changed,
+                          description="Quanto è forte")
+
+    def setup(self):
+        self.outputs.new(AUDIO, "Audio")
+
+    def draw_buttons(self, _context, layout):
+        row = layout.row(align=True)
+        if self.sound is not None or len(bpy.data.sounds):
+            row.prop(self, "sound", text="")
+        op = row.operator("gp2m.import_music", text="" if self.sound is not None else "Apri…",
+                          icon="FILEBROWSER")
+        op.tree, op.node = self.id_data.name, self.name
+        col = layout.column(align=True)
+        col.prop(self, "start")
+        col.prop(self, "volume", slider=True)
+
+    def web_set(self):
+        return {"sound": self.sound.name if self.sound is not None else "",
+                "start": round(self.start, 4), "volume": round(self.volume, 4)}
+
+    def load_set(self, values):
+        values = values if isinstance(values, dict) else {}
+        if isinstance(values.get("sound"), str):
+            self.sound = bpy.data.sounds.get(values["sound"])
+        for key, hi in (("start", 36000.0), ("volume", 2.0)):
+            v = values.get(key)
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                setattr(self, key, float(min(max(v, 0.0), hi)))
+
+
 def _drive_kind(self, _context):
-    if self.kind == "material" and self.high == 1000.0:
-        self.high = 10.0  # Emission Strength, not Watt
-    if self.name.split(".")[0] in ("Luce", "Materiale"):
-        self.name = "Luce" if self.kind == "light" else "Materiale"
+    if self.kind != "light" and self.high == 1000.0:
+        self.high = 10.0 if self.kind == "material" else 1.0  # not Watt
+    if self.name.split(".")[0] in {name for name, _icon in drive_targets.KINDS.values()}:
+        self.name = drive_targets.KINDS.get(self.kind, ("Luce",))[0]
 
 
 def _heard(self, _context, edit_text):
@@ -1775,64 +1824,155 @@ def _light_poll(_self, obj):
     return obj.type == "LIGHT"
 
 
+def _drive_scene(node, context=None):
+    from . import engine
+    comp = node.id_data.composition
+    if comp is not None:
+        return engine.scene_of(comp)
+    return getattr(context, "scene", None)
+
+
+def _matching(names, text):
+    return [n for n in names if n and text.lower() in n.lower()]
+
+
+def _drive_items(self, context, edit_text):
+    return _matching(drive_targets.items(self, _drive_scene(self, context)), edit_text)
+
+
+def _drive_props(self, context, edit_text):
+    return _matching(drive_targets.choices(self, _drive_scene(self, context)), edit_text)
+
+
+def _drive_object(self, context):
+    """Another object: its only modifier (or effect) is the one, a choice it lacks goes."""
+    names = drive_targets.items(self, _drive_scene(self, context))
+    if self.item not in names:
+        self.item = names[0] if len(names) == 1 else ""
+    _changed(self, context)
+
+
+def _drive_item(self, context):
+    if self.prop and self.kind != "prop" \
+            and self.prop not in drive_targets.choices(self, _drive_scene(self, context)):
+        self.prop = ""
+    _changed(self, context)
+
+
+def _drive_prop(self, context):
+    """A number just chosen: it goes from 0 to the value it has now (or to 1)."""
+    if self.prop and self.kind != "prop":
+        from . import drive
+        target = drive_targets.choices(self, _drive_scene(self, context)).get(self.prop)
+        record = drive.record_of(self)
+        if target is not None and not (record and drive.same_place(record[0], target)):
+            now = 0.0 if target.type == "BOOLEAN" else drive_targets.current(target)[0]
+            self.low, self.high = 0.0, now if abs(now) > 1e-6 else 1.0
+    _changed(self, context)
+
+
 class DoodleDriveNode(DoodleNode, bpy.types.Node):
-    """La musica che arriva qui accende una luce o l'emissione di un materiale: a ogni render
-    diventa keyframe sulla Potenza della luce o sulla Emission Strength del materiale"""
+    """La musica che arriva qui muove un valore di Blender: a ogni render diventa keyframe,
+    dal Minimo (silenzio) al Massimo"""
 
     bl_idname = DRIVE
     bl_label = "Luce"
     bl_icon = "LIGHT"
-    bl_width_default = 220
+    bl_width_default = 240
 
     kind: StringProperty(options={"HIDDEN"}, default="light", update=_drive_kind)
     source: EnumProperty(name="Segue", update=_changed, items=[
         ("GATE", "Note", "1 mentre una nota suona, 0 quando tace"),
         ("VELOCITY", "Forza", "La forza della nota mentre suona"),
         ("HIT", "Colpo", "1 quando parte una nota, poi scende a 0 in Coda battiti"),
-        ("VOLUME", "Volume", "Quanto è forte il suono")])
+        ("VOLUME", "Volume", "Quanto è forte il suono"),
+        ("BASS", "Bassi", "Quanto sono forti i bassi del suono"),
+        ("MID", "Medi", "Quanto sono forti i medi del suono"),
+        ("HIGH", "Acuti", "Quanto sono forti gli acuti del suono")])
     only: StringProperty(name="Solo", update=_changed, search=_heard,
-                         description="Solo una nota (C4) o uno strumento del ritmo (kick); vuoto: "
-                         "tutte")
-    low: FloatProperty(name="Minimo", default=0.0, min=0.0, soft_max=10000.0, update=_changed,
-                       description="Il valore quando tace")
-    high: FloatProperty(name="Massimo", default=1000.0, min=0.0, soft_max=10000.0,
+                         description="Solo una nota (C4), uno strumento del ritmo (kick) o, di "
+                         "un file audio, i colpi di bassi, medi o acuti; vuoto: tutte")
+    low: FloatProperty(name="Minimo", default=0.0, soft_min=0.0, soft_max=10000.0,
+                       update=_changed, description="Il valore quando tace")
+    high: FloatProperty(name="Massimo", default=1000.0, soft_min=0.0, soft_max=10000.0,
                         update=_changed, description="Il valore quando suona forte")
     tail: FloatProperty(name="Coda", default=0.5, min=0.05, max=8.0, update=_changed,
                         description="In quanti battiti un Colpo torna a 0")
-    light: PointerProperty(type=bpy.types.Object, name="Luce", poll=_light_poll,
+    release: FloatProperty(name="Morbidezza", default=0.0, min=0.0, soft_max=2.0, max=30.0,
+                           unit="TIME_ABSOLUTE", update=_changed,
+                           description="In quanti secondi il valore scende dopo che il suono "
+                           "cala: 0 segue il suono fotogramma per fotogramma")
+    object: PointerProperty(type=bpy.types.Object, name="Oggetto", update=_drive_object,
+                            description="L'oggetto da muovere")
+    light: PointerProperty(type=bpy.types.Object, name="Luce", poll=_light_poll, update=_changed,
                            description="La luce da accendere (si crea da sola al primo render)")
-    material: PointerProperty(type=bpy.types.Material, name="Materiale",
+    material: PointerProperty(type=bpy.types.Material, name="Materiale", update=_changed,
                               description="Il materiale che si illumina (si crea da solo al "
                               "primo render)")
+    item: StringProperty(name="Dove", update=_drive_item, search=_drive_items,
+                         description="Il modificatore, l'effetto o il nodo che ha il valore")
+    prop: StringProperty(name="Proprietà", update=_drive_prop, search=_drive_props,
+                         description="Il valore che segue la musica")
 
     def setup(self):
         self.inputs.new(AUDIO, "Audio", use_multi_input=True)
 
+    def copy(self, node):
+        super().copy(node)
+        from . import drive
+        drive.forget(self)  # what the first one animates stays its own
+
     def draw_buttons(self, _context, layout):
+        kind = self.kind
+        col = layout.column(align=True)
+        if kind == "light":
+            col.prop(self, "light", text="", icon="LIGHT")
+        elif kind == "material":
+            col.prop(self, "material", text="", icon="MATERIAL")
+        elif kind in drive_targets.ON_OBJECT:
+            col.prop(self, "object", text="", icon="OBJECT_DATA")
+        if kind == "prop":
+            owner = self.get("gp2m_prop_owner")
+            col.label(text=owner.name if owner is not None else "Nessuna proprietà", icon="RNA")
+            if self.prop:
+                col.label(text=self.prop)
+        else:
+            if kind in drive_targets.HAS_ITEMS:
+                col.prop(self, "item", text="", icon="NODE" if kind in ("material", "compositor")
+                         else drive_targets.KINDS[kind][1],
+                         placeholder="Emissione" if kind == "material" else "Quale?")
+            col.prop(self, "prop", text="", icon="RNA", placeholder={
+                "light": "Potenza", "material": "Emission Strength"}.get(kind, "Quale valore?"))
+        problem = self.get("gp2m_problem")
+        if problem:
+            layout.label(text=str(problem), icon="ERROR")
         layout.prop(self, "source", text="")
-        if self.source != "VOLUME":
+        if self.source in ("GATE", "VELOCITY", "HIT"):
             layout.prop(self, "only", icon="VIEWZOOM")
         col = layout.column(align=True)
         col.prop(self, "low")
         col.prop(self, "high")
         if self.source == "HIT":
             layout.prop(self, "tail")
-        if self.kind == "light":
-            layout.prop(self, "light", text="", icon="LIGHT")
         else:
-            layout.prop(self, "material", text="", icon="MATERIAL")
+            layout.prop(self, "release")
 
     def web_set(self):
         return {"source": self.source, "only": self.only, "low": round(self.low, 4),
-                "high": round(self.high, 4), "tail": round(self.tail, 4)}
+                "high": round(self.high, 4), "tail": round(self.tail, 4),
+                "release": round(self.release, 4), "item": self.item, "prop": self.prop}
 
     def load_set(self, values):
         values = values if isinstance(values, dict) else {}
-        if values.get("source") in ("GATE", "VELOCITY", "HIT", "VOLUME"):
+        for key in ("item", "prop"):
+            if isinstance(values.get(key), str) and self.kind != "prop":
+                setattr(self, key, values[key][:128])
+        if values.get("source") in ("GATE", "VELOCITY", "HIT", "VOLUME", "BASS", "MID", "HIGH"):
             self.source = values["source"]
         if isinstance(values.get("only"), str):
             self.only = values["only"][:32]
-        for key, lo, hi in (("low", 0.0, 1e6), ("high", 0.0, 1e6), ("tail", 0.05, 8.0)):
+        for key, lo, hi in (("low", -1e6, 1e6), ("high", -1e6, 1e6), ("tail", 0.05, 8.0),
+                            ("release", 0.0, 30.0)):
             v = values.get(key)
             if isinstance(v, (int, float)) and not isinstance(v, bool):
                 setattr(self, key, float(min(max(v, lo), hi)))
@@ -2008,6 +2148,7 @@ def _add_menu(self, context):
                                 (MIXER, "Mixer", "SOUND"), (MIX, "Mix A/B", "MOD_MASK"),
                                 (FX, "Effetto", "SHADERFX"), (NOTE, "Note", "SEQUENCE"),
                                 (VAL, "Valore", "FCURVE"),
+                                (FILE, "File audio", "FILE_SOUND"),
                                 (SPEAKER, "Speaker", "SPEAKER"),
                                 (EXPORT, "Esporta", "EXPORT"), (PILOT, "Pilota", "DRIVER")):
         op = layout.operator("node.add_node", text=label, icon=icon)
@@ -2015,8 +2156,8 @@ def _add_menu(self, context):
         op.use_transform = True
     for idname, kind, label, icon in ((VIS, "sand", "Sabbia", "PARTICLES"),
                                       (VIS, "weave", "Trama", "TEXTURE"),
-                                      (DRIVE, "light", "Luce", "LIGHT"),
-                                      (DRIVE, "material", "Materiale", "MATERIAL")):
+                                      *((DRIVE, kind, *drive_targets.KINDS[kind])
+                                        for kind in DRIVE_KINDS if kind != "prop")):
         op = layout.operator("node.add_node", text=label, icon=icon)
         op.type, op.use_transform = idname, True
         item = op.settings.add()
@@ -2030,7 +2171,7 @@ classes = (GP2M_DeskFx, DoodleMusicTree, DoodleSocketAudio, DoodleSocketValue, D
            DoodleInstNode, DoodleTrackNode,
            DoodleMixerNode, DoodleSpeakerNode, DoodleExportNode, DoodleWebNode, DoodleFxNode,
            DoodleMixNode, DoodleNoteNode, DoodleValueNode, DoodlePilotNode, DoodleVisualNode,
-           DoodleDriveNode,
+           DoodleDriveNode, DoodleMusicFileNode,
            GP2M_OT_desk_open, GP2M_OT_desk_reset)
 
 

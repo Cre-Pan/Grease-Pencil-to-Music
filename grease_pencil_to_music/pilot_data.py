@@ -16,6 +16,8 @@ import math
 
 import numpy as np
 
+from . import sound_data
+
 CHANNELS = ("volume", "colpo", "nota", "forza")
 NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 GATE_MODES = ("GATE", "VELOCITY", "HIT")
@@ -93,7 +95,8 @@ def spectrum(audio, sample_rate, fps, count, bands):
     padded = np.concatenate([np.zeros(WINDOW // 2, np.float32), mono,
                              np.zeros(WINDOW, np.float32)])
     hop = sample_rate / fps
-    starts = (np.arange(count) * hop).astype(int)
+    # A sound shorter than the composition: silence after its end.
+    starts = np.minimum((np.arange(count) * hop).astype(int), len(padded) - WINDOW)
     frames = np.stack([padded[s:s + WINDOW] for s in starts]) * window
     mags = np.abs(np.fft.rfft(frames, axis=1))
     for j in range(bands):
@@ -108,11 +111,57 @@ def spectrum(audio, sample_rate, fps, count, bands):
 def analyse(audio, sample_rate, fps, notes, seconds, bands=8, tail=0.25):
     """Every channel of a sound for ``seconds``: ``{name: array}``, ``bande`` ``(n, bands)``."""
     count = frame_count(seconds, fps)
-    nota, forza = pitches(notes, fps, count)
+    # The hits found in an imported sound have no pitch of their own.
+    nota, forza = pitches([n for n in notes if not _found_hit(n)], fps, count)
     return {"volume": volume(audio, sample_rate, fps, count),
-            "colpo": hits(notes, fps, count, tail),
+            "colpo": hits(attacks(notes), fps, count, tail),
             "nota": nota, "forza": forza,
             "bande": spectrum(audio, sample_rate, fps, count, bands)}
+
+
+def _found_hit(note):
+    return sound_data.is_hit(getattr(note, "instrument", ""))
+
+
+def attacks(notes):
+    """The notes that count as a hit: all but the melody guessed in an imported sound."""
+    return [n for n in notes if getattr(n, "instrument", "") != sound_data.TONE]
+
+
+RANGES = {"BASS": (20.0, 160.0), "MID": (160.0, 2500.0), "HIGH": (2500.0, 18000.0)}
+
+
+def band(audio, sample_rate, fps, count, name):
+    """The loudness of the lows, the mids or the highs, 0..1 of its loudest frame."""
+    mono = _mono(audio)
+    lo, hi = RANGES[name]
+    out = np.zeros(count)
+    if not len(mono):
+        return out
+    window = np.hanning(WINDOW).astype(np.float32)
+    freqs = np.fft.rfftfreq(WINDOW, 1.0 / sample_rate)
+    cols = (freqs >= lo) & (freqs < hi)
+    padded = np.concatenate([np.zeros(WINDOW // 2, np.float32), mono,
+                             np.zeros(WINDOW, np.float32)])
+    starts = np.minimum((np.arange(count) * sample_rate / fps).astype(int),
+                        len(padded) - WINDOW)
+    for a in range(0, count, 1024):  # a long song: a piece at a time
+        frames = padded[starts[a:a + 1024, None] + np.arange(WINDOW)] * window
+        mags = np.abs(np.fft.rfft(frames, axis=1))[:, cols]
+        out[a:a + 1024] = np.sqrt((mags ** 2).sum(axis=1))
+    top = out.max()
+    return out / top if top > 0 else out
+
+
+def released(values, fps, seconds):
+    """``values`` that go up at once and come down in ``seconds`` (softer than the sound)."""
+    if seconds <= 0:
+        return values
+    out = np.array(values, dtype=float)
+    down = 1.0 / (float(fps) * seconds)
+    for i in range(1, len(out)):
+        out[i] = max(out[i], out[i - 1] - down)
+    return out
 
 
 def note_name(pitch):
