@@ -1082,7 +1082,16 @@ def cleanup_orphans():
     """Remove what deleted compositions left behind: their sound strips and
     their (now unparented) board, labels and playhead of version 0.0.1."""
     from .board import LEGACY_ROLE as ROLE
-    from . import rig
+    from . import music_file, node_tree, rig
+    for tree in bpy.data.node_groups:  # a composition deleted with X: its Scrivania still
+        comp = tree.composition if tree.bl_idname == node_tree.TREE else None  # held it
+        if comp is None or comp.users_collection or comp.use_fake_user \
+                or comp.library is not None or comp.override_library is not None:
+            continue
+        data = comp.data
+        bpy.data.objects.remove(comp, do_unlink=True)
+        if data is not None and data.users == 0:
+            bpy.data.grease_pencils.remove(data)
     rig.remove_orphans()
     for scene in bpy.data.scenes:
         editor = scene.sequence_editor
@@ -1095,11 +1104,13 @@ def cleanup_orphans():
                                          or strip.name[len(STRIP_PREFIX):])
             if owner is None or not owner.gp2m.is_composition or scene not in owner.users_scene:
                 _remove_strip(editor, strip)
+        music_file.clean(scene)
     for obj in list(bpy.data.objects):
         # The grid of a deleted composition, or a copy of a grid (Shift+D).
         if board.is_grid(obj):
             owner = board.grid_owner(obj)
-            if owner is None or owner.gp2m.grid != obj:
+            if owner is None or owner.gp2m.grid != obj \
+                    or not owner.users_collection and not owner.use_fake_user:
                 data = obj.data
                 bpy.data.objects.remove(obj, do_unlink=True)
                 if data is not None and data.users == 0:
@@ -1724,7 +1735,7 @@ def layout_layers(scene, obj, meta):
                    frame=strip.content_start)
     metas = layer_group_metas(meta)
     wanted = {path[-1]: path for path in groups}
-    for name, group_meta in list(metas.items()):
+    for name, group_meta in reversed(list(metas.items())):  # the inner ones first
         if name not in wanted or not meta_sounds(group_meta):
             _remove_strip(scene.sequence_editor, group_meta)
             metas.pop(name)
@@ -2061,6 +2072,7 @@ def _arrange(scene):
         set_clip_mute(strip, mute)  # H / Alt+H on it in the Sequencer: see seqsync
 
     fit_groups(scene)
+    _arrange_songs(scene, comps, solo)
 
     if play.fit_range and not linked:  # following the scene, the scene leads
         if play.mode == "SEQUENCE":
@@ -2076,6 +2088,18 @@ def _arrange(scene):
             if scene.frame_end != end:
                 scene.frame_end = end
             scene[FITTED_FRAMES_KEY] = int(total)
+
+
+def _arrange_songs(scene, comps, solo):
+    """The imported songs go with their composition: in time, muted, alone, deleted."""
+    from . import music_file
+    try:
+        music_file.clean(scene)
+        for obj in comps:
+            music_file.sync(obj, scene, (solo is not None and obj != solo)
+                            or muted_by_group(scene, obj))
+    except Exception:  # noqa: BLE001 - a broken song must not stop the clips
+        traceback.print_exc()
 
 
 def fit_groups(scene):
@@ -2263,23 +2287,23 @@ def invalidate(name):
         _generation[name] = _generation.get(name, 0) + 1
 
 
-_preparing = [None]  # the composition prepare() is reading
+_preparing = [False]  # prepare() is reading a composition
 
 
 @contextlib.contextmanager
-def _preparing_of(name):
-    _preparing[0] = name
+def _reading_strokes():
+    _preparing[0] = True
     try:
         yield
     finally:
-        _preparing[0] = None
+        _preparing[0] = False
 
 
-def preparing(name):
-    """True while the strokes of the composition are being read for a render. Reading them
-    evaluated ("Modificatori di Blender") makes Blender report them as changed there and then:
-    it is what is being read, not an edit that makes the render old."""
-    return _preparing[0] == name
+def preparing():
+    """True while the strokes of a composition are being read for a render. Reading them
+    evaluated ("Modificatori di Blender") makes Blender report every composition as changed
+    there and then: it is what is being read, not an edit that makes the renders old."""
+    return _preparing[0]
 
 
 def prepare(obj, scene=None, force=False, only_active=False, skip_unchanged=False):
@@ -2304,7 +2328,7 @@ def prepare(obj, scene=None, force=False, only_active=False, skip_unchanged=Fals
     sync_instruments(obj)  # before anything reads the wires
     job = Job(obj, scene, force, per_layer)
     job.generation = generation
-    with reading(), _preparing_of(obj.name):
+    with reading(), _reading_strokes():
         try:
             job.inputs = inputs_signature(obj, scene)
         except Exception:  # noqa: BLE001 - only the check of unchanged() is lost
@@ -2429,11 +2453,10 @@ def _follow(obj, result, scene):
         from . import handlers
         handlers.mark_dirty(obj)
     from . import music_file, pilot
-    for follower in (music_file.sync, music_file.follow):  # the imported songs first
-        try:
-            follower(obj, scene, result)
-        except Exception:  # noqa: BLE001 - what follows the music must never stop the sound
-            traceback.print_exc()
+    try:
+        music_file.follow(obj, scene, result)
+    except Exception:  # noqa: BLE001 - what follows the music must never stop the sound
+        traceback.print_exc()
     pilot.emit("doodle.render_finito", scene=scene, composition=obj)
 
 

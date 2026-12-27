@@ -202,7 +202,7 @@ def import_project(context, path):
     comp.name = project.name
     node_tree.ensure_ids(gp)
     if project.desk is not None:  # the desk of the web app: the Scrivania of the composition
-        node_tree.ensure_tree(comp, project.desk)
+        node_tree.own_songs(node_tree.ensure_tree(comp, project.desk))
     board.rebuild(comp, context.scene)
     engine.regenerate_safe(comp, context.scene, force=True)
     return comp, project
@@ -276,7 +276,9 @@ def collect_project(comp, scene):
     b = web_project.Board(bpm=s.bpm, length=s.length, low_note=s.low_note, octaves=octaves,
                           row_height=s.row_height, seconds_width=s.seconds_width)
     project = web_project.Project(name=comp.name, board=b, scale=s.scale,
-                                  root=music.NOTE_NAMES.index(s.root), grid=s.time_grid,
+                                  root=music.NOTE_NAMES.index(s.root),
+                                  # Forza 0: the notes stay where they were drawn
+                                  grid=s.time_grid if s.quantize_strength > 0.0 else "OFF",
                                   room=s.room,
                                   key_changes=[(c.bar, c.scale, music.NOTE_NAMES.index(c.root))
                                                for c in s.key_changes],
@@ -370,7 +372,8 @@ def collect_project(comp, scene):
                             ident=key, name=material.get(board.LABEL_KEY, material.name),
                             root=material.gp2m_sample_root, data=data))
                 ident = key or "EPIANO"
-            gains.setdefault(ident, reader.material_gain(material))
+            gains.setdefault(ident, 0.0 if reader.material_muted(material)
+                             else reader.material_gain(material))  # hidden: not heard
             out.strokes.append(web_project.Stroke(
                 x=position[a:c, 0].astype(np.float64) + origin_x,
                 z=z,
