@@ -4,6 +4,15 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Selettore colori nuovo:** la ruota in alto a sinistra apre il selettore di qualsiasi colore
+  (quadrato di saturazione e luminosità, barra della tinta, codice da scrivere, contagocce) nello
+  stesso menu arrotondato, e ora si apre anche su iPad. Accanto: il **contagocce** (tocca un punto
+  dello schermo per prenderne il colore) e **Automatico** con la sua icona. Tra i colori ci sono anche
+  **Bianco, Grigio e Nero**, su due righe senza scorrere. Ogni colore scelto vale per tracce, nodi e
+  cavi e resta salvato.
+- **Box colorati senza codice:** le barre colore dei nodi mostrano solo il colore.
+- **Allineamenti:** la pillola Scrivania ha lo stesso margine su tutti i lati; nei nodi le tendine
+  partono tutte dalla stessa posizione e sono alte come gli slider.
 - **Sfondo animato della scrivania:** in **Preferenze › Interfaccia › Sfondo della scrivania** la
   musica diventa immagine dietro i nodi, in ogni stile e tema: **Nebbia** (nuvole morbide, una per
   registro, che si gonfiano e vagano con la musica), **Fluido** (inchiostro nell'acqua: ogni colpo di
