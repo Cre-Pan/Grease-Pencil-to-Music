@@ -50,11 +50,41 @@ def emit(event, **values):
 
 # --- Where the channels go ------------------------------------------------------------------
 
+CHANNELS_KEY = "gp2m_channels"  # on the Empty: its channels, comma separated (and its mark)
+SINGLE_PREFIXES = ("nota_", "ritmo_")
+
+
 def channel_names(node):
     names = [name for name in pilot_data.CHANNELS if getattr(node, "use_" + name)]
     if node.use_bande:
         names += [f"banda_{i + 1}" for i in range(node.bands)]
     return names
+
+
+def pilots():
+    """``[(Empty, [channel])]`` of the Pilota Empties of the file."""
+    out = []
+    for obj in bpy.data.objects:
+        names = obj.get(CHANNELS_KEY)
+        if isinstance(names, str) and names:
+            out.append((obj, names.split(",")))
+    return out
+
+
+def _forget(target, keep):
+    """Channels of an earlier render that this one did not write: their curve and value go."""
+    data = target.animation_data
+    for key in [k for k in target.keys() if k.startswith(SINGLE_PREFIXES) and k not in keep]:
+        if data is not None and data.action is not None:
+            curve = _find(data, f'["{key}"]')
+            if curve is not None:
+                try:
+                    from bpy_extras import anim_utils
+                    bag = anim_utils.action_get_channelbag_for_slot(data.action, data.action_slot)
+                    bag.fcurves.remove(curve)
+                except Exception:  # noqa: BLE001 - older API
+                    data.action.fcurves.remove(curve)
+        del target[key]
 
 
 def ensure_target(node, comp):
@@ -118,14 +148,14 @@ def write_curve(target, name, values, start_frame):
     return curve
 
 
-def gn_group(node, target):
+def gn_group(node, target, names=None):
     """The Geometry Nodes group that reads the channels of ``node`` (made or brought up to
     date): one float output per channel, each a Value with a driver on the Empty."""
     name = GN_PREFIX + (node.label or node.name)
     group = bpy.data.node_groups.get(name)
     if group is None or group.bl_idname != "GeometryNodeTree":
         group = bpy.data.node_groups.new(name, "GeometryNodeTree")
-    names = channel_names(node)
+    names = channel_names(node) if names is None else names
     iface = group.interface
     have = {item.name: item for item in iface.items_tree
             if getattr(item, "in_out", "") == "OUTPUT"}
@@ -141,6 +171,9 @@ def gn_group(node, target):
     out.location = (300, 0)
     for n in [n for n in nodes if n.bl_idname == "ShaderNodeValue"]:
         nodes.remove(n)
+    order = {key: i for i, key in enumerate(names)}
+    for item in [i for i in iface.items_tree if getattr(i, "in_out", "") == "OUTPUT"]:
+        iface.move(item, order.get(item.name, len(names)))
     for i, key in enumerate(names):
         value = nodes.new("ShaderNodeValue")
         value.label = key
@@ -192,13 +225,24 @@ def follow(obj, scene, result):
         data = pilot_data.analyse(audio, result.sample_rate, fps, notes, seconds,
                                   node.bands, node.tail * 60.0 / max(obj.gp2m.bpm, 1e-6))
         target = ensure_target(node, obj)
-        for key in channel_names(node):
+        names = channel_names(node)
+        for key in names:
             if key.startswith("banda_"):
                 values = data["bande"][:, int(key[6:]) - 1]
             else:
                 values = data[key]
             write_curve(target, key, values, start)
-        gn_group(node, target)
+        if node.use_singles:  # one output per note and per drum: a light, an emission...
+            from .note_nodes import _drum
+            singles = pilot_data.singles(notes, fps, len(data["volume"]), _drum,
+                                         node.singles_mode,
+                                         node.tail * 60.0 / max(obj.gp2m.bpm, 1e-6))
+            for key, values in singles.items():
+                write_curve(target, key, values, start)
+            names = names + list(singles)
+        _forget(target, set(names))
+        target[CHANNELS_KEY] = ",".join(names)
+        gn_group(node, target, names)
         heard.append({"pilot": node.label or node.name, "start": start, "fps": fps,
                       "bpm": float(obj.gp2m.bpm), "seconds": seconds,
                       "notes": sorted((float(n.start), int(n.pitch), int(n.velocity))
@@ -206,6 +250,136 @@ def follow(obj, scene, result):
         written.append(target)
     _hits[obj.name] = heard
     return written
+
+
+# --- Segui la musica: any property follows a channel -------------------------------------------
+
+def follow_property(id_data, path, index, target, channel, low=0.0, high=1.0):
+    """Drive the property ``path`` of ``id_data`` (item ``index``, -1 = all of it) with a
+    channel of a Pilota: ``low`` when the channel is 0, ``high`` when it is 1. Returns the
+    driver curves. The expression is a simple one, so it runs without Python scripts."""
+    curves = id_data.driver_add(path, index) if index >= 0 else id_data.driver_add(path)
+    curves = curves if isinstance(curves, list) else [curves]
+    for curve in curves:
+        for modifier in list(curve.modifiers):
+            curve.modifiers.remove(modifier)
+        driver = curve.driver
+        driver.type = "SCRIPTED"
+        for var in list(driver.variables):
+            driver.variables.remove(var)
+        var = driver.variables.new()
+        var.name = "v"
+        var.type = "SINGLE_PROP"
+        var.targets[0].id_type = "OBJECT"
+        var.targets[0].id = target
+        var.targets[0].data_path = f'["{channel}"]'
+        span = float(high) - float(low)
+        driver.expression = f"{float(low):.6g} + {span:.6g} * v" if span != 1 or low else "v"
+    return curves
+
+
+_last_button = [None]  # the button the context menu opened on: its submenus do not see it
+
+
+def _button(context):
+    """``(ID, data path from the ID, index, current value)`` of the button under the mouse
+    (or of the one whose context menu is open)."""
+    found = getattr(context, "property", None)
+    if not found:
+        last = _last_button[0]
+        try:
+            return last if last is not None and last[0].name is not None else None
+        except ReferenceError:
+            return None
+    data, prop, index = found
+    try:
+        id_data = data.id_data
+        rna = data.bl_rna.properties[prop]
+        if rna.type not in ("FLOAT", "INT", "BOOLEAN") or not rna.is_animatable:
+            return None
+        path = data.path_from_id(prop)
+        value = getattr(data, prop)
+        if getattr(rna, "is_array", False):
+            value = value[index] if index >= 0 else value[0]
+        return id_data, path, index, float(value)
+    except (AttributeError, KeyError, TypeError, ValueError, IndexError):
+        return None
+
+
+class GP2M_OT_follow_music(bpy.types.Operator):
+    """Questa proprietà segue la musica: un canale di un Pilota (volume, un colpo, una nota)
+    la porta dal valore Minimo al Massimo"""
+
+    bl_idname = "gp2m.follow_music"
+    bl_label = "Segui la musica"
+    bl_options = {"REGISTER", "UNDO"}
+
+    target: bpy.props.StringProperty(name="Pilota", options={"HIDDEN"})
+    channel: bpy.props.StringProperty(name="Canale", options={"HIDDEN"})
+    low: bpy.props.FloatProperty(name="Minimo", default=0.0,
+                                 description="Il valore quando il canale è 0 (silenzio)")
+    high: bpy.props.FloatProperty(name="Massimo", default=1.0,
+                                  description="Il valore quando il canale è 1 (al massimo)")
+
+    @classmethod
+    def poll(cls, context):
+        return _button(context) is not None
+
+    def invoke(self, context, _event):
+        self._button = _button(context)
+        if self._button is None:
+            return {"CANCELLED"}
+        current = self._button[3]
+        self.low, self.high = 0.0, current if current else 1.0
+        return context.window_manager.invoke_props_dialog(self, title=f"Segui {self.channel}")
+
+    def draw(self, _context):
+        col = self.layout.column(align=True)
+        col.prop(self, "low")
+        col.prop(self, "high")
+
+    def execute(self, context):
+        button = getattr(self, "_button", None) or _button(context)
+        target = bpy.data.objects.get(self.target)
+        if button is None or target is None:
+            self.report({"WARNING"}, "Nessuna proprietà o nessun Pilota")
+            return {"CANCELLED"}
+        id_data, path, index, _value = button
+        follow_property(id_data, path, index, target, self.channel, self.low, self.high)
+        _last_button[0] = None
+        return {"FINISHED"}
+
+
+class GP2M_MT_follow_music(bpy.types.Menu):
+    bl_idname = "GP2M_MT_follow_music"
+    bl_label = "Segui la musica"
+
+    def draw(self, context):
+        layout = self.layout
+        found = pilots()
+        if not found:
+            layout.label(text="Nessun Pilota: aggiungine uno sulla Scrivania", icon="INFO")
+            return
+        row = layout.row()
+        for target, names in found:
+            col = row.column()
+            col.label(text=target.name, icon="DRIVER")
+            for key in names:
+                op = col.operator(GP2M_OT_follow_music.bl_idname, text=key)
+                op.target, op.channel = target.name, key
+
+
+def _button_menu(self, context):
+    _last_button[0] = None
+    found = _button(context)
+    _last_button[0] = found
+    if found is None:
+        return
+    self.layout.separator()
+    self.layout.menu(GP2M_MT_follow_music.bl_idname, icon="SOUND")
+
+
+classes = (GP2M_OT_follow_music, GP2M_MT_follow_music)
 
 
 # --- During Play ----------------------------------------------------------------------------
@@ -245,9 +419,15 @@ def on_frame_change(scene, _depsgraph=None):
 def register():
     if on_frame_change not in bpy.app.handlers.frame_change_post:
         bpy.app.handlers.frame_change_post.append(on_frame_change)
+    menu = getattr(bpy.types, "UI_MT_button_context_menu", None)
+    if menu is not None:
+        menu.append(_button_menu)
 
 
 def unregister():
+    menu = getattr(bpy.types, "UI_MT_button_context_menu", None)
+    if menu is not None:
+        menu.remove(_button_menu)
     if on_frame_change in bpy.app.handlers.frame_change_post:
         bpy.app.handlers.frame_change_post.remove(on_frame_change)
     _hits.clear()

@@ -5800,3 +5800,33 @@ def test_scrivania_pilota_writes_the_music_as_keyframes(comp):
         pilot._playing = playing
         table["doodle.nota"].pop("test", None)
     assert got == [64]
+    # One output per note: a light that switches on with C4 and off with E4.
+    p.use_singles = True
+    engine.regenerate(comp, force=True)
+    assert {"nota_C4", "nota_E4"} <= set(target.keys())
+    assert set(target["gp2m_channels"].split(",")) >= {"volume", "nota_C4", "nota_E4"}
+    assert [t for t, _n in pilot.pilots()] == [target]
+    light = bpy.data.lights.new("Lampada", "POINT")
+    lamp = bpy.data.objects.new("Lampada", light)
+    scene.collection.objects.link(lamp)
+
+    def energy():
+        return lamp.evaluated_get(bpy.context.evaluated_depsgraph_get()).data.energy
+    try:
+        pilot.follow_property(light, "energy", -1, target, "nota_C4", 0.0, 500.0)
+        curves = sub("animix").fcurves(target)
+        c4 = curves['["nota_C4"]']
+        assert c4.evaluate(start + 0.5 * fps) == pytest.approx(1.0)
+        assert c4.evaluate(start + 2.5 * fps) == pytest.approx(0.0)
+        driver = light.animation_data.drivers[0].driver
+        assert driver.expression == "0 + 500 * v" and driver.variables[0].targets[0].id == target
+        scene.frame_set(int(start + 0.5 * fps))
+        assert energy() == pytest.approx(500.0, abs=1e-3)  # a simple expression: no scripts
+        scene.frame_set(int(start + 2.5 * fps))
+        assert energy() == pytest.approx(0.0, abs=1e-3)
+    finally:
+        bpy.data.objects.remove(lamp)
+        bpy.data.lights.remove(light)
+    p.use_singles = False
+    engine.regenerate(comp, force=True)
+    assert "nota_C4" not in target.keys()  # outputs of an earlier render go away

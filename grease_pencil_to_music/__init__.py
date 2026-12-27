@@ -8,7 +8,7 @@ sound. Inspired by the drawn sound of Norman McLaren and Daphne Oram.
 
 import bpy
 
-from . import (copy_select, dj_pad, draw_sound, fonttext, handlers, help, icons,  # noqa: F401
+from . import (better_splash, copy_select, dj_pad, draw_sound, fonttext, handlers, help, icons,  # noqa: F401
                keyboard, midi_control, midi_import, midi_input, node_tree, operators, perform, pilot, prefs, props, rig, samples,
                seqsync, table,
                theme, timeline, ui, voice, web_io)
@@ -16,7 +16,7 @@ from . import (copy_select, dj_pad, draw_sound, fonttext, handlers, help, icons,
 _classes = (props.classes + prefs.classes + help.classes + operators.classes + midi_import.classes
             + keyboard.classes + timeline.classes + rig.classes + table.classes + ui.classes
             + web_io.classes + perform.classes + dj_pad.classes + midi_control.classes
-            + node_tree.classes)
+            + node_tree.classes + pilot.classes)
 
 
 def register():
@@ -40,9 +40,11 @@ def register():
     copy_select.register()
     midi_control.register()
     fonttext.schedule_warm_up()  # the playhead gizmo draws digits: lay them out now
+    better_splash.register()  # the welcome splash of Frame By Plane and the Better add-ons
 
 
 def unregister():
+    better_splash.unregister()
     voice.shutdown()
     midi_control.unregister()
     fonttext.unregister()

@@ -1492,6 +1492,14 @@ class DoodlePilotNode(DoodleNode, bpy.types.Node):
     use_bande: BoolProperty(name="Bande", default=False, update=_changed,
                             description="Le bande dello spettro, dai bassi agli acuti")
     bands: bpy.props.IntProperty(name="Bande", default=8, min=3, max=16, update=_changed)
+    use_singles: BoolProperty(name="Note e ritmo singoli", default=False, update=_changed,
+                              description="Un'uscita per ogni nota (nota_C4…) e per ogni "
+                              "strumento del ritmo (ritmo_kick…): per accendere una luce o "
+                              "un'emissione quando suona proprio quella")
+    singles_mode: EnumProperty(name="Uscite singole", update=_changed, items=[
+        ("GATE", "Acceso / spento", "1 mentre suona, 0 quando tace"),
+        ("VELOCITY", "Forza", "La forza della nota mentre suona"),
+        ("HIT", "Colpo", "1 quando parte, poi scende a 0 in Coda battiti")])
     tail: FloatProperty(name="Coda", default=0.5, min=0.05, max=8.0, update=_changed,
                         description="In quanti battiti un Colpo torna a 0")
     target: PointerProperty(type=bpy.types.Object, name="Empty",
@@ -1513,14 +1521,20 @@ class DoodlePilotNode(DoodleNode, bpy.types.Node):
         sub = row.row(align=True)
         sub.active = self.use_bande
         sub.prop(self, "bands", text="")
-        if self.use_colpo:
+        row = layout.row(align=True)
+        row.prop(self, "use_singles", toggle=True)
+        sub = row.row(align=True)
+        sub.active = self.use_singles
+        sub.prop(self, "singles_mode", text="")
+        if self.use_colpo or (self.use_singles and self.singles_mode == "HIT"):
             layout.prop(self, "tail")
         layout.prop(self, "target", text="", icon="EMPTY_AXIS")
 
     def web_set(self):
         return {"volume": self.use_volume, "colpo": self.use_colpo, "nota": self.use_nota,
                 "forza": self.use_forza, "bande": self.use_bande, "bands": self.bands,
-                "tail": round(self.tail, 4)}
+                "tail": round(self.tail, 4), "singles": self.use_singles,
+                "singles_mode": self.singles_mode}
 
     def load_set(self, values):
         values = values if isinstance(values, dict) else {}
@@ -1531,6 +1545,10 @@ class DoodlePilotNode(DoodleNode, bpy.types.Node):
             self.bands = int(min(max(values["bands"], 3), 16))
         if isinstance(values.get("tail"), (int, float)):
             self.tail = float(min(max(values["tail"], 0.05), 8.0))
+        if isinstance(values.get("singles"), bool):
+            self.use_singles = values["singles"]
+        if values.get("singles_mode") in ("GATE", "VELOCITY", "HIT"):
+            self.singles_mode = values["singles_mode"]
 
 
 # --- Operators and menus ---------------------------------------------------------------
