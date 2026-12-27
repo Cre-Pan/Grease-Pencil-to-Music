@@ -156,7 +156,7 @@ class GP2M_UL_compositions(bpy.types.UIList):
     def draw_item(self, context, layout, _data, item, _icon, _active_data, _active_prop,
                   _index=0, _flt_flag=0):
         obj = item
-        row = layout.row(align=True)
+        row = layout.row(align=False)
         hidden = obj.hide_get()
         locked = obj.hide_select
         op = row.operator("gp2m.composition_toggle", text="", emboss=False,
@@ -165,11 +165,11 @@ class GP2M_UL_compositions(bpy.types.UIList):
         op = row.operator("gp2m.composition_toggle", text="", emboss=False,
                           icon="HIDE_ON" if hidden else "HIDE_OFF")
         op.name, op.what = obj.name, "HIDE"
-        name = row.row(align=True)
+        name = row.row(align=False)
         name.active = not hidden and not obj.gp2m.mute
         name.prop(obj, "name", text="", emboss=False, **composition_icon(obj))
         first, last = channel_span(context.scene, obj)
-        right = row.row(align=True)
+        right = row.row(align=False)
         right.alignment = "RIGHT"
         if first:
             right.label(text=f"{first}" if first == last else f"{first}–{last}")
@@ -198,7 +198,7 @@ def draw_list(layout, context):
     row = layout.row()
     row.template_list("GP2M_UL_compositions", "", scene, "objects", scene,
                       "gp2m_composition_index", rows=4)
-    col = row.column(align=True)
+    col = row.column(align=False)
     col.operator("gp2m.add_composition", text="", icon="ADD")
     col.operator("gp2m.composition_duplicate", text="", icon="DUPLICATE")
     col.operator("gp2m.composition_remove", text="", icon="REMOVE")

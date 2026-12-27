@@ -129,7 +129,7 @@ def _draw_rhythm_window(layout, context):
     for start in range(0, len(groups), RHYTHM_COLUMNS):
         row = layout.row()
         for family, _idents in groups[start:start + RHYTHM_COLUMNS]:
-            col = row.column(align=True)
+            col = row.column(align=False)
             col.label(text=family.title, **icon_kwargs(*family_icon(family)))
             for index, (_heading, idents) in enumerate(families.groups(family)):
                 if index:  # a thin line between two groups of similar percussions
@@ -182,7 +182,7 @@ def draw_instrument_pickers(layout, material, label=True, icon_only=False):
     from . import synth
     ident = material.gp2m_instrument
     family = families.family_of(ident)
-    row = layout.row(align=True)
+    row = layout.row(align=False)
     row.context_pointer_set("gp2m_material", material)
     if icon_only:
         row.menu(GP2M_MT_instrument_category.bl_idname, text="",
@@ -318,7 +318,7 @@ def _audio_prop(layout, gp, item):
     """Audio on/off (the inverse of mute): shown off and greyed while another
     layer or group is in Solo."""
     silent = props.layer_silent(gp, item.name)
-    sub = layout.row(align=True)
+    sub = layout.row(align=False)
     sub.active = item.mute or not silent
     sub.prop(item, "mute", text="", emboss=False, invert_checkbox=True,
              icon=mute_icon(item.mute or silent))
@@ -335,7 +335,7 @@ def _indent(layout, depth):
 def _eye_and_lock(layout, node, item):
     """First on the left, so they line up on every row whatever the depth. The eye
     goes through the settings: a group and its layers hide together."""
-    icons = layout.row(align=True)
+    icons = layout.row(align=False)
     icons.emboss = "NONE"
     icons.prop(item, "hidden", text="", emboss=False,
                icon="HIDE_ON" if node.hide else "HIDE_OFF")
@@ -367,14 +367,14 @@ class GP2M_UL_layers(bpy.types.UIList):
         if layer is None:
             layout.label(text=item.name, icon="ERROR")
             return
-        row = layout.row(align=True)
+        row = layout.row(align=False)
         _eye_and_lock(row, layer, item)
         _indent(row, len(board.ancestors(layer)))
         row.label(text="", icon="OUTLINER_DATA_GP_LAYER")
-        name = row.row(align=True)
+        name = row.row(align=False)
         name.active = not board.is_hidden(layer) and not props.layer_silent(gp, item.name)
         name.prop(layer, "name", text="", emboss=False)
-        right = row.row(align=True)
+        right = row.row(align=False)
         right.prop(item, "color", text="", icon_only=True, emboss=False)
         _audio_prop(right, gp, item)
         _solo_prop(right, item)
@@ -385,16 +385,16 @@ class GP2M_UL_layers(bpy.types.UIList):
         if group is None:
             layout.label(text=item.name, icon="ERROR")
             return
-        row = layout.row(align=True)
+        row = layout.row(align=False)
         _eye_and_lock(row, group, item)
         _indent(row, len(board.ancestors(group)))
         row.prop(group, "is_expanded", text="", emboss=False,
                  icon="DOWNARROW_HLT" if group.is_expanded else "RIGHTARROW")
         row.label(text="", icon=group_icon(item))
-        name = row.row(align=True)
+        name = row.row(align=False)
         name.active = not group.hide and not props.layer_silent(gp, item.name)
         name.prop(group, "name", text="", emboss=False)
-        right = row.row(align=True)
+        right = row.row(align=False)
         right.prop(item, "color", text="", icon_only=True, emboss=False)
         _audio_prop(right, gp, item)
         _solo_prop(right, item)
@@ -440,10 +440,10 @@ def _instrument_row(layout, comp, layer_name, index, material, active):
     op = sub.operator("gp2m.use_instrument", text="", icon="GREASEPENCIL", depress=active)
     op.layer = layer_name
     op.index = index
-    volume = row.row(align=True)
+    volume = row.row(align=False)
     volume.ui_units_x = 3.5
     volume.prop(material, "gp2m_volume", text="", slider=True)
-    icons = row.row(align=True)
+    icons = row.row(align=False)
     icons.prop(material.grease_pencil, "hide", text="", emboss=False)
     icons.operator("gp2m.remove_instrument", text="", icon="X", emboss=False).index = index
 
@@ -467,7 +467,7 @@ def draw_layer_list(layout, comp):
     row = layout.row()
     row.template_list("GP2M_UL_layers", "", gp, "gp2m_layers", gp, "gp2m_layer_index",
                       rows=rows, sort_lock=True)
-    col = row.column(align=True)
+    col = row.column(align=False)
     col.operator("gp2m.add_layer", text="", icon="ADD")
     col.operator("gp2m.add_group", text="", icon="NEWFOLDER")
     col.operator("gp2m.remove_layer", text="", icon="REMOVE")
@@ -562,20 +562,20 @@ def draw_lane_instruments(layout, comp, settings):
             continue
         item = s.lane_drums[lane]
         empty = beat.is_empty(item.drum)
-        row = col.row(align=True)
-        split = row.split(factor=0.3, align=True)
+        row = col.row(align=False)
+        split = row.split(factor=0.3, align=False)
         split.label(text=f"Corsia {count - lane}")
-        right = split.row(align=True)
+        right = split.row(align=False)
         right.active = not empty
         if empty:
             right.prop(item, "drum", text="")
         else:
             right.prop(item, "drum", text="", **icon_kwargs(*instrument_icon(item.drum)))
-        sub = right.row(align=True)
+        sub = right.row(align=False)
         sub.enabled = not empty
         sub.operator("gp2m.preview_lane", text="", icon="PLAY_SOUND").lane = lane
         sub.operator("gp2m.lane_drum", text="", icon="X", emboss=False).lane = lane
-    add = layout.row(align=True)
+    add = layout.row(align=False)
     if settings is not None:
         add.context_pointer_set("gp2m_layer", settings)
     add.menu("GP2M_MT_add_instrument", text="Aggiungi strumento", icon="SPEAKER")
@@ -593,7 +593,7 @@ def draw_layer_instruments(layout, comp, layer, settings):
                         index == comp.active_material_index)
     if not own:
         col.label(text="Nessuno strumento", icon="INFO")
-    add = layout.row(align=True)
+    add = layout.row(align=False)
     if settings is not None:
         add.context_pointer_set("gp2m_layer", settings)
     add.menu("GP2M_MT_add_instrument", text="Aggiungi strumento", icon="SPEAKER")
@@ -649,7 +649,7 @@ def draw_layer_reading(layout, s):
 
 
 def _unit_row(col, s, amount, unit, text):
-    row = col.row(align=True)
+    row = col.row(align=False)
     row.prop(s, amount, text=text)
     row.prop(s, unit, text="")
 
@@ -657,7 +657,7 @@ def _unit_row(col, s, amount, unit, text):
 def draw_mod_array(layout, s):
     col = _split(layout)
     sub = col.column()
-    count = sub.row(align=True)
+    count = sub.row(align=False)
     count.active = not s.array_fill
     count.prop(s, "array_count")
     sub.prop(s, "array_beats")
@@ -673,10 +673,10 @@ def draw_mod_mirror(layout, s):
     sub.prop(s, "mirror_pitch")
     sub.prop(s, "mirror_keep")
     sub = col.column()
-    row = sub.row(align=True)
+    row = sub.row(align=False)
     row.active = s.mirror_time
     row.prop(s, "mirror_time_center", slider=True)
-    row = sub.row(align=True)
+    row = sub.row(align=False)
     row.active = s.mirror_pitch
     row.prop(s, "mirror_pitch_center", slider=True)
 
@@ -806,7 +806,7 @@ def draw_fx_modulation(layout, s):
     sub.prop(s, "mod_mix", text=AMOUNT, slider=True)
     sub.prop(s, "mod_rate")
     sub.prop(s, "mod_depth", slider=True)
-    row = sub.row(align=True)
+    row = sub.row(align=False)
     row.active = s.mod_kind != "CHORUS"
     row.prop(s, "mod_feedback", slider=True)
 
@@ -816,7 +816,7 @@ def draw_fx_vocal(layout, s):
     col.prop(s, "vocal_kind")
     sub = col.column()
     sub.prop(s, "vocal_mix", text=AMOUNT, slider=True)
-    row = sub.row(align=True)
+    row = sub.row(align=False)
     row.active = s.vocal_kind in ("TALK", "UNDERWATER")
     row.prop(s, "vocal_rate")
     sub.prop(s, "vocal_shift")
@@ -829,7 +829,7 @@ def draw_fx_pitch(layout, s):
 
 
 def draw_fx_grain(layout, s):
-    col = _split(layout).column(align=True)
+    col = _split(layout).column(align=False)
     col.prop(s, "grain_mix", slider=True)
     col.prop(s, "grain_beats")
     col.prop(s, "grain_size")
@@ -839,7 +839,7 @@ def draw_fx_grain(layout, s):
 
 
 def draw_fx_freeze(layout, s):
-    col = _split(layout).column(align=True)
+    col = _split(layout).column(align=False)
     col.prop(s, "freeze_mix", slider=True)
     col.prop(s, "freeze_beats")
     col.prop(s, "freeze_smear", slider=True)
@@ -853,7 +853,7 @@ def draw_fx_filter(layout, s):
     sub.prop(s, "filter_cutoff", slider=True)
     sub.prop(s, "filter_hz")
     sub.prop(s, "filter_resonance", slider=True)
-    row = col.row(align=True)
+    row = col.row(align=False)
     row.operator("gp2m.filter_pad", text="Pad XY", icon="MOUSE_MOVE")
     row.menu("GP2M_MT_filter_presets", text="Preset", icon="PRESET")
 
@@ -948,7 +948,7 @@ MOD_KINDS = {"mod_array": "ARRAY", "mod_mirror": "MIRROR", "mod_transpose": "TRA
 def draw_mod_actions(layout, kind):
     """Copia, Incolla, Applica under the settings of a modifier (as in Blender's menu
     of a modifier)."""
-    row = layout.row(align=True)
+    row = layout.row(align=False)
     row.operator("gp2m.mod_copy", text="Copia", icon="COPYDOWN").kind = kind
     row.operator("gp2m.mod_paste", text="Incolla", icon="PASTEDOWN").kind = kind
     row.operator("gp2m.mod_apply", text="Applica", icon="CHECKMARK").kind = kind
@@ -1130,15 +1130,15 @@ def draw_status(layout, comp):
                                    + ", ".join(stats["multi_keyframes"]), icon="INFO")
             box.prop(comp.gp2m, "use_sections")
     if reader.has_unsupported_stack(comp) and not comp.gp2m.use_modifiers:
-        row = layout.row(align=True)
+        row = layout.row(align=False)
         row.label(text="I modificatori di Blender non cambiano il suono", icon="ERROR")
         row.prop(comp.gp2m, "use_modifiers", text="", icon="MODIFIER_ON")
 
 
 def draw_actions(layout, comp):
-    row = layout.row(align=True)
+    row = layout.row(align=False)
     row.prop(comp.gp2m, "auto_update", text="Auto", toggle=True, icon="FILE_REFRESH")
-    sub = row.row(align=True)
+    sub = row.row(align=False)
     sub.active = comp.gp2m.auto_update and comp.gp2m.layer_channels
     sub.prop(comp.gp2m, "auto_active_layer", text="", toggle=True,
              icon="OUTLINER_DATA_GP_LAYER")
@@ -1228,11 +1228,11 @@ def _octave_buttons(layout, beat_lanes=False):
     add, remove = ("Aggiungi", "Togli") if beat_lanes else ("Mostra", "Nascondi")
     col = layout.column()
     for edge, where in (("TOP", "in cima"), ("BOTTOM", "in fondo")):
-        split = col.split(factor=0.4, align=True)
+        split = col.split(factor=0.4, align=False)
         left = split.row()
         left.alignment = "RIGHT"
         left.label(text=f"{what} {where}")
-        right = split.row(align=True)
+        right = split.row(align=False)
         for delta, sign, text in ((1, "ADD", add), (-1, "REMOVE", remove)):
             op = right.operator("gp2m.board_octaves", text=text, icon=sign)
             op.edge, op.delta = edge, delta
@@ -1397,12 +1397,12 @@ def draw_sequencer(layout, scene, comp):
     sub = col.column()
     sub.active = scene.gp2m_play.mode != "SEQUENCE"
     sub.prop(comp.gp2m, "frame_in")
-    out = sub.row(align=True)
+    out = sub.row(align=False)
     out.active = not comp.gp2m.use_sections
     out.prop(comp.gp2m, "frame_out")
     col.operator("gp2m.fit_to_strip", icon="SEQ_STRIP_DUPLICATE")
     col.prop(comp.gp2m, "start_delay")
-    row = col.row(align=True)
+    row = col.row(align=False)
     row.active = scene.gp2m_play.mode == "SEQUENCE"
     row.prop(comp.gp2m, "order")
 
@@ -1414,11 +1414,11 @@ def draw_play(layout, scene, comp=None):
 
 
 def draw_export(layout):
-    row = layout.row(align=True)
+    row = layout.row(align=False)
     for fmt in ("WAV", "MP3", "MIDI"):
         row.operator("gp2m.export", text=fmt, icon="EXPORT").format = fmt
     layout.label(text="Un file per livello (stem)")
-    row = layout.row(align=True)
+    row = layout.row(align=False)
     for fmt in ("WAV", "MP3", "MIDI"):
         op = row.operator("gp2m.export", text=f"{fmt} stem", icon="NLA")
         op.format, op.stems = fmt, True
@@ -1454,7 +1454,7 @@ class GP2M_PT_data(_DataPanel, bpy.types.Panel):
 
 
 def _copy_paste_header(layout):
-    row = layout.row(align=True)
+    row = layout.row(align=False)
     row.operator("gp2m.copy_layer_settings", text="", icon="COPYDOWN", emboss=False)
     row.operator("gp2m.paste_layer_settings", text="", icon="PASTEDOWN", emboss=False)
 
@@ -1479,7 +1479,7 @@ class GP2M_PT_data_board(_DataPanel, bpy.types.Panel):
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw_header_preset(self, _context):
-        row = self.layout.row(align=True)
+        row = self.layout.row(align=False)
         row.operator("gp2m.rebuild_board", text="", icon="FILE_REFRESH", emboss=False)
         help.button(row, "BOARD")
 
@@ -1531,7 +1531,7 @@ class GP2M_UL_key_changes(bpy.types.UIList):
 
     def draw_item(self, _context, layout, data, item, _icon, _active_data, _active_prop,
                   _index=0, _flt_flag=0):
-        row = layout.row(align=True)
+        row = layout.row(align=False)
         audible = music.bar_seconds(item.bar, data.bpm) < data.length - 1e-9
         row.active = audible
         row.prop(item, "bar", text="", emboss=False)
@@ -1554,10 +1554,10 @@ def draw_key_changes(layout, s):
     row = layout.row()
     row.template_list("GP2M_UL_key_changes", "", s, "key_changes", s, "key_change_index",
                       rows=3)
-    col = row.column(align=True)
+    col = row.column(align=False)
     col.operator("gp2m.key_change_add", text="", icon="ADD")
     col.operator("gp2m.key_change_remove", text="", icon="REMOVE")
-    row = layout.row(align=True)
+    row = layout.row(align=False)
     row.operator_menu_enum("gp2m.key_progression", "progression", text="Giro di accordi",
                            icon="PRESET")
     if not s.key_changes:
@@ -1731,13 +1731,13 @@ class GP2M_PT_scene(bpy.types.Panel):
         layout.separator()
         col = layout.column()
         for obj in engine.scene_compositions(context.scene):
-            row = col.row(align=True)
+            row = col.row(align=False)
             row.label(text=obj.name, **composition_icon(obj))
-            sub = row.row(align=True)
+            sub = row.row(align=False)
             sub.ui_units_x = 4
             sub.prop(obj.gp2m, "channel", text="Canale")
             if context.scene.gp2m_play.mode == "SEQUENCE":
-                sub = row.row(align=True)
+                sub = row.row(align=False)
                 sub.ui_units_x = 4
                 sub.prop(obj.gp2m, "order", text="Ordine")
             row.prop(obj.gp2m, "mute", text="", icon=mute_icon(obj.gp2m.mute))

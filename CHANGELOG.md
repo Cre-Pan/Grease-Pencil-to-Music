@@ -1117,6 +1117,9 @@ Allineata all'add-on 0.2.0.
   strumento che usa: suona come prima. Ritmiche, Voce e suoni campionati restano fuori dalla regola.
   Il .doodle porta nodi, cavi, livelli e `off` in entrambi i sensi (i tratti degli strumenti
   staccati ora restano nel progetto).
+- **Interfaccia più ariosa:** nei pannelli, nei nodi della Scrivania e nelle preferenze i controlli
+  sulla stessa riga non sono più attaccati: slider, icone, tendine e pulsanti hanno il loro spazio
+  (restano uniti solo i pulsanti di una stessa scelta).
 - **Nodi Note anche nella Timeline e sui livelli legati:** le note cambiate da Accordo, Trasponi,
   Scala, Arpeggiatore e gli altri nodi Note si vedono subito nella Timeline (prima comparivano solo
   dopo il render) e valgono anche per i livelli in modalità Legato, che prima li ignoravano.

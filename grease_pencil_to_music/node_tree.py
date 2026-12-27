@@ -897,7 +897,7 @@ class DoodleSocketAudio(bpy.types.NodeSocket):
             layout.label(text="Nuovo ingresso")
             return
         source = self.links[0].from_node if self.links else None
-        row = layout.row(align=True)
+        row = layout.row(align=False)
         row.prop(self, "mute", text="", icon="MUTE_IPO_ON" if self.mute else "MUTE_IPO_OFF",
                  emboss=False)
         row.label(text=_title(source) if source is not None else text)
@@ -1147,7 +1147,7 @@ class DoodleTrackNode(DoodleNode, bpy.types.Node):
         self.web_id, self.layer = "", ""
 
     def draw_buttons(self, _context, layout):
-        row = layout.row(align=True)
+        row = layout.row(align=False)
         gp = _gp_of(self.id_data)
         item = props.find_layer_settings(gp, self.layer) if gp is not None else None
         if item is not None:
@@ -1207,7 +1207,7 @@ class DoodleExportNode(DoodleNode, bpy.types.Node):
         self.inputs.new(AUDIO, "Audio", use_multi_input=True)
 
     def draw_buttons(self, _context, layout):
-        row = layout.row(align=True)
+        row = layout.row(align=False)
         for fmt in ("WAV", "MP3", "MIDI"):
             op = row.operator("gp2m.export", text=fmt)
             op.format = fmt
@@ -1315,7 +1315,7 @@ class DoodleFxNode(DoodleNode, bpy.types.Node):
     def draw_buttons(self, _context, layout):
         layout.prop(self, "effect", text="")
         moving = {name for name, _web in fx_moving(self.effect)}
-        col = layout.column(align=True)
+        col = layout.column(align=False)
         for name in FX_PARAMS[self.effect]:
             if hasattr(self.fx, name) and name not in moving:
                 col.prop(self.fx, name)
@@ -1463,7 +1463,7 @@ class DoodleNoteNode(DoodleNode, bpy.types.Node):
 
     def draw_buttons(self, _context, layout):
         layout.prop(self, "kind", text="")
-        col = layout.column(align=True)
+        col = layout.column(align=False)
         for key in NOTE_PARAMS[self.kind]:
             if key not in NOTE_DRIVEN and not (key == "lfix" and self.lmode != "fixed"):
                 col.prop(self, key)
@@ -1567,7 +1567,7 @@ class DoodleValueNode(DoodleNode, bpy.types.Node):
 
     def draw_buttons(self, _context, layout):
         layout.prop(self, "kind", text="")
-        col = layout.column(align=True)
+        col = layout.column(align=False)
         for key in VALUE_FIXED.get(self.kind, ()):
             col.prop(self, key)
 
@@ -1612,21 +1612,21 @@ class DoodlePilotNode(DoodleNode, bpy.types.Node):
         self.inputs.new(AUDIO, "Audio", use_multi_input=True)
 
     def draw_buttons(self, _context, layout):
-        col = layout.column(align=True)
-        row = col.row(align=True)
+        col = layout.column(align=False)
+        row = col.row(align=False)
         row.prop(self, "use_volume", toggle=True)
         row.prop(self, "use_colpo", toggle=True)
-        row = col.row(align=True)
+        row = col.row(align=False)
         row.prop(self, "use_nota", toggle=True)
         row.prop(self, "use_forza", toggle=True)
-        row = col.row(align=True)
+        row = col.row(align=False)
         row.prop(self, "use_bande", toggle=True)
-        sub = row.row(align=True)
+        sub = row.row(align=False)
         sub.active = self.use_bande
         sub.prop(self, "bands", text="")
-        row = layout.row(align=True)
+        row = layout.row(align=False)
         row.prop(self, "use_singles", toggle=True)
-        sub = row.row(align=True)
+        sub = row.row(align=False)
         sub.active = self.use_singles
         sub.prop(self, "singles_mode", text="")
         if self.use_colpo or (self.use_singles and self.singles_mode == "HIT"):
@@ -1710,7 +1710,7 @@ class DoodleVisualNode(DoodleNode, bpy.types.Node):
         self.inputs.new(AUDIO, "Audio", use_multi_input=True)
 
     def draw_buttons(self, _context, layout):
-        col = layout.column(align=True)
+        col = layout.column(align=False)
         if self.kind == "sand":
             col.prop(self, "shake", slider=True)
             col.prop(self, "zoom")
@@ -1719,7 +1719,7 @@ class DoodleVisualNode(DoodleNode, bpy.types.Node):
             layout.prop(self, "sand_bg")
         else:
             layout.prop(self, "style", text="")
-            row = layout.row(align=True)
+            row = layout.row(align=True)  # one control: its choices stay together
             row.prop(self, "weave_bg", expand=True)
             layout.prop(self, "grain", slider=True)
         layout.prop(self, "size")
@@ -1784,13 +1784,13 @@ class DoodleMusicFileNode(DoodleNode, bpy.types.Node):
         self.outputs.new(AUDIO, "Audio")
 
     def draw_buttons(self, _context, layout):
-        row = layout.row(align=True)
+        row = layout.row(align=False)
         if self.sound is not None or len(bpy.data.sounds):
             row.prop(self, "sound", text="")
         op = row.operator("gp2m.import_music", text="" if self.sound is not None else "Apri…",
                           icon="FILEBROWSER")
         op.tree, op.node = self.id_data.name, self.name
-        col = layout.column(align=True)
+        col = layout.column(align=False)
         col.prop(self, "start")
         col.prop(self, "volume", slider=True)
 
@@ -1924,7 +1924,7 @@ class DoodleDriveNode(DoodleNode, bpy.types.Node):
 
     def draw_buttons(self, _context, layout):
         kind = self.kind
-        col = layout.column(align=True)
+        col = layout.column(align=False)
         if kind == "light":
             col.prop(self, "light", text="", icon="LIGHT")
         elif kind == "material":
@@ -1949,7 +1949,7 @@ class DoodleDriveNode(DoodleNode, bpy.types.Node):
         layout.prop(self, "source", text="")
         if self.source in ("GATE", "VELOCITY", "HIT"):
             layout.prop(self, "only", icon="VIEWZOOM")
-        col = layout.column(align=True)
+        col = layout.column(align=False)
         col.prop(self, "low")
         col.prop(self, "high")
         if self.source == "HIT":

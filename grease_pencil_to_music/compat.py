@@ -18,7 +18,7 @@ WRAP = 70  # characters per line in the fallback labels
 
 
 def _labels(layout, lines, icon="NONE"):
-    col = layout.column(align=True)
+    col = layout.column(align=False)
     for i, line in enumerate(lines):
         col.label(text=line, icon=icon if i == 0 else "NONE")
 
