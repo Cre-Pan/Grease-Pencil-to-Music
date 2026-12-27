@@ -5497,6 +5497,9 @@ def test_scrivania_tree_routes_the_layers(comp):
 def test_scrivania_goes_both_ways_with_the_web_desk(addon, tmp_path):
     import json
     data = json.loads(_web_project_json())
+    melodia = next(x for x in data["state"]["layers"] if x["id"] == "la")
+    melodia["levels"] = [{"id": "v1", "inst": "EPIANO"}, {"id": "v2", "inst": "GUITAR"}]
+    melodia["off"] = ["PAD"]  # unplugged: silent, and it must stay so after Blender
     data["state"]["desk"] = {
         "nodes": {"la": {"x": 0, "y": 0}, "m": {"x": 300, "y": 0},
                   "f": {"x": 300, "y": 200}, "s": {"x": 600, "y": 0}},
@@ -5537,7 +5540,13 @@ def test_scrivania_goes_both_ways_with_the_web_desk(addon, tmp_path):
         assert not props.layer_silent(gp, "Beat")
         out = tmp_path / "out.json"
         assert bpy.ops.gp2m.export_web(filepath=str(out)) == {"FINISHED"}
-        desk = json.loads(out.read_text(encoding="utf-8"))["state"]["desk"]
+        state = json.loads(out.read_text(encoding="utf-8"))["state"]
+        layers = {x["id"]: x for x in state["layers"]}
+        assert layers["la"]["off"] == ["PAD"]
+        assert layers["la"]["levels"] == melodia["levels"]
+        assert "off" not in layers["lb"]  # a track from before the rule stays one
+        assert {st["inst"] for st in state["strokes"] if st["layer"] == "la"} == {"EPIANO", "GUITAR"}
+        desk = state["desk"]
         extra = {x["id"]: x for x in desk["extra"]}
         assert extra["f"] == {"id": "f", "kind": "fx", "effect": "filter",
                               "set": {"type": "LOWPASS", "cutoff": 0.3, "res": 0.2, "mix": 1.0}}

@@ -2844,6 +2844,10 @@ def test_web_track_levels_mute_and_scale_their_strokes():
     ruled["state"]["layers"][0]["off"] = ["EPIANO"]
     strokes = web_project.parse(json.dumps(ruled), available).layers[0].strokes
     assert len(strokes) == 1  # Strings; Flute is muted, the Epiano is unplugged
+    back = json.loads(web_project.dump(web_project.parse(json.dumps(ruled), available)))
+    assert back["state"]["layers"][0]["off"] == ["EPIANO"]  # stays unplugged in the web app
+    assert [v["inst"] for v in back["state"]["layers"][0]["levels"]] == ["STRINGS", "FLUTE"]
+    assert "off" not in json.loads(web_project.dump(project))["state"]["layers"][0]
     ruled["state"]["layers"][0]["levels"] = []
     assert web_project.parse(json.dumps(ruled), available).layers[0].strokes == []
 

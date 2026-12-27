@@ -588,6 +588,9 @@ class GP2M_LayerSettings(bpy.types.PropertyGroup):
     web_id: StringProperty(options={"HIDDEN"},
                            description="L'id della traccia nella web app e sulla Scrivania "
                            "(nodo Traccia): resta lo stesso se il livello cambia nome")
+    web_plugs: StringProperty(options={"HIDDEN"},
+                              description="Gli Strumenti collegati alla traccia nella web app "
+                              "(livelli e strumenti staccati), riscritti uguali nel .doodle")
     is_group: BoolProperty(default=False, options={"HIDDEN"},
                            description="Impostazioni di un gruppo di livelli")
     mute: BoolProperty(name="Muto", default=False, update=_mute_changed,
