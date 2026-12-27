@@ -5617,6 +5617,38 @@ def test_scrivania_note_nodes_change_what_plays(comp):
     assert sorted(n.pitch for n in engine.regenerate(comp, force=True).notes) == [72, 76, 79]
 
 
+def test_scrivania_workflow_note_nodes_round_trip(comp):
+    node_tree, engine = sub("node_tree"), sub("engine")
+    s = comp.gp2m
+    s.scale, s.root, s.bpm = "MAJOR", "C", 120.0
+    add_stroke(comp, 0, line(comp, 1.0, 3.0, 60))
+    gp = comp.data
+    tree = node_tree.ensure_tree(comp)
+    name = sub("board").user_layers(gp)[0].name
+    track = next(n for n in tree.nodes if n.bl_idname == "DoodleTrackNode" and n.layer == name)
+    mixer = next(n for n in tree.nodes if n.bl_idname == "DoodleMixerNode")
+    tree.links.remove(track.outputs[0].links[0])
+    echo = tree.nodes.new("DoodleNoteNode")
+    echo.kind, echo.reps, echo.etime, echo.esemi = "echo", 2, "1", 12
+    keep = tree.nodes.new("DoodleNoteNode")
+    keep.kind, keep.lo, keep.hi = "pfilter", 70, 100
+    tree.links.new(track.outputs[0], echo.inputs[0])
+    tree.links.new(echo.outputs[0], keep.inputs[0])
+    tree.links.new(keep.outputs[0], mixer.inputs[-1])
+    assert [x["kind"] for x in node_tree.route_notes(gp, name)] == ["echo", "pfilter"]
+    assert sorted(n.pitch for n in engine.regenerate(comp, force=True).notes) == [72, 84]
+    desk = node_tree.to_desk(tree)
+    got = {x["kind"]: x for x in desk["extra"] if x["kind"] in ("echo", "pfilter")}
+    assert got["echo"]["set"]["etime"] == 1.0 and got["echo"]["set"]["reps"] == 2
+    assert got["pfilter"]["set"] == {"keep": "in", "lo": 70, "hi": 100}
+    node_tree.from_desk(tree, desk, gp)
+    again = {n.kind: n for n in tree.nodes if n.bl_idname == "DoodleNoteNode"}
+    assert again["echo"].etime == "1" and again["pfilter"].lo == 70
+    val = tree.nodes.new("DoodleValueNode")
+    val.kind = "map"
+    assert [i.name for i in val.inputs][0] == "Valore" and val.web_set()["hi"] == 1.0
+
+
 def test_scrivania_value_nodes_move_the_sound(comp):
     import numpy as np
     node_tree, engine, effects = sub("node_tree"), sub("engine"), sub("effects")

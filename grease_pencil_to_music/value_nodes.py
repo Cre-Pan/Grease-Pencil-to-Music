@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The Valori of the Scrivania, without bpy: numbers that move along the loop.
 
-Oscillatore, Numero, Passi, Casuale, Inverti and Trasla of the web app (``lfoAt``,
+Oscillatore, Numero, Passi, Casuale, Inverti, Trasla, Mappa and Liscia of the web app (``lfoAt``,
 ``stepsAt``, ``randAt``, ``valueSig``, ``paramFn``), with the same defaults and the same
 random numbers. A grey wire ``{"from": value node, "param": key}`` drives the number
 ``key`` of another node: ``f:<node>:<setting>``, ``v:<track>`` (volume), ``p:<track>``
@@ -13,7 +13,8 @@ import math
 
 import numpy as np
 
-VALUES = ("lfo", "num", "steps", "rand", "inv", "shift", "env")
+VALUES = ("lfo", "num", "steps", "rand", "inv", "shift", "map", "smooth", "env")
+MATH = ("inv", "shift", "map", "smooth")  # they take value nodes into their Valore
 DEFAULTS = {
     "lfo": {"rate": 1.0, "depth": 0.5, "shape": 0.0, "rand": 0.0},
     "num": {"value": 0.5},
@@ -21,11 +22,16 @@ DEFAULTS = {
     "rand": {"len": 1.0, "glide": 0.0, "seed": 1},
     "inv": {"amount": 1.0},
     "shift": {"delay": 1.0, "offset": 0.0},
+    "map": {"lo": 0.0, "hi": 1.0, "curve": 0.0, "steps": 0},
+    "smooth": {"time": 0.5},
     "env": {"amount": -0.6, "release": 0.3},
 }
 RANGES = {"lfo": {"rate": (0.25, 16.0)}, "shift": {"delay": (-16.0, 16.0), "offset": (-1.0, 1.0)},
           "env": {"amount": (-1.0, 1.0)}, "transpose": {"semi": (-24, 24), "octs": (-3, 3)},
-          "arp": {"oct": (1, 4), "gate": (0.05, 1.0)}}
+          "arp": {"oct": (1, 4), "gate": (0.05, 1.0)}, "map": {"curve": (-1.0, 1.0), "steps": (0, 16)},
+          "smooth": {"time": (0.0, 4.0)}, "pfilter": {"lo": (21, 108), "hi": (21, 108)},
+          "echo": {"reps": (1, 8), "esemi": (-12, 12)}, "len": {"lfac": (0.1, 4.0)},
+          "vel": {"gain": (0.0, 2.0)}}
 MAX_DEPTH = 6
 
 
@@ -170,7 +176,7 @@ class Graph:
             return True, self.steps_at(x, f)
         if kind == "rand":
             return True, self.rand_at(x, f)
-        if kind in ("inv", "shift"):
+        if kind in MATH:
             seen = set() if seen is None else seen
             if x["id"] in seen:
                 return False, 0.0
@@ -178,16 +184,41 @@ class Graph:
             ins = self.drivers.get(f"f:{x['id']}:in", [])
             g = f - float(self.param_at(x, "delay", f)) / self.loop_beats if kind == "shift" else f
             at = g - math.floor(g)
-            own, v = False, 0.0
-            for y in ins:
-                a, w = self.sig(y, at, seen)
-                if a:
-                    own, v = True, w
-                else:
-                    v += w
-            seen.discard(x["id"])
+
+            def total(t):
+                own, v = False, 0.0
+                for y in ins:
+                    a, w = self.sig(y, t, seen)
+                    if a:
+                        own, v = True, w
+                    else:
+                        v += w
+                return own, v
             if not ins:
+                seen.discard(x["id"])
                 return False, 0.0
+            if kind == "smooth":  # the mean of the last Tempo beats
+                w = _clamp(float(self.param_at(x, "time", f)), 0, 4) / self.loop_beats
+                own, v = False, 0.0
+                for i in range(12):
+                    t = at - w * i / 11
+                    a, q = total(t - math.floor(t))
+                    own, v = own or a, v + q
+                seen.discard(x["id"])
+                return own, v / 12
+            own, v = total(at)
+            seen.discard(x["id"])
+            if kind == "map":  # from Min to Max, bent by Curva, in Gradini steps
+                u = _clamp(v if own else (v + 1) / 2, 0, 1)
+                c = _clamp(float(self.param_at(x, "curve", f)), -1, 1)
+                n = int(math.floor(_clamp(float(self.param_at(x, "steps", f)), 0, 16) + 0.5))
+                if c:
+                    u = u ** (2 ** (c * 2))
+                if n >= 2:
+                    u = math.floor(u * (n - 1) + 0.5) / (n - 1)
+                lo = _clamp(float(self.param_at(x, "lo", f)), 0, 1)
+                hi = _clamp(float(self.param_at(x, "hi", f)), 0, 1)
+                return True, lo + u * (hi - lo)
             if kind == "inv":
                 k = _clamp(float(self.param_at(x, "amount", f)), 0, 1)
                 return (True, v + (1 - 2 * v) * k) if own else (False, v * (1 - 2 * k))

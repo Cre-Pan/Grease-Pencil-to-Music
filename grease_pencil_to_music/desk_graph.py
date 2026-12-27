@@ -15,8 +15,9 @@ web app hear the same graph.
 import random
 
 TRACKS = ("layer", "beat", "audio")
-VALUES = ("lfo", "num", "env", "steps", "rand", "inv", "shift")
-NOTE_FX = ("arp", "chord", "quant", "transpose", "human", "scale", "prog")
+VALUES = ("lfo", "num", "env", "steps", "rand", "inv", "shift", "map", "smooth")
+NOTE_FX = ("arp", "chord", "quant", "transpose", "human", "scale", "prog", "chance", "pfilter",
+           "echo", "len", "vel")
 VIEWERS = ("meter", "spectrum", "sand")
 ENDS = ("export", "meter", "spectrum", "sand", "env")
 MAX_WAYS = 24  # DESK_MAX_WAYS of the web app
