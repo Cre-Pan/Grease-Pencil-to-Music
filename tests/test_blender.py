@@ -5692,3 +5692,54 @@ def test_scrivania_value_moves_a_note_node(comp):
     found = node_tree.route_notes(gp, name)
     assert found[0]["curves"]["semi"][0] == pytest.approx(12.0)
     assert [n.pitch for n in engine.regenerate(comp, force=True).notes] == [72]
+
+
+def test_scrivania_mix_fac_inviluppo_and_progressione(comp):
+    import numpy as np
+    node_tree, engine = sub("node_tree"), sub("engine")
+    s = comp.gp2m
+    s.scale, s.root, s.bpm, s.length = "MAJOR", "C", 120.0, 8.0
+    add_stroke(comp, 0, line(comp, 1.0, 3.0, 60))
+    gp = comp.data
+    tree = node_tree.ensure_tree(comp)
+    names = [layer.name for layer in sub("board").user_layers(gp)]
+    mixer = next(n for n in tree.nodes if n.bl_idname == "DoodleMixerNode")
+    speaker = next(n for n in tree.nodes if n.bl_idname == "DoodleSpeakerNode")
+    tree.links.remove(speaker.inputs[0].links[0])
+    # The Fattore of a Mix A/B moved by a Numero: the volume of the wire goes in the envelope.
+    mix = tree.nodes.new("DoodleMixNode")
+    tree.links.new(mixer.outputs[0], mix.inputs["B"])
+    tree.links.new(mix.outputs[0], speaker.inputs[0])
+    num = tree.nodes.new("DoodleValueNode")
+    num.kind, num.value = "num", 0.2
+    tree.links.new(num.outputs[0], next(x for x in mix.inputs if getattr(x, "key", "") == "fac"))
+    assert node_tree.route_gain(gp, names[0])[0] == pytest.approx(1.0)
+    env, moved = engine.desk_envelope(gp, names[0], None, 8.0)
+    layer = gp.layers[names[0]]
+    assert moved and np.allclose(env.volume, 0.2 * layer.opacity)
+    # An Inviluppo hearing the first layer ducks the Fattore: it learns after a render.
+    inv = tree.nodes.new("DoodleValueNode")
+    inv.kind = "env"
+    assert inv.inputs[0].bl_idname == "DoodleSocketAudio" and inv.amount == pytest.approx(-0.6)
+    track = next(n for n in tree.nodes if n.bl_idname == "DoodleTrackNode" and n.layer == names[0])
+    tree.links.new(track.outputs[0], inv.inputs[0])
+    tree.links.remove(num.outputs[0].links[0])
+    tree.links.new(inv.outputs[0], next(x for x in mix.inputs if getattr(x, "key", "") == "fac"))
+    result = engine.regenerate(comp, force=True)
+    assert result is not None
+    data = node_tree._env_data[tree.name]
+    assert inv.web_id in data and data[inv.web_id].max() == pytest.approx(1.0)
+    desk = node_tree.to_desk(tree)
+    assert any(l["to"] == inv.web_id and not l.get("param") for l in desk["links"])
+    # A Progressione on the wire: the drawn C becomes C major with its bass.
+    for link in list(track.outputs[0].links):
+        tree.links.remove(link)
+    prog = tree.nodes.new("DoodleNoteNode")
+    prog.kind = "prog"
+    tree.links.new(track.outputs[0], prog.inputs[0])
+    tree.links.new(prog.outputs[0], mixer.inputs[-1])
+    notes = engine.regenerate(comp, force=True).notes
+    assert sorted({n.pitch % 12 for n in notes}) == [0, 4, 7] and len(notes) == 4
+    x = next(e for e in node_tree.to_desk(tree)["extra"] if e["kind"] == "prog")
+    assert x["set"] == {"giro": "pop", "every": 4, "voicing": "triad", "rhythm": "hold",
+                        "bass": "on", "center": 62}

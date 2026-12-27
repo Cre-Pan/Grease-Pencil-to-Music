@@ -148,13 +148,15 @@ def _num(value, default):
 
 
 def routes(desk, tracks, target=None, muted=()):
-    """``{track id: {"vol", "pan", "ways": [{"vol", "pan", "fx"}]}}`` of the tracks that
+    """``{track id: {"vol", "pan", "ways": [{"vol", "pan", "fx", ...}]}}`` of the tracks that
     reach a Speaker (``target`` None) or the Esporta ``target``.
 
     ``tracks``: ``[(id, kind)]``; ``muted``: ids of the tracks that are off (they reach
     nothing). A track with more than one way (dry and through an effect, two Mixers) keeps
     each one in ``ways``; ``vol`` / ``pan`` of the route are those of all its ways together
-    (volumes summed, pan weighted by volume), for a mixer that plays a track once.
+    (volumes summed, pan weighted by volume), for a mixer that plays a track once. A way
+    also has ``base`` (its volume without the Mix A/B it crosses) and ``mixes``
+    (``[(mix id, through B)]``), for a Fattore that changes in time.
     """
     desk = wired(desk, tracks)
     kind, links, tele = _index(desk, tracks)
@@ -163,7 +165,7 @@ def routes(desk, tracks, target=None, muted=()):
     dead = set()
     out = {}
 
-    def walk(node, in_link, gain, pan, fx, stack, ways):
+    def walk(node, in_link, gain, pan, fx, stack, ways, base=1.0, mixes=()):
         key = node + "|" + (in_link["id"] if in_link and kind.get(node) == "mixer" else "")
         if key in dead:
             return
@@ -178,18 +180,21 @@ def routes(desk, tracks, target=None, muted=()):
             if to in node_muted or to in off:
                 continue
             g = gain * _num(link.get("vol"), 1.0)
+            b, m = base * _num(link.get("vol"), 1.0), mixes
             if k == "mix":
                 fac = _mix_fac(desk, to)
                 g *= fac if link.get("port") == "b" else 1.0 - fac
+                m = mixes + ((to, link.get("port") == "b"),)
             p = pan + _num(link.get("pan"), 0.0)
             if (to == target) if target else (k == "speaker"):
-                ways.append({"vol": g, "pan": min(max(p, -1.0), 1.0),
+                ways.append({"vol": g, "pan": min(max(p, -1.0), 1.0), "base": b,
+                             "mixes": list(m),
                              "fx": [i for i in fx if kind.get(i) == "fx"],
                              "mods": [i for i in fx if kind.get(i) == "mod"],
                              "notes": [i for i in fx if kind.get(i) in NOTE_FX]})
             stack.add(link["id"])
             walk(to, link, g, p, fx + [to] if k == "fx" or k == "mod" or k in NOTE_FX else fx,
-                 stack, ways)
+                 stack, ways, b, m)
             stack.discard(link["id"])
         if len(ways) == before:
             dead.add(key)
