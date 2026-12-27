@@ -13,7 +13,6 @@ Allineata all'add-on 0.2.0.
 - **Un ingresso, un filo:** trascinare da un ingresso già collegato (anche il pallino grigio di un
   numero) stacca il suo filo per portarlo altrove; lasciato nel vuoto il filo sparisce, come in
   Blender, senza aprire Aggiungi. Un valore portato su un numero già guidato prende il posto del vecchio.
-- Un video trascinato sulla scrivania diventa un nodo (le immagini lo erano già).
 
 - **Sfondo animato della scrivania:** in **Preferenze › Interfaccia › Sfondo della scrivania** la
   musica diventa immagine dietro i nodi, in ogni stile e tema: **Nebbia** (nuvole morbide, una per
