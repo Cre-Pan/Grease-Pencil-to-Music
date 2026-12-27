@@ -21,9 +21,9 @@ from . import music
 
 MODIFIER_PREFIX = "GP2M Modificatori "
 GROUP_NAME = "GP2M Modificatori"
-GROUP_VERSION = 5  # 2: board coordinates (origin on the C4 dot); 3: a stroke moves whole;
+GROUP_VERSION = 6  # 2: board coordinates (origin on the C4 dot); 3: a stroke moves whole;
 # 4: copies made before moving to the board (Edit Mode selection); 5: the points remember
-# their index (a copy selects its stroke)
+# their index (a copy selects its stroke); 6: a modifier that is off costs nothing
 VERSION_KEY = "gp2m_version"
 SOURCE_ATTRIBUTE = "gp2m_source"  # on the evaluated points: their index in the drawing
 
@@ -222,6 +222,12 @@ class _Builder:
         self.put(node, "True", true)
         return node.outputs[0]
 
+    def stage(self, condition, before, after):
+        """``after`` where ``condition`` (one value for the whole layer) is true, else
+        ``before``: Blender computes only the one it takes. Geometry Nodes run again at
+        every frame of the playback, also on a drawing that does not move."""
+        return self.switch("GEOMETRY", condition, before, after)
+
     def index_switch(self, index, values):
         node = self.node("GeometryNodeIndexSwitch", data_type="INT")
         while len(node.index_switch_items) < len(values):
@@ -334,6 +340,8 @@ def _build(tree):
     fill = b.math("MINIMUM", b.math("MAXIMUM", b.add(fill, 1.0), 1.0), float(lm.MAX_COPIES))
     count = b.switch("FLOAT", gi("Array Fill"), gi("Array Count"), fill)
     count = b.switch("FLOAT", selected, 1.0, count)
+    array_on = b.boolean("OR", gi("Array Fill"), b.compare("GREATER_THAN", gi("Array Count"), 1.5))
+    count = b.switch("FLOAT", array_on, 1.0, count)
     # Every point of the layer remembers its index in the drawing: the copies (Array,
     # Simmetria) keep it, so a box / lasso / click on a copy selects the stroke it was
     # copied from (copy_select). Storing an attribute moves nothing: the copies are
@@ -355,9 +363,10 @@ def _build(tree):
     moved = b.vector(b.add(x, b.mul(k, gi("Array Step"))), y,
                      shift(z, b.mul(k, gi("Array Pitch")), gi("Array Diatonic")))
     has_copy = b.compare("GREATER_THAN", k, 0.5)
-    geometry = set_position(on_board, has_copy, moved)
-    geometry = set_radius(geometry, has_copy,
-                          b.mul(radius(), b.math("POWER", gi("Array Decay"), k)))
+    copies = set_position(on_board, has_copy, moved)
+    copies = set_radius(copies, has_copy,
+                        b.mul(radius(), b.math("POWER", gi("Array Decay"), k)))
+    geometry = b.stage(array_on, on_board, copies)
 
     # Simmetria: one copy per variant (0 original, 1 in time, 2 in pitch, 3 both).
     count = b.switch("FLOAT", selected, 1.0, gi("Mirror Count"))
@@ -376,13 +385,17 @@ def _build(tree):
     flipped = b.vector(
         b.switch("FLOAT", in_time, x, b.sub(b.mul(gi("Mirror Time"), 2.0), x)), y,
         b.switch("FLOAT", in_pitch, z, b.sub(b.mul(gi("Mirror Pitch"), 2.0), z)))
-    geometry = set_position(reverse.outputs[0], b.boolean("OR", in_time, in_pitch), flipped)
+    mirrored = set_position(reverse.outputs[0], b.boolean("OR", in_time, in_pitch), flipped)
+    mirror_on = b.boolean("OR", b.compare("GREATER_THAN", gi("Mirror Count"), 1.5),
+                          b.compare("GREATER_THAN", gi("Mirror 0"), 0.5))
+    geometry = b.stage(mirror_on, geometry, mirrored)
 
     # Trasponi.
     x, y, z = b.xyz(position())
-    geometry = set_position(geometry, selected,
-                            b.vector(x, y, shift(z, gi("Transpose"),
-                                                 gi("Transpose Diatonic"))))
+    transposed = set_position(geometry, selected,
+                              b.vector(x, y, shift(z, gi("Transpose"),
+                                                   gi("Transpose Diatonic"))))
+    geometry = b.stage(b.compare("NOT_EQUAL", gi("Transpose"), 0.0), geometry, transposed)
 
     # Distance along each stroke, in beats (a semitone counts 1/4): layer_mods._arc.
     previous = b.node("GeometryNodeOffsetPointInCurve")
@@ -418,7 +431,8 @@ def _build(tree):
     gain = b.add(low, b.mul(b.sub(1.0, low), b.mul(gain_in, gain_out)))
     fade_on = b.boolean("AND", selected, gi("Fade"))
     fade_on = b.boolean("AND", fade_on, b.boolean("OR", gi("Fade Song"), has_length))
-    geometry = set_radius(geometry, fade_on, b.mul(radius(), gain))
+    faded = set_radius(geometry, fade_on, b.mul(radius(), gain))
+    geometry = b.stage(gi("Fade"), geometry, faded)
 
     # Noise: every stroke a little early or late, its pitch and thickness wobbling.
     noise_on = b.boolean("AND", selected, gi("Noise"))
@@ -451,8 +465,9 @@ def _build(tree):
     thick = b.mul(radius(), b.add(1.0, b.mul(gi("Noise Width"), wobble(b.mul(t, 1.3), 2.0))))
     thick = b.math("MAXIMUM", thick, b.mul(row, 0.01))
     # Radius first: the arc above is read on the strokes before they move.
-    geometry = set_radius(geometry, noise_on, thick)
-    geometry = set_position(geometry, noise_on, wobbled)
+    shaken = set_radius(geometry, noise_on, thick)
+    shaken = set_position(shaken, noise_on, wobbled)
+    geometry = b.stage(gi("Noise"), geometry, shaken)
     # ... and back to the object's coordinates.
     bx, by, bz = b.xyz(position())
     geometry = set_position(geometry, True, b.vector(b.sub(bx, gi("Origin X")), by,

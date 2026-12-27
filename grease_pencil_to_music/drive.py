@@ -21,12 +21,13 @@ keeps them, the web app leaves them out.
 
 import json
 import math
+from functools import partial
 
 import bpy
 import numpy as np
 from mathutils import Vector
 
-from . import desk_graph, drive_targets, pilot_data
+from . import curves, desk_graph, drive_targets, pilot_data
 
 SOURCES = ("GATE", "VELOCITY", "HIT", "VOLUME", "BASS", "MID", "HIGH")  # the items of DoodleDriveNode.source
 EMISSION = "Emission Strength"
@@ -52,6 +53,14 @@ def values(source, notes, audio, sample_rate, fps, count, only, is_drum, tail):
         level = min(max(int(n.velocity), 0), 127) / 127.0 if source == "VELOCITY" else 1.0
         out[a:b] = np.maximum(out[a:b], level)
     return out
+
+
+def _level(source, notes, sound, sample_rate, fps, count, only, tail, release):
+    """:func:`values`, coming down in ``release`` seconds. ``sound()``: the audio."""
+    from . import music_file
+    audio = sound() if source == "VOLUME" or source in pilot_data.RANGES else None
+    return pilot_data.released(values(source, notes, audio, sample_rate, fps, count, only,
+                                      music_file.is_drum, tail), fps, release)
 
 
 def heard_names(notes, is_drum):
@@ -113,26 +122,6 @@ def ensure_material(node):
 
 # --- Keyframes --------------------------------------------------------------------------------
 
-LINEAR, CONSTANT = 1, 0  # the numbers of the interpolations of a keyframe
-
-
-def _bag(data):
-    """The F-curves of an animated datablock."""
-    if data is None or data.action is None:
-        return None
-    try:
-        from bpy_extras import anim_utils
-        bag = anim_utils.action_get_channelbag_for_slot(data.action, data.action_slot)
-        return bag.fcurves if bag is not None else None
-    except Exception:  # noqa: BLE001 - older API
-        return getattr(data.action, "fcurves", None)
-
-
-def _curve(animated, path, index):
-    curves = _bag(animated.animation_data)
-    return next((c for c in curves or () if c.data_path == path and c.array_index == index), None)
-
-
 def _driven(animated, path, index):
     data = animated.animation_data
     return data is not None and any(d.data_path == path and d.array_index == index
@@ -146,29 +135,9 @@ def write(target, values, start):
     steps = target.type in ("BOOLEAN", "INT")
     if steps:
         values = np.floor(np.asarray(values) + 0.5)
-    n = len(values)
-    co = np.empty(2 * n, dtype=np.float32)
-    co[0::2] = start + np.arange(n)
-    co[1::2] = values
-    for index in target.indexes or (0,):
-        curve = _curve(animated, target.path, index)
-        if curve is None:
-            args = {"index": index} if target.indexes else {}
-            animated.keyframe_insert(target.path, frame=start, **args)
-            curve = _curve(animated, target.path, index)
-            if curve is None:
-                raise RuntimeError(f"{target.path}: nessuna curva")
-        points = curve.keyframe_points
-        if len(points) == n:
-            now = np.empty(2 * n, dtype=np.float32)
-            points.foreach_get("co", now)
-            if np.array_equal(now, co):
-                continue
-        points.clear()
-        points.add(n)
-        points.foreach_set("co", co)
-        points.foreach_set("interpolation", [CONSTANT if steps else LINEAR] * n)
-        curve.update()
+    for index in target.indexes or (None,):
+        curves.write(curves.ensure(animated, target.path, start, index), values, start,
+                     curves.CONSTANT if steps else curves.LINEAR)
 
 
 # --- What a node wrote ------------------------------------------------------------------------
@@ -189,7 +158,7 @@ def record_of(node):
 
 def forget(node):
     for key in (OWNER_KEY, RECORD_KEY, PROBLEM_KEY, "gp2m_heard"):
-        if key in node.keys():
+        if key in node:
             del node[key]
 
 
@@ -199,16 +168,13 @@ def release(node):
     if record is not None:
         target, rest = record
         try:
-            curves = _bag(target.animated.animation_data)
             for index in target.indexes or (0,):
-                curve = _curve(target.animated, target.path, index)
-                if curve is not None:
-                    curves.remove(curve)
+                curves.remove(target.animated, target.path, index)
             drive_targets.assign(target, rest)
         except (AttributeError, ReferenceError, KeyError, ValueError, TypeError):
             pass  # what it moved is not there any more
     for key in (OWNER_KEY, RECORD_KEY):
-        if key in node.keys():
+        if key in node:
             del node[key]
 
 
@@ -226,11 +192,11 @@ def take(node, target):
         release(node)
     animated = target.animated
     # A Luce or a Materiale of before gp2m_driven: the curves on what it drives are its own.
-    legacy = "gp2m_heard" in node.keys() and VERSION_KEY not in node.keys()
+    legacy = "gp2m_heard" in node and VERSION_KEY not in node
     for index in target.indexes or (0,):
         if _driven(animated, target.path, index):
             return "Ha già un driver: toglilo per guidarla da qui"
-        if _curve(animated, target.path, index) is not None and not legacy:
+        if curves.find(animated, target.path, index) is not None and not legacy:
             return "Ha già un'animazione: toglila per guidarla da qui"
     node[OWNER_KEY] = target.owner
     node[RECORD_KEY] = json.dumps({"embedded": target.embedded, "path": target.path,
@@ -283,11 +249,11 @@ def _tell(node, problem):
     if problem:
         if node.get(PROBLEM_KEY) != problem:
             node[PROBLEM_KEY] = problem
-    elif PROBLEM_KEY in node.keys():
+    elif PROBLEM_KEY in node:
         del node[PROBLEM_KEY]
 
 
-def follow(obj, scene, result):
+def follow(obj, scene, result, src=None):
     """Every node of the composition that drives something hears this render and moves it."""
     from . import engine, music_file, node_tree
     tree = node_tree.tree_of(obj.data)
@@ -296,7 +262,7 @@ def follow(obj, scene, result):
     nodes = [n for n in tree.nodes if n.bl_idname == node_tree.DRIVE and not n.mute]
     if not nodes:
         return []
-    src = music_file.sources(obj, result, tree)
+    src = src or music_file.sources(obj, result, tree)
     fps = scene.render.fps / scene.render.fps_base
     start = engine.composition_start_frame(obj, scene)
     tail = 60.0 / max(obj.gp2m.bpm, 1e-6)
@@ -319,13 +285,10 @@ def follow(obj, scene, result):
             seconds = max(length / result.sample_rate, float(obj.gp2m.length))
             count = pilot_data.frame_count(seconds, fps)
             only, fade = node.only.strip(), node.tail * tail
-
-            def level():
-                heard = values(node.source, notes, music_file.mixed(src.sounds, layers),
-                               result.sample_rate, fps, count, only, music_file.is_drum, fade)
-                return pilot_data.released(heard, fps, node.release)
             level = music_file.remember(
-                src.key(layers, "drive", node.source, only, fade, node.release, fps, count), level)
+                src.key(layers, "drive", node.source, only, fade, node.release, fps, count),
+                partial(_level, node.source, notes, partial(src.mono, layers), result.sample_rate,
+                        fps, count, only, fade, node.release))
             write(target, node.low + (node.high - node.low) * level, start)
         except Exception as error:  # noqa: BLE001 - one broken node must not stop the others
             print(f"[Doodle Music] {node.name}: {error!r}")

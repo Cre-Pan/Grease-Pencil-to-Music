@@ -1040,6 +1040,15 @@ Allineata all'add-on 0.2.0.
 
 ## Non ancora rilasciato
 
+- **Add-on più leggero:** durante il Play i modificatori dei tratti (Array, Mirror, Trasposizione,
+  Dissolvenza, Rumore) calcolano solo quando sono accesi. Dopo un render Pilota, Luci, Sabbia e
+  Trama ascoltano il suono una volta sola insieme e riscrivono solo i keyframe cambiati. Alla
+  prima apertura di un file vecchio i gruppi dei modificatori si aggiornano da soli.
+- **Corretto nell'add-on:** una composizione con i Modificatori di Blender poteva restare senza
+  suono all'apertura del file, fino alla prima modifica; un livello muto fermava Pilota, Luci e
+  visualizer di tutti gli altri; il Pilota non funzionava con le sezioni a keyframe; un tratto con
+  uno strumento nuovo poteva tacere quando si rifaceva solo il livello attivo; una modifica fatta
+  durante un aggiornamento poteva andare persa.
 - **Salva per la web app / .doodle più fedele:** il file tiene il **volume di ogni strumento** (il
   volume del livello nella Traccia, anche al ritorno in Blender), **Muto, Solo, volume e pan** dei
   gruppi di livelli e delle clip (sul cavo del Mixer o sulla traccia), il riverbero dello strumento,

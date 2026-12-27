@@ -17,6 +17,8 @@ from . import board, engine, feedback, prefs, props, stroke_mods
 _dirty = set()
 _full = set()  # dirty compositions that need every layer rendered again
 _last_change = [0.0]
+_rounds = [0]  # updates in a row that left something to do
+MAX_ROUNDS = 4  # then it waits for the next edit (two things that move each other)
 _stack_counts = {}  # composition name -> number of modifiers + shader effects
 _popup_queue = []
 _cleanup_needed = [False]
@@ -68,6 +70,8 @@ def mark_dirty(obj, strokes_only=False):
     (drawing, Edit or Sculpt Mode), so 'Solo livello attivo' may render only the
     active layer; any other change renders every layer."""
     if obj is None or not obj.gp2m.is_composition or not obj.gp2m.auto_update:
+        return
+    if strokes_only and engine.preparing(obj.name):
         return
     if not strokes_only:
         _full.add(obj.name)
@@ -365,6 +369,13 @@ def _tick():
             engine.arrange_safe(scene)
     flush(background=True)
     _show_popups()
+    # Asked while this ran (a composition moved in time, an Inviluppo that heard something
+    # new, a drawing Blender evaluated only now, whose render mark_dirty() just dropped):
+    # the timer was still on, so nobody started it again.
+    _rounds[0] = _rounds[0] + 1 if _dirty else 0
+    if 0 < _rounds[0] <= MAX_ROUNDS:
+        return prefs.get_prefs().debounce
+    _rounds[0] = 0
     return None
 
 
@@ -690,6 +701,7 @@ def _check_scene_timing(scene):
 @persistent
 def on_load_post(*_args):
     _dirty.clear()
+    _rounds[0] = 0
     _tick_names[0] = 0.0
     _full.clear()
     _stack_counts.clear()
@@ -698,6 +710,9 @@ def on_load_post(*_args):
     _scale_seen.clear()
     engine.new_file()  # renders still running belong to the previous file
     engine._state.clear()  # runtime state of the previous file (keyed by object name)
+    from . import node_tree, pilot, visuals
+    for kept in (node_tree, pilot, visuals):  # and what the nodes heard there
+        kept.new_file()
     _scene_timing.clear()
     _scene_preview.clear()
     _layer_syncs.clear()  # names of the previous file

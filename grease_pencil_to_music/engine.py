@@ -24,6 +24,7 @@ import numpy as np
 
 from . import (animix, beat, board, effects, interpret, midi, mixer, music, prefs, props, reader,
                synth, voice)
+from .once import once, reading
 
 STRIP_PREFIX = "GP2M · "
 
@@ -452,17 +453,21 @@ def _layer_inputs(obj, reads, scene=None, envelopes=None, use_modifiers=None):
     return layers
 
 
+def sync_instruments(obj):
+    """Drawn with a new instrument: its Strumento is wired into the Traccia."""
+    try:
+        from . import instruments
+        instruments.sync(obj)
+    except Exception as error:  # noqa: BLE001 - the render goes on as the tree is
+        print(f"[Doodle Music] Strumenti: {error!r}")
+
+
 def plan_composition(obj, scene, stems=False):
     """Read everything a render needs from Blender: ``(compute, reads)``.
 
     ``compute()`` returns the :class:`mixer.RenderResult` and touches no Blender
     data, so it may run in another thread (see :func:`compute`)."""
     s = obj.gp2m
-    try:
-        from . import instruments
-        instruments.sync(obj)  # drawn with a new instrument: its Strumento is wired in
-    except Exception as error:  # noqa: BLE001 - the render goes on as the tree is
-        print(f"[Doodle Music] Strumenti: {error!r}")
     spec, mapping, rate = board_spec(s), prefs.get_mapping(), int(s.sample_rate)
     fx = master_fx(s)
     effects.room_ir(fx.room, rate)  # a recorded room is read here, in Blender's thread
@@ -537,7 +542,9 @@ def render_composition(obj, scene, stems=False):
     """Render the loop drawn at the scene start, or every keyframe section.
 
     ``stems``: also render every layer on its own (``result.stems``)."""
-    fn, reads = plan_composition(obj, scene, stems)
+    sync_instruments(obj)
+    with reading():
+        fn, reads = plan_composition(obj, scene, stems)
     return compute(fn), reads
 
 
@@ -668,9 +675,13 @@ def _context_signature(obj, scene):
                  scene.frame_start, beat.is_beat(s) and tuple(beat.lane_drums(s))))
 
 
-def _layer_signatures(obj, layers, scene=None):
+def _layer_signatures(obj, layers, scene):
     """Settings of each audible layer (volume, reading, effects, animated volume and
     pan...), without its strokes."""
+    return once(("signatures", obj.name, scene.name), _read_signatures, obj, layers, scene)
+
+
+def _read_signatures(obj, layers, scene):
     stubs = [reader.LayerRead(name=layer.name, opacity=props.layer_volume(obj.data, layer))
              for layer in layers]
     return {item.name: repr(item) for item in _layer_inputs(obj, stubs, scene)}
@@ -683,8 +694,12 @@ def _keep_info(obj, scene):
         return None
     return {"context": _context_signature(obj, scene),
             "signatures": _layer_signatures(obj, reader.audible_layers(obj.data), scene),
-            "fingerprints": reader.layer_fingerprints(obj, scene.frame_start,
-                                                      obj.gp2m.use_modifiers)}
+            "fingerprints": _fingerprints(obj, scene)}
+
+
+def _fingerprints(obj, scene):
+    return once(("fingerprints", obj.name, scene.name), reader.layer_fingerprints, obj,
+                scene.frame_start, obj.gp2m.use_modifiers)
 
 
 def inputs_signature(obj, scene):
@@ -703,7 +718,7 @@ def inputs_signature(obj, scene):
     return (_context_signature(obj, scene), s.layer_channels, s.length,
             tuple(layer.name for layer in layers),
             tuple(sorted(_layer_signatures(obj, layers, scene).items())),
-            tuple(sorted(reader.layer_fingerprints(obj, scene.frame_start, False).items())),
+            tuple(sorted(_fingerprints(obj, scene).items())),
             materials, tuple(sorted(silent_layers(obj))))
 
 
@@ -717,7 +732,8 @@ def unchanged(obj, scene):
     if known is None or st.get("error"):
         return False
     try:
-        return known == inputs_signature(obj, scene) and sound_files_ok(obj, scene)
+        with reading():
+            return known == inputs_signature(obj, scene) and sound_files_ok(obj, scene)
     except Exception:  # noqa: BLE001 - when in doubt, render
         return False
 
@@ -747,7 +763,7 @@ def plan_active_layer(obj, scene):
         return None, None
     # Edit and Sculpt Mode (and the object's modifiers) can change the strokes of
     # every layer, not only the active one: those layers must be rendered again.
-    fingerprints = reader.layer_fingerprints(obj, scene.frame_start, s.use_modifiers)
+    fingerprints = _fingerprints(obj, scene)
     kept_prints = st.get("fingerprints") or {}
     if any(fingerprints.get(name) != kept_prints.get(name)
            for name in names if name != active.name):
@@ -2247,6 +2263,25 @@ def invalidate(name):
         _generation[name] = _generation.get(name, 0) + 1
 
 
+_preparing = [None]  # the composition prepare() is reading
+
+
+@contextlib.contextmanager
+def _preparing_of(name):
+    _preparing[0] = name
+    try:
+        yield
+    finally:
+        _preparing[0] = None
+
+
+def preparing(name):
+    """True while the strokes of the composition are being read for a render. Reading them
+    evaluated ("Modificatori di Blender") makes Blender report them as changed there and then:
+    it is what is being read, not an edit that makes the render old."""
+    return _preparing[0] == name
+
+
 def prepare(obj, scene=None, force=False, only_active=False, skip_unchanged=False):
     """Read what the render needs (Blender's thread). None when nothing must be
     rendered (a muted composition keeps its muted clips; with ``skip_unchanged``, a
@@ -2266,19 +2301,21 @@ def prepare(obj, scene=None, force=False, only_active=False, skip_unchanged=Fals
         return None
     state(obj).pop("muted_stale", None)
     per_layer = s.layer_channels
+    sync_instruments(obj)  # before anything reads the wires
     job = Job(obj, scene, force, per_layer)
     job.generation = generation
-    try:
-        job.inputs = inputs_signature(obj, scene)
-    except Exception:  # noqa: BLE001 - only the check of unchanged() is lost
-        job.inputs = None
-    if only_active and per_layer and not force:
-        job.fn, job.reads = plan_active_layer(obj, scene)
-        job.partial = job.fn is not None
-    if job.fn is None:
-        job.fn, job.reads = plan_composition(obj, scene, stems=per_layer)
-    if per_layer:
-        job.keep = getattr(job.fn, "keep", None) or _keep_info(obj, scene)
+    with reading(), _preparing_of(obj.name):
+        try:
+            job.inputs = inputs_signature(obj, scene)
+        except Exception:  # noqa: BLE001 - only the check of unchanged() is lost
+            job.inputs = None
+        if only_active and per_layer and not force:
+            job.fn, job.reads = plan_active_layer(obj, scene)
+            job.partial = job.fn is not None
+        if job.fn is None:
+            job.fn, job.reads = plan_composition(obj, scene, stems=per_layer)
+        if per_layer:
+            job.keep = getattr(job.fn, "keep", None) or _keep_info(obj, scene)
     return job
 
 
@@ -2375,13 +2412,13 @@ def apply(job):
     }
     st["error"] = None
     st["inputs"] = job.inputs
-    _follow_envelopes(obj, result, scene)
+    _follow(obj, result, scene)
     return result
 
 
-def _follow_envelopes(obj, result, scene):
-    """The Inviluppi of the Scrivania hear this render: when what they follow got louder or
-    quieter, what they move sounds again."""
+def _follow(obj, result, scene):
+    """The Scrivania hears this render: the Inviluppi (when what they follow got louder or
+    quieter, what they move sounds again), then the animation and the pictures."""
     from . import node_tree
     try:
         again = node_tree.follow_envelopes(obj, result)
@@ -2391,19 +2428,11 @@ def _follow_envelopes(obj, result, scene):
     if again:
         from . import handlers
         handlers.mark_dirty(obj)
-    from . import drive, music_file, pilot, visuals
-    try:
-        music_file.sync(obj, scene)  # the imported songs, before what follows them
-    except Exception:  # noqa: BLE001 - a broken file must never stop the sound
-        traceback.print_exc()
-    try:
-        pilot.follow(obj, scene, result)
-    except Exception:  # noqa: BLE001 - the animation must never stop the sound
-        traceback.print_exc()
-    for follower in (visuals.follow, drive.follow):
+    from . import music_file, pilot
+    for follower in (music_file.sync, music_file.follow):  # the imported songs first
         try:
             follower(obj, scene, result)
-        except Exception:  # noqa: BLE001 - the picture must never stop the sound
+        except Exception:  # noqa: BLE001 - what follows the music must never stop the sound
             traceback.print_exc()
     pilot.emit("doodle.render_finito", scene=scene, composition=obj)
 

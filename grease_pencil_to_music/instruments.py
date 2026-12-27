@@ -131,11 +131,6 @@ def used(comp, layer_name):
     return out
 
 
-def _layer_material(comp, layer_name, ident):
-    return next((m for _i, m in board.layer_instruments(comp, layer_name)
-                 if m.gp2m_instrument == ident), None)
-
-
 def _slot_of(comp, layer_name, ident, make=False):
     """The material slot of the layer's instrument ``ident`` (made with ``make``), or None."""
     slot = next((i for i, m in board.layer_instruments(comp, layer_name)

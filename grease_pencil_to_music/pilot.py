@@ -17,17 +17,22 @@ argument with ``scene``, ``composition``, ``pilot`` and, for a note, ``pitch`` a
 """
 
 import math
+from functools import partial
 from types import SimpleNamespace
 
 import bpy
-import numpy as np
 
-from . import desk_graph, pilot_data, sound_data
+from . import curves, desk_graph, pilot_data, sound_data
 
 EVENTS_KEY = "better_addons_events"  # shared/events.py of Frame By Plane and the Better
 GN_PREFIX = "Doodle Music · Leggi · "
 _hits = {}  # composition name -> [{"pilot", "start", "fps", "notes": [(t, pitch, vel)], "bpm"}]
 _last_frame = {}
+
+
+def new_file():
+    _hits.clear()
+    _last_frame.clear()
 
 
 # --- Event bus ------------------------------------------------------------------------------
@@ -73,17 +78,8 @@ def pilots():
 
 def _forget(target, keep):
     """Channels of an earlier render that this one did not write: their curve and value go."""
-    data = target.animation_data
     for key in [k for k in target.keys() if k.startswith(SINGLE_PREFIXES) and k not in keep]:
-        if data is not None and data.action is not None:
-            curve = _find(data, f'["{key}"]')
-            if curve is not None:
-                try:
-                    from bpy_extras import anim_utils
-                    bag = anim_utils.action_get_channelbag_for_slot(data.action, data.action_slot)
-                    bag.fcurves.remove(curve)
-                except Exception:  # noqa: BLE001 - older API
-                    data.action.fcurves.remove(curve)
+        curves.remove(target, f'["{key}"]')
         del target[key]
 
 
@@ -102,50 +98,22 @@ def ensure_target(node, comp):
     return target
 
 
-def _fcurve(target, name):
-    path = f'["{name}"]'
-    if name not in target.keys():
+def write_channel(target, name, values, start):
+    """One keyframe per frame from ``start`` on ``target["name"]``, linear between them."""
+    if name not in target:
         target[name] = 0.0
-    data = target.animation_data or target.animation_data_create()
-    curve = None
-    if data.action is not None:
-        curve = _find(data, path)
-    if curve is None:
-        target.keyframe_insert(data_path=path, frame=0)
-        curve = _find(target.animation_data, path)
-    return curve
+    curves.write(curves.ensure(target, f'["{name}"]', start), values, start)
 
 
-def _find(data, path):
-    try:
-        from bpy_extras import anim_utils
-        bag = anim_utils.action_get_channelbag_for_slot(data.action, data.action_slot)
-        curves = bag.fcurves if bag is not None else ()
-    except Exception:  # noqa: BLE001 - older API
-        curves = getattr(data.action, "fcurves", ())
-    return next((c for c in curves if c.data_path == path), None)
-
-
-def write_curve(target, name, values, start_frame):
-    """One keyframe per frame from ``start_frame``, linear between them."""
-    curve = _fcurve(target, name)
-    if curve is None:
-        return None
-    points = curve.keyframe_points
-    points.clear()
-    n = len(values)
-    points.add(n)
-    co = np.empty(2 * n, dtype=np.float32)
-    co[0::2] = start_frame + np.arange(n)
-    co[1::2] = values
-    points.foreach_set("co", co)
-    try:
-        points.foreach_set("interpolation", [1] * n)  # LINEAR
-    except (TypeError, AttributeError):
-        for point in points:
-            point.interpolation = "LINEAR"
-    curve.update()
-    return curve
+def _reads(group, target, names):
+    """Whether ``group`` already gives ``names`` of ``target``, in that order."""
+    outputs = [i.name for i in group.interface.items_tree if getattr(i, "in_out", "") == "OUTPUT"]
+    values = [n.label for n in group.nodes if n.bl_idname == "ShaderNodeValue"]
+    data = group.animation_data
+    read = [d.driver.variables[0].targets[0].id for d in data.drivers
+            if len(d.driver.variables)] if data is not None else []
+    return (outputs == names and sorted(values) == sorted(names) and len(read) == len(names)
+            and all(t == target for t in read))
 
 
 def gn_group(node, target, names=None):
@@ -156,6 +124,8 @@ def gn_group(node, target, names=None):
     if group is None or group.bl_idname != "GeometryNodeTree":
         group = bpy.data.node_groups.new(name, "GeometryNodeTree")
     names = channel_names(node) if names is None else names
+    if _reads(group, target, names):  # rebuilt, everything that uses it is computed again
+        return group
     iface = group.interface
     have = {item.name: item for item in iface.items_tree
             if getattr(item, "in_out", "") == "OUTPUT"}
@@ -193,18 +163,21 @@ def gn_group(node, target, names=None):
 
 # --- After a render -------------------------------------------------------------------------
 
-def follow(obj, scene, result):
+def _analyse(src, layers, *args):
+    return pilot_data.analyse(src.mono(layers), *args)
+
+
+def follow(obj, scene, result, src=None):
     """Every Pilota of the composition hears this render and writes its channels."""
     from . import engine, music_file, node_tree
-    gp = obj.data
-    tree = node_tree.tree_of(gp)
+    tree = node_tree.tree_of(obj.data)
     if tree is None or result is None or scene is None:
         return []
     pilots = [n for n in tree.nodes if n.bl_idname == node_tree.PILOT and not n.mute]
     if not pilots:
         _hits.pop(obj.name, None)
         return []
-    src = music_file.sources(obj, result, tree)
+    src = src or music_file.sources(obj, result, tree)
     sounds, layer_of = src.sounds, src.names
     fps = scene.render.fps / scene.render.fps_base
     start = engine.composition_start_frame(obj, scene)
@@ -220,8 +193,8 @@ def follow(obj, scene, result):
         tail = node.tail * 60.0 / max(obj.gp2m.bpm, 1e-6)
         data = music_file.remember(
             src.key(layers, "pilot", node.bands, tail, fps, seconds),
-            lambda: pilot_data.analyse(music_file.mixed(sounds, layers), result.sample_rate, fps,
-                                       notes, seconds, node.bands, tail))
+            partial(_analyse, src, layers, result.sample_rate, fps, notes, seconds, node.bands,
+                    tail))
         target = ensure_target(node, obj)
         names = channel_names(node)
         for key in names:
@@ -229,12 +202,12 @@ def follow(obj, scene, result):
                 values = data["bande"][:, int(key[6:]) - 1]
             else:
                 values = data[key]
-            write_curve(target, key, values, start)
+            write_channel(target, key, values, start)
         if node.use_singles:  # one output per note and per drum: a light, an emission...
             singles = pilot_data.singles(notes, fps, len(data["volume"]), music_file.is_drum,
                                          node.singles_mode, tail)
             for key, values in singles.items():
-                write_curve(target, key, values, start)
+                write_channel(target, key, values, start)
             names = names + list(singles)
         _forget(target, set(names))
         target[CHANNELS_KEY] = ",".join(names)
@@ -254,9 +227,9 @@ def follow_property(id_data, path, index, target, channel, low=0.0, high=1.0):
     """Drive the property ``path`` of ``id_data`` (item ``index``, -1 = all of it) with a
     channel of a Pilota: ``low`` when the channel is 0, ``high`` when it is 1. Returns the
     driver curves. The expression is a simple one, so it runs without Python scripts."""
-    curves = id_data.driver_add(path, index) if index >= 0 else id_data.driver_add(path)
-    curves = curves if isinstance(curves, list) else [curves]
-    for curve in curves:
+    made = id_data.driver_add(path, index) if index >= 0 else id_data.driver_add(path)
+    made = made if isinstance(made, list) else [made]
+    for curve in made:
         for modifier in list(curve.modifiers):
             curve.modifiers.remove(modifier)
         driver = curve.driver
@@ -271,7 +244,7 @@ def follow_property(id_data, path, index, target, channel, low=0.0, high=1.0):
         var.targets[0].data_path = f'["{channel}"]'
         span = float(high) - float(low)
         driver.expression = f"{float(low):.6g} + {span:.6g} * v" if span != 1 or low else "v"
-    return curves
+    return made
 
 
 _last_button = [None]  # the button the context menu opened on: its submenus do not see it

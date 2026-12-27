@@ -4,7 +4,6 @@ Markup: text nodes and title / aria-label / placeholder attributes.
 Script: string literals that read like interface text; in template literals every
 ${...} becomes {0}, {1}, ... (the same placeholders the runtime matches).
 """
-import html
 import json
 import re
 from html.parser import HTMLParser
