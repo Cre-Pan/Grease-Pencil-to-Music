@@ -18576,8 +18576,8 @@ const lookPick = (label, x, k, opts, get, after) => {
   sel.onchange = () => { remember(); x.set = { ...(x.set || {}), [k]: sel.value }; saveSoon(); if (after) after(); renderDesk(); };
   row.append(sp, sel); return row;
 };
-function lookChecker(c, w, h) {  // under a picture that can be see-through
-  c.fillStyle = darkMode ? "#2a2a2c" : "#e9e7e2"; c.fillRect(0, 0, w, h); c.fillStyle = darkMode ? "#3a3a3d" : "#d6d3cc";
+function lookChecker(c, w, h) {  // under a picture that can be see-through: mid greys in the dark (as Blender), or dark ink vanished on a dark checker
+  c.fillStyle = darkMode ? "#7a7a7e" : "#e9e7e2"; c.fillRect(0, 0, w, h); c.fillStyle = darkMode ? "#646468" : "#d6d3cc";
   for (let y = 0; y < h; y += 8) for (let x = (y / 8) % 2 ? 8 : 0; x < w; x += 16) c.fillRect(x, y, 8, 8);
 }
 const rampSel = new Map();  // Gradiente id -> its chosen stop
