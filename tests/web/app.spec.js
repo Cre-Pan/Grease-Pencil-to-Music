@@ -410,13 +410,13 @@ test("Scrivania: Oscillatore and Numero drive numbers, Teletrasporto carries wir
   }, ids);
   expect(swing[0]).toBeLessThan(-0.2); expect(swing[1]).toBeGreaterThan(0.2);
   expect(await page.evaluate(async ids => (await collectParts(true)).find(p => p.id === ids.l).vol, ids)).toBe(1);  // baked with the swing
-  // Teletrasporto: what enters one comes out of the other on the same channel; a Visualizzatore after it
+  // Teletrasporto: what enters a slot of one comes out of that slot of the other on the same channel; a Visualizzatore after it
   const tele = await page.evaluate(() => {
     const d = deskGraph(), l = d.links.find(x => x.from === "speaker" && x.to === "export");
     deskAdd("tele", [0, 900]); const t1 = d.extra[d.extra.length - 1].id;
     deskAdd("tele", [900, 900]); const t2 = d.extra[d.extra.length - 1].id;
     deskAdd("meter", [1300, 900]); const m = d.extra[d.extra.length - 1].id;
-    l.to = t1; d.links.push({ id: "wt2", from: t2, out: "o", to: "export" }, { id: "wt3", from: t2, out: "o", to: m });
+    l.to = t1; l.port = "t1"; d.links.push({ id: "wt2", from: t2, out: "t1", to: "export" }, { id: "wt3", from: t2, out: "t1", to: m });  // into slot 1, out of slot 1
     changed(); renderDesk();
     const exp = deskRoutes("export").size, meter = deskRoutes(m).size;
     d.extra.find(x => x.id === t2).ch = 2;
