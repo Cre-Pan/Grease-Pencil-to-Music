@@ -4,6 +4,16 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Menu più puliti:** nei menu solo i nomi (restano le scorciatoie come X o Maiusc+D), niente più
+  descrizioni accavallate. Ogni menu si sposta trascinandolo dall'intestazione in alto.
+- **Dal filo di un video** (o di un'immagine) il menu Aggiungi propone prima **Esporta** e **Sfondo**,
+  poi gli effetti immagine, i visualizzatori, Texture e Gradiente.
+- **Trama, Sabbia, Nebbia e Fluido** non sono più tra le Uscite: hanno la loro sezione *Immagini dalla
+  musica* in Aggiungi.
+- **Un ingresso, un filo:** trascinare da un ingresso già collegato (anche il pallino grigio di un
+  numero) stacca il suo filo per portarlo altrove; lasciato nel vuoto il filo sparisce, come in
+  Blender, senza aprire Aggiungi. Un valore portato su un numero già guidato prende il posto del vecchio.
+
 - **Sfondo animato della scrivania:** in **Preferenze › Interfaccia › Sfondo della scrivania** la
   musica diventa immagine dietro i nodi, in ogni stile e tema: **Nebbia** (nuvole morbide, una per
   registro, che si gonfiano e vagano con la musica), **Fluido** (inchiostro nell'acqua: ogni colpo di
