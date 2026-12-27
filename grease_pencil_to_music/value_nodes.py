@@ -1,0 +1,222 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The Valori of the Scrivania, without bpy: numbers that move along the loop.
+
+Oscillatore, Numero, Passi, Casuale, Inverti and Trasla of the web app (``lfoAt``,
+``stepsAt``, ``randAt``, ``valueSig``, ``paramFn``), with the same defaults and the same
+random numbers. A grey wire ``{"from": value node, "param": key}`` drives the number
+``key`` of another node: ``f:<node>:<setting>``, ``v:<track>`` (volume), ``p:<track>``
+(pan). A value of its own (Numero, Passi, Casuale) sets the number inside its range; a
+swing (Oscillatore) moves it around its setting. Times are fractions of the loop (0..1).
+"""
+
+import math
+
+import numpy as np
+
+VALUES = ("lfo", "num", "steps", "rand", "inv", "shift", "env")
+DEFAULTS = {
+    "lfo": {"rate": 1.0, "depth": 0.5, "shape": 0.0, "rand": 0.0},
+    "num": {"value": 0.5},
+    "steps": {"n": 8, "len": 0.5, "glide": 0.0, "v": "37bf73b5c84ae6a2"},
+    "rand": {"len": 1.0, "glide": 0.0, "seed": 1},
+    "inv": {"amount": 1.0},
+    "shift": {"delay": 1.0, "offset": 0.0},
+    "env": {"amount": -0.6, "release": 0.3},
+}
+RANGES = {"lfo": {"rate": (0.25, 16.0)}, "shift": {"delay": (-16.0, 16.0), "offset": (-1.0, 1.0)},
+          "env": {"amount": (-1.0, 1.0)}, "transpose": {"semi": (-24, 24), "octs": (-3, 3)},
+          "arp": {"oct": (1, 4), "gate": (0.05, 1.0)}}
+MAX_DEPTH = 6
+
+
+def _clamp(v, low, high):
+    return min(max(v, low), high)
+
+
+def _imul(a, b):
+    return ((a & 0xFFFFFFFF) * (b & 0xFFFFFFFF)) & 0xFFFFFFFF
+
+
+def hash_rand(ident, n):
+    """``hashRand`` of the web app (-1..1)."""
+    h = (2166136261 ^ n) & 0xFFFFFFFF
+    for ch in str(ident):
+        h = _imul(h ^ ord(ch), 16777619)
+    h = _imul(h ^ (h >> 13), 1274126177)
+    return h / 4294967296 * 2 - 1
+
+
+def rand_step(seed, i):
+    """``randStep`` of the web app: 0..1 for (seed, step)."""
+    h = _imul(int(seed), 0x9E3779B1) ^ _imul(i + 1, 0x85EBCA77)
+    h = _imul(h ^ (h >> 16), 0x7FEB352D)
+    h = _imul(h ^ (h >> 15), 0x846CA68B)
+    h ^= h >> 16
+    return (h & 0xFFFFFFFF) / 4294967296
+
+
+class Graph:
+    """The value wires of a desk. ``loop_beats``: beats in the loop; ``ranges``: optional
+    ``key -> (low, high)`` for the numbers it knows better (the add-on's limits)."""
+
+    def __init__(self, desk, loop_beats, ranges=None):
+        desk = desk if isinstance(desk, dict) else {}
+        self.extra = {x["id"]: x for x in desk.get("extra") or []
+                      if isinstance(x, dict) and isinstance(x.get("id"), str)}
+        muted = {k for k, p in (desk.get("nodes") or {}).items() if isinstance(p, dict) and p.get("m")}
+        self.drivers = {}
+        for link in desk.get("links") or []:
+            if not isinstance(link, dict) or not link.get("param") or link.get("mute"):
+                continue
+            x = self.extra.get(link.get("from"))
+            if x is not None and x.get("kind") in VALUES and x["id"] not in muted:
+                self.drivers.setdefault(link["param"], []).append(x)
+        self.loop_beats = max(float(loop_beats), 1e-6)
+        self.ranges = ranges
+        self.depth = 0
+
+    # -- settings -----------------------------------------------------------------------
+    def value(self, x, key):
+        got = (x.get("set") or {}).get(key) if isinstance(x.get("set"), dict) else None
+        if got is None or isinstance(got, bool):
+            got = DEFAULTS.get(x.get("kind"), {}).get(key, 0.0)
+        return got
+
+    def range(self, key):
+        found = self.ranges(key) if self.ranges else None
+        if found:
+            return found
+        parts = key.split(":")
+        if parts[0] in ("p", "lp"):
+            return -1.0, 1.0
+        if parts[0] == "lv":
+            return 0.0, 1.5
+        if parts[0] == "f" and len(parts) == 3:
+            x = self.extra.get(parts[1])
+            if x is not None and parts[2] in RANGES.get(x.get("kind"), {}):
+                return RANGES[x["kind"]][parts[2]]
+        return 0.0, 1.0
+
+    def param_at(self, x, key, f):
+        base = self.value(x, key)
+        if self.depth > MAX_DEPTH:
+            return base
+        self.depth += 1
+        try:
+            fn = self.param_fn(f"f:{x['id']}:{key}", base)
+            return fn(f - math.floor(f)) if fn else base
+        finally:
+            self.depth -= 1
+
+    # -- the value nodes ------------------------------------------------------------------
+    def lfo_at(self, x, f):
+        rate = float(self.param_at(x, "rate", f))
+        ph = f * (self.loop_beats / 4) * rate
+        u = ph - math.floor(ph)
+        shape = _clamp(float(self.param_at(x, "shape", f)), 0, 1)
+        tri = 4 * u - 1 if u < 0.5 else 3 - 4 * u
+        wave = -math.cos(2 * math.pi * u) * (1 - shape) + tri * shape
+        k = math.floor(ph)
+        a, b = hash_rand(x["id"], k), hash_rand(x["id"], k + 1)
+        e = u if shape > 0.5 else (1 - math.cos(math.pi * u)) / 2
+        r = _clamp(float(self.param_at(x, "rand", f)), 0, 1)
+        depth = _clamp(float(self.param_at(x, "depth", f)), 0, 1)
+        return depth * (wave * (1 - r) + (a + (b - a) * e) * r)
+
+    def _step(self, x, i):
+        digits = str(self.value(x, "v")).ljust(16, "8")
+        try:
+            return int(digits[i % 16], 16) / 15
+        except ValueError:
+            return 0.5
+
+    def steps_at(self, x, f):
+        n = int(_clamp(round(float(self.value(x, "n"))), 2, 16))
+        length = _clamp(float(self.value(x, "len")), 1 / 8, 4)
+        ph = f * self.loop_beats / length
+        i = math.floor(ph)
+        u = ph - i
+        a = self._step(x, i % n)
+        g = _clamp(float(self.param_at(x, "glide", f)), 0, 1)
+        if not g or u < 1 - g:
+            return a
+        b = self._step(x, (i + 1) % n)
+        k = (u - (1 - g)) / g
+        return a + (b - a) * (1 - math.cos(math.pi * k)) / 2
+
+    def rand_at(self, x, f):
+        length = _clamp(float(self.value(x, "len")), 1 / 8, 4)
+        n = max(1, round(self.loop_beats / length))
+        ph = f * n
+        i = math.floor(ph) % n
+        u = ph - math.floor(ph)
+        seed = int(self.value(x, "seed"))
+        a = rand_step(seed, i)
+        g = _clamp(float(self.param_at(x, "glide", f)), 0, 1)
+        if not g or u < 1 - g:
+            return a
+        b = rand_step(seed, (i + 1) % n)
+        k = (u - (1 - g)) / g
+        return a + (b - a) * (1 - math.cos(math.pi * k)) / 2
+
+    def sig(self, x, f, seen=None):
+        """``(own, value)``: a value of its own (0..1) or a swing (-1..1), as ``valueSig``."""
+        kind = x.get("kind")
+        if kind == "num":
+            return True, float(self.param_at(x, "value", f))
+        if kind == "env":
+            return False, 0.0  # the loudness of a sound: not followed in Blender yet
+        if kind == "steps":
+            return True, self.steps_at(x, f)
+        if kind == "rand":
+            return True, self.rand_at(x, f)
+        if kind in ("inv", "shift"):
+            seen = set() if seen is None else seen
+            if x["id"] in seen:
+                return False, 0.0
+            seen.add(x["id"])
+            ins = self.drivers.get(f"f:{x['id']}:in", [])
+            g = f - float(self.param_at(x, "delay", f)) / self.loop_beats if kind == "shift" else f
+            at = g - math.floor(g)
+            own, v = False, 0.0
+            for y in ins:
+                a, w = self.sig(y, at, seen)
+                if a:
+                    own, v = True, w
+                else:
+                    v += w
+            seen.discard(x["id"])
+            if not ins:
+                return False, 0.0
+            if kind == "inv":
+                k = _clamp(float(self.param_at(x, "amount", f)), 0, 1)
+                return (True, v + (1 - 2 * v) * k) if own else (False, v * (1 - 2 * k))
+            o = _clamp(float(self.param_at(x, "offset", f)), -1, 1)
+            return (True, _clamp(v + o, 0, 1)) if own else (False, v + o * 2)
+        return False, self.lfo_at(x, f)
+
+    # -- a number driven by them -------------------------------------------------------------
+    def driven(self, key):
+        return bool(self.drivers.get(key))
+
+    def param_fn(self, key, base):
+        """``f -> number`` of ``key`` along the loop, or None when no wire moves it."""
+        drivers = self.drivers.get(key)
+        if not drivers:
+            return None
+        low, high = self.range(key)
+
+        def at(f):
+            v = float(base)
+            for x in drivers:
+                own, a = self.sig(x, f)
+                v = low + a * (high - low) if own else v + a * (high - low) / 2
+            return _clamp(v, low, high)
+        return at
+
+    def curve(self, key, base, count):
+        """``count`` values of ``key`` along one loop (None when nothing moves it)."""
+        fn = self.param_fn(key, base)
+        if fn is None:
+            return None
+        return np.array([fn(i / count) for i in range(count)], dtype=np.float64)
