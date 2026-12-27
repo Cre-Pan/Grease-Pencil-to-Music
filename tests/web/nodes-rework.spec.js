@@ -31,11 +31,9 @@ test("Traccia: one level per instrument; a Strumento wired in changes its instru
   await page.waitForTimeout(300);
   expect(await page.evaluate(id => trackLevels(state.layers.find(l => l.id === id)).map(v => v.inst), id)).toEqual(["PIANO", "FLUTE"]);
   await expect(page.locator(`.dnode[data-id="${id}"] .dn-level`)).toHaveCount(2);
-  // a Strumento: drag from the empty Strumento socket of a level into the empty desk makes one, wired
+  // each level has its Strumento, wired
   const lv = await page.evaluate(id => state.layers.find(l => l.id === id).levels[1].id, id);
-  const a = await sockAt(page, id, "in:lv:" + lv);
-  await dragMouse(page, a, [a[0] - 260, a[1] + 40]);
-  const inst = await page.evaluate(() => state.desk.extra.find(x => x.kind === "inst"));
+  const inst = await page.evaluate(([id, lv]) => { const l = state.desk.links.find(k => k.out === "i" && k.to === id && k.port === lv); return state.desk.extra.find(x => x.id === l.from); }, [id, lv]);
   expect(inst.inst).toBe("FLUTE");
   expect(await page.evaluate(([i, id, lv]) => state.desk.links.some(l => l.out === "i" && l.from === i && l.to === id && l.port === lv), [inst.id, id, lv])).toBe(true);
   // its instrument and colour go to the level and its strokes
@@ -50,8 +48,8 @@ test("Traccia: one level per instrument; a Strumento wired in changes its instru
   await page.locator(`.dnode[data-id="${id}"] .dn-vswitch button[data-v="midi"]`).click();
   expect(await page.evaluate(id => deskPos(id).v, id)).toBe("midi");
   // saved and loaded, the levels and the wire stay
-  const again = await page.evaluate(() => { const s = sanitize(JSON.parse(JSON.stringify(state))); return [s.layers[0].levels.length, s.desk.links.filter(l => l.out === "i").length]; });
-  expect(again).toEqual([2, 1]);
+  const again = await page.evaluate(() => { const s = sanitize(JSON.parse(JSON.stringify(state))); return [s.layers[0].levels.length, s.desk.links.filter(l => l.out === "i" && l.to === s.layers[0].id).length]; });
+  expect(again).toEqual([2, 2]);
   expect(await invariants(page)).toEqual([]);
   expect(errors).toEqual([]);
 });
