@@ -2387,6 +2387,11 @@ def _follow_envelopes(obj, result, scene):
         pilot.follow(obj, scene, result)
     except Exception:  # noqa: BLE001 - the animation must never stop the sound
         traceback.print_exc()
+    from . import visuals
+    try:
+        visuals.follow(obj, scene, result)
+    except Exception:  # noqa: BLE001 - the picture must never stop the sound
+        traceback.print_exc()
     pilot.emit("doodle.render_finito", scene=scene, composition=obj)
 
 
