@@ -457,6 +457,10 @@ def layer_silent(gp_data, layer_name):
     chain = _chain(gp_data, node)
     if any(item.mute for item in chain):
         return True
+    if getattr(node, "children", None) is None:  # a layer that no wire of the Scrivania hears
+        from .node_tree import routed_off
+        if routed_off(gp_data, layer_name):
+            return True
     live = _live_settings(gp_data)
     if not any(item.solo for item in live) or any(item.solo for item in chain):
         return False
@@ -581,6 +585,9 @@ class GP2M_LayerSettings(bpy.types.PropertyGroup):
     """Settings of one Grease Pencil layer, matched by layer name."""
 
     name: StringProperty()
+    web_id: StringProperty(options={"HIDDEN"},
+                           description="L'id della traccia nella web app e sulla Scrivania "
+                           "(nodo Traccia): resta lo stesso se il livello cambia nome")
     is_group: BoolProperty(default=False, options={"HIDDEN"},
                            description="Impostazioni di un gruppo di livelli")
     mute: BoolProperty(name="Muto", default=False, update=_mute_changed,
@@ -1649,7 +1656,7 @@ def find_layer_settings(gp_data, layer_name):
 
 
 _COPY_SKIP = {"rna_type", "name", "is_group", "solo", "hidden", "color", "color_assigned",
-              "filter_hz"}
+              "filter_hz", "web_id"}
 
 
 # What "Copia impostazioni" carries from a layer to another: reading, modifiers,

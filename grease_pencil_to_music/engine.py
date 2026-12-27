@@ -211,6 +211,86 @@ def _layer_fx(settings, timing=None, curves=None):
     return mixer.LayerFx(**values)
 
 
+class _Defaults:
+    """Layer settings at their defaults, with some values changed: the settings of one
+    effect node of the Scrivania, read by :func:`_layer_fx` as a layer's."""
+
+    _values = None
+
+    def __init__(self, **values):
+        if _Defaults._values is None:
+            _Defaults._values = {
+                p.identifier: (tuple(p.default_array) if getattr(p, "is_array", False)
+                               else p.default)
+                for p in props.GP2M_LayerSettings.bl_rna.properties
+                if p.type in ("BOOLEAN", "INT", "FLOAT", "ENUM", "STRING")
+                and not getattr(p, "is_enum_flag", False)}
+        self.__dict__.update(_Defaults._values)
+        self.__dict__.update(values)
+
+
+def _route_notes(gp_data, layer_name):
+    from .node_tree import route_notes
+    return route_notes(gp_data, layer_name)
+
+
+def _tiled(curve, loop_seconds, seconds):
+    """``(rate, values)``: a curve over one loop repeated for ``seconds``."""
+    count = len(curve)
+    loops = int(np.ceil(max(seconds, loop_seconds) / max(loop_seconds, 1e-6))) + 1
+    return count / max(loop_seconds, 1e-6), np.tile(np.asarray(curve, dtype=np.float64), loops)
+
+
+def desk_fx(gp_data, layer_name, seconds=0.0):
+    """The effects of the effect nodes on the wire of a layer (Scrivania), in order. A number
+    a value node moves is an :class:`effects.Automation` for ``seconds`` of sound."""
+    from dataclasses import fields, replace
+    from .node_tree import route_effects
+    out = []
+    names = {f.name for f in fields(mixer.LayerFx)}
+    for values in route_effects(gp_data, layer_name):
+        moving, loop_seconds = values.pop("_curves", ({}, 0.0))
+        fx = _layer_fx(_Defaults(**values), None, {})
+        changes = {}
+        for name, curve in moving.items():
+            if name in names:
+                rate, tiled = _tiled(curve, loop_seconds, seconds)
+                changes[name] = effects.Automation(rate, tiled)
+        out.append(replace(fx, **changes) if changes else fx)
+    return tuple(out)
+
+
+def desk_envelope(gp_data, layer_name, envelope, seconds):
+    """``(envelope, moved volume)``: the :class:`mixer.Envelope` of a layer with the Volume
+    and Pan the value nodes of the Scrivania give its Traccia."""
+    from .node_tree import route_envelope
+    found = route_envelope(gp_data, layer_name)
+    if found is None:
+        return envelope, False
+    volume, pan, loop_seconds = found
+    item = props.find_layer_settings(gp_data, layer_name)
+    static_pan = float(item.clip_pan) if item is not None else 0.0
+    if envelope is not None:
+        rate = float(envelope.rate)
+        count = len(envelope.volume if envelope.volume is not None else envelope.pan)
+    else:
+        rate = len(volume if volume is not None else pan) / max(loop_seconds, 1e-6)
+        count = int(np.ceil(max(seconds, loop_seconds) * rate)) + 2
+
+    def along(curve):
+        t = np.arange(count, dtype=np.float64) / rate
+        idx = (np.mod(t / max(loop_seconds, 1e-6), 1.0) * len(curve)).astype(int)
+        return np.asarray(curve, dtype=np.float64)[np.minimum(idx, len(curve) - 1)]
+    old_volume = envelope.volume if envelope is not None else None
+    old_pan = envelope.pan if envelope is not None else None
+    new_volume = old_volume if volume is None else along(volume)
+    new_pan = old_pan
+    if pan is not None:
+        moved = along(pan) - static_pan
+        new_pan = moved if old_pan is None else old_pan + moved
+    return mixer.Envelope(rate=rate, volume=new_volume, pan=new_pan), volume is not None
+
+
 def fx_timing(obj, scene):
     """``(first frame, seconds, fps)`` the animated effect parameters are read for:
     the span of the animated volume and pan (the whole piece). None without a scene."""
@@ -334,9 +414,12 @@ def _layer_inputs(obj, reads, scene=None, envelopes=None, use_modifiers=None):
     # Reading the evaluated strokes ("Usa modificatori"), the layer modifiers shown on
     # the strokes are already in them: they must not be applied a second time.
     evaluated = _shown_on_strokes(obj) if use_modifiers else set()
+    span = _envelope_span(obj, scene)[1] if scene is not None else obj.gp2m.length
     layers = []
     for read in reads:
         settings = props.find_layer_settings(obj.data, read.name)
+        envelope, desk_volume = desk_envelope(obj.data, read.name, envelopes.get(read.name),
+                                              span)
         layers.append(mixer.LayerInput(
             name=read.name,
             strokes=beat.read_strokes(obj.gp2m, read.strokes) if bit else read.strokes,
@@ -346,7 +429,7 @@ def _layer_inputs(obj, reads, scene=None, envelopes=None, use_modifiers=None):
             legato_gap=settings.legato_gap if settings else 1.0,
             legato_strength=settings.legato_strength if settings else 1.0,
             # An animated opacity is in the envelope: the render is at full volume.
-            gain=(1.0 if read.name in envelopes
+            gain=(1.0 if desk_volume or read.name in envelopes
                   and animix.opacity_animated(obj.data, read.name, curves) else read.opacity),
             fx=_layer_fx(settings, timing, all_curves),
             canon_voices=settings.canon_voices if settings and settings.use_canon else 1,
@@ -357,8 +440,10 @@ def _layer_inputs(obj, reads, scene=None, envelopes=None, use_modifiers=None):
                          if settings and settings.note_repeat else None),
             mods=layer_mods(None if read.name in evaluated else settings),
             rows=rows,
-            envelope=envelopes.get(read.name),
+            envelope=envelope,
             voice=voice_settings(settings),
+            desk_fx=desk_fx(obj.data, read.name, span),
+            note_fx=_route_notes(obj.data, read.name),
         ))
     return layers
 
@@ -1118,7 +1203,9 @@ def layer_bus(obj, layer_name):
             volume *= animix.static_volume(item)
             pan += animix.static_pan(item)
         group = group.parent_group
-    return volume, pan
+    from .node_tree import route_gain  # the wires of the Scrivania
+    wire_volume, wire_pan = route_gain(obj.data, layer_name)
+    return volume * wire_volume, pan + wire_pan
 
 
 def strip_bus(scene, obj, layer_name=None):
