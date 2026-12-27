@@ -234,7 +234,7 @@ test("Scrivania: wires look as chosen in Preferenze › Interfaccia (a second ta
   await page.evaluate(() => { const r = $("#inWireW"); r.value = 1.6; r.dispatchEvent(new Event("input")); });
   expect(await page.evaluate(() => wireOpt())).toMatchObject({ w: 1.6, shape: "line", flow: "arrows" });
   await page.locator("#wireColors .pref-dot").first().click();
-  await page.locator(".swatch-menu .swatch-sq").nth(1).click();
+  await page.locator(".swatch-menu .swatch-sq:not(.swatch-tool)").first().click();
   const one = await page.evaluate(() => ui.wires.c.audio);  // the first type: Audio
   expect(one).toBeTruthy();
   expect(await page.evaluate(h => flowColor(1) === SYS[h][darkMode ? 1 : 0], one)).toBe(true);

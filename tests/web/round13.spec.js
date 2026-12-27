@@ -106,7 +106,7 @@ test("Cornice: a tool that boxes a frame, a tap on its name renames it, its dot 
   await page.keyboard.press("Control+A"); await page.keyboard.type("Ritornello"); await page.keyboard.press("Enter");
   expect(await page.evaluate(id => deskGraph().extra.find(x => x.id === id).name, f.id)).toBe("Ritornello");
   await page.locator(`.dnode[data-id="${f.id}"] .dframe-dot`).click();
-  await page.locator(".swatch-menu .swatch-sq").nth(2).click();
+  await page.locator(".swatch-menu .swatch-sq:not(.swatch-tool)").nth(1).click();
   expect(await page.evaluate(id => !!deskGraph().extra.find(x => x.id === id).color, f.id)).toBe(true);
   expect(await invariants(page)).toEqual([]);
   expect(errors).toEqual([]);

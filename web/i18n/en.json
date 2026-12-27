@@ -1722,5 +1722,8 @@
  "Video…": "Video…",
  "Posizione X": "Position X",
  "Posizione Y": "Position Y",
- "Questo video non si apre": "This video won't open"
+ "Questo video non si apre": "This video won't open",
+ "Contagocce": "Eyedropper",
+ "Tocca un punto per prenderne il colore": "Tap a spot to take its colour",
+ "Torna ai colori": "Back to the colours"
 }
