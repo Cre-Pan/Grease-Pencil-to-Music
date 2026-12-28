@@ -116,12 +116,23 @@ def _reads(group, target, names):
             and all(t == target for t in read))
 
 
+def _heard_by(group):
+    """The Empty that ``group`` reads, or None."""
+    data = group.animation_data
+    return next((d.driver.variables[0].targets[0].id for d in data.drivers
+                 if len(d.driver.variables)), None) if data is not None else None
+
+
 def gn_group(node, target, names=None):
     """The Geometry Nodes group that reads the channels of ``node`` (made or brought up to
     date): one float output per channel, each a Value with a driver on the Empty."""
     name = GN_PREFIX + (node.label or node.name)
-    group = bpy.data.node_groups.get(name)
-    if group is None or group.bl_idname != "GeometryNodeTree":
+    groups = [g for g in bpy.data.node_groups if g.bl_idname == "GeometryNodeTree"
+              and g.library is None and g.name.startswith(GN_PREFIX)]
+    group = next((g for g in groups if _heard_by(g) == target), None)
+    if group is None:  # one with this name, unless it is of a Pilota of another composition
+        group = next((g for g in groups if g.name == name and _heard_by(g) is None), None)
+    if group is None:
         group = bpy.data.node_groups.new(name, "GeometryNodeTree")
     names = channel_names(node) if names is None else names
     if _reads(group, target, names):  # rebuilt, everything that uses it is computed again

@@ -6576,7 +6576,8 @@ def test_followers_write_only_what_changed(comp):
         tree.links.new(track.outputs[0], node.inputs[0])
     engine.regenerate(comp, force=True)
     pilot = nodes[0].target
-    group = bpy.data.node_groups[sub("pilot").GN_PREFIX + nodes[0].name]
+    group = next(g for g in bpy.data.node_groups if g.name.startswith(sub("pilot").GN_PREFIX)
+                 and sub("pilot")._heard_by(g) == pilot)
     meshes = [bpy.data.objects[n].data for v in nodes[1:] for n in v.target["gp2m_dati"].split(",")]
     values = [n.as_pointer() for n in group.nodes]
     before = _keyed(pilot)
@@ -6639,3 +6640,193 @@ def test_scrivania_di_prima_prende_gli_strumenti(comp):
     assert {n.instrument for n, _l in instruments.wired(track)} == {"SINE"}
     marimba = next(n for n in tree.nodes if getattr(n, "web_id", "") == "i9")
     assert marimba.bl_idname == "DoodleInstNode" and marimba.instrument == "MARIMBA"
+
+
+def test_a_copied_composition_has_its_own_desk(comp):
+    """Two compositions on one Scrivania took each other's Strumenti away: strokes went silent
+    or changed instrument."""
+    node_tree, board, engine, table, inst = (sub("node_tree"), sub("board"), sub("engine"),
+                                             sub("table"), sub("instruments"))
+    layer = board.user_layers(comp.data)[0].name
+    slots = {m.gp2m_instrument: i for i, m in enumerate(comp.data.materials)}
+    add_stroke(comp, 0, line(comp, 0.0, 1.0, 60), material_index=slots["SINE"])
+    tree = node_tree.ensure_tree(comp)
+    pilot = tree.nodes.new(node_tree.PILOT)
+    tree.links.new(inst.track_node(tree, layer).outputs[0], pilot.inputs[0])
+    engine.regenerate(comp, force=True)
+    for make in ("operator", "shift_d"):
+        if make == "operator":
+            copy = table.duplicate(bpy.context.scene, comp)
+        else:
+            copy = comp.copy()
+            copy.data = comp.data.copy()
+            bpy.context.scene.collection.objects.link(copy)
+            assert not inst.sync(copy)  # the desk is not its own yet: left alone
+            board.make_independent([comp, copy])
+        own = node_tree.tree_of(copy.data)
+        assert own != tree and own.composition == copy and tree.composition == comp
+        assert [n.web_id for n in own.nodes] == [n.web_id for n in tree.nodes]
+        assert inst.track_node(own, layer) is not None
+        assert own.nodes[pilot.name].target != pilot.target
+        add_stroke(copy, 0, line(copy, 2.0, 3.0, 67), material_index=slots["SQUARE"])
+        for _ in range(2):
+            for obj, heard in ((copy, {"SINE", "SQUARE"}), (comp, {"SINE"})):
+                result = engine.regenerate(obj, force=True)
+                assert {n.instrument for n in result.notes} == heard
+                assert set(inst.used(obj, layer)) == heard
+        engine._state.pop(copy.name, None)
+        bpy.data.objects.remove(copy)
+
+
+def _song(comp, tmp_path):
+    path = tmp_path / "canzone.wav"
+    with wave.open(str(path), "wb") as handle:
+        handle.setnchannels(1)
+        handle.setsampwidth(2)
+        handle.setframerate(22050)
+        handle.writeframes((np.sin(np.arange(22050) * 0.1) * 9000).astype("<i2").tobytes())
+    node_tree = sub("node_tree")
+    tree = node_tree.ensure_tree(comp)
+    return sub("music_file").add_node(tree, bpy.data.sounds.load(str(path)))
+
+
+def test_an_imported_song_goes_with_its_composition(addon, tmp_path):
+    """It went on playing when the composition was muted, not the Solo one, or deleted."""
+    engine, table = sub("engine"), sub("table")
+    scene = bpy.context.scene
+    assert bpy.ops.gp2m.add_composition() == {"FINISHED"}
+    comp = bpy.context.view_layer.objects.active
+    ident = _song(comp, tmp_path).web_id
+
+    def muted():
+        return [s.mute for s in scene.sequence_editor.strips if s.get("gp2m_music_file") == ident]
+
+    engine.regenerate(comp, force=True)
+    assert muted() == [False]
+    comp.gp2m.mute = True
+    engine.arrange_safe(scene)
+    assert muted() == [True]
+    comp.gp2m.mute = False
+    engine.arrange_safe(scene)
+    assert muted() == [False]
+    other = table.duplicate(scene, comp)
+    scene.gp2m_play.mode = "SOLO"
+    try:
+        table.select_only(bpy.context, other)
+        engine.arrange_safe(scene)
+        assert muted() == [True]
+        table.select_only(bpy.context, comp)
+        engine.arrange_safe(scene)
+        assert muted() == [False]
+        table.select_only(bpy.context, comp)
+        assert bpy.ops.gp2m.composition_remove() == {"FINISHED"}
+        assert muted() == []
+    finally:
+        scene.gp2m_play.mode = "TOGETHER"
+        table.select_only(bpy.context, other)
+        bpy.ops.gp2m.composition_remove()
+
+
+def test_a_composition_with_a_desk_deleted_with_x_leaves_nothing(addon):
+    """The Scrivania and its composition held each other: the board stayed in the scene."""
+    assert bpy.ops.gp2m.add_composition() == {"FINISHED"}
+    obj = bpy.context.view_layer.objects.active
+    sub("node_tree").ensure_tree(obj)
+    name, grid = obj.name, sub("board").grid_object(obj).name
+    sub("table").select_only(bpy.context, obj)
+    handlers = sub("handlers")
+    bpy.context.view_layer.update()
+    handlers._object_signature[0] = handlers._signature()
+    handlers._cleanup_needed[0] = False
+    assert bpy.ops.object.delete() == {"FINISHED"}
+    bpy.context.view_layer.update()
+    assert handlers._cleanup_needed[0]  # seen, also with the object still in the file
+    sub("engine").cleanup_orphans()
+    assert name not in bpy.data.objects and grid not in bpy.data.objects
+
+
+def test_doodle_keeps_a_hidden_instrument_silent_and_free_timing(comp):
+    web_io = sub("web_io")
+    slots = {m.gp2m_instrument: i for i, m in enumerate(comp.data.materials)}
+    add_stroke(comp, 0, line(comp, 0.0, 1.0, 60), material_index=slots["SQUARE"])
+    add_stroke(comp, 0, line(comp, 2.0, 3.0, 64), material_index=slots["BASS"])
+    comp.data.materials[slots["BASS"]].grease_pencil.hide = True
+    project = web_io.collect_project(comp, bpy.context.scene)
+    layer = next(item for item in project.layers if item.strokes)
+    assert layer.gains["BASS"] == 0.0 and layer.gains["SQUARE"] == 1.0
+    assert project.grid == comp.gp2m.time_grid != "OFF"
+    comp.gp2m.quantize_strength = 0.0
+    assert web_io.collect_project(comp, bpy.context.scene).grid == "OFF"
+
+
+def test_two_compositions_with_modifiers_do_not_drop_each_other(comp):
+    """Reading the evaluated strokes of one, Blender reports the other as changed too."""
+    engine, handlers, table = sub("engine"), sub("handlers"), sub("table")
+    comp.gp2m.auto_update = False
+    add_stroke(comp, 0, line(comp, 0.0, 1.0, 60))
+    comp.gp2m.use_modifiers = True
+    other = table.duplicate(bpy.context.scene, comp)
+    try:
+        comp.gp2m.auto_update = other.gp2m.auto_update = True
+        handlers._dirty.clear()
+        handlers._full.clear()
+        for obj in (comp, other):
+            comp.data.update_tag()
+            other.data.update_tag()
+            engine.regenerate_background(obj)
+        assert not handlers._dirty
+        assert all(job.current() for job in engine._pending)
+        assert engine.wait_background()
+        assert [engine.state(o)["stats"]["notes"] for o in (comp, other)] == [1, 1]
+    finally:
+        engine._state.pop(other.name, None)
+        bpy.data.objects.remove(other)
+
+
+def test_a_group_inside_a_group_can_go_with_it(comp):
+    """The clip of the outer group took the inner one away, which was removed again."""
+    engine, board = sub("engine"), sub("board")
+    gp, scene = comp.data, bpy.context.scene
+    add_stroke(comp, 0, line(comp, 0.0, 1.0, 60))
+    outer = gp.layer_groups.new("Fuori")
+    inner = gp.layer_groups.new("Dentro", parent_group=outer)
+    layer = board.user_layers(gp)[0]
+    gp.layers.move_to_layer_group(layer, inner)
+    engine.regenerate(comp, force=True)
+    assert set(engine.layer_group_metas(engine.meta_strip(scene, comp))) == {"Fuori", "Dentro"}
+    gp.layers.move_to_layer_group(layer, None)
+    engine.arrange(scene)
+    assert engine.layer_group_metas(engine.meta_strip(scene, comp)) == {}
+
+
+def test_a_song_of_an_opened_doodle_has_its_own_clip(comp, tmp_path):
+    """The desk opened beside the one it comes from fought with it over one clip."""
+    node_tree, handlers = sub("node_tree"), sub("handlers")
+    first = _song(comp, tmp_path).web_id
+    path = str(tmp_path / "canzone.doodle")
+    before = {o.name for o in handlers.compositions()}
+    assert bpy.ops.gp2m.export_doodle(filepath=path) == {"FINISHED"}
+    assert bpy.ops.gp2m.import_web(filepath=path) == {"FINISHED"}
+    other = next(o for o in handlers.compositions() if o.name not in before)
+    songs = [n for n in node_tree.tree_of(other.data).nodes if n.bl_idname == node_tree.FILE]
+    assert len(songs) == 1 and songs[0].web_id != first and songs[0].sound is not None
+    bpy.data.objects.remove(other)
+
+
+def test_every_pilot_has_its_own_group(comp):
+    """Two compositions with a Pilota shared one Geometry Nodes group: the last render won."""
+    node_tree, engine, pilot, table = sub("node_tree"), sub("engine"), sub("pilot"), sub("table")
+    add_stroke(comp, 0, line(comp, 0.0, 1.0, 60))
+    tree = node_tree.ensure_tree(comp)
+    node = tree.nodes.new(node_tree.PILOT)
+    tree.links.new(next(n for n in tree.nodes if n.bl_idname == node_tree.TRACK).outputs[0],
+                   node.inputs[0])
+    engine.regenerate(comp, force=True)
+    other = table.duplicate(bpy.context.scene, comp)
+    second = node_tree.tree_of(other.data).nodes[node.name]
+    engine.regenerate(comp, force=True)
+    group, own = pilot.gn_group(node, node.target), pilot.gn_group(second, second.target)
+    assert group != own and second.target != node.target
+    assert pilot._heard_by(group) == node.target and pilot._heard_by(own) == second.target
+    engine._state.pop(other.name, None)
+    bpy.data.objects.remove(other)

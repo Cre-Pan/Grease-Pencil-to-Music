@@ -231,11 +231,11 @@ def new_strumento(tree, track, ident, auto=True, web_id=None):
 def sync(comp):
     """Bring the Strumenti of every Traccia up to date (see the module). Returns whether
     something changed."""
-    from .node_tree import tree_of
+    from .node_tree import is_shared, tree_of
     gp = comp.data
     tree = tree_of(gp)
     from . import beat
-    if tree is None or beat.is_beat(comp.gp2m):
+    if tree is None or beat.is_beat(comp.gp2m) or is_shared(comp):
         return False
     changed = False
     for layer in board.user_layers(gp):

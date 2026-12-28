@@ -1055,6 +1055,18 @@ Allineata all'add-on 0.2.0.
 
 ## Non ancora rilasciato
 
+- **Corretto nell'add-on (caccia ai bug):**
+  - una composizione **duplicata** ha la sua Scrivania: prima copia e originale usavano gli stessi
+    nodi, e i tratti tacevano o cambiavano strumento. I file già salvati così si separano
+    all'apertura;
+  - una **musica importata** segue la sua composizione: tace se è muta o se un'altra è in Solo, e
+    la sua clip se ne va se la composizione è cancellata;
+  - cancellando con X una composizione con la Scrivania, la sua tavola non resta più nella scena;
+  - due composizioni con i **Modificatori di Blender** non si tolgono più il suono a vicenda;
+  - ogni **Pilota** ha il suo Empty e il suo gruppo Geometry Nodes, anche quando si duplica;
+  - nel file **.doodle** uno strumento nascosto resta muto, e con la forza della quantizzazione a
+    0 le note restano dove sono state disegnate;
+  - togliere un gruppo di livelli dentro un altro gruppo non dà più errore.
 - **Add-on più leggero:** durante il Play i modificatori dei tratti (Array, Mirror, Trasposizione,
   Dissolvenza, Rumore) calcolano solo quando sono accesi. Dopo un render Pilota, Luci, Sabbia e
   Trama ascoltano il suono una volta sola insieme e riscrivono solo i keyframe cambiati. Alla

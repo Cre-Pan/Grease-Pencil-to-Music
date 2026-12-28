@@ -132,7 +132,8 @@ def make_independent(compositions):
     """Give every composition its own data and instrument materials.
 
     Shift+D (or Alt+D) may share Grease Pencil data or materials between
-    compositions; the first one (by name) keeps them, the others get copies.
+    compositions; the first one (by name) keeps them, the others get copies. The copied
+    data also points to the Scrivania of the original: the copy gets its own.
     """
     changed = []
     owners = {}
@@ -155,6 +156,10 @@ def make_independent(compositions):
                     changed.append(obj)
             else:
                 used[material.name] = obj.name
+    from . import node_tree
+    for obj in sorted(compositions, key=lambda o: o.name):
+        if node_tree.own_tree(obj) and obj not in changed:
+            changed.append(obj)
     return changed
 
 

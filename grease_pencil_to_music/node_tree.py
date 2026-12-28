@@ -127,6 +127,50 @@ def tree_of(gp_data):
     return tree if tree is not None and tree.bl_idname == TREE else None
 
 
+def is_shared(comp):
+    """True while a copy of a composition (Shift+D...) still shows the Scrivania of the
+    original (see :func:`own_tree`)."""
+    tree = tree_of(comp.data)
+    owner = tree.composition if tree is not None else None
+    return owner is not None and owner != comp and owner.name in bpy.data.objects \
+        and owner.type == "GREASEPENCIL" and tree_of(owner.data) == tree
+
+
+def own_tree(comp):
+    """Give a copied composition its own Scrivania: with one for two, each took the Strumenti
+    of the other away and moved its strokes to other instruments. True when one was made."""
+    tree = tree_of(comp.data)
+    if tree is None or tree.composition == comp:
+        return False
+    if not is_shared(comp):  # the original is not there any more
+        tree.composition = comp
+        return False
+    new = tree.copy()
+    new.name = f"Scrivania · {comp.name}"
+    new.composition = comp
+    comp.data.gp2m_tree = new
+    for old in tree.nodes:  # Node.copy() gave new ids: here the layers, the wires and the
+        node = new.nodes[old.name]  # rest of the desk go by the ones of the original
+        if old.bl_idname == TRACK:
+            node.layer = old.layer
+        if _ours(old) and old.bl_idname != FILE:  # a song has a clip of its own
+            node.web_id = old.web_id
+        if old.bl_idname == "NodeFrame" and old.text is not None:
+            node.text = old.text.copy()
+    return True
+
+
+def own_songs(tree):
+    """A desk opened from a file: its songs have clips of their own, also when the desk they
+    come from is in this file too."""
+    others = {n.web_id for other in bpy.data.node_groups
+              if other.bl_idname == TREE and other != tree for n in other.nodes
+              if n.bl_idname == FILE}
+    for node in tree.nodes:
+        if node.bl_idname == FILE and node.web_id in others:
+            node.web_id = desk_graph.new_id("x")
+
+
 def _gp_of(tree):
     comp = tree.composition
     return comp.data if comp is not None and comp.type == "GREASEPENCIL" else None
@@ -1646,6 +1690,10 @@ class DoodlePilotNode(DoodleNode, bpy.types.Node):
             layout.prop(self, "tail")
         layout.prop(self, "target", text="", icon="EMPTY_AXIS")
 
+    def copy(self, node):
+        super().copy(node)
+        self.target = None  # the Empty of the first one stays its own
+
     def web_set(self):
         return {"volume": self.use_volume, "colpo": self.use_colpo, "nota": self.use_nota,
                 "forza": self.use_forza, "bande": self.use_bande, "bands": self.bands,
@@ -1737,6 +1785,10 @@ class DoodleVisualNode(DoodleNode, bpy.types.Node):
             layout.prop(self, "grain", slider=True)
         layout.prop(self, "size")
         layout.prop(self, "target", text="", icon="OBJECT_DATA")
+
+    def copy(self, node):
+        super().copy(node)
+        self.target = None  # what shows the first one stays its own
 
     def sand_colours(self, count):
         """``#rrggbb`` of every sand: ``set.col_a``, ``col_b``... of the web app, else its own."""

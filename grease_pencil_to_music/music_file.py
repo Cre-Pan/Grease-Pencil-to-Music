@@ -205,25 +205,34 @@ def _add_strip(scene, node, start):
     return strip
 
 
-def sync(obj, scene, _result=None):
-    """One strip for every File audio node that reaches a Speaker, muted when its wire is
-    taken away; the strips of the nodes that are gone go too."""
-    from . import engine, node_tree
-    tree = node_tree.tree_of(obj.data)
+def clean(scene):
+    """Remove the strips of the File audio nodes that are gone, with their composition too
+    when that was deleted. Returns the ones that stay, by the id of their node."""
+    from . import node_tree
     have = _strips(scene.sequence_editor)
-    nodes = nodes_of(tree) if tree is not None else []
-    if not have and not nodes:
-        return []
+    if not have:
+        return have
     alive = set()
-    for other in bpy.data.node_groups:
-        if other.bl_idname == node_tree.TREE and getattr(other, "composition", None) is not None:
-            alive.update(n.web_id for n in nodes_of(other) if n.sound is not None)
+    for tree in bpy.data.node_groups:
+        comp = tree.composition if tree.bl_idname == node_tree.TREE else None
+        if comp is not None and scene in comp.users_scene:
+            alive.update(n.web_id for n in nodes_of(tree) if n.sound is not None)
     for ident, strip in list(have.items()):
         if ident not in alive:
             scene.sequence_editor.strips.remove(strip)
             del have[ident]
+    return have
+
+
+def sync(obj, scene, muted=False):
+    """One strip for every File audio node that reaches a Speaker, muted when its wire is
+    taken away or its composition is not heard (``muted``)."""
+    from . import engine, node_tree
+    tree = node_tree.tree_of(obj.data)
+    nodes = nodes_of(tree) if tree is not None and tree.composition == obj else []
     if not nodes:
         return []
+    have = clean(scene)
     desk = node_tree.to_desk(tree)
     desk["seen"] = list(desk.get("seen") or []) + [n.web_id for n in nodes]
     routes = desk_graph.routes(desk, [(n.web_id, "musicfile") for n in nodes])
@@ -234,7 +243,7 @@ def sync(obj, scene, _result=None):
         if not readable(node.sound):
             continue
         route = routes.get(node.web_id)
-        silent = route is None or node.mute or obj.gp2m.mute
+        silent = route is None or node.mute or muted or obj.gp2m.mute
         start = int(first + round(node.start * fps))
         strip = have.get(node.web_id)
         if strip is not None and strip.sound != node.sound:  # another song: another length

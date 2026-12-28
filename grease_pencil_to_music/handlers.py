@@ -71,7 +71,7 @@ def mark_dirty(obj, strokes_only=False):
     active layer; any other change renders every layer."""
     if obj is None or not obj.gp2m.is_composition or not obj.gp2m.auto_update:
         return
-    if strokes_only and engine.preparing(obj.name):
+    if strokes_only and engine.preparing():
         return
     if not strokes_only:
         _full.add(obj.name)
@@ -206,8 +206,10 @@ def flush(background=False):
 
 def _signature():
     """Changes when objects are added, deleted, renamed or duplicated. (Blender keeps
-    ``bpy.data.objects`` sorted by name: no sorting here, it ran at every update.)"""
-    return hash(tuple(bpy.data.objects.keys()))
+    ``bpy.data.objects`` sorted by name: no sorting here, it ran at every update.) How many
+    each scene has too: X keeps in the file an object that something still points to."""
+    return hash((tuple(bpy.data.objects.keys()),
+                 tuple(len(scene.objects) for scene in bpy.data.scenes)))
 
 
 def _modal_running(test):
@@ -727,6 +729,8 @@ def on_load_post(*_args):
     _object_signature[0] = _signature()
     for material in bpy.data.materials:  # instrument effects saved before 0.0.60
         props.migrate_instrument_fx(material)
+    for obj in compositions():  # copies made when they still shared the Scrivania
+        node_tree.own_tree(obj)
     for obj in compositions():
         for item in obj.data.gp2m_layers:  # files saved before 0.0.15
             if item.settings_version < props.SETTINGS_VERSION:
