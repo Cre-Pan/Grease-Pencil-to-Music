@@ -6932,3 +6932,20 @@ def test_every_pilot_has_its_own_group(comp):
     assert pilot._heard_by(group) == node.target and pilot._heard_by(own) == second.target
     engine._state.pop(other.name, None)
     bpy.data.objects.remove(other)
+
+
+def test_scrivania_gli_strumenti_non_si_coprono(comp):
+    """The Strumenti the add-on wires by itself, two for each of two tracks close to each other,
+    stand one below the other in their column."""
+    node_tree, instruments = sub("node_tree"), sub("instruments")
+    tree = node_tree.ensure_tree(comp)
+    first = next(n for n in tree.nodes if n.bl_idname == node_tree.TRACK)
+    second = tree.nodes.new(node_tree.TRACK)
+    second.location = (first.location.x, first.location.y - 190.0)
+    for ident in ("BELL", "PLUCK", "MARIMBA"):
+        instruments.new_strumento(tree, first, ident)
+    for ident in ("BELL", "PLUCK"):
+        instruments.new_strumento(tree, second, ident)
+    ys = sorted(n.location.y for n in tree.nodes if n.bl_idname == node_tree.INST)
+    assert len(ys) >= 5
+    assert all(b - a >= 100.0 for a, b in zip(ys, ys[1:]))

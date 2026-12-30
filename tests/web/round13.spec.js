@@ -212,12 +212,12 @@ test("a wire carried over the Mixer opens a gap where it will go", async ({ page
   await page.mouse.move(out.x + out.width / 2, out.y + out.height / 2); await page.mouse.down();
   await page.mouse.move(first.x + first.width * 0.6, first.y + 2, { steps: 8 });
   await page.waitForTimeout(250);
-  const moved = await page.evaluate(() => [...deskNode("mixer").el.querySelectorAll(".dn-body > *")].filter(e => e.style.transform).length);
-  expect(moved).toBeGreaterThan(1);
+  // the row it would get is there, above the first one
+  expect(await page.evaluate(() => deskNode("mixer").el.querySelector(".dn-port.in").classList.contains("slot-new"))).toBe(true);
   await page.mouse.up();
   const order = await page.evaluate(bid => deskGraph().links.filter(l => l.to === "mixer" && !l.param).map(l => l.from), bid);
   expect(order[0]).toBe(bid);
-  expect(await page.evaluate(() => [...deskNode("mixer").el.querySelectorAll(".dn-body > *")].filter(e => e.style.transform).length)).toBe(0);
+  await expect(page.locator(".slot-new")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

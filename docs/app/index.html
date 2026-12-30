@@ -167,6 +167,10 @@ canvas { display: block; }
 #deskVizSand { image-rendering: auto; }
 #deskWorld { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
 #viewDesk.panning, #viewDesk.panning .dn-head { cursor: grabbing; }
+/* G: only the move is on; and with Taglia, Fascetta or Cornice in hand the controls in the nodes are off */
+#app.grabbing { cursor: move; }
+#app.grabbing :not(#viewDesk) { pointer-events: none !important; }
+#viewDesk:is([data-tool="cut"], [data-tool="tie"], [data-tool="frame"]) .dnode :is(.num, .dn-mute, .dn-chev, .dn-select, .dn-fold-head, .dn-chip, .dn-swatch, .dn-level, button, input, select, textarea) { pointer-events: none; }
 /* The timeline docked at the bottom of the Scrivania: the bars and the time cursor (drag to move
    it), and under them the recorded curves of the chosen node, which a finger or the Pencil redraws. */
 #deskDock { position: absolute; z-index: 5; left: max(16px, env(safe-area-inset-left, 0px)); right: max(16px, env(safe-area-inset-right, 0px)); bottom: var(--bot); border-radius: 22px; overflow: hidden; touch-action: none;
@@ -304,7 +308,10 @@ canvas { display: block; }
 .dnode.dead:not(.muted) { opacity: 0.62; }
 .dnode.dead .dn-head { background: color-mix(in srgb, var(--nc) 16%, var(--dn-head)); }
 /* Sockets sit on the edges of a node (inputs left, outputs right), wires go from one to the other. */
-.dnode.slotting .dn-body > * { transition: transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1); }
+.dn-port.slot-new { pointer-events: none; overflow: visible; border-radius: 8px; corner-shape: squircle; background: color-mix(in srgb, var(--nc) 18%, transparent); }
+.dn-port.slot-new.idle { background: none; opacity: 0.35; }
+.dn-port.slot-new.grow { animation: slotGrow 0.16s cubic-bezier(0.2, 0.9, 0.3, 1); }
+@keyframes slotGrow { from { height: 0; min-height: 0; opacity: 0; } to { height: 28px; min-height: 28px; opacity: 1; } }
 .dnode.slotting { z-index: 4; }
 /* each node paints its own sockets and arcs: a node over another hides the other's sockets */
 .dnode { isolation: isolate; }
@@ -3788,6 +3795,7 @@ function sanitizeDesk(d, tracks, lay = new Set()) {
     return q;
   }).filter(Boolean);
   if (ink.length) out.ink = ink;
+  if (d.spread) out.spread = true;  // just in from Blender: see deskSpread
   const v = d.view;
   if (v && num(v.x) && num(v.y) && num(v.z)) out.view = { x: clamp(+v.x, -1e6, 1e6), y: clamp(+v.y, -1e6, 1e6), z: clamp(+v.z, DESK_Z[0], DESK_Z[1]) };
   if (typeof d.last === "string" && ids.has(d.last)) out.last = d.last;
@@ -8703,6 +8711,7 @@ async function readProject(file) {
     }
     const s = sanitize(raw);
     if (!s) throw new Error(translate("non è un progetto"));
+    deskFromBlender(s, raw);
     const pkg = { s, sounds: new Map(), audio: new Map(), media: [], cover: null };
     for (const a of manifest.assets || []) {
       const b = a && bytes.get(a.path);
@@ -8720,10 +8729,14 @@ async function readProject(file) {
   }
   const data = JSON.parse(await file.text()), s = sanitize(data.state || data);
   if (!s) throw new Error(translate("non è un progetto"));
+  deskFromBlender(s, data.state || data);
   const pkg = { s, sounds: new Map(), audio: new Map(), media: [], cover: null };
   jsonExtras(pkg, data);
   return pkg;
 }
+/* A desk placed in Blender: its nodes are shorter there, so the first time it is shown here they
+   make room for each other (deskSpread). */
+function deskFromBlender(s, raw) { if (raw.blender && s.desk) s.desk.spread = true; }
 function jsonExtras(pkg, data) {  // the sounds and audio of a .json (in base64)
   for (const [id, b64] of Object.entries(data.sounds || {})) if (!pkg.sounds.has(id)) pkg.sounds.set(id, fromBase64(b64));
   for (const [id, pair] of Object.entries(data.audio || {})) if (!pkg.audio.has(id) && Array.isArray(pair)) pkg.audio.set(id, { L: fromBase64(pair[0]), R: fromBase64(pair[1] || pair[0]) });
@@ -9522,7 +9535,7 @@ $("#selDel").onclick = () => {
 /* A new version is ready (reloading opens it). The popup waits for the library, so it never covers a
    composition, and for a moment when nothing else is open there. Later: asked again after some
    hours; closing and reopening the app opens the new version anyway. */
-const APP_VERSION = "1.2";  // written by tools/build_web.py (web/version.json)
+const APP_VERSION = "1.3";  // written by tools/build_web.py (web/version.json)
 const UPDATE_LATER = 4 * 3600e3;
 let updateWaiting = false, updateAt = 0, updateTimer = 0, fingerDown = false;
 addEventListener("pointerdown", () => { fingerDown = true; }, true);
@@ -17406,7 +17419,7 @@ function deskLayout(list) {
 function deskLayoutInst(list) {
   const fresh = list.filter(n => n.kind === "inst" && !Number.isFinite(deskPos(n.id).x));
   if (!fresh.length) return;
-  const H = 200, gap = 16, box = n => { const p = deskPos(n.id), s = deskSize(n); return [p.x, p.y, p.x + s.w, p.y + (n.kind === "inst" && !p.c ? Math.max(s.h, H) : s.h)]; };
+  const H = 224, gap = 16, box = n => { const p = deskPos(n.id), s = deskSize(n); return [p.x, p.y, p.x + s.w, p.y + (n.kind === "inst" && !p.c ? Math.max(s.h, H) : s.h)]; };
   const taken = list.filter(n => n.kind !== "frame" && n.kind !== "tie" && Number.isFinite(deskPos(n.id).x)).map(box);
   for (const n of fresh) {
     const l = desk().links.find(k => k.out === "i" && k.from === n.id), to = l && list.find(m => m.id === l.to), p = deskPos(n.id), w = deskSize(n).w;
@@ -17471,6 +17484,7 @@ function renderDesk() {
   deskInkDraw();
   for (const n of deskNodes) deskMeasure(n);
   deskWatchSize();
+  if (desk().spread) deskSpread();
   deskUnstack();
   if (!desk().view) {  // framed at once, and again once the islands are in place (the tool column may not be laid out yet: nodes went under it)
     deskFit(deskNodes, true);
@@ -17490,6 +17504,73 @@ function deskRenderOne(n) {
   old.replaceWith(el); n.el = el;
   if (deskRO) { deskRO.unobserve(old); deskRO.observe(el); }
   deskMeasure(n); drawDeskBg();
+}
+/* A desk that comes from Blender keeps its arrangement (what is above, below, left, right, side by
+   side), but the nodes here are taller: where some overlap, the whole desk stretches just enough to
+   set them apart. Nodes at about the same height move together, so a Strumento stays by its Traccia. */
+function deskSpread() {
+  const list = deskNodes.filter(n => n.el && n.kind !== "tie" && n.kind !== "frame"), d = desk();
+  if (list.some(n => !n.el.offsetWidth)) return;  // not on screen yet: next time
+  delete d.spread; saveSoon();
+  const B = list.map(n => { const p = deskPos(n.id); return { n, id: n.id, x: p.x, y: p.y, ky: p.y, w: n.el.offsetWidth, h: n.el.offsetHeight, row: !!n.row }; });
+  const hits = (a, b) => a.x + a.w > b.x + 4 && b.x + b.w > a.x + 4 && a.y + a.h > b.y + 4 && b.y + b.h > a.y + 4;
+  if (!B.some((a, i) => B.some((b, j) => j > i && hits(a, b)))) return;
+  const by = new Map(B.map(b => [b.id, b])), old = new Map(B.map(b => [b.id, [b.x, b.y]]));
+  const frames = deskNodes.filter(n => n.kind === "frame").map(n => { const p = deskPos(n.id); return { n, x: p.x, y: p.y, w: n.x.w || 480, h: n.x.h || 300 }; });
+  for (const f of frames) f.in = B.filter(b => b.x >= f.x && b.x < f.x + f.w && b.y >= f.y && b.y < f.y + f.h);
+  const inside = b => frames.filter(f => f.in.includes(b)).map(f => f.n.id).join(), room = (a, b) => (inside(a) === inside(b) ? 0 : DESK_HEAD + 40);
+  /* The Strumenti the add-on stacks by itself under a Traccia run past the next one: they stay with theirs. */
+  const played = new Map();
+  for (const l of deskGraph().links) if (l.out === "i" && by.has(l.from) && by.has(l.to)) {
+    const a = by.get(l.from), t = by.get(l.to);
+    if (!a.track) { a.track = t; if (a.x === t.x - 260 && (a.y - t.y - 40) % 120 === 0) { if (!played.has(t)) played.set(t, []); played.get(t).push(a); } }
+  }
+  for (const [t, mine] of played) {
+    const next = B.filter(b => b.row && b.y > t.y && Math.abs(b.x - t.x) < 150).sort((a, b) => a.y - b.y)[0];
+    const late = next ? mine.filter(a => a.y >= next.y).sort((a, b) => a.y - b.y) : [];
+    late.forEach((a, k) => { a.ky = next.y - 1 + (k + 1) / (late.length + 1); a.alone = true; });
+  }
+  /* One way at a time: groups of nodes that start at about the same place, each group moved on until
+     its nodes clear the ones before them. Returns how far something at a given place has moved. */
+  const sweep = (key, size, gap, clash, together) => {
+    const groups = [], moved = [];
+    for (const b of [...B].sort((p, q) => p[key[0]] - q[key[0]])) {
+      const g = groups[groups.length - 1];
+      if (g && b[key[0]] - g.at <= 48 && !g.list.some(o => clash(o, b)) && together(g, b)) g.list.push(b);
+      else groups.push({ at: b[key[0]], list: [b] });
+    }
+    const done = [];
+    let by0 = 0;
+    for (const g of groups) {
+      let shift = by0;
+      for (const b of g.list) for (const a of done) if (clash(a, b)) shift = Math.max(shift, a[key[1]] + a[size] + gap + room(a, b) - b[key[0]]);
+      for (const b of g.list) { b[key[1]] = Math.round(b[key[0]] + shift); done.push(b); }
+      moved.push([g.at, shift]); by0 = shift;
+    }
+    return v => { let s = 0; for (const [at, k] of moved) { if (at > v) break; s = k; } return s; };
+  };
+  const stacked = (a, b) => Math.abs(a.x - b.x) < 150;
+  for (const b of B) b.x0 = b.x;
+  const dy = sweep(["ky", "y"], "h", DESK_GAP, stacked, (g, b) => !b.alone && !g.list[0].alone && !(b.row && g.list.some(o => o.track && o.track !== b)));
+  const dx = sweep(["x0", "x"], "w", 60, (a, b) => Math.abs(a.x0 - b.x0) >= 150 && a.y < b.y + b.h + DESK_GAP && b.y < a.y + a.h + DESK_GAP, () => true);
+  for (const b of B) { const p = deskPos(b.id); p.x = b.x; p.y = b.y; }
+  for (const f of frames) {  // a Cornice still holds what it held
+    const p = deskPos(f.n.id), right = f.x + f.w, low = f.y + f.h;
+    if (!f.in.length) { p.x = Math.round(f.x + dx(f.x)); p.y = Math.round(f.y + dy(f.y)); continue; }
+    const edge = (i, k) => Math.min(...f.in.map(b => old.get(b.id)[i])) - k;
+    p.x = Math.round(Math.min(...f.in.map(b => b.x)) - Math.max(16, edge(0, f.x))); p.y = Math.round(Math.min(...f.in.map(b => b.y)) - Math.max(DESK_HEAD + 12, edge(1, f.y)));
+    f.n.x.w = Math.round(Math.max(right - f.x, Math.max(...f.in.map(b => b.x + b.w)) + 20 - p.x)); f.n.x.h = Math.round(Math.max(low - f.y, Math.max(...f.in.map(b => b.y + b.h)) + 20 - p.y));
+  }
+  for (const n of deskNodes) if (n.kind === "tie") { const p = deskPos(n.id), x = p.x; p.x = Math.round(x + dx(x)); p.y = Math.round(p.y + dy(p.y)); }
+  for (const k of d.ink || []) { const mx = dx(k.d[0]), my = dy(k.d[1]); k.d = k.d.map((v, i) => +(v + (i % 2 ? my : mx)).toFixed(1)); }
+  for (const n of deskNodes) {
+    const p = deskPos(n.id);
+    n.el.style.left = p.x + "px"; n.el.style.top = p.y + "px";
+    if (n.kind === "frame") { n.el.style.width = n.x.w + "px"; n.el.style.height = n.x.h + "px"; }
+    deskMeasure(n);
+  }
+  deskAutoPlaced.clear(); deskInkDraw();
+  delete d.view;  // framed again, as it is now
 }
 /* Track nodes in a column that grew into each other (a new row, a fold opened) make room: a small
    overlap only, so nodes put over each other on purpose stay where they are. */
@@ -21627,7 +21708,8 @@ function drawDeskBg() {
   }
   const g = deskG, S = ([x, y]) => [x * v.z + v.x, y * v.z + v.y];
   if (g && g.kind === "link" && g.at) {  // the wire being pulled
-    const a = S(g.a), b = g.at, [x1, y1, x2, y2] = g.dir === "out" ? [...a, ...b] : [...b, ...a];
+    const end = deskSlotShown && deskSlotShown.row.isConnected && deskSock(deskSlotShown.n, deskSlotShown.on || "in:slot");  // already on the input it would get
+    const a = S(g.a), b = end ? S(end) : g.at, [x1, y1, x2, y2] = g.dir === "out" ? [...a, ...b] : [...b, ...a];
     c.strokeStyle = g.color; c.lineWidth = lw; c.globalAlpha = 0.9;
     c.beginPath(); offBez([x1, y1], [x2, y2], 0, 0, 40).forEach((q, i) => (i ? c.lineTo(...q) : c.moveTo(...q))); c.stroke();
   }
@@ -22201,8 +22283,10 @@ function deskLinkStart(sock, e) {
   const d = deskGraph(), l = d.links.find(x => x.id === key.slice(3));
   if (!l) return null;
   remember();
+  const row = o => o.to === node && !o.param && !["n", "v", "c", "i"].includes(o.out), next = d.links.slice(d.links.indexOf(l) + 1).find(row);
+  const home = DESK_LISTS.includes(n.kind) && row(l) ? { node, before: next ? next.id : null } : null;
   d.links = d.links.filter(x => x !== l);
-  const from = deskNode(l.from), g = { kind: "link", dir: "out", node: l.from, key: l.out, a: deskSock(from, "out:" + l.out), color: sock.style.background, pointer: e.pointerId, x: e.clientX, y: e.clientY, was: l, remembered: true, ...(l.via && l.via.length ? { via: l.via } : {}) };
+  const from = deskNode(l.from), g = { kind: "link", dir: "out", home, node: l.from, key: l.out, a: deskSock(from, "out:" + l.out), color: sock.style.background, pointer: e.pointerId, x: e.clientX, y: e.clientY, was: l, remembered: true, ...(l.via && l.via.length ? { via: l.via } : {}) };
   changed(); renderDesk();
   return g;
 }
@@ -22221,7 +22305,7 @@ function deskLinkEnd(g, x, y) {
   const d = deskGraph(), before = new Set(d.links);
   if (g.loose) {
     const sock = deskSockAt(x, y), nodeEl = document.elementsFromPoint(x, y).find(e => e.classList && e.classList.contains("dnode"));
-    if (!sock && !nodeEl) return;  // in the empty: no Aggiungi, the end stays on its tie
+    if (!sock && !nodeEl && !g.into) return;  // in the empty: no Aggiungi, the end stays on its tie
   }
   deskLinkDrop(g, x, y);
   const l = deskGraph().links.find(k => !before.has(k));
@@ -22238,9 +22322,11 @@ function deskLinkEnd(g, x, y) {
 }
 /* A list of inputs (Mixer, Speaker, Esporta...): a wire dropped between two of them, above the
    first or below the last, takes that place; the rows show in the order of the links. */
-function deskSlotIn(target, y, nl) {
+function deskSlotIn(target, y, nl, into) {
   const n = deskNode(target), d = deskGraph();
   if (!n || !n.el) return;
+  const put = l => { d.links.splice(d.links.indexOf(nl), 1); d.links.splice(d.links.indexOf(l), 0, nl); };
+  if (into) { const l = into.before && d.links.find(k => k.id === into.before); if (l) put(l); return; }  // the row that was shown for it
   const rows = [...n.el.querySelectorAll(".dn-port.in")].map(r => ({ r, s: r.querySelector('.dn-sock[data-sock^="in:"]') }))
     .filter(({ s }) => s && !["in:new", "in:b", "in:n"].includes(s.dataset.sock)).map(({ r, s }) => ({ b: r.getBoundingClientRect(), l: d.links.find(l => l.id === s.dataset.sock.slice(3)) }))
     .filter(x => x.l && x.l !== nl && x.l.to === target && !x.l.param && x.l.out !== "n");
@@ -22248,41 +22334,74 @@ function deskSlotIn(target, y, nl) {
   if (y > rows[rows.length - 1].b.bottom + 4) return;  // below the last: last, as it was pushed
   const at = rows.find(x => y < x.b.top + x.b.height / 2);
   if (!at) return;
-  d.links.splice(d.links.indexOf(nl), 1);
-  d.links.splice(d.links.indexOf(at.l), 0, nl);
+  put(at.l);
 }
-/* While a wire is carried over a list of inputs (Mixer, Speaker, Esporta, an effect...), the rows
-   from the place it would take move down to make room for it: what you see is where it goes. */
-let deskSlotShown = null;
-function deskSlotPreview(g, x, y) {
-  const clear = () => {
-    if (!deskSlotShown) return;
-    for (const el of deskSlotShown.els) el.style.transform = "";
-    deskSlotShown.node.classList.remove("slotting"); deskSlotShown = null;
+/* While a wire is carried over a node that would take it as one more input, the row it would get is
+   there already: a real row in the node, which grows for it (its sockets are measured as it does, so
+   the wires stay on them), with the name of what arrives. What you see is where it goes. */
+let deskSlotShown = null;  // { n, row, before: the link it goes above, or null; on: the used input under the hand, that it would take instead }
+const DESK_LISTS = ["mixer", "speaker", "export", "fx", "mod", "meter", "spectrum", "scope", "weave", "sand", ...GEN_VIS, "env", ...NOTE_FX];
+/* The node at a point; next to its left edge too, where the sockets stick out. */
+function deskNodeNear(x, y) {
+  const el = document.elementsFromPoint(x, y).map(e => e.closest && e.closest(".dnode")).find(e => e && !e.classList.contains("k-frame"));
+  if (el) return deskNode(el.dataset.id);
+  return deskNodes.find(n => { if (!n.el || n.kind === "frame" || n.kind === "tie") return false; const r = n.el.getBoundingClientRect(); return x > r.left - 24 && x <= r.left + 1 && y > r.top && y < r.bottom; }) || null;
+}
+/* Where the wire in the hand would get a new row in node n: the row it goes above, null = no new row. */
+function deskSlotPlace(g, n, x, y) {
+  const d = deskGraph(), body = n.el.querySelector(".dn-body"), sockRow = k => { const s = n.el.querySelector(`.dn-sock[data-sock="${k}"]`); return s && s.closest(".dn-port"); };
+  if (!body || deskPos(n.id).c) return null;
+  const type = wireType({ from: g.node, out: g.key }), ghost = deskSlotShown && deskSlotShown.n === n ? deskSlotShown.row : null, z = (desk().view || { z: 1 }).z;
+  if (ghost) { const b = ghost.getBoundingClientRect(); if (y >= b.top && y <= b.bottom) return { row: ghost.nextElementSibling, before: deskSlotShown.before }; }  // on it: it stays
+  const used = [...body.querySelectorAll(".dn-port.in")].filter(r => { const s = r.querySelector(".dn-sock.l"); return r !== ghost && s && !["in:new", "in:lv", "tin:new"].includes(s.dataset.sock); });
+  for (const r of used) {  // on an input there already: it takes its place
+    const s = r.querySelector(".dn-sock.l"), b = s.getBoundingClientRect();
+    if (Math.hypot(x - b.left - b.width / 2, y - b.top - b.height / 2) < 17 * z) return { on: s.dataset.sock };
+  }
+  if (n.kind === "tele") { const row = sockRow("in:new"); return row && { row, before: null }; }
+  if (type === "inst") {  // one more level of a Traccia, unless it already has one with that instrument
+    const x = d.extra.find(e => e.id === g.node), layer = n.kind === "layer" && n.row.layer, row = sockRow("in:lv");
+    return x && layer && !layer.sing && !levelOf(layer, x.inst) && row ? { row, before: null } : null;
+  }
+  const add = sockRow("in:new");
+  if (!add) return null;
+  if (type === "notes") return isNoteFx(n.kind) && !d.links.some(l => l.out === "n" && l.from === g.node && l.to === n.id) ? { row: add, before: null } : null;
+  if (type === "visual") return n.kind === "export" && g.key === "v" && !d.links.some(l => l.out === "v" && l.to === n.id) ? { row: add, before: null } : null;
+  if (type !== "audio" && type !== null || !DESK_LISTS.includes(n.kind)) return null;
+  for (const r of used) {
+    const l = d.links.find(k => "in:" + k.id === r.querySelector(".dn-sock.l").dataset.sock);
+    if (!l || l.to !== n.id || l.param || l.out === "n" || l.out === "v") continue;
+    const b = r.getBoundingClientRect();
+    if (y < b.top + b.height / 2) return { row: r, before: l.id };
+  }
+  return { row: add, before: null };
+}
+function deskSlotPreview(g, x, y, home) {
+  const was = deskSlotShown, clear = () => {
+    if (!was) return;
+    deskSlotShown = null; was.row.remove(); was.n.el.classList.remove("slotting");
+    deskMeasure(was.n);
   };
-  if (!g) return clear();
-  const sk = deskNode(g.node) && deskNode(g.node).kind;
-  if (g.dir !== "out" || g.key === "n" || isValue(sk)) return clear();
-  const nodeEl = document.elementsFromPoint(x, y).find(e => e.classList && e.classList.contains("dnode"));
-  const n = nodeEl && deskNode(nodeEl.dataset.id), d = deskGraph();
-  const sock = deskSockAt(x, y);
-  if (!n || n.id === g.node || !n.el || n.kind === "mix" || n.kind === "frame" || n.kind === "tele" || (sock && /^in:(?!new$)/.test(sock.dataset.sock))) return clear();  // on a used input it takes its place: no room to make
-  const body = n.el.querySelector(".dn-body");
-  const rows = [...n.el.querySelectorAll(".dn-port.in")].filter(r => { const s = r.querySelector('.dn-sock[data-sock^="in:"]'); if (!s || ["in:new", "in:b", "in:n"].includes(s.dataset.sock)) return false; const l = d.links.find(k => k.id === s.dataset.sock.slice(3)); return l && l.to === n.id && !l.param && l.out !== "n"; });
-  const addRow = n.el.querySelector('.dn-sock[data-sock="in:new"]')?.closest(".dn-port");
-  if (!body || !addRow) return clear();
-  if (deskSlotShown && deskSlotShown.node !== n.el) clear();
-  const z = (desk().view || { z: 1 }).z, shift = el => (deskSlotShown && deskSlotShown.els.includes(el) ? deskSlotShown.h : 0);
-  const top = el => el.getBoundingClientRect().top - shift(el) * z;  // where it rests, not where it slid to
-  let at = rows.findIndex(r => y < top(r) + r.offsetHeight * z / 2);
-  if (at < 0) at = rows.length;
-  const from = at < rows.length ? rows[at] : addRow, kids = [...body.children], els = kids.slice(kids.indexOf(from));
-  const h = rows.length > 1 ? rows[1].offsetTop - rows[0].offsetTop : (rows[0] || addRow).offsetHeight + 2;
-  if (deskSlotShown && deskSlotShown.from === from) return;
-  if (deskSlotShown) for (const el of deskSlotShown.els) if (!els.includes(el)) el.style.transform = "";
-  for (const el of els) el.style.transform = `translateY(${h}px)`;
-  n.el.classList.add("slotting");
-  deskSlotShown = { node: n.el, from, els, h };
+  if (!g || g.dir !== "out" || isValue((deskNode(g.node) || {}).kind)) return clear();
+  if (was && !was.row.isConnected) deskSlotShown = null;  // the desk was drawn again under it
+  const n = home ? deskNode(home.node) : deskNodeNear(x, y), add = home && n.el.querySelector('.dn-sock[data-sock="in:new"]');
+  const at = home ? add && { row: (home.before && n.el.querySelector(`.dn-sock[data-sock="in:${home.before}"]`) || add).closest(".dn-port"), before: home.before }
+    : n && n.id !== g.node && n.el ? deskSlotPlace(g, n, x, y) : null;
+  if (!at || (at.on && !(deskSlotShown && deskSlotShown.n === n))) return clear();
+  if (deskSlotShown && deskSlotShown.n === n) { deskSlotShown.on = at.on || null; deskSlotShown.row.classList.toggle("idle", !!at.on); }
+  if (at.on) return;  // the node keeps its size, so nothing moves under the hand
+  if (deskSlotShown && deskSlotShown.n === n) {
+    if (deskSlotShown.row.nextElementSibling === at.row) return;
+    at.row.before(deskSlotShown.row); deskSlotShown.before = at.before;
+    deskSlotShown.row.classList.remove("grow");
+  } else {
+    clear();
+    const from = deskNode(g.node), row = deskPort(from ? deskName(from) + (g.key.startsWith("o:") ? " ›" : "") : "", "in slot-new" + (home || deskStill() ? "" : " grow"));
+    row.prepend(deskSockEl("in:slot", g.color, "l"));
+    at.row.before(row); n.el.classList.add("slotting");
+    deskSlotShown = { n, row, before: at.before };
+  }
+  deskMeasure(n);
 }
 /* Wires and the Teletrasporto: anything into one (a slot of its own, or the one it fell on), each
    slot out where what it carries can go, an empty input of one to any out. true: done. */
@@ -22334,7 +22453,8 @@ function deskTeleDrop(g, x, y, d, sock, target, tk, sk) {
   return false;
 }
 function deskLinkDrop(g, x, y) {
-  const d = deskGraph(), sock = deskSockAt(x, y), nodeEl = document.elementsFromPoint(x, y).find(e => e.classList && e.classList.contains("dnode"));
+  const d = deskGraph(), into = g.into && deskNode(g.into.node) ? g.into : null;  // the row shown for it: that is where it goes
+  const sock = into ? into.on && deskNode(into.node).el.querySelector(`.dn-sock[data-sock="${into.on}"]`) : deskSockAt(x, y), nodeEl = into ? deskNode(into.node).el : document.elementsFromPoint(x, y).find(e => e.classList && e.classList.contains("dnode"));
   const target = sock ? sock.closest(".dnode").dataset.id : nodeEl ? nodeEl.dataset.id : null;
   const tk = target && deskNode(target).kind, sk = deskNode(g.node) && deskNode(g.node).kind;
   /* A wire pulled out of an input and let go in the empty is gone, as in Blender: no Aggiungi
@@ -22427,7 +22547,7 @@ function deskLinkDrop(g, x, y) {
       : tk === "frame" && deskFramed(target).includes(g.node) ? "b" : "";
     const nl = { ...(g.was ? { vol: g.was.vol, pan: g.was.pan, mute: g.was.mute } : {}), id: g.was ? g.was.id : newId("w"), from: g.node, out: g.key, to: target, ...(port && (tk === "mix" || tk === "frame") ? { port } : {}) };
     d.links.push(nl);
-    if (!keep) deskSlotIn(target, y, nl);  // between two inputs: it goes there, the ones below move down
+    if (!keep) deskSlotIn(target, y, nl, into);  // between two inputs: it goes there, the ones below move down
     changed(); renderDesk(); return;
   }
   if (g.dir === "in" && target && target !== g.node && !["export", "meter", "spectrum", "scope", "weave", "sand", "bg", ...GEN_VIS, "frame"].includes(tk) && !isValue(tk)) {
@@ -22458,7 +22578,6 @@ deskEl.addEventListener("pointerdown", e => {
     deskPointers.set(f.id, { x: f.x, y: f.y, type: "touch" });
   }
   if (!e.numLocked && deskOwn(e)) return;
-  if (deskGrab) { deskGrabEnd(e.button === 0); return; }
   deskPointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
   try { deskEl.setPointerCapture(e.pointerId); } catch (err) { /* gone */ }
   const touches = [...deskPointers.values()].filter(p => p.type === "touch");
@@ -22472,7 +22591,14 @@ deskEl.addEventListener("pointerdown", e => {
   }
   if (deskG) return;
   const sock = e.target.closest(".dn-sock");
-  if (sock && e.button === 0) { deskG = deskLinkStart(sock, e); return; }
+  if (sock && e.button === 0) {
+    deskG = deskLinkStart(sock, e);
+    if (deskG && deskG.home) {  // pulled out of an input: its row stays, as the place it goes back to
+      const r = deskEl.getBoundingClientRect(); deskG.at = [e.clientX - r.left, e.clientY - r.top];
+      deskSlotPreview(deskG, e.clientX, e.clientY, deskG.home); drawDeskBg();
+    }
+    return;
+  }
   const sizer = e.target.closest(".dn-size");
   if (sizer && e.button === 0) {
     const n = deskNode(sizer.closest(".dnode").dataset.id), pic = n.el.querySelector(".dn-prev, .dn-text, .dn-md");
@@ -22617,7 +22743,7 @@ function deskUp(e) {
   if (e.pointerId !== g.pointer && !(g.kind === "pan" && e.pointerType === "mouse")) return;
   deskG = null; deskEl.classList.remove("panning");
   if (e.type === "pointercancel") { if (g.kind === "link" && g.remembered) { changed(); renderDesk(); } deskSlotPreview(null); $("#deskBox").hidden = true; drawDeskBg(); if (g.kind === "ink") deskInkDraw(); return; }
-  if (g.kind === "link") { deskSlotPreview(null); deskLinkEnd(g, e.clientX, e.clientY); drawDeskBg(); return; }
+  if (g.kind === "link") { g.into = deskSlotShown && deskSlotShown.row.isConnected ? { node: deskSlotShown.n.id, before: deskSlotShown.before, on: deskSlotShown.on } : null; deskSlotPreview(null); deskLinkEnd(g, e.clientX, e.clientY); drawDeskBg(); return; }
   if (g.kind === "fsize") { saveSoon(); return; }
   if (g.kind === "nsize") { cancelAnimationFrame(g.raf); deskRenderOne(g.n); saveSoon(); return; }
   if (g.kind === "ink") { remember(); (desk().ink = desk().ink || []).push(g.live); deskInkDraw(); saveSoon(); return; }  // as drawn, brush and all
@@ -22684,10 +22810,13 @@ function deskGrabStart() {
   if (!deskSel.size || !deskMouse) return;
   remember();
   deskGrab = { base: deskBase([...deskSel]), x: deskMouse[0], y: deskMouse[1] };
+  if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+  $("#app").classList.add("grabbing");
 }
 function deskGrabEnd(ok) {
   const g = deskGrab; deskGrab = null;
   if (!g) return;
+  $("#app").classList.remove("grabbing");
   deskInsertWire = null;
   if (!ok) { deskMoveTo(g.base, 0, 0); history.pop(); updateUndo(); drawDeskBg(); return; }
   const l = deskWireUnder([...g.base.keys()]);
@@ -22695,6 +22824,20 @@ function deskGrabEnd(ok) {
   deskSnapTies([...g.base.keys()]);
   saveSoon();
 }
+/* While the nodes follow the mouse nothing else listens: the click that puts them down (or back) is
+   only that, whatever is under it (a slider, a mute, a menu, a button of the interface). */
+let deskGrabClick = false;
+for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "click", "dblclick", "auxclick", "contextmenu", "touchstart", "touchend"]) addEventListener(type, e => {
+  if (type === "pointerdown") {
+    deskGrabClick = !!deskGrab;
+    if (deskGrab) deskGrabEnd(e.button === 0);
+  }
+  if (!deskGrabClick && !deskGrab) return;
+  if (e.cancelable) e.preventDefault();
+  e.stopImmediatePropagation();
+  if (type === "pointerup") setTimeout(() => { deskGrabClick = false; }, 80);  // its click comes right after it
+}, { capture: true, passive: false });
+addEventListener("pointercancel", () => { deskGrabClick = false; }, true);
 document.addEventListener("mousemove", e => {
   if (ui.view !== "desk") return;
   const last = deskMouse; deskMouse = [e.clientX, e.clientY];
@@ -26050,6 +26193,7 @@ function toast(text, undoable) {
 document.addEventListener("keydown", e => {
   if (e.target.closest("input, select, textarea")) return;
   const mod = e.metaKey || e.ctrlKey;
+  if (deskGrab && mod) { e.preventDefault(); if (e.key.toLowerCase() === "z") deskGrabEnd(false); return; }  // G: undo puts them back, nothing else
   if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
   if (mod && e.key === ",") { e.preventDefault(); openPopover("btnBoard"); return; }  // Preferenze, as on the Mac
   if (!(ui.view === "desk" && deskGrab) && pcKey(e)) return;

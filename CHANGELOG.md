@@ -4,6 +4,15 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Le Scrivanie di Blender si aprono in ordine.** Un file .doodle fatto in Blender tiene la stessa
+  disposizione dei nodi, ma i nodi non si coprono più: quelli dell'app sono più alti, quindi la Scrivania si
+  allarga quanto basta, con ogni Strumento accanto alla sua Traccia. Vale per i file importati da ora in poi.
+- **Un cavo mostra l'ingresso che avrà.** Portandolo su Mixer, Speaker, Esporta, un effetto o una Traccia
+  (con uno Strumento) il nodo cresce con una riga in più, con il nome di ciò che arriva, e gli altri cavi restano
+  sulle loro prese. Lasciandolo, va lì. Staccato e lasciato sul posto, un cavo torna dov'era.
+- **Con G si sposta e basta:** il clic che appoggia i nodi (o il tasto destro che li rimette a posto) non tocca
+  più pulsanti, slider, muti e tendine che ci sono sotto. Con Taglia, Fascetta e Cornice i controlli dei nodi sono spenti.
+
 - **Le composizioni fatte in Blender suonano come là.** L'app ha i synth semplici dell'add-on (Flauto,
   Ocarina, Archi e Marimba "synth"), le sue **Percussioni** e gli **Ambienti** (rumori, pioggia, vento, mare,
   fuoco, vinile, riser). In Preferenze > Tavola ci sono **Swing** e **Forza griglia**, in Preferenze > Audio
