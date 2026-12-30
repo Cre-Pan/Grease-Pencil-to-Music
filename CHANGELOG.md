@@ -10,10 +10,21 @@ Allineata all'add-on 0.2.0.
   tutto. I file rinominati, spostati o aggiunti in File cambiano anche nell'app. Serve la nuova .ipa.
 - **Salva tutti i progetti** (Preferenze › Progetti, anche nel browser e nelle app già installate): tutta la
   libreria in un file .zip, che Importa riapre.
+- **Aggancio Libero davvero libero:** in Modifica MIDI, con Aggancio su Libero, le note suonate, scritte,
+  spostate o allungate restano dove le hai messe; prima, poco dopo, tornavano sulla griglia ritmica della
+  composizione. Cambiando Aggancio con delle note scelte, vale anche per loro: così si liberano le
+  registrazioni già fatte. Libero è ora la scelta di partenza.
+- **Tastiera del computer con il suo pulsante** (accanto a quello della tastiera): accesa, A W S E D...
+  suonano in Modifica MIDI, Tracce e sulla Scrivania, ogni tasto mostra la sua lettera, Spazio tenuto è il
+  sustain (Invio fa partire il play), 1-7 scelgono l'ottava (si parte dalla 4) e Z / X la cambiano di una;
+  spenta, le lettere sono scorciatoie. **X elimina** le note scelte (e la clip scelta in Tracce) in tutti e due i casi.
+- **Aggiornamenti nella Libreria:** una versione nuova si annuncia con un popup prima di entrare in un
+  progetto, con la versione di prima, quella nuova e due tasti: "Remind Me Later" (lo richiede dopo 4 ore)
+  e "Update Now". Non compare più sopra la composizione. La web app ha ora un numero di versione.
 - **App iPad più pronta e senza rete:** si apre subito dalla copia sull'iPad, senza aspettare il sito, e
   offline ritrova la libreria e i progetti (prima, senza rete, la libreria era vuota). Strumenti, stanze,
   Voce, MP3 e video si leggono dall'app e non più dalla rete. Una versione nuova del sito si scarica da
-  sola e compare "Nuova versione pronta": Aggiorna la apre. Video ed esportazioni lunghe, e i file aperti
+  sola e la Libreria la propone. Video ed esportazioni lunghe, e i file aperti
   con l'app, passano a pezzi: molta meno memoria. Serve la nuova .ipa.
 - **Scrivania più leggera mentre suona:** griglia e fili si ridisegnano solo quando qualcosa si muove.
 - **Composizioni grandi al sicuro:** con molte immagini sulla scrivania (oltre circa 2,5 MB su iPad) la copia

@@ -281,7 +281,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
         web.loadSimulatedRequest(URLRequest(url: SitePage.live), response: answer, responseData: page)
     }
 
-    /// A newer version on the site: the page says so ("Nuova versione pronta", Aggiorna).
+    /// A newer version on the site: the page says so (the Update popup in its library).
     private func lookForUpdate() {
         site.refresh { [weak self] in self?.updateWaiting = true; self?.tellUpdate() }
     }
