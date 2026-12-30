@@ -1778,5 +1778,9 @@
  "Synth semplici": "Simple synths",
  "Ambienti": "Ambiences",
  "Rumori": "Noises",
- "Natura": "Nature"
+ "Natura": "Nature",
+ "Suona con la tastiera del computer": "Play with the computer keyboard",
+ "Tastiera del computer spenta: le lettere sono scorciatoie": "Computer keyboard off: the letters are shortcuts",
+ "Suona con la tastiera del computer: le lettere sono i tasti, Spazio il sustain, i numeri da 1 a 7 le ottave": "Play with the computer keyboard: the letters are the keys, Space the sustain, numbers 1 to 7 the octaves",
+ "Tastiera del computer accesa: le lettere suonano, Spazio è il sustain, i numeri scelgono l'ottava": "Computer keyboard on: the letters play, Space is the sustain, the numbers pick the octave"
 }

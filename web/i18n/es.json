@@ -1778,5 +1778,9 @@
  "Synth semplici": "Sintes simples",
  "Ambienti": "Ambientes",
  "Rumori": "Ruidos",
- "Natura": "Naturaleza"
+ "Natura": "Naturaleza",
+ "Suona con la tastiera del computer": "Toca con el teclado del ordenador",
+ "Tastiera del computer spenta: le lettere sono scorciatoie": "Teclado del ordenador desactivado: las letras son atajos",
+ "Suona con la tastiera del computer: le lettere sono i tasti, Spazio il sustain, i numeri da 1 a 7 le ottave": "Toca con el teclado del ordenador: las letras son las teclas, Espacio el sustain, los números del 1 al 7 las octavas",
+ "Tastiera del computer accesa: le lettere suonano, Spazio è il sustain, i numeri scelgono l'ottava": "Teclado del ordenador activado: las letras suenan, Espacio es el sustain, los números eligen la octava"
 }
