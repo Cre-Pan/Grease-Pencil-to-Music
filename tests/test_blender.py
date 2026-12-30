@@ -6639,7 +6639,7 @@ def test_scrivania_di_prima_prende_gli_strumenti(comp):
     assert track.inputs.get("Strumenti") is not None
     assert {n.instrument for n, _l in instruments.wired(track)} == {"SINE"}
     marimba = next(n for n in tree.nodes if getattr(n, "web_id", "") == "i9")
-    assert marimba.bl_idname == "DoodleInstNode" and marimba.instrument == "MARIMBA"
+    assert marimba.bl_idname == "DoodleInstNode" and marimba.instrument == "S_MARIMBA"  # the recorded one
 
 
 def test_a_copied_composition_has_its_own_desk(comp):
@@ -6756,7 +6756,75 @@ def test_doodle_keeps_a_hidden_instrument_silent_and_free_timing(comp):
     assert layer.gains["BASS"] == 0.0 and layer.gains["SQUARE"] == 1.0
     assert project.grid == comp.gp2m.time_grid != "OFF"
     comp.gp2m.quantize_strength = 0.0
-    assert web_io.collect_project(comp, bpy.context.scene).grid == "OFF"
+    free = web_io.collect_project(comp, bpy.context.scene)  # the grid stays, with no strength
+    assert free.grid == comp.gp2m.time_grid and free.quantize == 0.0
+
+
+def _doodle_trip(comp, path):
+    """``(sound of the composition, sound of its .doodle opened again, the new one)``."""
+    engine, scene = sub("engine"), bpy.context.scene
+
+    def heard(obj):
+        result = engine.regenerate(obj, force=True)
+        return engine._clip_mix(obj, result, scene)
+    bpy.context.view_layer.objects.active = comp
+    before = heard(comp)
+    assert bpy.ops.gp2m.export_doodle(filepath=str(path)) == {"FINISHED"}
+    assert bpy.ops.gp2m.import_web(filepath=str(path)) == {"FINISHED"}
+    back = bpy.context.view_layer.objects.active
+    assert back is not comp
+    return before, heard(back), back
+
+
+def _same_sound(a, b, decibels=-80.0):
+    assert a.shape == b.shape and float(np.max(np.abs(a))) > 0.01
+    rms = np.sqrt(np.mean(np.square(a, dtype=np.float64)))
+    assert 20 * np.log10(np.sqrt(np.mean((a.astype(np.float64) - b) ** 2)) / rms + 1e-12) < decibels
+
+
+@pytest.mark.parametrize("ident", ["SINE", "TRIANGLE", "STRINGS", "MARIMBA", "DRUM", "AMB_RAIN",
+                                   "AMB_RISER", "SQUARE"])
+def test_doodle_gives_every_synth_back(comp, tmp_path, ident):
+    slots = {m.gp2m_instrument: i for i, m in enumerate(comp.data.materials)}
+    if ident not in slots:
+        material = sub("board").instrument_material(sub("synth").INSTRUMENT_BY_ID[ident])
+        material.gp2m_layer = "Livello 1"
+        slots[ident] = sub("operators").append_instrument(comp, material)
+    for start, midi in ((0.1, 60), (1.1, 57), (2.1, 67)):
+        add_stroke(comp, 0, line(comp, start, start + 0.7, midi), material_index=slots[ident])
+    before, after, _back = _doodle_trip(comp, tmp_path / "a.doodle")
+    _same_sound(before, after)
+
+
+def test_doodle_keeps_swing_ambience_clips_and_effects(comp, tmp_path):
+    s = comp.gp2m
+    slots = {m.gp2m_instrument: i for i, m in enumerate(comp.data.materials)}
+    for k in range(6):
+        add_stroke(comp, k % 2, line(comp, 0.05 + 0.33 * k, 0.3 + 0.33 * k, 60 + k),
+                   material_index=slots["SINE"])
+    s.swing, s.quantize_strength, s.ambience, s.bpm, s.length = 0.4, 0.7, 0.5, 97.35, 5.3
+    s.scale, s.root = "PENTA_MINOR", "D"
+    item = sub("props").find_layer_settings(comp.data, "Livello 1")
+    item.clip_volume, item.clip_pan, item.mode, item.glide = 1.6, -0.4, "LEGATO", 0.3
+    fx = comp.data.materials[slots["SINE"]].gp2m_fx
+    fx.use_echo, fx.echo_mix = True, 0.5
+    before, after, back = _doodle_trip(comp, tmp_path / "a.doodle")
+    _same_sound(before, after)
+    assert (back.gp2m.scale, back.gp2m.root) == ("PENTA_MINOR", "D")
+    assert back.gp2m.swing == pytest.approx(0.4) and back.gp2m.length == pytest.approx(5.3)
+
+
+@pytest.mark.parametrize("what", ["clip_volume", "clip_pan", "opacity"])
+def test_doodle_keeps_a_volume_or_pan_with_keyframes(comp, tmp_path, what):
+    slot = next(i for i, m in enumerate(comp.data.materials) if m.gp2m_instrument == "SAW")
+    add_stroke(comp, 0, line(comp, 0.1, 3.5, 60), material_index=slot)
+    owner = comp.data.layers["Livello 1"] if what == "opacity" else \
+        sub("props").find_layer_settings(comp.data, "Livello 1")
+    for frame, value in ((1, 0.2), (40, 1.0), (80, 0.5)):
+        setattr(owner, what, value)
+        owner.keyframe_insert(what, frame=frame)
+    before, after, _back = _doodle_trip(comp, tmp_path / "a.doodle")
+    _same_sound(before, after, -70.0)
 
 
 def test_two_compositions_with_modifiers_do_not_drop_each_other(comp):
