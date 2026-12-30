@@ -1760,5 +1760,9 @@
  "muta: collega uno Strumento": "без звука: подключите Инструмент",
  "alcuni tratti sono muti: collega uno Strumento": "часть штрихов без звука: подключите Инструмент",
  "Non riesco a leggere il file.": "Не удаётся прочитать файл.",
- "Salvataggio non riuscito: forse lo spazio sull'iPad è finito.": "Не удалось сохранить: возможно, на iPad закончилось место."
+ "Salvataggio non riuscito: forse lo spazio sull'iPad è finito.": "Не удалось сохранить: возможно, на iPad закончилось место.",
+ "Suona con la tastiera del computer": "Играть на клавиатуре компьютера",
+ "Tastiera del computer spenta: le lettere sono scorciatoie": "Клавиатура компьютера выключена: буквы — сочетания клавиш",
+ "Suona con la tastiera del computer: le lettere sono i tasti, Spazio il sustain, i numeri da 1 a 7 le ottave": "Играть на клавиатуре компьютера: буквы — клавиши, пробел — сустейн, цифры от 1 до 7 — октавы",
+ "Tastiera del computer accesa: le lettere suonano, Spazio è il sustain, i numeri scelgono l'ottava": "Клавиатура компьютера включена: буквы играют, пробел — сустейн, цифры выбирают октаву"
 }

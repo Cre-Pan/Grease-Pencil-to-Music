@@ -1760,5 +1760,9 @@
  "muta: collega uno Strumento": "muette : reliez un Instrument",
  "alcuni tratti sono muti: collega uno Strumento": "certains traits sont muets : reliez un Instrument",
  "Non riesco a leggere il file.": "Impossible de lire le fichier.",
- "Salvataggio non riuscito: forse lo spazio sull'iPad è finito.": "Enregistrement impossible : l'iPad manque peut-être d'espace."
+ "Salvataggio non riuscito: forse lo spazio sull'iPad è finito.": "Enregistrement impossible : l'iPad manque peut-être d'espace.",
+ "Suona con la tastiera del computer": "Jouer avec le clavier de l'ordinateur",
+ "Tastiera del computer spenta: le lettere sono scorciatoie": "Clavier de l'ordinateur désactivé : les lettres sont des raccourcis",
+ "Suona con la tastiera del computer: le lettere sono i tasti, Spazio il sustain, i numeri da 1 a 7 le ottave": "Jouer avec le clavier de l'ordinateur : les lettres sont les touches, Espace le sustain, les chiffres de 1 à 7 les octaves",
+ "Tastiera del computer accesa: le lettere suonano, Spazio è il sustain, i numeri scelgono l'ottava": "Clavier de l'ordinateur activé : les lettres jouent, Espace est le sustain, les chiffres choisissent l'octave"
 }
