@@ -4,6 +4,12 @@
 
 Allineata all'add-on 0.2.0.
 
+- **I progetti nell'app File (app iPad):** ogni progetto è un file .doodle in Su iPad › Doodle Music, con le
+  cartelle dei Progetti, salvato da solo quando torni ai Progetti o esci dall'app. In Preferenze › Progetti si
+  sceglie una cartella di iCloud Drive: resta anche se l'app viene eliminata, e sceglierla di nuovo riporta
+  tutto. I file rinominati, spostati o aggiunti in File cambiano anche nell'app. Serve la nuova .ipa.
+- **Salva tutti i progetti** (Preferenze › Progetti, anche nel browser e nelle app già installate): tutta la
+  libreria in un file .zip, che Importa riapre.
 - **Le composizioni fatte in Blender suonano come là.** L'app ha i synth semplici dell'add-on (Flauto,
   Ocarina, Archi e Marimba "synth"), le sue **Percussioni** e gli **Ambienti** (rumori, pioggia, vento, mare,
   fuoco, vinile, riser). In Preferenze > Tavola ci sono **Swing** e **Forza griglia**, in Preferenze > Audio
