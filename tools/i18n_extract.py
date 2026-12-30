@@ -88,7 +88,8 @@ DROP = {"use strict", ').join(", ")})', ')}") 5 4, default', "transform 0.22s va
         "CHORD_7", "item key-row", "item midi-learn-row",
         "Voce:", "tracce/{0} {1}", "mods voice-panel", "mods fx-panel", "mini-range wide",
         "inset 0 0 0 0 transparent", "input[type=checkbox], a", "live focus", "item col", "no IndexedDB", "Audio fermo dopo", "): motore nuovo",
-        "Tab", "Backspace", "Home", "NumpadDecimal", "Delete", "bottom left", "cap glass", "AUD:…", "AUD:", "trk-head trk-", "video encoder", "in note", "in empty", "dnode k-"}
+        "Tab", "Backspace", "Home", "NumpadDecimal", "Delete", "bottom left", "cap glass", "AUD:…", "AUD:", "trk-head trk-", "video encoder", "in note", "in empty", "dnode k-",
+        "(hover: hover) and (pointer: fine)", "InvalidStateError", "UnknownError", "Mediabunny", "Progetti in File", "Nome 2", "not here yet:", "no doodle.json", ").slice(0, 80).trim().replace(/^inbox$/i,"}
 ADD = ["ritardo audio", "con cuffie o casse col filo è più basso", "Pronto: {0}", "Salvato: {0}", "Ora suonano: {0}", "«{0}» è nascosto: rendilo visibile per disegnare.",
        "{0} è fuori dalla tavola: cambia la nota più bassa in Tavola.", "Tastiera MIDI: {0}", "MIDI non leggibile: {0}",
        "Progetto aperto: {0}", "Progetto non leggibile: {0}", "Come funziona: {0}", "due dita per annullare",

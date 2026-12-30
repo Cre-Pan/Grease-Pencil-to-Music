@@ -39,7 +39,14 @@ final class FileBridge: NSObject, WKScriptMessageHandlerWithReply {
         try? file.handle.close()
         if file.scoped { file.url.stopAccessingSecurityScopedResource() }
         // iPadOS leaves a copy in the app for each file opened with it
-        if file.url.path.hasPrefix(FileManager.default.temporaryDirectory.path) || file.url.path.contains("/Inbox/") { try? FileManager.default.removeItem(at: file.url) }
+        if Self.isCopy(file.url) { try? FileManager.default.removeItem(at: file.url) }
+    }
+
+    /// One of those copies, and not the file itself: from Files it is opened where it is.
+    static func isCopy(_ url: URL) -> Bool {
+        let inbox = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Inbox", isDirectory: true)
+        let path = url.resolvingSymlinksInPath().path
+        return [FileManager.default.temporaryDirectory, inbox].contains { path.hasPrefix($0.resolvingSymlinksInPath().path + "/") }
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
