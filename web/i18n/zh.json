@@ -1759,8 +1759,8 @@
  "alcuni tratti sono muti: collega uno Strumento": "部分笔画静音：请连接乐器",
  "Non riesco a leggere il file.": "无法读取文件。",
  "Salvataggio non riuscito: forse lo spazio sull'iPad è finito.": "保存失败：iPad 空间可能已满。",
- "Suona con la tastiera del computer: A W S E D... sono i tasti, Z e X cambiano ottava": "用电脑键盘演奏:A W S E D... 是琴键,Z 和 X 切换八度",
  "Suona con la tastiera del computer": "用电脑键盘演奏",
- "Tastiera del computer accesa: A W S E D suonano, Z e X cambiano ottava": "电脑键盘已开启:A W S E D 发声,Z 和 X 切换八度",
- "Tastiera del computer spenta: le lettere sono scorciatoie": "电脑键盘已关闭:字母键为快捷键"
+ "Tastiera del computer spenta: le lettere sono scorciatoie": "电脑键盘已关闭:字母键为快捷键",
+ "Suona con la tastiera del computer: le lettere sono i tasti, Spazio il sustain, i numeri da 1 a 7 le ottave": "用电脑键盘演奏:字母是琴键,空格是延音,数字 1 到 7 选择八度",
+ "Tastiera del computer accesa: le lettere suonano, Spazio è il sustain, i numeri scelgono l'ottava": "电脑键盘已开启:字母发声,空格为延音,数字选择八度"
 }

@@ -18,7 +18,7 @@ test("Libero keeps the time of the hand, a snap puts the notes on the grid", asy
   const errors = await openApp(page);
   await roll(page);
   const at = [0.09, 0.2, 0.33, 0.46];
-  await page.evaluate(() => { ui.rollSnap = 0; });
+  expect(await page.evaluate(() => [rollStep(), document.querySelector("#rollSnapVal").textContent])).toEqual([0, "Free"]);  // as it starts
   expect(await take(page, at, 0.1)).toEqual(at);
   // chosen with the notes selected: they go to the grid, and back to the hand
   const read = () => page.evaluate(() => allNotes(false).filter(n => n.layer === state.layers[0].id).map(n => +(n.start / spb()).toFixed(2)).sort((a, b) => a - b));
@@ -55,5 +55,30 @@ test("X deletes the notes picked, the computer keys play when they are on", asyn
   await page.keyboard.up("g");
   await btn.click();  // off: the shortcuts of the Scrivania again
   await page.keyboard.press("a"); expect(await held()).toEqual([]); expect(await page.evaluate(() => deskSel.size)).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});
+
+test("the computer keys on: letters on the keys, Space sustains, numbers pick the octave", async ({ page }) => {
+  const errors = await openApp(page);
+  await page.evaluate(() => { ui.kbBase = 84; ui.kbH = 0; editMidi(state.layers[0].id); });
+  await page.waitForTimeout(600);
+  const held = () => page.evaluate(() => [...heldNotes.values()].map(h => h.midi));
+  const labels = () => page.evaluate(() => [...document.querySelectorAll("#keys .pc-key")].map(i => i.textContent + i.parentElement.dataset.m));
+  expect(await labels()).toEqual([]);
+  await page.evaluate(() => setPcKeys(true));
+  expect(await page.evaluate(() => ui.kbBase)).toBe(60);
+  expect(await labels()).toEqual(expect.arrayContaining(["A60", "W61", "S62"]));
+  await page.keyboard.press("5"); expect(await labels()).toContain("A72");
+  expect(await page.evaluate(() => ui.view)).toBe("midi");
+  await page.keyboard.press("4");
+  await page.keyboard.down("Space"); await page.keyboard.press("a"); await page.keyboard.press("d");
+  expect(await held()).toEqual([60, 64]);  // let go, they ring on
+  await page.keyboard.up("Space");
+  expect(await held()).toEqual([]);
+  expect(await page.evaluate(() => ui.playing)).toBe(false);
+  await page.evaluate(() => showView("desk")); await page.waitForTimeout(400);  // the same on the Scrivania
+  await page.keyboard.down("Space"); await page.keyboard.press("a"); expect(await held()).toEqual([60]);
+  await page.evaluate(() => setPcKeys(false)); expect(await held()).toEqual([]);
+  await page.keyboard.up("Space"); expect(await labels()).toEqual([]);
   expect(errors).toEqual([]);
 });

@@ -1759,8 +1759,8 @@
  "alcuni tratti sono muti: collega uno Strumento": "algunos trazos están mudos: conecta un Instrumento",
  "Non riesco a leggere il file.": "No puedo leer el archivo.",
  "Salvataggio non riuscito: forse lo spazio sull'iPad è finito.": "No se ha podido guardar: quizá el iPad no tiene espacio.",
- "Suona con la tastiera del computer: A W S E D... sono i tasti, Z e X cambiano ottava": "Toca con el teclado del ordenador: A W S E D... son las teclas, Z y X cambian de octava",
  "Suona con la tastiera del computer": "Toca con el teclado del ordenador",
- "Tastiera del computer accesa: A W S E D suonano, Z e X cambiano ottava": "Teclado del ordenador activado: A W S E D suenan, Z y X cambian de octava",
- "Tastiera del computer spenta: le lettere sono scorciatoie": "Teclado del ordenador desactivado: las letras son atajos"
+ "Tastiera del computer spenta: le lettere sono scorciatoie": "Teclado del ordenador desactivado: las letras son atajos",
+ "Suona con la tastiera del computer: le lettere sono i tasti, Spazio il sustain, i numeri da 1 a 7 le ottave": "Toca con el teclado del ordenador: las letras son las teclas, Espacio el sustain, los números del 1 al 7 las octavas",
+ "Tastiera del computer accesa: le lettere suonano, Spazio è il sustain, i numeri scelgono l'ottava": "Teclado del ordenador activado: las letras suenan, Espacio es el sustain, los números eligen la octava"
 }
