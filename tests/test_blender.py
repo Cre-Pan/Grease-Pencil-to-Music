@@ -6827,6 +6827,40 @@ def test_doodle_keeps_a_volume_or_pan_with_keyframes(comp, tmp_path, what):
     _same_sound(before, after, -70.0)
 
 
+@pytest.mark.parametrize("modifiers", [False, True])
+def test_doodle_notes_off_the_grid_stay_where_they_were_played(comp, tmp_path, modifiers):
+    """Aggancio "Libero" of the web app (stroke.free) and the keys played (stroke.exact)."""
+    import json
+    engine, wp = sub("engine"), sub("web_project")
+    comp.gp2m.scale, comp.gp2m.time_grid = "MAJOR", "1_16"
+    x = np.linspace(0.17, 0.70, 12)
+    rows = [comp.gp2m.row_height * (midi + 0.5 - comp.gp2m.low_note) for midi in (61, 64)]
+    strokes = [wp.Stroke(x=x + k, z=np.full(12, z), radius=np.full(12, 0.02), free=on, exact=on)
+               for k, on, z in ((0, False, rows[1]), (1, True, rows[0]), (2, False, rows[1]))]
+    layer = comp.data.layers["Livello 1"]
+    drawing = sub("reader").drawing_at(layer, 1) or layer.frames.new(1).drawing
+    slot = next(i for i, m in enumerate(comp.data.materials) if m.gp2m_instrument == "SINE")
+    sub("web_io")._add_strokes(drawing, strokes, [slot] * 3, sub("board").local_offset(comp.gp2m))
+    if modifiers:  # the evaluated strokes keep them too
+        comp.gp2m.use_modifiers = True
+        comp.modifiers.new("Noise", "GREASE_PENCIL_NOISE").factor = 0.0
+    before, after, back = _doodle_trip(comp, tmp_path / "a.doodle")
+    _same_sound(before, after)
+    notes = sorted(engine.regenerate(back, force=True).notes, key=lambda n: n.start)
+    assert [n.pitch for n in notes] == [64, 61, 64]
+    assert notes[1].start == pytest.approx(1.17, abs=2e-3)
+    assert notes[1].end == pytest.approx(1.70, abs=2e-3)
+    assert notes[0].start == pytest.approx(0.125, abs=2e-3)  # drawn on the grid
+    state = json.loads(sub("doodle_file").read(str(tmp_path / "a.doodle"))[0])["state"]
+    assert [st.get("free") for st in state["strokes"]] == [None, True, None]
+    # turned off, the fingerprint changes: the layer is played again
+    read = sub("reader")
+    drawing = read.drawing_at(comp.data.layers["Livello 1"], 1)
+    was = read.drawing_fingerprint(drawing)
+    drawing.attributes[read.FREE].data[1].value = 0
+    assert read.drawing_fingerprint(drawing) != was
+
+
 def test_two_compositions_with_modifiers_do_not_drop_each_other(comp):
     """Reading the evaluated strokes of one, Blender reports the other as changed too."""
     engine, handlers, table = sub("engine"), sub("handlers"), sub("table")

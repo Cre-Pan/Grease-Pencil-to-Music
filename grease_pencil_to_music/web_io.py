@@ -130,6 +130,11 @@ def _add_strokes(drawing, strokes, slots, offset=(0.0, 0.0)):
     if any(s.softness for s in strokes):
         board.write_attribute(attrs, "softness", "FLOAT", "CURVE", "value", first_curve,
                               np.array([s.softness for s in strokes], np.float32), 0.0)
+    for name, values in ((reader.FREE, [s.free for s in strokes]),
+                         (reader.EXACT, [s.exact for s in strokes])):
+        if any(values):
+            board.write_attribute(attrs, name, "INT", "CURVE", "value", first_curve,
+                                  np.array(values, np.int32), 0)
     if any(s.filled for s in strokes):
         fill = np.array([first_curve + i + 1 if s.filled else 0 for i, s in enumerate(strokes)],
                         np.int32)
@@ -351,8 +356,8 @@ def _evaluated(comp):
 
 
 def _drawn_strokes(comp, layer, scene, evaluated, palette):
-    """``(slot, points, radius, opacity, times, softness, filled, cyclic)`` of the strokes of a
-    layer, in board coordinates, as the render reads them."""
+    """``(slot, points, radius, opacity, times, softness, filled, cyclic, free, exact)`` of the
+    strokes of a layer, in board coordinates, as the render reads them."""
     if evaluated is None:
         drawing, divisors = reader.drawing_at(layer, scene.frame_start), None
     else:
@@ -374,6 +379,8 @@ def _drawn_strokes(comp, layer, scene, evaluated, palette):
     fill_id = reader._attribute(drawing, "fill_id", curves, default=0).astype(int)
     cyclic = reader._attribute(drawing, "cyclic", curves, default=0).astype(bool)
     softness = reader._attribute(drawing, "softness", curves, default=0.0)
+    free = reader._attribute(drawing, reader.FREE, curves, default=0).astype(bool)
+    exact = reader._attribute(drawing, reader.EXACT, curves, default=0).astype(bool)
     times = reader._attribute(drawing, "delta_time", points) \
         if drawing.attributes.get("delta_time") is not None else None
     color = reader._attribute(drawing, "vertex_color", points, 4) \
@@ -388,7 +395,8 @@ def _drawn_strokes(comp, layer, scene, evaluated, palette):
             slot = palette[reader.nearest_color(paint, [rgb for rgb, _slot in palette])][1]
         yield (slot, position[a:b], radius[a:b].astype(np.float64) / (divisors or {}).get(slot, 1.0),
                opacity[a:b].astype(np.float64), None if times is None else times[a:b].astype(np.float64),
-               float(softness[i]), bool(fill_id[i]) and b - a >= 3, bool(cyclic[i]))
+               float(softness[i]), bool(fill_id[i]) and b - a >= 3, bool(cyclic[i]),
+               bool(free[i]), bool(exact[i]))
 
 
 WIRE_VOLUME_MAX = 1.5  # the loudest a wire of the web app's Mixer gets
@@ -653,8 +661,8 @@ def collect_project(comp, scene):
         project.automate(out.ident, moved_volume, moved_pan)
         used, gains, places, drawn = {}, {}, {}, []
         palette = reader.paint_palette(comp, layer.name) if reader.paints_instruments() else None
-        for slot, points, radius, opacity, times, softness, filled, cyclic in _drawn_strokes(
-                comp, layer, scene, evaluated, palette):
+        for slot, points, radius, opacity, times, softness, filled, cyclic, free, exact in \
+                _drawn_strokes(comp, layer, scene, evaluated, palette):
             material = materials[slot] if 0 <= slot < len(materials) else None
             if material is None:
                 continue  # (a board material on a layer of the user plays, as in the render)
@@ -669,7 +677,7 @@ def collect_project(comp, scene):
             stroke = web_project.Stroke(
                 x=points[:, 0], z=z, radius=radius, opacity=float(np.mean(opacity)), times=times,
                 instrument=ident, filled=not bit and filled, softness=softness,
-                cyclic=not bit and cyclic)
+                cyclic=not bit and cyclic, free=free, exact=exact)
             if float(np.ptp(opacity)) > 1e-3:
                 stroke.opacities = opacity
             drawn.append((stroke, material))

@@ -1073,6 +1073,11 @@ Allineata all'add-on 0.2.0.
 
 ## Non ancora rilasciato
 
+- **Le note con Aggancio Libero restano dove le hai suonate anche in Blender:** aprendo un .doodle, le note
+  suonate, scritte o spostate su Libero non tornano più sulla griglia, e quelle suonate alla tastiera tengono
+  il loro tasto anche se è fuori dalla scala. Riesportando verso l'app restano libere.
+- **Corretto:** in "Quantizzata legata" una frase che finiva fuori dalla griglia poteva restare muta.
+
 - **Blender > .doodle > Blender senza perdere il suono:** ogni synth torna se stesso (prima il synth
   sinusoidale diventava Flauto e le Percussioni un Rullante), con swing, forza della quantizzazione, Ambiente,
   BPM con i decimali, durata, scala pentatonica minore, effetti, volumi e nomi degli strumenti, impostazioni dei

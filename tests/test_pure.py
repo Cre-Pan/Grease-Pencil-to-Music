@@ -1529,6 +1529,51 @@ def _full_project(**changes):
                                swing=0.31, quantize=0.6, ambience=0.505, layers=[layer], **changes)
 
 
+def test_free_note_keeps_its_time_and_exact_note_its_key():
+    from dataclasses import replace
+    spec = interpret.BoardSpec(time_grid="1_16", bpm=120, scale="MAJOR", swing=0.3)
+    drawn = stroke((0.17, 0.70), (13, 13))  # C#4, out of C major and off the grid
+
+    def note(st, mode="QUANTIZED"):
+        return interpret.interpret_stroke(st, spec, interpret.Mapping(), mode).notes[0]
+    plain, free = note(drawn), note(replace(drawn, free=True))
+    assert plain.pitch == free.pitch == 60
+    assert plain.start == pytest.approx(0.1625)  # the grid, with swing
+    assert free.start == pytest.approx(0.17) and free.end == pytest.approx(0.70)
+    exact = note(replace(drawn, exact=True))
+    assert exact.pitch == 61 and (exact.start, exact.end) == (plain.start, plain.end)
+    assert note(replace(drawn, free=True), "LEGATO").start == pytest.approx(0.17)
+    dot = note(replace(stroke((0.17, 0.17), (13, 13)), free=True, exact=True))
+    assert (dot.start, dot.pitch) == (pytest.approx(0.17), 61)
+    assert dot.end - dot.start == pytest.approx(interpret.SHORT_NOTE)  # as in the web app
+
+
+def test_legato_of_notes_off_the_grid_has_no_holes():
+    def note(start, duration, midi):
+        n = max(2, int(round(duration * interpret.CONTROL_RATE)) + 1)
+        flat = np.ones(n)
+        return interpret.Voice(start=start, duration=duration, pitch=flat * midi, amp=flat,
+                               vibrato=flat * 0, brightness=flat, pan=flat * 0,
+                               instrument="SINE")
+    for part in np.linspace(0.0, 1.0, 9) / interpret.CONTROL_RATE:  # ends between two steps
+        voice = interpret.join_voices([note(0.1, 0.2, 60), note(0.35, 0.2 + part, 64)], 0.06)
+        assert np.all(np.isfinite(voice.pitch))
+        assert voice.pitch[0] == 60 and voice.pitch[-1] == 64
+
+
+def test_doodle_carries_free_and_exact_notes():
+    project = _full_project()
+    first = project.layers[0].strokes[0]
+    first.free = first.exact = True
+    project.layers[0].strokes.append(web_project.Stroke(x=first.x, z=first.z, radius=first.radius))
+    text = web_project.dump(project)
+    one, two = json.loads(text)["state"]["strokes"]
+    assert one["free"] is True and one["exact"] is True
+    assert "free" not in two and "exact" not in two
+    back = web_project.parse(text, set(synth.INSTRUMENT_BY_ID)).layers[0].strokes
+    assert [(st.free, st.exact) for st in back] == [(True, True), (False, False)]
+
+
 def test_doodle_carries_swing_ambience_tempo_length_and_scale():
     text = web_project.dump(_full_project(blender={"master_volume": 0.8, "min_note": 0.1}))
     state = json.loads(text)["state"]

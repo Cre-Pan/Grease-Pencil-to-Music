@@ -397,7 +397,7 @@ def _stroke_key(stroke, context_key):
         else:
             h.update(np.ascontiguousarray(arr, dtype=np.float32).tobytes())
     h.update(repr((stroke.softness, stroke.instrument, round(stroke.gain, 4), stroke.filled,
-                   stroke.fx, stroke.cyclic, context_key)).encode())
+                   stroke.fx, stroke.cyclic, stroke.free, stroke.exact, context_key)).encode())
     return h.hexdigest()
 
 

@@ -130,6 +130,8 @@ class StrokeData:
     fx: tuple = None  # instrument effects (mixer.LayerFx fields) or None
     cyclic: bool = False  # closed outline (not filled)
     times: np.ndarray = None  # seconds since the stroke began, per point (drawing speed)
+    free: bool = False  # played or written off the grid (Aggancio "Libero" of the web app)
+    exact: bool = False  # played on a keyboard: its own key, whatever the scale
 
 
 @dataclass
@@ -611,6 +613,10 @@ def split_runs(x, tolerance):
 def _interpret_run(stroke, x, arrays, spec, mapping, mode, radius_ref, glide=0.12):
     """Interpret one run of a stroke (it moves one way along X)."""
     result = Interpretation()
+    if stroke.free:  # it keeps the time of the hand
+        spec = replace(spec, time_grid="OFF")
+    if stroke.exact:  # it keeps the key that was played
+        spec = replace(spec, scale="CHROMATIC", changes=())
     x, arrays = _monotonic(x, arrays)
     z = arrays[0]
     channels_pts = _point_channels(stroke, x, arrays, mapping, radius_ref)
@@ -741,7 +747,8 @@ def legato_groups(voices, gap):
 
 def _hold_then_glide(curve, known, glide_samples):
     """In each gap of ``curve`` (where ``known`` is False, between two known parts) the
-    value of before is held, and only the last ``glide_samples`` slide to the next one."""
+    value of before is held, and only the last ``glide_samples`` slide to the next one.
+    At the ends the nearest value is kept."""
     n = len(curve)
     i = 0
     while i < n:
@@ -759,6 +766,10 @@ def _hold_then_glide(curve, known, glide_samples):
             if ramp > 0:
                 curve[j - ramp:j] = before + (after - before) * (
                     np.arange(1, ramp + 1) / (ramp + 1))
+        elif 0 < i:  # after the end: a last step cut short by a note off the grid
+            curve[i:] = curve[i - 1]
+        elif j < n:
+            curve[:j] = curve[j]
         i = j
     return curve
 
