@@ -1810,5 +1810,11 @@
  "Tutto salvato": "All saved",
  "Non riesco a usare questa cartella.": "I can't use this folder.",
  "Preparo la copia…": "Preparing the backup…",
- "Riordina": "Tidy up"
+ "Riordina": "Tidy up",
+ "Ogni sezione disegnata in Blender riparte da capo dove c'è la linea tratteggiata, e si ferma dove comincia la prossima. Spenta, il disegno si legge tutto di seguito.": "Each section drawn in Blender starts over at the dashed line and stops where the next one begins. Off, the drawing is read straight through.",
+ "Synth e batteria elettronica": "Synths and electronic drums",
+ "Dell'app": "The app's",
+ "Come in Blender": "As in Blender",
+ "Come in Blender: i synth e la batteria elettronica hanno il suono dell'add-on, così la composizione è uguale di qua e di là. Una composizione salvata da Blender parte così.": "As in Blender: synths and electronic drums sound like the add-on's, so the composition is the same on both sides. A composition saved from Blender starts this way.",
+ "Si muovono con i keyframe di Blender, finché non sposti il loro slider:": "Moved by Blender keyframes until you move their slider:"
 }

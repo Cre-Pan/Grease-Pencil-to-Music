@@ -305,6 +305,9 @@ class Layer:
     # Every drawing of the layer, [(seconds from the start, [Stroke])] by time; None when there
     # is only ``strokes`` (the one at the start). See web_sections.
     takes: list = None
+    # The numbers and switches of its effects moved by keyframes, {setting of the layer: points
+    # (place in the loop 0..1, value)} (web app: layer.fxAuto).
+    auto: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -435,6 +438,13 @@ def _simple(values, names):
             and values[k] == values[k]}
 
 
+def _curve_points(raw):
+    """Points ``(place in the loop 0..1, value)`` of a curve of the file, or None."""
+    points = sorted((_clamp(_num(q[0], 0.0), 0.0, 1.0), _num(q[1], 0.0))
+                    for q in _list(raw)[:AUTO_MAX] if isinstance(q, (list, tuple)) and len(q) >= 2)
+    return np.asarray(points, dtype=np.float64) if points else None
+
+
 def _materials(raw):
     out = []
     for m in _list(_own(raw).get("materials"))[:256]:
@@ -445,6 +455,10 @@ def _materials(raw):
                     "volume": _clamp(_num(m.get("volume"), 1.0), 0.0, 2.0),
                     "name": str(m.get("name") or "")[:60],
                     "fx": _simple(m.get("fx"), BLENDER_FX),
+                    "auto": {k: v for k, v in (
+                        (str(k), _curve_points(p)) for k, p in (
+                            m["auto"].items() if isinstance(m.get("auto"), dict) else ()))
+                        if v is not None},
                     "hidden": bool(m.get("hidden")),
                     "library": library if isinstance(library, str) else "",
                     "preset": str(m.get("preset") or "0")[:12]})
@@ -521,6 +535,49 @@ def grid_beats(ident):
 
 
 # --- Web → add-on -----------------------------------------------------------------------
+
+_FILTER_CURVES = {"filter_cutoff": "cutoff", "filter_resonance": "res", "filter_mix": "mix"}
+AUTO_SWITCHES = ("use_echo", "use_reverb", "use_lofi", "use_filter")
+
+
+def _auto_base(entry, name):
+    """The value of a setting in a layer of the web app, to know if it was changed there (as
+    fxCurveBase of the app). None: the app has no such setting."""
+    filt = read_filter(entry.get("filter"))
+    if name == "use_filter":
+        return filt is not None
+    if name in _FILTER_CURVES:
+        return filt[_FILTER_CURVES[name]] if filt else None
+    reverb = _num(entry.get("reverb"), 0.25)
+    if name in ("reverb_mix", "use_reverb"):
+        return reverb > 0 if name == "use_reverb" else reverb
+    if name == "reverb_size":
+        return 0
+    fx = entry.get("fx") if isinstance(entry.get("fx"), dict) else {}
+    return fx.get(name, False if name in FX_SWITCHES else FX_NUMBERS.get(name, (None,))[0])
+
+
+def write_auto(entry, auto):
+    return {name: {"v": _auto_base(entry, name),
+                   "p": [[round(float(f), 7), round(float(v), 6)] for f, v in points]}
+            for name, points in auto.items()}
+
+
+def read_auto(entry):
+    """The curves of the effects of a web layer that still count: ``{setting: points}``."""
+    out = {}
+    raw = entry.get("fxAuto")
+    for name, curve in raw.items() if isinstance(raw, dict) else ():
+        if not isinstance(curve, dict):
+            continue
+        now, then = _auto_base(entry, name), curve.get("v")
+        if now != then and not (type(now) in (int, float) and _same(now, then, 1e-4)):
+            continue  # set by hand in the web app
+        points = _curve_points(curve.get("p"))
+        if points is not None:
+            out[name] = points
+    return out
+
 
 def heard_take(takes):
     """``(seconds, strokes)`` of the drawing heard without sections: the one at the start."""
@@ -698,7 +755,7 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
         blender_synths=state.get("synth") == "blender",
     )
     found = web_sections.read(state.get("sections"), own.get("sections"),
-                              board.seconds_per_beat, board.length)
+                              board.seconds_per_beat, bars * 4 * board.seconds_per_beat)
     project.key_changes = read_key_changes(state.get("keys"), own.get("keys"))
     project.use_key_changes = bool(state.get("keysOn")) and bool(project.key_changes)
     sounds = data.get("sounds") if isinstance(data.get("sounds"), dict) else {}
@@ -734,6 +791,7 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
                                      else []), board.low_note, board.octaves),
         )
         layer.ident = str(_ident(raw.get("id")) or "")
+        layer.auto = read_auto(raw)
         mine = _own(raw)
         layer.blender = _simple(mine, BLENDER_LAYER_ONLY)
         layer.materials = _materials(raw)
@@ -1310,6 +1368,8 @@ def dump(project):
         repeat = write_repeat(layer.repeat or layer.mods)
         if repeat:
             entry["repeat"] = repeat
+        if layer.auto:
+            entry["fxAuto"] = write_auto(entry, layer.auto)
         if isinstance(layer.plugs, dict):  # its Strumenti, so that an unplugged one stays off
             entry["levels"] = [dict(v) for v in layer.plugs.get("levels") or []]
             entry["off"] = list(layer.plugs.get("off") or [])

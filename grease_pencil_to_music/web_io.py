@@ -19,9 +19,8 @@ from bpy.props import BoolProperty, StringProperty
 from bpy_extras.io_utils import ExportHelper, ImportHelper
 
 from . import curves as curves_of
-from . import (animix, beat, board, desk_graph, doodle_file, engine, instruments, music, node_tree,
-               props, reader, synth, web_project,
-               web_sections)
+from . import (animix, beat, board, desk_graph, doodle_file, effects, engine, instruments, music,
+               node_tree, props, reader, synth, web_project, web_sections)
 from .operators import active_composition, append_instrument
 
 
@@ -104,6 +103,8 @@ def _slot_for(comp, layer_name, key, sounds, cache, layer=None, number=-1):
             material.name = material[board.LABEL_KEY] = own["name"]
     material.gp2m_layer = layer_name
     cache[(layer_name, key, number)] = index = append_instrument(comp, material)
+    if own is not None and own["auto"]:
+        own["material"] = material
     return index
 
 
@@ -247,6 +248,8 @@ def import_project(context, path):
                 settings.filter_resonance = layer.filter["res"]
                 settings.filter_mix = layer.filter["mix"]
                 settings.use_filter = True
+            if "use_reverb" in layer.auto:
+                settings.use_reverb = True
             if layer.clip is not None:
                 settings.clip_volume = layer.clip["volume"]
                 settings.clip_pan = layer.clip["pan"]
@@ -362,13 +365,17 @@ def _library_sound(material, pitches, ident):
                              data=data.astype(np.float32), loop=loop)
 
 
-def _material_block(material, ident, gain, level):
+def _material_block(material, ident, gain, level, start, loop, fps):
     """What an instrument has only in Blender (web_project.Layer.materials)."""
     fx = material.gp2m_fx
     hidden = reader.material_muted(material)
     block = {"inst": ident, "level": round(level, 5), "volume": round(gain, 5)}
     if any(getattr(fx, name) for name in ("use_echo", "use_reverb", "use_lofi")):
         block["fx"] = {name: getattr(fx, name) for name in web_project.BLENDER_FX}
+    auto, _now = _fx_automation(fx, start, loop, fps, animix.fcurves(material))
+    if auto:
+        block["auto"] = {name: [[round(float(f), 7), round(float(v), 6)] for f, v in points]
+                         for name, points in auto.items()}
     if hidden:
         block["hidden"] = True
     label = board.material_label(material)
@@ -495,9 +502,9 @@ def _automation(gp, layer, start, loop, fps, curves):
     return points(env.volume), points(env.pan)
 
 
-def _animate(gp, owner, name, points, start, loop, fps):
-    """Keyframes on a number of a layer from ``(place in the loop, value)`` points; the loop
-    goes round as in the web app."""
+def _animate(gp, owner, name, points, start, loop, fps, again=True):
+    """Keyframes on a number of a layer from ``(place in the loop, value)`` points; ``again``:
+    the loop goes round as in the web app."""
     path = owner.path_from_id(name)
     curve = curves_of.ensure(gp, path, start)
     keys = curve.keyframe_points
@@ -505,9 +512,10 @@ def _animate(gp, owner, name, points, start, loop, fps):
     keys.add(len(points))
     co = np.column_stack([start + points[:, 0] * loop * fps, points[:, 1]])
     keys.foreach_set("co", co.astype(np.float32).ravel())
-    keys.foreach_set("interpolation", [curves_of.LINEAR] * len(points))
+    keys.foreach_set("interpolation", [
+        curves_of.CONSTANT if name.startswith("use_") else curves_of.LINEAR] * len(points))
     curve.update()
-    if len(points) > 1:
+    if again and len(points) > 1:
         curve.modifiers.new("CYCLES")
 
 
@@ -558,6 +566,15 @@ def _restore_automation(comp, scene, project, created):
         settings = props.find_layer_settings(gp, gp_layer.name)
         if settings is None:
             continue
+        for block in layer.materials:  # the effects of its instruments
+            material = block.get("material")
+            for name, points in block["auto"].items() if material is not None else ():
+                if name in material.gp2m_fx.bl_rna.properties:
+                    _animate(material, material.gp2m_fx, name, points, start, loop, fps,
+                             again=False)
+        for name, points in layer.auto.items():
+            if name in settings.bl_rna.properties:
+                _animate(gp, settings, name, points, start, loop, fps, again=False)
         clip = layer.clip or {}
         if volume is not None:
             factor = clip.get("louder", 1.0) * (clip["volume"] if "wires" in clip else 1.0)
@@ -572,6 +589,54 @@ def _restore_automation(comp, scene, project, created):
         if pan is not None:
             pan[:, 1] = np.clip(pan[:, 1] + (clip["pan"] if "wires" in clip else 0.0), -1.0, 1.0)
             _animate(gp, settings, "clip_pan", pan, start, loop, fps)
+
+
+FX_MIXES = {**animix.FX_GATES, "vinyl_amount": "use_vinyl", "repeat_mix": "use_repeat",
+            "gate_depth": "use_gate", "mod_mix": "use_modulation", "vocal_mix": "use_vocal",
+            "distortion": "use_distortion", "freeze_mix": "use_freeze", "grain_mix": "use_grain"}
+
+
+def _fx_automation(settings, start, loop, fps, curves):
+    """The effects of a layer moved by keyframes: ``(curves, values)``. ``curves``: what goes in
+    ``web_project.Layer.auto``; ``values``: the settings that stand for them in the web app (an
+    effect that is on for a while is on, its amount the highest it gets)."""
+    if settings is None or not curves:
+        return {}, {}
+    gates = {**animix.PERFORMANCE_PROPS, **animix.COLOR_PROPS}
+    auto, values = {}, {}
+    timing = (start, loop, fps)
+
+    def points(found):
+        seconds = np.arange(len(found.values)) / found.rate
+        inside = np.append(seconds[seconds < loop - 1e-9], loop)
+        out = np.column_stack([inside / loop, np.interp(inside, seconds, found.values)])
+        span = float(np.ptp(out[:, 1]))
+        for tolerance in (1e-5, 1e-4, 1e-3, 1e-2, 1.0):
+            thin = _thin(out, tolerance * max(span, 1e-9))
+            if len(thin) <= web_project.AUTO_MAX:
+                break
+        return thin
+    for name in (*animix.FX_GATES.values(), *animix.FX_PROPS, *gates):
+        if not hasattr(settings, name) or name in gates and not getattr(settings, gates[name]):
+            continue
+        found = animix.automation(settings, name, timing, curves, *(
+            (None, None) if name in animix.FX_GATES.values() else animix._limits(settings, name)))
+        if found is None:
+            continue
+        if not isinstance(found, effects.Automation):
+            values[name] = found > 0.5 if name.startswith("use_") else found
+            continue
+        if name.startswith("use_"):
+            found = found.mapped(lambda v: (v > 0.5).astype(float))
+        auto[name] = points(found)
+        if name.startswith("use_") or name in FX_MIXES:
+            values[name] = True if name.startswith("use_") else found.high
+    for mix, gate in animix.FX_GATES.items():  # an effect that is off all along
+        if not values.get(gate, getattr(settings, gate, False)):
+            for name in (mix, gate, *(("filter_cutoff", "filter_resonance")
+                                      if gate == "use_filter" else ())):
+                auto.pop(name, None)
+    return auto, values
 
 
 def _to_wires(desk, ident, volume, pan):
@@ -658,17 +723,23 @@ def collect_project(comp, scene):
     fps = scene.render.fps / scene.render.fps_base
     for layer in board.user_layers(gp):
         settings = props.find_layer_settings(gp, layer.name)
+        moved_fx, now = _fx_automation(settings, start, loop, fps, curves)
+
+        def fx_now(name):
+            return now.get(name, getattr(settings, name))
         out = web_project.Layer(
             name=layer.name, mode=settings.mode if settings else "QUANTIZED",
             visible=not board.is_hidden(layer),
             muted=board.is_hidden(layer) or props.layer_silent(gp, layer.name, wires=False),
             volume=props.layer_volume(gp, layer),
-            reverb=float(settings.reverb_mix) if settings and settings.use_reverb else 0.0,
+            reverb=float(fx_now("reverb_mix")) if settings and fx_now("use_reverb") else 0.0,
             harmony=getattr(settings, "harmony", "OFF") if settings else "OFF",
-            filter={"type": settings.filter_type, "cutoff": settings.filter_cutoff,
-                    "res": settings.filter_resonance, "mix": settings.filter_mix}
-            if settings and settings.use_filter else None,
-            mods=_layer_mods(settings, evaluated is not None and layer.name in evaluated[1]),
+            filter={"type": settings.filter_type, "cutoff": fx_now("filter_cutoff"),
+                    "res": fx_now("filter_resonance"), "mix": fx_now("filter_mix")}
+            if settings and fx_now("use_filter") else None,
+            mods={**_layer_mods(settings, evaluated is not None and layer.name in evaluated[1]),
+                  **now},
+            auto=moved_fx,
             repeat={"note_repeat": True, "note_repeat_beats": settings.note_repeat_beats,
                     "note_repeat_fade": float(settings.note_repeat_fade)}
             if settings and settings.note_repeat else {})
@@ -774,7 +845,7 @@ def collect_project(comp, scene):
             place = (stroke.instrument, material.name)
             if place not in places:
                 block = _material_block(material, stroke.instrument, gain, min(
-                    level * louder, web_project.LEVEL_MAX))
+                    level * louder, web_project.LEVEL_MAX), start, loop, fps)
                 places[place] = len(out.materials)
                 out.materials.append(block)
             stroke.material = places[place]

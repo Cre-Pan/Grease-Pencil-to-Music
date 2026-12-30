@@ -6949,3 +6949,87 @@ def test_scrivania_gli_strumenti_non_si_coprono(comp):
     ys = sorted(n.location.y for n in tree.nodes if n.bl_idname == node_tree.INST)
     assert len(ys) >= 5
     assert all(b - a >= 100.0 for a, b in zip(ys, ys[1:]))
+
+
+def _doodle_keys(comp):
+    return [[(f.frame_number, len(f.drawing.strokes)) for f in layer.frames]
+            for layer in sub("board").user_layers(comp.data)]
+
+
+def _draw_at(comp, index, frame, lines):
+    layer = sub("board").user_layers(comp.data)[index]
+    found = next((f for f in layer.frames if f.frame_number == frame), None) \
+        or layer.frames.new(frame)
+    slot = next(i for i, m in enumerate(comp.data.materials) if m.gp2m_instrument == "SINE")
+    sub("board").add_strokes_bulk(found.drawing, [
+        (points[:, 0], points[:, 1], points[:, 2], slot) for points in lines])
+    found.drawing.tag_positions_changed()
+
+
+def _bar(comp, start, end, midi):
+    s = comp.gp2m
+    x = np.linspace(start, end, 10)
+    return np.stack([x, np.full(10, (midi + 0.5 - s.low_note) * s.row_height),
+                     np.full(10, 0.05)], axis=1)
+
+
+@pytest.mark.parametrize("sections, follow", [(False, False), (True, False), (True, True)])
+def test_doodle_carries_every_drawing(comp, tmp_path, sections, follow):
+    scene, s = bpy.context.scene, comp.gp2m
+    end = scene.frame_end
+    s.use_sections, s.follow_scene, s.length = sections, follow, 1.7
+    if follow:
+        scene.frame_end = 130
+    try:
+        _draw_at(comp, 0, 1, [_bar(comp, 0.1, 0.6, 60), _bar(comp, 1.0, 1.6, 64)])
+        _draw_at(comp, 0, 60, [_bar(comp, 0.0, 1.2, 55)])
+        _draw_at(comp, 1, 1, [_bar(comp, 0.2, 1.5, 48)])
+        _draw_at(comp, 1, 90, [])
+        keys = _doodle_keys(comp)
+        before, after, again = _doodle_trip(comp, tmp_path / "s.doodle")
+        assert _doodle_keys(again) == keys
+        assert again.gp2m.use_sections == sections and again.gp2m.length == pytest.approx(1.7)
+        assert again.gp2m.follow_scene == follow
+        assert len(before) == len(after) and np.allclose(before, after, atol=1e-4)
+    finally:
+        scene.frame_end = end
+
+
+def test_doodle_carries_keyframed_effects(comp, tmp_path):
+    curves, props = sub("curves"), sub("props")
+    comp.gp2m.follow_scene = False
+    _draw_at(comp, 0, 1, [_bar(comp, 0.1, 1.6, 60), _bar(comp, 2.0, 3.6, 64)])
+    layer = sub("board").user_layers(comp.data)[0].name
+    item = props.find_layer_settings(comp.data, layer)
+    item.use_echo = item.use_filter = item.use_reverb = True
+    material = next(m for m in comp.data.materials if m.gp2m_instrument == "SINE")
+    material.gp2m_fx.use_lofi = True
+
+    def move(owner, name, points, data=comp.data):
+        curve = curves.ensure(data, owner.path_from_id(name), 1)
+        keys = curve.keyframe_points
+        keys.clear()
+        keys.add(len(points))
+        keys.foreach_set("co", np.array(points, np.float32).ravel())
+        keys.foreach_set("interpolation", [curves.LINEAR] * len(points))
+        curve.update()
+    move(item, "delay_mix", [(1, 0.0), (60, 0.8)])
+    move(item, "filter_cutoff", [(1, 0.3), (80, 0.9)])
+    move(item, "use_reverb", [(1, 0.0), (30, 1.0)])
+    move(material.gp2m_fx, "lofi", [(1, 0.1), (70, 0.9)], material)
+    before, after, again = _doodle_trip(comp, tmp_path / "k.doodle")
+    assert len(before) == len(after) and np.allclose(before, after, atol=2e-3)
+    found = sub("animix").fcurves(again.data)
+    assert sorted(p.rsplit(".", 1)[1] for p in found) == ["delay_mix", "filter_cutoff",
+                                                          "use_reverb"]
+
+
+def test_a_new_layer_keeps_an_effect_whose_amount_starts_at_zero(comp):
+    """Its settings were taken for those of an old file: an effect keyed from 0 went off."""
+    props, board = sub("props"), sub("board")
+    comp.data.layers.new("Nuovo")
+    props.ensure_layer_settings(comp.data)
+    item = props.find_layer_settings(comp.data, "Nuovo")
+    item.use_echo, item.delay_mix = True, 0.0
+    props.ensure_layer_settings(comp.data)
+    assert item.use_echo and board.user_layers(comp.data)

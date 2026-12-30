@@ -87,3 +87,75 @@ test("Swing, Forza griglia and Ambiente are in the settings", async ({ page }) =
   expect(await page.evaluate(() => [state.swing, state.quant, state.ambience, $("#valGridSwing").textContent, $("#valQuant").textContent, $("#valAmbience").textContent])).toEqual([0.3, 0.5, 0.4, "30%", "50%", "40%"]);
   expect(errors).toEqual([]);
 });
+
+test("sections of Blender start over at their place, each with its own grid and key changes", async ({ page }) => {
+  const errors = await openApp(page);
+  // a loop of 3.3 beats twice, the second one cut at 5, then another section
+  const at = [0, 3.3, 5], over = { bars: 2, sections: { len: 3.3, at, end: 8.3 }, keysOn: true, keys: [{ bar: 1.5, scale: "MAJOR", root: 0 }],
+    strokes: at.flatMap((a, i) => [[0.27, 0.9, 61.5], [2.02, 2.6, 61.5]].filter(q => i !== 1 || q[0] < 1.7).map(([x0, x1, m], k) => ({ id: "s" + i + k, layer: "a", inst: "SY_FLUTE", op: 1, pts: [[a + x0, m, 0.5, 0], [a + x1, m, 0.5, 300]] }))) };
+  await load(page, song(over));
+  const notes = () => page.evaluate(() => allNotes(false).map(n => [+(n.start / spb()).toFixed(3), n.midi]));
+  expect(await notes()).toEqual([[0.25, 61], [2, 60], [3.55, 61], [5.25, 61], [7, 60]]);
+  // off: one straight drawing, on the grid of the whole piece
+  await page.evaluate(() => { state.sections = { ...state.sections, off: true }; });
+  expect((await notes()).map(n => n[0])).toEqual([0.25, 2, 3.5, 5.25, 7]);
+  // the sound: silent after a cut, and the effects start over
+  const loud = await page.evaluate(async () => {
+    const { off, ...S } = state.sections; state.sections = S;
+    state.strokes = [{ id: "x", layer: "a", inst: "SY_FLUTE", op: 1, pts: [[3.4, 60.5, 0.5, 0], [6.5, 60.5, 0.5, 900]] }];
+    const out = [];
+    for (const fx of [undefined, { use_gate: true, gate_depth: 1, gate_beats: 1 }]) {
+      state.layers[0].fx = fx;
+      const { dry } = sumParts(await collectParts(true)), d = dry.getChannelData(0), k = spb() * SR;
+      const rms = (a, b) => Math.sqrt(d.slice(a * k, b * k).reduce((s, x) => s + x * x, 0) / ((b - a) * k));
+      out.push([rms(3.5, 3.75), rms(3.85, 4.25), rms(5.1, 7)]);
+    }
+    return out;
+  });
+  expect(loud[0][0]).toBeGreaterThan(0.01); expect(loud[0][1]).toBeGreaterThan(0.01); expect(loud[0][2]).toBeLessThan(1e-4);
+  expect(loud[1][0]).toBeGreaterThan(0.01); expect(loud[1][1]).toBeLessThan(0.003);
+  // an undo gives them back, a new composition has none
+  expect(await page.evaluate(() => { rememberSong("sections"); state.sections = undefined; undo(); return [state.sections.at.length, !!blankState().sections]; })).toEqual([3, false]);
+  expect(errors).toEqual([]);
+});
+
+test("effects keyframed in Blender move here, until their slider does", async ({ page }) => {
+  const errors = await openApp(page);
+  const curve = (v, p) => ({ v, p });
+  await load(page, song({ layers: [{ id: "a", name: "Uno", mode: "QUANTIZED", volume: 1, reverb: 0.5, fx: { use_echo: true, delay_mix: 0.8, delay_beats: 1, delay_feedback: 0 }, filter: { type: "LOWPASS", cutoff: 0.2, res: 0, mix: 1 },
+    fxAuto: { delay_mix: curve(0.8, [[0, 0], [0.5, 0], [0.5001, 0.8], [1, 0.8]]), filter_cutoff: curve(0.2, [[0, 0.2], [1, 1]]), reverb_mix: curve(0.5, [[0, 0], [1, 1]]), nope: curve(1, [[0, 1]]), lofi: "no" } }] }));
+  const r = await page.evaluate(async () => {
+    const l = state.layers[0], n = SR * 2, one = () => { const b = new AudioBuffer({ length: n, numberOfChannels: 2, sampleRate: SR }); for (const c of [0, 1]) { const d = b.getChannelData(c), k = spb() * SR; for (const at of [0.25, 2.25]) d[Math.round(at * k)] = 1; } return b; };
+    const at = (b, beat) => { const i = Math.round(beat * spb() * SR); return Math.max(...b.getChannelData(0).slice(i - 3, i + 4).map(Math.abs)) > 0.1; };
+    const keys = Object.keys(l.fxAuto), moved = await fxBuffer(one(), l), names = fxCurveNames(l), send = [0, 0.5, 1].map(sendAlong({ id: "a", send: 0.5 }));
+    l.fx.delay_mix = 0.5;
+    const still = await fxBuffer(one(), l);
+    return { keys, moved: [at(moved, 1.25), at(moved, 3.25)], still: [at(still, 1.25), at(still, 3.25)], names, after: fxCurveNames(l), send, base: ambienceSend() };
+  });
+  expect(r.keys.sort()).toEqual(["delay_mix", "filter_cutoff", "reverb_mix"]);
+  expect(r.moved).toEqual([false, true]);  // the echo only where the curve is up
+  expect(r.still).toEqual([true, true]);
+  expect(r.names).toHaveLength(3); expect(r.after).toHaveLength(2);
+  expect(r.send.map(v => +(v - r.base).toFixed(3))).toEqual([0, 0.5, 1]);
+  expect(errors).toEqual([]);
+});
+
+test("Come in Blender: the synths of the add-on, only where asked", async ({ page }) => {
+  const errors = await openApp(page);
+  const out = await page.evaluate(async () => {
+    const level = async inst => {
+      const ctx = new OfflineAudioContext(2, SR * 2, SR);
+      if (isDrum(inst)) scheduleDrum(ctx, ctx.destination, inst, 0.1, 0.8, null, 0);
+      else scheduleVoice(ctx, ctx.destination, { inst, start: 0.1, dur: 1, midi: 57, amp: Float32Array.of(0.7, 0.7), bright: 0.8 }, 0);
+      const d = (await ctx.startRendering()).getChannelData(0);
+      return d.every(Number.isFinite) ? Math.sqrt(d.reduce((s, x) => s + x * x, 0) / d.length) : NaN;
+    };
+    const ids = ["EPIANO", "SAW", "SQUARE", "BELL", "GUITAR", "PAD", "BASS", "ORGAN", "CHOIR", "BRASS", "GHIRONDA", "CORNAMUSA", "BOMBARDA", "KICK", "SNARE", "HAT", "COWBELL"], r = {};
+    for (const id of ids) { state.synth = undefined; const app = await level(id); state.synth = "blender"; r[id] = [app, await level(id)]; }
+    return { r, kept: [sanitize({ ...state, synth: "blender" }).synth, sanitize({ ...state, synth: "x" }).synth] };
+  });
+  for (const [id, [a, b]] of Object.entries(out.r)) { expect(a, id).toBeGreaterThan(0.0005); expect(b, id).toBeGreaterThan(0.0005); }
+  expect(Math.abs(out.r.SAW[0] / out.r.SAW[1] - 1)).toBeGreaterThan(0.02);
+  expect(out.kept).toEqual(["blender", undefined]);
+  expect(errors).toEqual([]);
+});
