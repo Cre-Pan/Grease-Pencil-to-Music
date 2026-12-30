@@ -57,15 +57,41 @@ test("a composition opened with the app is read in pieces and opens", async ({ p
   expect(errors).toEqual([]);
 });
 
-test("the app says there is a new version: the bar is in reach, over the library too", async ({ page }) => {
+const newVersion = page => page.route("**/version.json", r => r.fulfill({ json: { version: "99.1" } }));
+
+test("a new version is told in the library: from, to, Later and Update Now", async ({ page }) => {
+  await newVersion(page);
   await page.goto("/");
+  await page.evaluate(() => window.__gp2mUpdate());  // at once: it waits for the launch logo
+  const pop = page.locator("#updatePop");
+  await expect(pop).toBeVisible();
+  expect(await page.evaluate(() => /^\d+\.\d+$/.test(APP_VERSION) && $("#updateFrom").textContent === APP_VERSION)).toBe(true);
+  await expect(page.locator("#updateTo")).toHaveText("99.1");
+  await page.keyboard.press("Escape");  // Later, and the library stays
+  await expect(pop).toBeHidden();
+  await expect(page.locator("#gallery")).toBeVisible();
+  await page.evaluate(() => offerUpdate());
+  await page.waitForTimeout(700);
+  await expect(pop).toBeHidden();
+  await page.evaluate(() => { updateAt = Date.now() + 300; offerUpdate(); });  // the hours go by
+  await expect(pop).toBeVisible();
+  await page.locator("#updateLater").click();
+  await expect(pop).toBeHidden();
+  await page.evaluate(() => { updateAt = 0; offerUpdate(); });
+  await Promise.all([page.waitForEvent("load"), page.locator("#updateNow").click()]);
   await expect(page.locator("#galLogo")).toBeVisible();
-  await page.waitForTimeout(1200);
+  await expect(pop).toBeHidden();
+});
+
+test("a new version found inside a composition waits for the library", async ({ page }) => {
+  await newVersion(page);
+  const errors = await openApp(page, true);
   await page.evaluate(() => window.__gp2mUpdate());
-  await expect(page.locator("#updateBar")).toBeVisible();
-  await page.locator("#updateNow").click({ timeout: 3000 });
-  await page.waitForLoadState("load");
-  await expect(page.locator("#updateBar")).toBeHidden();
+  await page.waitForTimeout(900);
+  await expect(page.locator("#updatePop")).toBeHidden();
+  await page.evaluate(() => openGallery());
+  await expect(page.locator("#updatePop")).toBeVisible();
+  expect(errors).toEqual([]);
 });
 
 test("playing, the desk keeps its wires as a picture until something moves", async ({ page }) => {
