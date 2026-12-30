@@ -2516,6 +2516,10 @@ select, input[type="text"], #popInst .inst { --sq: 17px; }
           <div class="item col"><span>Ottave</span><div class="seg" id="segOct"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button></div></div>
         </div>
         <div class="label">Cambi di tonalità</div>
+        <div id="sectionsGroup" hidden><div class="group">
+          <div class="item"><label for="swSections">Sezioni</label><input class="switch" type="checkbox" id="swSections"></div>
+        </div><p class="set-help tip">Ogni sezione disegnata in Blender riparte da capo dove c'è la linea tratteggiata, e si ferma dove comincia la prossima. Spenta, il disegno si legge tutto di seguito.</p>
+        </div>
         <div class="group" id="keysGroup">
           <div class="item"><label for="swKeys">Cambi di tonalità</label><input class="switch" type="checkbox" id="swKeys"></div>
           <div id="keysList"></div>
@@ -2571,10 +2575,12 @@ select, input[type="text"], #popInst .inst { --sq: 17px; }
           <div class="item"><label for="swCountIn">Metronomo durante la registrazione live</label><input class="switch" type="checkbox" id="swCountIn"></div>
           <div class="item col" id="roomItem"><span>Ambiente del riverbero</span><div class="seg" id="segRoom"><button data-v="hall">Sala</button><button data-v="room">Stanza</button><button data-v="concert">Auditorium</button><button data-v="church">Chiesa</button></div></div>
           <div class="item col"><div class="item" style="padding:0;min-height:0"><label for="inAmbience">Ambiente</label><span class="v" id="valAmbience"></span></div><input id="inAmbience" type="range" min="0" max="1" step="0.01"></div>
+          <div class="item col" id="synthItem"><span>Synth e batteria elettronica</span><div class="seg" id="segSynth"><button data-v="app">Dell'app</button><button data-v="blender">Come in Blender</button></div></div>
         </div>
         <div class="group" style="margin-top:10px"><button class="item item-btn" id="setRestart"><span>Ricarica l'audio</span><small>se non senti più niente</small></button></div>
         <p class="set-help tip">Il volume di ascolto non cambia i file esportati, che sono normalizzati. Il volume e il riverbero di ogni livello sono nel pannello Livelli.</p>
         <p class="set-help tip">L'ambiente del riverbero vale per tutta la composizione e si salva con lei: Sala è sintetica; Stanza, Auditorium e Chiesa sono risposte all'impulso di ambienti realistici. Ambiente mette tutte le tracce un po' nella stessa stanza, oltre al Riverbero di ognuna.</p>
+        <p class="set-help tip">Come in Blender: i synth e la batteria elettronica hanno il suono dell'add-on, così la composizione è uguale di qua e di là. Una composizione salvata da Blender parte così.</p>
       </div>
       <div class="set-cat" data-cat="midi" hidden>
         <div class="group">
@@ -3441,7 +3447,7 @@ function applyPreset(beat, key) {
 
 function blankState() {
   const layer = newLayer(t("Livello 1"));
-  return { name: t("Senza titolo"), example: false, bpm: 100, bars: 4, low: 48, octaves: 3, scale: "CHROMATIC", root: 0, grid: 0.25, swing: 0, quant: 1, ambience: 0, blender: undefined,
+  return { name: t("Senza titolo"), example: false, bpm: 100, bars: 4, low: 48, octaves: 3, scale: "CHROMATIC", root: 0, grid: 0.25, swing: 0, quant: 1, ambience: 0, blender: undefined, synth: undefined,
     keysOn: false, keys: [], layers: [layer], active: layer.id, strokes: [], beats: [{ ...blankBeat(), id: "beat", name: "Beat" }], beatActive: "beat", samples: [], waves: [], mods: [], audio: [] };
 }
 
@@ -3589,6 +3595,8 @@ function sanitize(s) {
   }
   out.bars = clamp(Math.round(out.bars || 4), 1, 32);
   out.bpm = clamp(Math.round((+out.bpm || 100) * 1000) / 1000, 40, 220);  // Blender has tempos with decimals
+  out.sections = sanitizeSections(s.sections); if (!out.sections) delete out.sections;
+  if (s.synth === "blender") out.synth = "blender"; else delete out.synth;
   out.swing = clamp(+s.swing || 0, 0, 0.5); out.ambience = clamp(+s.ambience || 0, 0, 1);
   out.quant = Number.isFinite(s.quant) ? clamp(s.quant, 0, 1) : 1;
   out.octaves = clamp(Math.round(out.octaves || 3), 1, BOARD_MAX_OCT);
@@ -3847,7 +3855,7 @@ function load() {
 
 /* ---------- history ---------- */
 
-const SONG_KEYS = ["bpm", "bars", "scale", "root", "grid", "swing", "quant", "ambience", "low", "octaves", "name", "example", "keysOn", "keys"];
+const SONG_KEYS = ["bpm", "bars", "scale", "root", "grid", "swing", "quant", "ambience", "synth", "sections", "low", "octaves", "name", "example", "keysOn", "keys"];
 /* An undo step. The strokes are kept as shallow copies that share their point arrays (points are
    never changed in place: every edit makes new arrays), the rest as JSON. Before, every step was the
    whole composition as JSON: with a big drawing, 100 steps were hundreds of MB, and iPad Safari
@@ -3875,7 +3883,7 @@ function restore(snap) {
   const sounds = JSON.stringify([d.waves, d.samples]);
   if (d.waves) { state.waves = d.waves; for (const w of state.waves) registerWave(w); }
   if (d.samples) { state.samples = d.samples; for (const m of state.samples) registerSample(m); }
-  if (d.song) Object.assign(state, d.song);
+  if (d.song) for (const k of SONG_KEYS) state[k] = d.song[k];  // (what was not there goes away again)
   if (!Array.isArray(state.keys)) state.keys = [];
   if (sounds !== restore.last) { samplesVersion++; restore.last = sounds; }
   dropMissingInst();
@@ -3938,7 +3946,42 @@ function rememberSong(what) {
 
 const hz = m => 440 * Math.pow(2, (m - 69) / 12);
 const spb = () => 60 / state.bpm;
-const loopBeats = () => state.bars * 4;
+const loopBeats = () => (cell ? cell.len : state.bars * 4);
+/* Sections (a composition of Blender with "Sezioni da keyframe"): state.sections = { len, at, end }
+   in beats. The drawing is read as a row of short loops: each begins at one of the `at`, lasts
+   `len` or until the next one (the last until `end`), and has its own grid, key changes and
+   effects from its start, as in the add-on. What is drawn after `end` goes on with loops of `len`.
+   While `cell` is set (inCell: only for as long as fn runs, never across an await), the loop is
+   that short one and its strokes count their time from its start. */
+let cell = null, cellMemo = null;
+const inCell = (c, fn) => { const old = cell; cell = c; try { return fn(); } finally { cell = old; } };
+function cells() {
+  const S = state.sections;
+  if (!S || S.off) return null;
+  if (cellMemo && cellMemo.S === S && cellMemo.bars === state.bars) return cellMemo.out;
+  const total = state.bars * 4, starts = S.at.filter(a => a < total - 1e-6);
+  for (let a = S.end; a < total - 1e-6 && starts.length < 1024; a += S.len) starts.push(a);
+  const out = starts.map((at, i) => ({ i, at, len: S.len, end: Math.min(at + S.len, starts[i + 1] ?? total, at < S.end ? S.end : total) }));
+  cellMemo = { S, bars: state.bars, out };
+  return out;
+}
+function sanitizeSections(S) {
+  if (!S || typeof S !== "object" || !(S.len >= 0.25) || !Array.isArray(S.at)) return undefined;
+  const at = S.at.filter(x => Number.isFinite(x) && x >= 0).sort((a, b) => a - b).filter((x, i, l) => !i || x - l[i - 1] > 1e-3).slice(0, 512);
+  if (!at.length || at[0] > 1e-6) return undefined;
+  const last = at[at.length - 1];
+  return { len: +S.len, at, end: S.end > last ? +S.end : last + S.len, ...(S.off ? { off: true } : {}) };
+}
+/* The section a stroke belongs to: where it begins. A stroke that in Blender begins before its
+   section says which one it is (blender.cell: [section, where it began]) until it is moved. */
+function cellOf(st, list) {
+  const x = st.pts[0][0], own = st.blender && st.blender.cell;
+  if (Array.isArray(own) && list[own[0]] && Math.abs(own[1] - x) < 1e-4) return own[0];
+  let i = 0;
+  while (i + 1 < list.length && x >= list[i + 1].at - 1e-6) i++;
+  return i;
+}
+const shiftStroke = (st, by) => ({ ...st, pts: st.pts.map(q => [+(q[0] + by).toFixed(6), ...q.slice(1)]), ...(st.dots && st.dots.length ? { dots: st.dots.map(q => [+(q[0] + by).toFixed(6), ...q.slice(1)]) } : {}) });
 const loopSec = () => loopBeats() * spb();
 const rowsCount = () => state.octaves * 12 + 1;
 let darkMode = false;
@@ -3956,8 +3999,13 @@ function noteName(m, withOctave = true) {
 let keyMemo = null;
 function keySegments() {
   const on = !!state.keysOn && Array.isArray(state.keys) && state.keys.length;
+  if (on && !cell && cells()) {  // seen from outside: the key changes of every section, one after the other
+    const k = spb();
+    return cells().flatMap(c => inCell(c, keySegments).filter(m => m.t < (c.end - c.at) * k - 1e-9)
+      .map(m => ({ ...m, t: m.t + c.at * k, bar: m.bar + c.at / 4, change: true })));
+  }
   const m = keyMemo;
-  if (m && m.keys === state.keys && m.on === on && m.scale === state.scale && m.root === state.root && m.bpm === state.bpm && m.bars === state.bars) return m.segs;
+  if (m && m.keys === state.keys && m.on === on && m.scale === state.scale && m.root === state.root && m.bpm === state.bpm && m.beats === loopBeats()) return m.segs;
   const segs = [{ t: 0, bar: 1, scale: state.scale, root: state.root }];
   if (on) {
     const k = spb(), L = loopSec();
@@ -3969,7 +4017,7 @@ function keySegments() {
       else segs.push({ t, bar: c.bar, scale: c.scale, root: c.root, change: true });
     }
   }
-  keyMemo = { keys: state.keys, on, scale: state.scale, root: state.root, bpm: state.bpm, bars: state.bars, segs };
+  keyMemo = { keys: state.keys, on, scale: state.scale, root: state.root, bpm: state.bpm, beats: loopBeats(), segs };
   return segs;
 }
 /* The key (scale and tonic) heard at `sec` seconds from the loop start. */
@@ -4232,22 +4280,55 @@ function applyMods(strokes, mods) {
 const modMemo = new Map();
 const sigOf = s => [s.pts, s.inst, s.op, s.brush, s.dots];  // edits make new point arrays: comparing them by identity is enough
 const sameSig = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+const cellStrokes = new WeakMap();  // stroke -> its copy that counts the time from the start of its section
 function layerStrokes(layer) {
-  const src = state.strokes.filter(s => s.layer === layer.id);
-  const mods = modsOf(layer);
+  let src = state.strokes.filter(s => s.layer === layer.id);
+  const mods = modsOf(layer), list = cells();
+  if (list && !cell) return mods.length ? list.flatMap(c => { const mine = inCell(c, () => layerStrokes(layer)); return c.at ? mine.map(st => backAt(st, c.at)) : mine; }) : src;
+  if (list) src = src.filter(st => st.pts.length && cellOf(st, list) === cell.i).map(st => {
+    const old = cellStrokes.get(st);
+    if (old && old.at === cell.at && sameSig(old.sig, Object.values(st))) return old.out;
+    const out = cell.at ? shiftStroke(st, -cell.at) : st;
+    cellStrokes.set(st, { at: cell.at, sig: Object.values(st), out });
+    return out;
+  });
   if (!mods.length || !src.length) return src;
-  const key = JSON.stringify([mods.map(m => ({ ...m, open: 0 })), state.bpm, state.bars, state.low, state.octaves, state.scale, state.root]);
-  const old = modMemo.get(layer.id);
+  const memoId = cell ? layer.id + "|" + cell.i : layer.id;
+  const key = JSON.stringify([mods.map(m => ({ ...m, open: 0 })), state.bpm, loopBeats(), state.low, state.octaves, state.scale, state.root]);
+  const old = modMemo.get(memoId);
   if (old && old.key === key && old.src.length === src.length &&
     old.src.every((s, i) => s === src[i] && sameSig(old.sig[i], sigOf(s)))) return old.out;
   const out = applyMods(src, mods);
-  modMemo.set(layer.id, { key, src, sig: src.map(sigOf), out });
+  modMemo.set(memoId, { key, src, sig: src.map(sigOf), out });
   return out;
 }
 
 /* ---------- reading strokes (in seconds) ---------- */
 
+const backMemo = new WeakMap();  // (kept: the board asks at every frame)
+function backAt(st, at) {
+  const old = backMemo.get(st);
+  if (old && old.at === at) return old.out;
+  const out = shiftStroke(st, at);
+  backMemo.set(st, { at, out });
+  return out;
+}
+function cutVoice(v, end) {
+  if (v.start + v.dur <= end + 1e-6) return v;
+  const u = (end - v.start) / v.dur, cut = a => (a && a.length > 1 ? a.slice(0, Math.max(2, Math.round((a.length - 1) * u) + 1)) : a);
+  return { ...v, dur: end - v.start, amp: cut(v.amp), ...(v.curve ? { curve: cut(v.curve) } : {}) };
+}
 function interpretLayer(layer, voices, notes, skip = null) {  // skip(stroke): strokes read elsewhere (the Voce)
+  if (cells() && !cell) {  // section by section, each cut where the next one begins
+    const k = spb();
+    for (const c of cells()) {
+      const vs = [], ns = [], at = c.at * k, end = (c.end - c.at) * k;
+      inCell(c, () => interpretLayer(layer, vs, ns, skip));
+      for (const v of vs) if (v.start < end - 1e-6) voices.push({ ...cutVoice(v, end), start: v.start + at });
+      for (const n of ns) if (n.start < end - 1e-6) notes.push({ ...n, start: n.start + at, end: Math.min(n.end, end) + at });
+    }
+    return;
+  }
   const mine = [], first = notes.length, from = voices.length;
   for (const st of layerStrokes(layer)) if (st.pts.length && !(skip && skip(st))) interpretStroke(st, layer, mine, notes);
   harmonizeNotes(layer, notes, first);
@@ -4696,13 +4777,313 @@ function adsr(p, s, e, a, d, sus, r, peak) {
   return Math.max(e, s + a) + r * 1.6 + 0.05;
 }
 
+/* ---- The synths of the add-on (synth.py), for the compositions that come from Blender ----
+   state.synth "blender": Cassa, Synth, Pad, Coro... sound as they do there, notes with a slow
+   attack start a little before (attack_lead) and recorded hits have the add-on's loudness. The
+   app's own synths stay for everything else. Oscillators give the waves, one convolver the
+   filters of the add-on (their exact response in frequency, minimum phase: no delay), and the
+   drums are made once as buffers. */
+const blenderSynth = () => state.synth === "blender";
+const BLENDER_LEVEL = 0.794 * Math.SQRT1_2;  // next to the recordings (2 dB softer here than there), on both channels
+const LEAD_MAX = 0.2;
+const BLENDER_SYNTHS = {  // [gain, release, seconds of attack]
+  EPIANO: [0.75, 0.35, 0], SY_STRINGS: [0.32, 0.2, 0.12], SAW: [0.3, 0.08, 0], SQUARE: [0.22, 0.03, 0], BELL: [0.45, 1.2, 0], GUITAR: [0.8, 0.25, 0], PAD: [0.3, 1, 0.4], BASS: [0.6, 0.1, 0],
+  ORGAN: [0.6, 0.08, 0], CHOIR: [0.75, 0.5, 0.22], BRASS: [0.75, 0.18, 0], GHIRONDA: [0.45, 0.2, 0.05], CORNAMUSA: [0.4, 0.08, 0], BOMBARDA: [0.4, 0.08, 0],
+};
+const BLENDER_DRUMS = {  // [gain, seconds]
+  KICK: [0.9, 0.5], BOOM: [0.95, 1.4], SNARE: [0.6, 0.35], CLAP: [0.55, 0.35], SNAP: [0.5, 0.18], HAT: [0.35, 0.15], OHAT: [0.3, 0.45],
+  CRASH: [0.3, 1.6], TOM: [0.8, 0.6], COWBELL: [0.35, 0.4], RIM: [0.45, 0.12], SHAKER: [0.3, 0.14],
+};
+const biquadBand = (f, c, q) => { const x = f / c; return (x / q) / Math.hypot(1 - x * x, x / q); };
+const biquadLow = (f, c, q) => { const x = f / c; return 1 / Math.hypot(1 - x * x, x / q); };
+const formantGain = (peaks, floor, low = 350) => f => { let g = floor * biquadLow(f, low, 0.7); for (const [c, q, l] of peaks) g += l * biquadBand(f, c, q); return g; };
+const fourth = cut => f => 1 / (1 + (f / cut) ** 4);  // synth._lowpass
+const blenderIRs = new Map();
+function blenderIR(ctx, key, gainOf) {
+  const rate = ctx.sampleRate, id = rate + "|" + key;
+  let buf = blenderIRs.get(id);
+  if (buf) return buf;
+  const n = 8192, re = new Float64Array(n), im = new Float64Array(n);
+  for (let k = 0; k <= n / 2; k++) re[k] = re[(n - k) % n] = Math.log(Math.max(gainOf(Math.max(k * rate / n, 1)), 1e-5));
+  LayerFX.fft(re, im, true);  // the cepstrum, folded on its causal side
+  for (let i = 1; i < n / 2; i++) { re[i] *= 2; re[n - i] = 0; }
+  im.fill(0);
+  LayerFX.fft(re, im, false);
+  for (let k = 0; k < n; k++) { const m = Math.exp(re[k]); re[k] = m * Math.cos(im[k]); im[k] = m * Math.sin(im[k]); }
+  LayerFX.fft(re, im, true);
+  buf = new AudioBuffer({ length: n / 4, numberOfChannels: 1, sampleRate: rate });
+  buf.copyToChannel(Float32Array.from(re.subarray(0, n / 4)), 0);
+  if (blenderIRs.size > 400) blenderIRs.delete(blenderIRs.keys().next().value);
+  blenderIRs.set(id, buf);
+  return buf;
+}
+function blenderFilter(ctx, key, gainOf, to) {
+  const c = ctx.createConvolver(); c.normalize = false; c.buffer = blenderIR(ctx, key, gainOf); c.connect(to);
+  return c;
+}
+/* Waves of the add-on: the saw, and the pulse made of two of them (up for a part of the period). */
+const blenderWaves = new WeakMap();
+function blenderPulse(ctx, duty, key = "", gainOf = null) {  // gainOf(k): of the k-th harmonic, a filter that leaves the phases as they are
+  const all = blenderWaves.get(ctx) || new Map(), id = duty + key; blenderWaves.set(ctx, all);
+  if (all.has(id)) return all.get(id);
+  const N = 256, re = new Float32Array(N), im = new Float32Array(N);
+  for (let k = 1; k < N; k++) {  // duty 0: the saw
+    const a = -2 / (Math.PI * k) * (gainOf ? gainOf(k) : 1), p = 2 * Math.PI * k * duty;
+    im[k] = duty ? a * (1 - Math.cos(p)) : a; re[k] = duty ? -a * Math.sin(p) : 0;
+  }
+  const w = ctx.createPeriodicWave(re, im, { disableNormalization: true });  // (the browser's own waves are softer: their peak is 1)
+  all.set(id, w);
+  return w;
+}
+const cosWave = ctx => { const all = blenderWaves.get(ctx) || new Map(); blenderWaves.set(ctx, all); if (!all.has("cos")) all.set("cos", ctx.createPeriodicWave(new Float32Array([0, 1]), new Float32Array(2), { disableNormalization: true })); return all.get("cos"); };
+const tanhCurve = (drive, span) => { const n = 4096, c = new Float32Array(n); for (let i = 0; i < n; i++) c[i] = Math.tanh(drive * span * (i / (n - 1) * 2 - 1)); return c; };
+const reedCurve = tanhCurve(1.4, 6);
+function blenderPluck(midi, bright) {  // synth._karplus_strong
+  const key = "pl" + midi + "|" + bright.toFixed(1);
+  return texBuf(key, () => {
+    const P = Math.max(2, Math.round(SR / Math.max(hz(midi), 20))), len = Math.round(SR * 3), y = new Float32Array(len);
+    const x = Float64Array.from({ length: P }, () => Math.random() * 2 - 1), at = i => (i < 0 || i >= P ? 0 : x[i]);
+    for (let i = 0; i < P; i++) {
+      const soft = (at(i - 2) + at(i - 1) + at(i) + at(i + 1)) / 4;
+      y[i] = 0.8 * (1 - 2 * Math.abs(2 * i / P - 1)) + 0.5 * (bright * x[i] + (1 - bright) * soft);
+    }
+    for (let i = P; i < len; i++) y[i] = 0.498 * (y[i - P] + (i > P ? y[i - P - 1] : 0));
+    return monoBuf(y);
+  });
+}
+/* One held note into ``env`` (the amplitude curve is after it). ``s`` is when it is heard, ``lead``
+   how much before it starts. Returns when it is over. */
+function blenderVoice(ctx, env, v, s, e, bright, lead, nodes) {
+  const id = v.inst, set = BLENDER_SYNTHS[id], s0 = s - lead, b = Math.round(bright * 50) / 50;
+  const level = set[0] * BLENDER_LEVEL, rel = set[1];
+  const up = Math.max(set[2], 0.005), off = Math.max(e, s0 + up), stop = off + rel + 0.02;
+  env.gain.setValueAtTime(0, s0); env.gain.linearRampToValueAtTime(level, s0 + up);
+  env.gain.setValueAtTime(level, off); env.gain.linearRampToValueAtTime(0, off + rel);
+  const pitches = v.curve ? Float32Array.from(v.curve).sort() : null, mid = pitches ? pitches[pitches.length >> 1] : v.midi;
+  const gain = (value, to) => gainTo(ctx, value, to);
+  const freq = (param, map) => { param.value = map(v.curve ? v.curve[0] : v.midi); setFreq(param, v, s, map); };
+  const osc = (type, map = hz, detune = 0) => {
+    const o = ctx.createOscillator();
+    if (typeof type === "string") o.type = type; else o.setPeriodicWave(type);
+    o.detune.value = detune; freq(o.frequency, map); nodes.push(o); return o;
+  };
+  const saw = (map, detune) => osc(blenderPulse(ctx, 0), map, detune);
+  const wobble = (hertz, depth, param, delay = 0) => {
+    const l = ctx.createOscillator(); l.frequency.value = hertz; nodes.push(l);
+    const g = ctx.createGain(); g.gain.value = depth;
+    if (delay) { g.gain.setValueAtTime(0, s0); g.gain.linearRampToValueAtTime(depth, s0 + delay); }
+    l.connect(g); g.connect(param); return g;
+  };
+  const f0 = hz(mid), dullKey = Math.round(mid * 2) + "|" + b, dull = f => b + (1 - b) / (1 + (f / (2.5 * f0)) ** 4);  // a light stroke is a dull one
+  switch (id) {
+    case "SAW": saw().connect(blenderFilter(ctx, "d" + dullKey, dull, env)); break;
+    case "SQUARE": osc(blenderPulse(ctx, 0.5)).connect(blenderFilter(ctx, "d" + dullKey, dull, env)); break;
+    case "GUITAR": {
+      const base = Math.round(v.curve ? v.curve[0] : v.midi), src = ctx.createBufferSource(); src.buffer = blenderPluck(base, b); nodes.push(src);
+      src.playbackRate.value = Math.pow(2, ((v.curve ? v.curve[0] : v.midi) - base) / 12);
+      src.connect(blenderFilter(ctx, "d" + dullKey, dull, env));
+      break;
+    }
+    case "SY_STRINGS": {
+      const mix = gain(1 / 3, blenderFilter(ctx, "d" + dullKey, dull, env)), vib = ctx.createGain(), l = ctx.createOscillator(); l.frequency.value = 5.5; nodes.push(l); l.connect(vib);
+      vib.gain.setValueAtTime(0, s0 + 0.25); vib.gain.linearRampToValueAtTime(12, s0 + 0.65);
+      for (const d of [-7, 0, 7]) { const o = saw(hz, d); vib.connect(o.detune); o.connect(mix); }
+      break;
+    }
+    case "EPIANO": {  // FM: the modulation and the tine fade fast, what is left dies slowly
+      const body = gain(1, env); body.gain.setValueAtTime(1, s0); body.gain.setTargetAtTime(0.32, s0, 0.7);
+      const car = osc("sine"), idx = ctx.createGain(), tine = ctx.createGain();
+      idx.gain.value = f0 * (0.9 + 1.4 * b); tine.gain.value = f0 * 0.5 * b;
+      idx.gain.setValueAtTime(f0 * (0.9 + 1.4 * b), s0); idx.gain.setTargetAtTime(f0 * 0.12, s0, 0.3);
+      tine.gain.setValueAtTime(f0 * 0.5 * b, s0); tine.gain.setTargetAtTime(0, s0, 0.025);
+      osc(cosWave(ctx)).connect(idx); idx.connect(car.frequency); osc(cosWave(ctx), m => hz(m) * 14).connect(tine); tine.connect(car.frequency);
+      car.connect(body); osc("sine", m => hz(m) * 0.5).connect(gain(0.12, body));
+      // all of them on a block of samples: begun inside one, the browser reads the modulation out of step and the timbre changes
+      for (const n of nodes) n.at = Math.floor(s0 * ctx.sampleRate / 128) * 128 / ctx.sampleRate;
+      break;
+    }
+    case "BELL": {
+      const ring = gain(1, env); ring.gain.setValueAtTime(1, s0); ring.gain.setTargetAtTime(0, s0, 1.4);
+      const car = osc("sine"), idx = ctx.createGain(); idx.gain.setValueAtTime(3 * 3.5 * f0, s0); idx.gain.setTargetAtTime(0, s0, 0.6);
+      osc("sine", m => hz(m) * 3.5).connect(idx); idx.connect(car.frequency); car.connect(ring);
+      break;
+    }
+    case "PAD": {
+      const breath = gain(1, env); wobble(0.23, 0.15, breath.gain);
+      const lp = blenderFilter(ctx, "p" + b, fourth(500 + b * 2200), breath), mix = gain(1 / 3, lp);
+      for (const d of [-13, 0, 13]) saw(hz, d).connect(mix);
+      break;
+    }
+    case "BASS": {
+      const sh = ctx.createWaveShaper(); sh.curve = driveCurve; sh.connect(env);
+      osc("sine").connect(gain(0.55, sh)); osc(blenderPulse(ctx, 0, "b" + dullKey, k => fourth(180 + b * 450)(k * f0))).connect(gain(0.3, sh));
+      break;
+    }
+    case "ORGAN": {
+      const rot = gain(0.88, env); wobble(6.4, 0.12, rot.gain);
+      const vib = ctx.createOscillator(), depth = ctx.createGain(); vib.frequency.value = 6.4; depth.gain.value = 4; vib.connect(depth); nodes.push(vib);
+      for (const [mul, l] of [[0.5, 0.5], [1, 0.75], [2, 0.45], [3, 0.2 + 0.25 * b], [4, 0.12 + 0.3 * b], [6, 0.18 * b]]) {
+        if (l <= 0 || f0 * mul > ctx.sampleRate * 0.45) continue;
+        const o = osc("sine", m => hz(m) * mul); depth.connect(o.detune); o.connect(gain(l * 0.5, rot));
+      }
+      const click = ctx.createBufferSource(); click.buffer = noise(); nodes.push(click);
+      const cg = gain(0, env); cg.gain.setValueAtTime(0.3 + 0.5 * b, s0); cg.gain.setTargetAtTime(0, s0, 0.004);
+      click.connect(blenderFilter(ctx, "oc", f => (f / 2500) ** 4 / (1 + (f / 2500) ** 4), cg));
+      break;
+    }
+    case "CHOIR": {
+      const body = blenderFilter(ctx, "c" + b, formantGain([[730, 7, 2.4], [1090, 8, 1.44], [2440, 10, 2.4 * (0.25 + 0.3 * b)], [3400, 12, 0.24 * b]], 0.35, 400), env), mix = gain(0.4, body);
+      const vib = ctx.createGain(), l = ctx.createOscillator(); l.frequency.value = 5.2; nodes.push(l); l.connect(vib);
+      vib.gain.setValueAtTime(0, s0); vib.gain.linearRampToValueAtTime(14, s0 + 0.3);
+      for (const d of [-11, 0, 11]) { const o = saw(hz, d); vib.connect(o.detune); o.connect(mix); }
+      break;
+    }
+    case "BRASS": {  // the breath opens the filter, which then rests a little less open
+      const low = fourth(250), top = fourth(700 + b * 4200), rise = s0 + 0.07;
+      const way = (key, gainOf, from, to, after) => {
+        const g = gain(from, env); g.gain.setValueAtTime(from, s0); g.gain.linearRampToValueAtTime(to, rise);
+        if (after !== to) g.gain.setTargetAtTime(after, rise, 0.25);
+        return blenderFilter(ctx, key, gainOf, g);
+      };
+      const ways = [way("bc", low, 1, 0, 0), way("bo" + b, top, 0, 1, 0), way("bs" + b, f => 0.4 * low(f) + 0.6 * top(f), 0, 0, 1)];
+      const vib = ctx.createGain(), l = ctx.createOscillator(); l.frequency.value = 5.2; nodes.push(l); l.connect(vib);
+      vib.gain.setValueAtTime(0, s0); vib.gain.linearRampToValueAtTime(10, s0 + 0.45);
+      for (const d of [-6, 6]) {
+        const o = saw(hz, d); o.detune.setValueAtTime(d - 35, s0); o.detune.linearRampToValueAtTime(d, s0 + 0.06);
+        vib.connect(o.detune); const g = ctx.createGain(); g.gain.value = 0.5; o.connect(g); for (const f of ways) g.connect(f);
+      }
+      break;
+    }
+    case "GHIRONDA": {
+      const body = formantGain([[480, 3, 1.2], [1150, 4, 0.9], [2600, 5, 0.35 + 0.5 * b]], 0.25);
+      const to = blenderFilter(ctx, "g" + dullKey, f => body(f) * dull(f), env), grain = gain(1, to);
+      wobble(9, 0.06, grain.gain); wobble(13.7, 0.04, grain.gain);
+      const mel = saw(); wobble(5.2, 6, mel.detune, 0.5); mel.connect(grain);
+      saw(m => hz(m) / 2).connect(gain(0.275, to)); saw(m => hz(m) * 2 / 3).connect(gain(0.1925, to));
+      break;
+    }
+    case "CORNAMUSA": {
+      const body = formantGain([[1300, 3, 1.4], [2400, 4, 0.6 + 0.6 * b], [650, 2, 0.5]], 0.15);
+      const to = blenderFilter(ctx, "w" + dullKey, f => body(f) * dull(f), env);
+      osc(blenderPulse(ctx, 0.22)).connect(to); saw(m => hz(m) / 4).connect(gain(0.45, to));
+      break;
+    }
+    case "BOMBARDA": {
+      const sh = ctx.createWaveShaper(); sh.curve = reedCurve;
+      sh.connect(blenderFilter(ctx, "d" + dullKey, dull, env));
+      const reed = formantGain([[900, 2.5, 1.3], [1700, 3.5, 0.9], [2900, 5, 0.4 + 0.6 * b]], 0.2), to = gain(1 / 6, sh);
+      const o = osc(blenderPulse(ctx, 0.35, "r" + dullKey, k => reed(k * f0))); o.detune.setValueAtTime(-25, s0); o.detune.linearRampToValueAtTime(0, s0 + 0.04);
+      wobble(5.2, 8, o.detune, 0.4); o.connect(to);
+      break;
+    }
+  }
+  if ((id === "BELL" || id === "GUITAR" || id === "EPIANO") && v.glide && v.dur > 0.2) blenderHold(ctx, env, v, s, s0, b, nodes);
+  return stop;
+}
+/* Under a struck or plucked sound read optically: a soft tone that carries the glide on. */
+function blenderHold(ctx, to, v, s, s0, b, nodes) {
+  const g = gainTo(ctx, 0, to); g.gain.setValueAtTime(0, s0); g.gain.linearRampToValueAtTime(0.3, s0 + 0.14);
+  const lp = blenderFilter(ctx, "h" + b, fourth(500 + b * 2600), g);
+  for (const [type, mul, level] of [["triangle", 1, 1], ["sine", 2, 0.25]]) {
+    const o = ctx.createOscillator(); o.type = type; o.frequency.value = hz(v.curve ? v.curve[0] : v.midi) * mul; setFreq(o.frequency, v, s, m => hz(m) * mul);
+    nodes.push(o); o.connect(gainTo(ctx, level, lp));
+  }
+}
+/* The electronic kit (synth._percussion): each drum on its row, four different noises in turn. */
+function blenderDrum(id, pitch, take) {
+  return texBuf(`bd${id}|${Math.round(pitch * 2)}|${take}`, () => {
+    const n = Math.round(BLENDER_DRUMS[id][1] * SR), tune = Math.pow(2, (pitch - 60) / 24), TAU = 2 * Math.PI;
+    let size = 1; while (size < n) size *= 2;
+    const rand = () => Float32Array.from({ length: n }, () => Math.random() * 2 - 1);
+    const make = fn => { const d = new Float32Array(n); for (let i = 0; i < n; i++) d[i] = fn(i / SR, i); return d; };
+    const shape = (x, g) => {
+      const re = new Float64Array(size), im = new Float64Array(size); re.set(x);
+      LayerFX.fft(re, im, false);
+      for (let k = 0; k <= size / 2; k++) { const q = g(Math.max(k * SR / size, 1)); re[k] *= q; im[k] *= q; if (k && k < size / 2) { re[size - k] *= q; im[size - k] *= q; } }
+      LayerFX.fft(re, im, true);
+      return Float32Array.from(re.subarray(0, n));
+    };
+    const high = (x, c) => shape(x, f => { const q = (f / c) ** 4; return q / (1 + q); });
+    const band = (x, c, oct) => shape(x, f => Math.exp(-(Math.log2(f / c) ** 2) / (2 * oct * oct)));
+    const norm = x => { let top = 1e-9; for (const q of x) top = Math.max(top, Math.abs(q)); return x.map(q => q / top); };
+    const fall = (t, tau, from = 0) => (t >= from ? Math.exp(-(t - from) / tau) : 0);
+    const metal = spread => make(t => { let q = 0; for (const f of [205.3, 304.4, 369.6, 522.7, 540, 800]) q += Math.sign(Math.sin(TAU * f * spread * tune * t + f)); return q; });
+    const sweep = freq => { let ph = 0; return make(t => { ph += TAU * freq(t) / SR; return ph; }); };
+    const nz = rand();
+    let out;
+    if (id === "KICK" || id === "BOOM") {
+      const long = id === "BOOM", ph = sweep(t => (long ? 48 : 52) * tune * (1 + (long ? 1.6 : 2.2) * Math.exp(-t / (long ? 0.03 : 0.04)))), click = norm(band(nz, 3500, 1));
+      out = norm(make((t, i) => Math.tanh((long ? 2.2 : 1.6) * (Math.sin(ph[i]) * fall(t, long ? 0.75 : 0.32) * Math.min(t / 0.0015, 1) + 0.25 * click[i] * fall(t, 0.004)))));
+    } else if (id === "SNARE") {
+      const ph = sweep(t => 185 * tune * (1 + 0.25 * Math.exp(-t / 0.01))), wires = norm(band(nz, 4200 * tune, 1.3)), snap = norm(high(nz, 7000));
+      out = norm(make((t, i) => 0.55 * (Math.sin(ph[i]) * fall(t, 0.07) + 0.5 * Math.sin(TAU * 330 * tune * t) * fall(t, 0.045)) + 0.8 * wires[i] * fall(t, 0.16) + 0.35 * snap[i] * fall(t, 0.012)));
+    } else if (id === "CLAP") {
+      const body = norm(band(nz, 1250 * tune, 0.55)), tail = norm(band(rand(), 1500 * tune, 0.8)), hits = [0, 0.0085 + 0.002 * Math.random(), 0.019 + 0.002 * Math.random(), 0.031 + 0.002 * Math.random()];
+      out = norm(high(make((t, i) => { let g = 0; hits.forEach((h, k) => { g += (0.75 + 0.25 * k / 3) * fall(t, 0.0045, h); }); return body[i] * g + 0.55 * tail[i] * fall(t, 0.13, hits[3]); }), 400));
+    } else if (id === "SNAP") {
+      const crack = norm(band(nz, 2600 * tune, 0.5));
+      out = norm(make((t, i) => crack[i] * fall(t, 0.012) + 0.4 * Math.sin(TAU * 1850 * tune * t) * fall(t, 0.02)));
+    } else if (id === "HAT" || id === "OHAT") {
+      const m = norm(high(band(metal(1.55), 10000, 0.7), 7000)), air = norm(high(nz, 8000));
+      out = norm(make((t, i) => (m[i] + 0.35 * air[i]) * fall(t, id === "HAT" ? 0.045 : 0.32) * Math.min(t / 0.0008, 1)));
+    } else if (id === "RIM") {
+      const wood = band(make(t => Math.sign(Math.sin(TAU * 480 * tune * t))), 900 * tune, 0.6), body = norm(make((t, i) => wood[i] * fall(t, 0.018))), tick = norm(high(nz, 5000));
+      out = norm(make((t, i) => 0.55 * Math.sin(TAU * 1700 * tune * t) * fall(t, 0.011) + body[i] + 0.25 * tick[i] * fall(t, 0.002)));
+    } else if (id === "SHAKER") {
+      const beads = norm(band(high(nz, 4500 * tune), 7500 * tune, 1));
+      out = make((t, i) => beads[i] * (Math.min(t / 0.014, 1) * fall(t, 0.035, 0.014) + 0.35 * fall(t, 0.02, 0.05)));
+    } else if (id === "CRASH") {
+      const m = norm(high(metal(1.12), 3200)), wash = norm(high(nz, 4500 * tune)), hit = norm(band(nz, 7500, 1));
+      out = norm(make((t, i) => (0.45 * m[i] + wash[i]) * fall(t, 0.9) + 0.6 * hit[i] * fall(t, 0.1)));
+    } else if (id === "TOM") {
+      const f = hz(pitch - 12), ph = sweep(t => f * (1 + 0.6 * Math.exp(-t / 0.04))), stick = norm(band(nz, 2000, 1));
+      out = norm(make((t, i) => Math.tanh(1.3 * ((Math.sin(ph[i]) + 0.2 * Math.sin(1.5 * ph[i]) * fall(t, 0.08)) * fall(t, 0.32) + 0.2 * stick[i] * fall(t, 0.008)))));
+    } else {  // COWBELL
+      const m = norm(band(make(t => Math.sign(Math.sin(TAU * 540 * tune * t)) + Math.sign(Math.sin(TAU * 800 * tune * t))), 800 * tune, 0.8));
+      out = make((t, i) => m[i] * (0.6 * Math.exp(-t / 0.25) + 0.4 * Math.exp(-t / 0.02)));
+    }
+    for (let i = 0; i < n && i < 0.005 * SR; i++) out[i] *= i / (0.005 * SR);  // the attack of every voice
+    return monoBuf(out);
+  });
+}
+let blenderTake = 0;
+function blenderHit(ctx, dest, id, s, a, pitch, track) {
+  const src = ctx.createBufferSource(); src.buffer = blenderDrum(id, pitch, blenderTake++ % 4);
+  src.connect(gainTo(ctx, a * BLENDER_DRUMS[id][0] * BLENDER_LEVEL, dest)); src.start(s);
+  if (track) track.push(src);
+}
+/* Seconds until a recorded note is half as loud as its loudest moment (synth.attack_rise). */
+function zoneRise(z) {
+  if (z.rise !== undefined) return z.rise;
+  const d = z.buf.getChannelData(0), rate = z.buf.sampleRate, from = Math.round(z.off * rate), n = Math.min(d.length - from, Math.round(1.5 * rate)), w = Math.max(1, Math.round(0.005 * rate));
+  const env = new Float64Array(Math.max(n, 1)); let sum = 0, top = 0;
+  for (let i = 0; i < n + (w >> 1); i++) {
+    if (i < n) sum += d[from + i] ** 2;
+    if (i >= w) sum -= d[from + i - w] ** 2;
+    const at = i - (w >> 1); if (at >= 0 && at < n) { env[at] = Math.max(sum, 0); top = Math.max(top, env[at]); }
+  }
+  let at = 0; while (at < n && env[at] < 0.25 * top) at++;
+  return z.rise = top > 0 && at < n ? at / rate : 0;
+}
+/* How much before its time a note starts, so that it is heard on it (synth.attack_lead). */
+function blenderLead(v, inst, zb) {
+  if (zb) {
+    const m0 = v.curve ? v.curve[0] : v.midi; let z = null;
+    for (const k of zb.keys()) if (z === null || Math.abs(k - m0) < Math.abs(z - m0)) z = k;
+    return Math.min(zoneRise(zb.get(z)), LEAD_MAX);
+  }
+  return ({ PAD: 0.2, CHOIR: 0.11, GHIRONDA: 0.025, SY_STRINGS: 0.06 })[v.inst] || 0;
+}
+
 function scheduleVoice(ctx, dest, v, when, track) {
   const inst = INST[v.inst];
   const s = when + v.start;
   if (inst.drum) {
     let a = v.amp[0], to = dest;
-    if (v.follow && v.amp.length > 1) { a = 1; to = ctx.createGain(); to.connect(dest); ampCurve(to.gain, v, s); }
-    if (v.follow && inst.smp) a *= 0.625;  // there a recorded hit is this much softer next to the recorded instruments (synth.SAMPLED_DRUM_GAIN)
+    const there = blenderSynth(), follow = v.follow || there;
+    if (follow && v.amp.length > 1) { a = 1; to = ctx.createGain(); to.connect(dest); ampCurve(to.gain, v, s); }
+    if (follow && inst.smp) a *= 0.625;  // there a recorded hit is this much softer next to the recorded instruments (synth.SAMPLED_DRUM_GAIN)
+    if (there && BLENDER_DRUMS[v.inst]) { blenderHit(ctx, to, v.inst, s, a, v.midi ?? (v.curve ? v.curve[0] : 60), track); return; }
     scheduleDrum(ctx, to, v.inst, s, a * (0.6 + 0.4 * v.bright), track, v.inst === "DRUM" && v.midi != null ? v.midi - 60 : 0, v.dur);
     return;
   }
@@ -4739,8 +5120,11 @@ function scheduleVoice(ctx, dest, v, when, track) {
     l.connect(g); nodes.push(l); return g;
   };
   let stopAt = e + 0.5;
-  const zb = inst.smp ? zoneFor(v.inst) : null, own = [];
-  if (zb) stopAt = zonePlay(ctx, env, v, s, e, inst, zb, bright, own);
+  const there = blenderSynth(), zb = inst.smp && !(there && BLENDER_SYNTHS[v.inst]) ? zoneFor(v.inst) : null, own = [];
+  const s0 = there ? s - Math.min(blenderLead(v, inst, zb), Math.max(s - ctx.currentTime, 0)) : s;  // where the sound starts
+  if (s0 < s) amp.gain.value = v.amp[0];
+  if (zb) stopAt = zonePlay(ctx, env, v, s0, e, inst, zb, bright, own);
+  else if (there && BLENDER_SYNTHS[v.inst]) stopAt = blenderVoice(ctx, env, v, s, e, bright, s - s0, nodes);
   else switch (inst.kind) {
     case "flute": {
       stopAt = adsr(env.gain, s, e, 0.06, 0.3, 0.85, inst.rel, 0.36);
@@ -5048,7 +5432,7 @@ function scheduleVoice(ctx, dest, v, when, track) {
     osc("triangle").connect(lp); osc("sine", m => hz(m) * 2).connect(gain(0.25, lp));
     stopAt = Math.max(stopAt, e + 0.5);
   }
-  for (const n of nodes) { if (n.from) n.start(s, n.from); else n.start(s); n.stop(stopAt); }
+  for (const n of nodes) { if (n.from) n.start(s, n.from); else n.start(n.at ?? (there && BLENDER_SYNTHS[v.inst] ? s0 : s)); n.stop(stopAt); }
   if (track) track.push(...nodes, ...own);
 }
 
@@ -5342,6 +5726,7 @@ const rowDrum = pitch => texBuf("d" + Math.round(pitch * 4), () => {
   return monoBuf(d);
 });
 function scheduleDrum(ctx, dest, id, s, a, track, tune = 0, dur = 0) {
+  if (blenderSynth() && BLENDER_DRUMS[id]) { blenderHit(ctx, dest, id, s, a, (INST[id].drum || 60) + tune, track); return; }
   if (INST[id].smp) {  // a recording; its synth stand-in until the file arrives
     const zb = zoneFor(id);
     if (zb) { playHit(ctx, dest, INST[id], zb.get(0), s, a, tune, dur, track); return; }
@@ -5722,7 +6107,8 @@ async function voicesBuffer(voices) {
   const total = loopSec() + TAIL;
   let t0 = Infinity, t1 = 0;
   for (const v of voices) { t0 = Math.min(t0, v.start); t1 = Math.max(t1, v.start + v.dur); }
-  t0 = Math.floor(clamp(t0, 0, total) * SR) / SR;  // on a sample: the strokes keep their exact timing (and phase) in the sum
+  const early = blenderSynth() ? LEAD_MAX : 0;  // room for the notes that start before their time
+  t0 = Math.floor(clamp(t0 - early, -early, total) * SR) / SR;  // on a sample: the strokes keep their exact timing (and phase) in the sum
   const len = Math.ceil(Math.min(total - t0, t1 - t0 + 5) * SR);
   if (len < 2) return null;
   const ctx = new OfflineAudioContext(2, len, SR);
@@ -5732,7 +6118,10 @@ async function voicesBuffer(voices) {
   const L = buf.getChannelData(0), R = buf.getChannelData(1);
   let end = L.length;
   while (end > 0 && Math.abs(L[end - 1]) < 1e-5 && Math.abs(R[end - 1]) < 1e-5) end--;
-  return { at: Math.round(t0 * SR), L: L.slice(0, end), R: R.slice(0, end) };
+  const cut = Math.max(0, -Math.round(t0 * SR));  // before the loop begins: heard at its end, when it goes round
+  const part = { at: Math.round(t0 * SR) + cut, L: L.slice(cut, Math.max(end, cut)), R: R.slice(cut, Math.max(end, cut)) };
+  if (cut) part.pre = [L.slice(0, cut), R.slice(0, cut)];
+  return part;
 }
 /* A stroke's points never change once it is drawn (edits make new arrays), so their JSON is
    kept with them: the sound caches are keyed by it, and a long drawing was re-stringified on
@@ -5760,7 +6149,7 @@ async function strokeBuffer(st, layer) {
    is rendered again once they arrive, and only that one. (A global counter used to change with
    each instrument that arrived, and every layer, the Voce too, was rendered again each time.) */
 const zonesSig = ids => [...new Set(ids)].filter(id => INST[id] && INST[id].smp && zoneBufs.has(id)).sort().join();
-const baseKey = () => [state.bpm, state.bars, state.scale, state.root, state.grid, samplesVersion, keySegments(), !!ui.pressVibrato, swingOf(), quantOf()];
+const baseKey = () => [state.bpm, loopBeats(), state.scale, state.root, state.grid, samplesVersion, keySegments(), !!ui.pressVibrato, swingOf(), quantOf(), blenderSynth()];
 
 async function renderParts(voices, hits) {
   const ctx = new OfflineAudioContext(2, Math.ceil((loopSec() + TAIL) * SR), SR);
@@ -5774,13 +6163,14 @@ async function renderParts(voices, hits) {
 async function strokePieces(strokes, layer) {
   const out = new Array(strokes.length);
   let next = 0;
-  const worker = async () => { while (next < strokes.length) { const i = next++; out[i] = await strokeBuffer(strokes[i], layer); } };
+  const c = cell;
+  const worker = async () => { while (next < strokes.length) { const i = next++; out[i] = await inCell(c, () => strokeBuffer(strokes[i], layer)); } };
   await Promise.all(Array.from({ length: Math.min(3, strokes.length) }, worker));
   return out.filter(Boolean);
 }
 /* Pieces summed into a buffer as long as the loop and its tail (exports, effects, the filter). */
-function piecesBuffer(pieces) {
-  const buf = new AudioBuffer({ length: Math.ceil((loopSec() + TAIL) * SR), numberOfChannels: 2, sampleRate: SR });
+function piecesBuffer(pieces, length = Math.ceil((loopSec() + TAIL) * SR)) {
+  const buf = new AudioBuffer({ length, numberOfChannels: 2, sampleRate: SR });
   const L = buf.getChannelData(0), R = buf.getChannelData(1);
   for (const part of pieces) {
     const n = Math.min(part.L.length, L.length - part.at);
@@ -5803,23 +6193,58 @@ async function layerBuffer(layer) {
   const key = JSON.stringify([baseKey(), layer.mode, layer.harmony || "OFF", canonOf(layer), sung.length ? voiceOf(layer) : 0, chimeraUsable(), levelsKey(layer), repeatSet(layer), zonesSig(strokes.map(st => st.inst))]) + strokesJSON(strokes);
   const hit = cacheGet(key);
   if (hit) return hit;
+  const c = cell;
   let buf;
   if (LEGATO_MODES.has(layer.mode) || canonOf(layer)) {  // legato joins nearby strokes into one voice, the canon copies them: the layer renders whole
     const voices = [];
     interpretLayer(layer, voices, [], sung.length ? isVoiceStroke : null);
     buf = await renderParts(voices, []);
-  } else buf = piecesBuffer(await strokePieces(strokes.filter(st => !(sung.length && isVoiceStroke(st))), layer));
+  } else { const length = Math.ceil((loopSec() + TAIL) * SR); buf = piecesBuffer(await strokePieces(strokes.filter(st => !(sung.length && isVoiceStroke(st))), layer), length); }
   if (sung.length) {
-    try { await addVoice(layer, sung, buf.getChannelData(0), buf.getChannelData(1)); }
+    try { await inCell(c, () => addVoice(layer, sung, buf.getChannelData(0), buf.getChannelData(1))); }
     catch (err) { chimeraFail(err); }
   } else voiceWords.delete(layer.id);
   cachePut(key, buf);
   return buf;
 }
+/* A layer in sections: each one rendered as a loop of its own (with its effects and its filter),
+   then put at its place; one cut short by the next fades out there, a whole one keeps its tail. */
+const sectionPieces = new WeakMap();  // piece or buffer -> where it was put -> the piece there
+const CUT_FADE = 0.01;
+function pieceAt(src, c, plain) {
+  let m = sectionPieces.get(src);
+  if (!m) sectionPieces.set(src, m = new Map());
+  const cutS = c.end < c.at + c.len - 1e-6 ? (c.end - c.at) * spb() : 0, key = c.at * spb() + "|" + cutS;
+  if (m.has(key)) return m.get(key);
+  const at0 = plain ? src.at : 0;
+  let L = plain ? src.L : src.getChannelData(0), R = plain ? src.R : src.getChannelData(1);
+  if (cutS) {
+    const n = Math.round(cutS * SR) - at0, f = Math.min(Math.max(n, 0), Math.round(CUT_FADE * SR));
+    if (n < L.length) {
+      L = L.slice(0, Math.max(n, 0)); R = R.slice(0, Math.max(n, 0));
+      for (let i = 0; i < f; i++) { const g = 1 - i / Math.max(1, f - 1), j = L.length - f + i; if (j >= 0) { L[j] *= g; R[j] *= g; } }
+    }
+  }
+  const out = L.length ? { at: at0 + Math.round(c.at * spb() * SR), L, R } : null;
+  m.set(key, out);
+  return out;
+}
+async function sectionedPieces(layer) {
+  const out = [], plain = plainLayer(layer);
+  if (plain) voiceWords.delete(layer.id);
+  for (const c of cells()) {
+    if (plain) { for (const p of await inCell(c, () => strokePieces(layerStrokes(layer), layer))) out.push(pieceAt(p, c, true)); continue; }
+    let buf = await inCell(c, () => layerBuffer(layer));
+    if (buf && fxOn(layer)) buf = await fxBuffer(buf, layer);
+    if (buf && filterOn(layer.filter)) buf = await filterBuffer(buf, layer.filter);
+    if (buf) out.push(pieceAt(buf, c, false));
+  }
+  return out.filter(Boolean);
+}
 async function beatBuffer(b) {
   const hits = beatHits(true, b);
   if (!hits.length) return null;
-  const key = JSON.stringify(["beat", state.bpm, state.bars, samplesVersion, zonesSig(hits.map(h => h.id)), hits.map(h => [h.id, +h.t.toFixed(5), h.vel, h.tune])]);
+  const key = JSON.stringify(["beat", blenderSynth(), state.bpm, state.bars, samplesVersion, zonesSig(hits.map(h => h.id)), hits.map(h => [h.id, +h.t.toFixed(5), h.vel, h.tune])]);
   const hit = cacheGet(key);
   if (hit) return hit;
   const buf = await renderParts([], hits);
@@ -7487,9 +7912,10 @@ async function collectParts(withBeat, target = null) {
       if (buf) parts.push({ id: layer.id, name: layer.name, buf, ...rt, send: layer.reverb ?? 0.25 });
       continue;
     }
-    if (plainLayer(layer)) {
-      const strokes = layerStrokes(layer), pieces = strokes.length ? await strokePieces(strokes, layer) : [];
-      voiceWords.delete(layer.id);
+    const split = !!cells();
+    if (split || plainLayer(layer)) {
+      const strokes = split ? [] : layerStrokes(layer), pieces = split ? await sectionedPieces(layer) : strokes.length ? await strokePieces(strokes, layer) : [];
+      if (!split) voiceWords.delete(layer.id);
       if (pieces.length) parts.push({ id: layer.id, name: layer.name, pieces, get buf() { return this._buf || (this._buf = piecesBuffer(this.pieces)); }, ...rt, send: layer.reverb ?? 0.25 });
       continue;
     }
@@ -7568,7 +7994,7 @@ function sumParts(parts) {
         dL[j] += oL; dR[j] += oR; sL[j] += oL * k; sR[j] += oR * k;
       }
     };
-    if (p.pieces) { for (const pc of p.pieces) add(pc.L, pc.R, pc.at, Math.min(pc.L.length, total - pc.at)); continue; }
+    if (p.pieces) { for (const pc of p.pieces) add(pc.L, pc.R, pc.at, Math.min(pc.L.length, total - pc.at)); for (const { pre } of p.pieces) if (pre && pre[0].length < loopN) add(pre[0], pre[1], loopN - pre[0].length, pre[0].length); continue; }
     const L = p.buf.getChannelData(0), R = p.buf.numberOfChannels > 1 ? p.buf.getChannelData(1) : L;
     add(L, R, 0, L.length);
   }
@@ -9003,6 +9429,13 @@ function cacheBoard() {
     const x = Math.max(left, xOf(loopBeats()));
     c.fillStyle = colors.fg; c.globalAlpha = 0.05; c.fillRect(x, top, right - x, bottom - top);
     c.globalAlpha = 0.5; c.fillStyle = colors["grid-bar"]; c.fillRect(Math.round(x) - 1, top, 2, bottom - top); c.globalAlpha = 1;
+  }
+  const secs = cells();
+  if (secs) for (const s of secs) if (s.i) {  // a dashed line where a section begins
+    const x = Math.round(xOf(s.at));
+    if (x < left || x > right) continue;
+    c.strokeStyle = cssVar("--orange") || "#ff9500"; c.lineWidth = 1.5; c.globalAlpha = 0.7; c.setLineDash([5, 4]);
+    c.beginPath(); c.moveTo(x, top); c.lineTo(x, bottom); c.stroke(); c.setLineDash([]); c.globalAlpha = 1;
   }
   const keyMarks = keySegments().filter(m => m.change), keyColor = cssVar("--purple") || "#af52de";
   for (const m of keyMarks) if (m.t > 1e-6) {  // a line where the key changes
@@ -26436,9 +26869,11 @@ function syncBoardForm() {
   for (let m = 24; m <= 72; m += 12) low.append(new Option(noteName(m), m, false, m === state.low));
   seg($("#segGrid"), state.grid, v => { if (+v === state.grid) return; rememberSong("grid"); state.grid = +v; boardChanged(); });
   seg($("#segOct"), state.octaves, v => { if (+v === state.octaves) return; rememberSong("range"); state.octaves = +v; boardChanged(); });
+  seg($("#segSynth"), blenderSynth() ? "blender" : "app", v => { if ((v === "blender") === blenderSynth()) return; rememberSong("synth"); state.synth = v === "blender" ? "blender" : undefined; boardChanged(); });
   syncKeys();
   setRange($("#inStab"), ui.stabilize); $("#valStab").textContent = Math.round(ui.stabilize / 0.85 * 100) + "%";
 }
+$("#swSections").onchange = e => { if (!state.sections) return; rememberSong("sections"); const { off, ...S } = state.sections; state.sections = e.target.checked ? S : { ...S, off: true }; boardChanged(); };
 function boardChanged() { changed({ board: true }); syncChrome(); }
 $("#inBars").addEventListener("input", e => { if (+e.target.value !== state.bars) rememberSong("bars"); state.bars = +e.target.value; fillRange(e.target); $("#valBars").textContent = barsLabel(); boardChanged(); });
 $("#inRoot").onchange = e => { rememberSong("scale"); state.root = +e.target.value; boardChanged(); };
@@ -26453,6 +26888,8 @@ function keysEdited(list, on = state.keysOn) {
 }
 function syncKeys() {
   const list = Array.isArray(state.keys) ? state.keys : [];
+  $("#sectionsGroup").hidden = !state.sections;
+  $("#swSections").checked = !!state.sections && !state.sections.off;
   $("#swKeys").checked = !!state.keysOn;
   $("#keysGroup").classList.toggle("off", !state.keysOn);
   seg($("#segProgEvery"), String(ui.progEvery || 4), v => { ui.progEvery = +v; saveSoon(); });
