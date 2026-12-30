@@ -129,8 +129,10 @@ Lo stesso disegno passa dall'iPad a Blender e viceversa con il progetto `.json` 
   **Beat** diventa un livello *Beat* con un colpo per ogni passo (swing e pattern A/B
   compresi). Un livello silenziato nella web app è muto in Blender (visibile, non suona).
 - **Tornare sull'iPad**: *File → Export → Progetto Doodle Music web (.json)* o il pulsante
-  *Web app (.json)* in *Proprietà → Output*, poi nella web app *File → Apri*. Viene salvato il
-  keyframe all'inizio della scena; gli strumenti Campione entrano nel file come suoni.
+  *Web app (.json)* in *Proprietà → Output*, poi nella web app *File → Apri*. Gli
+  strumenti Campione entrano nel file come suoni, e con loro tutti i disegni dei livelli, le
+  sezioni da keyframe (una dopo l'altra, fino a 32 battute) e gli effetti con keyframe. Senza
+  sezioni nell'app si vede e si sente solo il keyframe attivo all'inizio della scena.
 - Le onde disegnate (sezione Onda) non esistono ancora in Blender: quei tratti suonano col
   piano elettrico (o lo strumento più vicino). Gli strumenti che l'add-on non ha ancora usano
   il più simile.
