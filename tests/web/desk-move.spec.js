@@ -24,30 +24,68 @@ async function importBlender(page, change) {
   await expect.poll(() => page.evaluate(() => { if (deskStale) renderDesk(); return !!desk().spread; })).toBe(false);
 }
 
-test("a desk from Blender opens in the same order, with no node over another", async ({ page }) => {
+/* Wires that cross each other, or run over a node that is not theirs. */
+const tangles = page => page.evaluate(() => {
+  const v = desk().view, W = deskWires.map(w => ({ l: w.l, p: w.lines.flat().map(([x, y]) => [(x - v.x) / v.z, (y - v.y) / v.z]) })), out = [];
+  const side = (a, b, c) => Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
+  const cross = (a, b, c, d) => side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+  W.forEach((a, i) => W.slice(i + 1).forEach(b => { for (let m = 1; m < a.p.length; m++) for (let n = 1; n < b.p.length; n++) if (cross(a.p[m - 1], a.p[m], b.p[n - 1], b.p[n])) { out.push(`${a.l.from}>${a.l.to} x ${b.l.from}>${b.l.to}`); return; } }));
+  for (const w of W) for (const n of deskNodes) { if (n.kind === "frame" || n.id === w.l.from || n.id === w.l.to) continue; const p = deskPos(n.id); if (w.p.some(([x, y]) => x > p.x && x < p.x + n.el.offsetWidth && y > p.y && y < p.y + n.el.offsetHeight)) out.push(`${w.l.from}>${w.l.to} over ${n.id}`); }
+  return out;
+});
+const settle = page => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+
+test("a desk from Blender opens like a fan: no node over another, no wires crossed", async ({ page }) => {
   const errors = await openApp(page, true);
-  await importBlender(page);
+  // eight tracks, some with more than one Strumento
+  await importBlender(page, `const l0 = s.layers[0]; for (let k = 0; k < 5; k++) { const id = "lx" + k; s.layers.push({ ...JSON.parse(JSON.stringify(l0)), id, name: "T" + k, levels: ["KALIMBA", "TUBA", "SAX"].slice(0, k % 3 + 1).map((inst, i) => ({ id: "v" + k + i, inst })), off: [] }); d.nodes[id] = { x: 0, y: 190 * (s.layers.length - 1) }; d.seen.push(id); d.links.push({ id: "wx" + k, from: id, out: "o", to: "mixer" });
+    ["KALIMBA", "TUBA", "SAX"].slice(0, k % 3 + 1).forEach((inst, i) => { d.extra.push({ id: "ix" + k + i, kind: "inst", inst }); d.nodes["ix" + k + i] = { x: -260, y: d.nodes[id].y + 40 + 120 * i }; d.links.push({ id: "wi" + k + i, from: "ix" + k + i, out: "i", to: id, port: "v" + k + i }); }); }`);
+  await settle(page);
   const L = await boxes(page), at = Object.fromEntries(L.map(b => [b.id, b]));
   expect(overlaps(L)).toEqual([]);
-  const { layers, wires } = await page.evaluate(() => ({ layers: state.layers.map(l => l.id), wires: desk().links.filter(l => l.out === "i").map(l => [l.from, l.to]) }));
-  for (let k = 1; k < layers.length; k++) { expect(at[layers[k]].y).toBeGreaterThan(at[layers[k - 1]].y); expect(at[layers[k]].x).toBe(at[layers[0]].x); }
-  for (const [a, b] of wires) { expect(at[b].x - at[a].x).toBeGreaterThan(at[a].w); expect(at[a].y - at[b].y).toBe(40); }  // each Strumento still by its Traccia
-  expect(at.mixer.y).toBe(at[layers[0]].y);
-  expect(at.speaker.x).toBeGreaterThan(at.mixer.x); expect(at.export.x).toBeGreaterThan(at.speaker.x);
+  expect(await tangles(page)).toEqual([]);
+  const layers = await page.evaluate(() => desk().links.filter(l => l.to === "mixer").map(l => l.from));
+  expect(layers.length).toBeGreaterThanOrEqual(8);
+  for (let k = 1; k < layers.length; k++) expect(at[layers[k]].y).toBeGreaterThan(at[layers[k - 1]].y);  // from the top, as in the Mixer
+  const mid = layers[Math.floor(layers.length / 2)];
+  expect(at[mid].x).toBeLessThan(at[layers[0]].x); expect(at[mid].x).toBeLessThan(at[layers.at(-1)].x);
+  expect(at.speaker.x).toBeGreaterThan(at.mixer.x); expect(at.speaker.y).toBeGreaterThan(at.mixer.y); expect(at.export.x).toBeGreaterThan(at.speaker.x);
   expect(await invariants(page)).toEqual([]);
   expect(errors).toEqual([]);
 });
 
-test("a desk from Blender: a Cornice still holds its nodes, a tidy desk is left as it is", async ({ page }) => {
+test("a desk arranged by hand in Blender keeps its arrangement, set apart, its wires in order", async ({ page }) => {
   const errors = await openApp(page, true);
-  await importBlender(page, `d.extra.push({ id: "cor", kind: "frame", w: 300, h: 330 }); d.nodes.cor = { x: -20, y: -50 };`);
-  const r = await page.evaluate(() => { const f = deskNode("cor"), p = deskPos("cor"), a = state.layers.slice(0, 2).map(l => { const q = deskPos(l.id), n = deskNode(l.id); return q.x >= p.x && q.y >= p.y && q.x + n.el.offsetWidth <= p.x + f.x.w && q.y + n.el.offsetHeight <= p.y + f.x.h; }); return a; });
+  await importBlender(page, `d.extra.push({ id: "cor", kind: "frame", w: 300, h: 330 }); d.nodes.cor = { x: -20, y: -50 }; d.nodes[s.layers[1].id].x = 12;
+    const m = d.links.filter(l => l.to === "mixer"); d.links = [...d.links.filter(l => l.to !== "mixer"), ...m.reverse()];`);
+  await settle(page);
+  const L = await boxes(page), at = Object.fromEntries(L.map(b => [b.id, b]));
+  expect(overlaps(L)).toEqual([]);
+  const { layers, wires, order } = await page.evaluate(() => ({ layers: state.layers.map(l => l.id), wires: desk().links.filter(l => l.out === "i").map(l => [l.from, l.to]), order: desk().links.filter(l => l.to === "mixer").map(l => l.from) }));
+  for (let k = 1; k < layers.length; k++) expect(at[layers[k]].y).toBeGreaterThan(at[layers[k - 1]].y);
+  expect(at[layers[1]].x - at[layers[0]].x).toBe(12);
+  for (const [a, b] of wires) { expect(at[b].x - at[a].x).toBeGreaterThan(at[a].w); expect(at[a].y - at[b].y).toBe(40); }  // each Strumento still by its Traccia
+  expect(order).toEqual([...order].sort((a, b) => at[a].y - at[b].y));
+  // a Cornice still holds its nodes
+  const r = await page.evaluate(() => { const f = deskNode("cor"), p = deskPos("cor"); return state.layers.slice(0, 2).map(l => { const q = deskPos(l.id), n = deskNode(l.id); return q.x >= p.x && q.y >= p.y && q.x + n.el.offsetWidth <= p.x + f.x.w && q.y + n.el.offsetHeight <= p.y + f.x.h; }); });
   expect(r).toEqual([true, true]);
-  expect(overlaps(await boxes(page))).toEqual([]);
   // saved and brought in again: nothing overlaps, so nothing moves
   const before = await page.evaluate(() => JSON.stringify(desk().nodes));
   const after = await page.evaluate(async () => { const s = JSON.parse(JSON.stringify(state)); s.name = "Ancora"; s.blender = { bpm: s.bpm }; await libImport([new File([JSON.stringify({ state: s })], "a.json")], true, null); renderDesk(); return JSON.stringify(desk().nodes); });
   expect(after).toBe(before);
+  expect(errors).toEqual([]);
+});
+
+test("Riordina, in the Tab pie of the empty desk: every node in the fan, one undo", async ({ page }) => {
+  const errors = await openApp(page, true);
+  await page.evaluate(() => { deskAdd("text", [50, 50]); deskAdd("lfo", [80, 90]); deskNodes.forEach((n, i) => Object.assign(deskPos(n.id), { x: (i * 137) % 500, y: (i * 211) % 400 })); renderDesk(); deskSelect([]); deskActiveId = null; });
+  const before = await page.evaluate(() => JSON.stringify(desk().nodes));
+  await page.evaluate(() => tabPieItems().se.fn()); await settle(page);
+  expect(overlaps(await boxes(page))).toEqual([]);
+  expect(await tangles(page)).toEqual([]);
+  expect(await wiresOff(page)).toEqual([]);
+  await page.evaluate(() => undo());
+  expect(await page.evaluate(() => JSON.stringify(desk().nodes))).toBe(before);
   expect(errors).toEqual([]);
 });
 

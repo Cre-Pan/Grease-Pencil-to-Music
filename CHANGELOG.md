@@ -4,9 +4,10 @@
 
 Allineata all'add-on 0.2.0.
 
-- **Le Scrivanie di Blender si aprono in ordine.** Un file .doodle fatto in Blender tiene la stessa
-  disposizione dei nodi, ma i nodi non si coprono più: quelli dell'app sono più alti, quindi la Scrivania si
-  allarga quanto basta, con ogni Strumento accanto alla sua Traccia. Vale per i file importati da ora in poi.
+- **Le Scrivanie di Blender si aprono in ordine.** I nodi di un file .doodle fatto in Blender si aprono a
+  ventaglio davanti al Mixer, ogni Strumento accanto al suo livello, senza coprirsi e senza cavi intrecciati.
+  Se in Blender li hai disposti a mano, la disposizione resta la tua: si allarga quanto basta e i cavi entrano
+  nell'ordine dei nodi. **Riordina** (Tab tenuto sulla Scrivania, senza nodi scelti) fa il ventaglio in ogni progetto.
 - **Un cavo mostra l'ingresso che avrà.** Portandolo su Mixer, Speaker, Esporta, un effetto o una Traccia
   (con uno Strumento) il nodo cresce con una riga in più, con il nome di ciò che arriva, e gli altri cavi restano
   sulle loro prese. Lasciandolo, va lì. Staccato e lasciato sul posto, un cavo torna dov'era.
