@@ -19,8 +19,8 @@ from bpy.props import BoolProperty, StringProperty
 from bpy_extras.io_utils import ExportHelper, ImportHelper
 
 from . import curves as curves_of
-from . import (animix, beat, board, desk_graph, doodle_file, engine, instruments, music, node_tree,
-               props, reader, synth, web_project)
+from . import (animix, beat, board, desk_graph, doodle_file, effects, engine, instruments, music,
+               node_tree, props, reader, synth, web_project, web_sections)
 from .operators import active_composition, append_instrument
 
 
@@ -103,6 +103,8 @@ def _slot_for(comp, layer_name, key, sounds, cache, layer=None, number=-1):
             material.name = material[board.LABEL_KEY] = own["name"]
     material.gp2m_layer = layer_name
     cache[(layer_name, key, number)] = index = append_instrument(comp, material)
+    if own is not None and own["auto"]:
+        own["material"] = material
     return index
 
 
@@ -174,7 +176,10 @@ def import_project(context, path):
             setattr(s, name, value)
         except (AttributeError, TypeError, ValueError):
             pass
-    s.bpm, s.length = b.bpm, b.length
+    length = b.length if project.sections is None else project.sections.length
+    s.use_sections = project.sections is not None
+    s.bpm, s.length = b.bpm, length
+    comp[APP_BORN] = not project.blender_synths
     board.fit_range(s, b.low_note, b.octaves * 12)  # C4 to C5 stays on the board
     s.scale = project.scale
     s.root = music.NOTE_NAMES[project.root]
@@ -212,12 +217,13 @@ def import_project(context, path):
         gp_layer = gp.layers.new(_unique_layer(gp, layer.name))
         gp_layer.use_lights = False
         gp_layer.opacity = layer.volume
-        drawing = gp_layer.frames.new(frame).drawing
-        slots = [_slot_for(comp, gp_layer.name, st.instrument, sounds, cache, layer, st.material)
-                 for st in layer.strokes]
+        for number, strokes in _keyframes(layer, frame, context.scene):
+            drawing = gp_layer.frames.new(number).drawing
+            slots = [_slot_for(comp, gp_layer.name, st.instrument, sounds, cache, layer,
+                               st.material) for st in strokes]
+            _add_strokes(drawing, strokes, slots, offset)
         if layer.instrument_reverb:  # it is the instruments' own, they have it back
             layer.reverb = 0.0
-        _add_strokes(drawing, layer.strokes, slots, offset)
         created.append((gp_layer, layer))
     for name in defaults:  # the empty layers of a new composition
         old = gp.layers.get(name)
@@ -242,6 +248,8 @@ def import_project(context, path):
                 settings.filter_resonance = layer.filter["res"]
                 settings.filter_mix = layer.filter["mix"]
                 settings.use_filter = True
+            if "use_reverb" in layer.auto:
+                settings.use_reverb = True
             if layer.clip is not None:
                 settings.clip_volume = layer.clip["volume"]
                 settings.clip_pan = layer.clip["pan"]
@@ -273,9 +281,39 @@ def import_project(context, path):
     node_tree.ensure_ids(gp)
     if project.desk is not None:  # the desk of the web app: the Scrivania of the composition
         node_tree.own_songs(node_tree.ensure_tree(comp, project.desk))
+    if project.sections is not None:
+        _fit_sections(comp, context.scene, project.sections)
     board.rebuild(comp, context.scene)
     engine.regenerate_safe(comp, context.scene, force=True)
     return comp, project
+
+
+APP_BORN = "gp2m_app_synths"  # on a composition: the app plays it with its own synths
+
+
+def _scene_fps(scene):
+    return scene.render.fps / scene.render.fps_base
+
+
+def _keyframes(layer, frame, scene):
+    """``(scene frame, strokes)`` of the drawings of an imported layer."""
+    if not layer.takes or len(layer.takes) == 1 and abs(layer.takes[0][0]) < 1e-6:
+        return [(frame, layer.strokes)]
+    out = {}
+    for seconds, strokes in layer.takes:
+        out[scene.frame_start + int(round(seconds * _scene_fps(scene)))] = strokes
+    return sorted(out.items())
+
+
+def _fit_sections(comp, scene, sections):
+    """The last section ends where it did: at its own loop, or at the scene End."""
+    comp.gp2m.follow_scene = sections.follow
+    if not sections.follow:
+        return
+    end = scene.frame_start + int(round(sections.end * _scene_fps(scene))) - 1
+    others = any(getattr(obj, "gp2m", None) and obj.gp2m.is_composition and obj != comp
+                 for obj in scene.objects)
+    scene.frame_end = max(scene.frame_end, end) if others else max(end, scene.frame_start)
 
 
 # --- Blender → web ----------------------------------------------------------------------
@@ -327,13 +365,17 @@ def _library_sound(material, pitches, ident):
                              data=data.astype(np.float32), loop=loop)
 
 
-def _material_block(material, ident, gain, level):
+def _material_block(material, ident, gain, level, start, loop, fps):
     """What an instrument has only in Blender (web_project.Layer.materials)."""
     fx = material.gp2m_fx
     hidden = reader.material_muted(material)
     block = {"inst": ident, "level": round(level, 5), "volume": round(gain, 5)}
     if any(getattr(fx, name) for name in ("use_echo", "use_reverb", "use_lofi")):
         block["fx"] = {name: getattr(fx, name) for name in web_project.BLENDER_FX}
+    auto, _now = _fx_automation(fx, start, loop, fps, animix.fcurves(material))
+    if auto:
+        block["auto"] = {name: [[round(float(f), 7), round(float(v), 6)] for f, v in points]
+                         for name, points in auto.items()}
     if hidden:
         block["hidden"] = True
     label = board.material_label(material)
@@ -355,10 +397,13 @@ def _evaluated(comp):
     return data.layers, engine._shown_on_strokes(comp), radius_divisors(comp)
 
 
-def _drawn_strokes(comp, layer, scene, evaluated, palette):
+def _drawn_strokes(comp, layer, scene, evaluated, palette, take=None):
     """``(slot, points, radius, opacity, times, softness, filled, cyclic, free, exact)`` of the
-    strokes of a layer, in board coordinates, as the render reads them."""
-    if evaluated is None:
+    strokes of a layer, in board coordinates, as the render reads them. ``take``: one of its
+    drawings (None: the one heard at the start)."""
+    if take is not None:
+        drawing, divisors = take, None
+    elif evaluated is None:
         drawing, divisors = reader.drawing_at(layer, scene.frame_start), None
     else:
         source = evaluated[0].get(layer.name)
@@ -457,9 +502,9 @@ def _automation(gp, layer, start, loop, fps, curves):
     return points(env.volume), points(env.pan)
 
 
-def _animate(gp, owner, name, points, start, loop, fps):
-    """Keyframes on a number of a layer from ``(place in the loop, value)`` points; the loop
-    goes round as in the web app."""
+def _animate(gp, owner, name, points, start, loop, fps, again=True):
+    """Keyframes on a number of a layer from ``(place in the loop, value)`` points; ``again``:
+    the loop goes round as in the web app."""
     path = owner.path_from_id(name)
     curve = curves_of.ensure(gp, path, start)
     keys = curve.keyframe_points
@@ -467,22 +512,53 @@ def _animate(gp, owner, name, points, start, loop, fps):
     keys.add(len(points))
     co = np.column_stack([start + points[:, 0] * loop * fps, points[:, 1]])
     keys.foreach_set("co", co.astype(np.float32).ravel())
-    keys.foreach_set("interpolation", [curves_of.LINEAR] * len(points))
+    keys.foreach_set("interpolation", [
+        curves_of.CONSTANT if name.startswith("use_") else curves_of.LINEAR] * len(points))
     curve.update()
-    if len(points) > 1:
+    if again and len(points) > 1:
         curve.modifiers.new("CYCLES")
 
 
-def _web_loop(s):
+def _web_loop(bpm, length):
     """The seconds of the loop of the web app: whole bars."""
-    beat_seconds = 60.0 / max(s.bpm, 1e-6)
-    return web_project.whole_bars(s.length, beat_seconds) * 4 * beat_seconds
+    beat_seconds = 60.0 / max(bpm, 1e-6)
+    return web_project.whole_bars(length, beat_seconds) * 4 * beat_seconds
+
+
+def _sections(comp, scene):
+    """The keyframe sections of a composition (engine.plan_composition), or None."""
+    if not comp.gp2m.use_sections:
+        return None
+    fps, length = _scene_fps(scene), float(comp.gp2m.length)
+    times = [(number - scene.frame_start) / fps for number in engine.section_frames(comp, scene)]
+    follow = engine.follows_scene(comp, scene)
+    until = engine.scene_seconds(scene) if follow else 0.0
+    if len(times) == 1 and not follow:
+        return None  # one drawing: the plain loop
+    return web_sections.Sections(times=times, length=length, follow=follow,
+                                 end=until if until > times[-1] else times[-1] + length)
+
+
+def _takes(layer, scene, evaluated, sections):
+    """``[(seconds, drawing)]`` of the keyframes of a layer to write in the file; the drawing
+    is None for the one read after Blender's modifiers (always the one shown now)."""
+    if evaluated is not None:
+        return [(0.0, None)]
+    fps, out = _scene_fps(scene), {}
+    for frame in layer.frames:
+        if frame.drawing is None:
+            continue
+        seconds = (frame.frame_number - scene.frame_start) / fps
+        out[max(seconds, 0.0) if sections is not None else seconds] = frame.drawing
+    if not out:
+        return [(0.0, None)]
+    return sorted(out.items(), key=lambda item: item[0])
 
 
 def _restore_automation(comp, scene, project, created):
     """The volume and pan written along the loop in the web app (``desk.auto``) become
     keyframes on the clips of the layers."""
-    gp, loop = comp.data, _web_loop(comp.gp2m)
+    gp, loop = comp.data, _web_loop(comp.gp2m.bpm, project.board.length)
     fps = scene.render.fps / scene.render.fps_base
     start = engine.composition_start_frame(comp, scene)
     for gp_layer, layer in created:
@@ -490,6 +566,15 @@ def _restore_automation(comp, scene, project, created):
         settings = props.find_layer_settings(gp, gp_layer.name)
         if settings is None:
             continue
+        for block in layer.materials:  # the effects of its instruments
+            material = block.get("material")
+            for name, points in block["auto"].items() if material is not None else ():
+                if name in material.gp2m_fx.bl_rna.properties:
+                    _animate(material, material.gp2m_fx, name, points, start, loop, fps,
+                             again=False)
+        for name, points in layer.auto.items():
+            if name in settings.bl_rna.properties:
+                _animate(gp, settings, name, points, start, loop, fps, again=False)
         clip = layer.clip or {}
         if volume is not None:
             factor = clip.get("louder", 1.0) * (clip["volume"] if "wires" in clip else 1.0)
@@ -504,6 +589,54 @@ def _restore_automation(comp, scene, project, created):
         if pan is not None:
             pan[:, 1] = np.clip(pan[:, 1] + (clip["pan"] if "wires" in clip else 0.0), -1.0, 1.0)
             _animate(gp, settings, "clip_pan", pan, start, loop, fps)
+
+
+FX_MIXES = {**animix.FX_GATES, "vinyl_amount": "use_vinyl", "repeat_mix": "use_repeat",
+            "gate_depth": "use_gate", "mod_mix": "use_modulation", "vocal_mix": "use_vocal",
+            "distortion": "use_distortion", "freeze_mix": "use_freeze", "grain_mix": "use_grain"}
+
+
+def _fx_automation(settings, start, loop, fps, curves):
+    """The effects of a layer moved by keyframes: ``(curves, values)``. ``curves``: what goes in
+    ``web_project.Layer.auto``; ``values``: the settings that stand for them in the web app (an
+    effect that is on for a while is on, its amount the highest it gets)."""
+    if settings is None or not curves:
+        return {}, {}
+    gates = {**animix.PERFORMANCE_PROPS, **animix.COLOR_PROPS}
+    auto, values = {}, {}
+    timing = (start, loop, fps)
+
+    def points(found):
+        seconds = np.arange(len(found.values)) / found.rate
+        inside = np.append(seconds[seconds < loop - 1e-9], loop)
+        out = np.column_stack([inside / loop, np.interp(inside, seconds, found.values)])
+        span = float(np.ptp(out[:, 1]))
+        for tolerance in (1e-5, 1e-4, 1e-3, 1e-2, 1.0):
+            thin = _thin(out, tolerance * max(span, 1e-9))
+            if len(thin) <= web_project.AUTO_MAX:
+                break
+        return thin
+    for name in (*animix.FX_GATES.values(), *animix.FX_PROPS, *gates):
+        if not hasattr(settings, name) or name in gates and not getattr(settings, gates[name]):
+            continue
+        found = animix.automation(settings, name, timing, curves, *(
+            (None, None) if name in animix.FX_GATES.values() else animix._limits(settings, name)))
+        if found is None:
+            continue
+        if not isinstance(found, effects.Automation):
+            values[name] = found > 0.5 if name.startswith("use_") else found
+            continue
+        if name.startswith("use_"):
+            found = found.mapped(lambda v: (v > 0.5).astype(float))
+        auto[name] = points(found)
+        if name.startswith("use_") or name in FX_MIXES:
+            values[name] = True if name.startswith("use_") else found.high
+    for mix, gate in animix.FX_GATES.items():  # an effect that is off all along
+        if not values.get(gate, getattr(settings, gate, False)):
+            for name in (mix, gate, *(("filter_cutoff", "filter_resonance")
+                                      if gate == "use_filter" else ())):
+                auto.pop(name, None)
+    return auto, values
 
 
 def _to_wires(desk, ident, volume, pan):
@@ -562,7 +695,8 @@ def collect_project(comp, scene):
     s = comp.gp2m
     bit = beat.is_beat(s)
     octaves = s.octaves if bit else min(8, math.ceil(board.span(s) / 12))
-    b = web_project.Board(bpm=s.bpm, length=s.length, low_note=s.low_note, octaves=octaves,
+    sections = _sections(comp, scene)
+    b = web_project.Board(bpm=s.bpm, length=s.length if sections is None else sections.end, low_note=s.low_note, octaves=octaves,
                           row_height=s.row_height, seconds_width=s.seconds_width)
     project = web_project.Project(name=comp.name, board=b, scale=s.scale,
                                   root=music.NOTE_NAMES.index(s.root), grid=s.time_grid,
@@ -572,7 +706,8 @@ def collect_project(comp, scene):
                                                for c in s.key_changes],
                                   use_key_changes=bool(s.use_key_changes),
                                   blender={name: getattr(s, name)
-                                           for name in web_project.BLENDER_ONLY})
+                                           for name in web_project.BLENDER_ONLY},
+                                  sections=sections, blender_synths=not comp.get(APP_BORN))
     gp = comp.data
     materials = list(gp.materials)
     sound_keys = {}
@@ -584,21 +719,27 @@ def collect_project(comp, scene):
     if tree is None and animix.has_animation(gp):  # the web app keeps automation on its desk
         node_tree.ensure_ids(gp)
         project.desk = desk_graph.wired({}, node_tree.track_ids(gp))
-    start, loop = engine.composition_start_frame(comp, scene), _web_loop(s)
+    start, loop = engine.composition_start_frame(comp, scene), _web_loop(s.bpm, b.length)
     fps = scene.render.fps / scene.render.fps_base
     for layer in board.user_layers(gp):
         settings = props.find_layer_settings(gp, layer.name)
+        moved_fx, now = _fx_automation(settings, start, loop, fps, curves)
+
+        def fx_now(name):
+            return now.get(name, getattr(settings, name))
         out = web_project.Layer(
             name=layer.name, mode=settings.mode if settings else "QUANTIZED",
             visible=not board.is_hidden(layer),
             muted=board.is_hidden(layer) or props.layer_silent(gp, layer.name, wires=False),
             volume=props.layer_volume(gp, layer),
-            reverb=float(settings.reverb_mix) if settings and settings.use_reverb else 0.0,
+            reverb=float(fx_now("reverb_mix")) if settings and fx_now("use_reverb") else 0.0,
             harmony=getattr(settings, "harmony", "OFF") if settings else "OFF",
-            filter={"type": settings.filter_type, "cutoff": settings.filter_cutoff,
-                    "res": settings.filter_resonance, "mix": settings.filter_mix}
-            if settings and settings.use_filter else None,
-            mods=_layer_mods(settings, evaluated is not None and layer.name in evaluated[1]),
+            filter={"type": settings.filter_type, "cutoff": fx_now("filter_cutoff"),
+                    "res": fx_now("filter_resonance"), "mix": fx_now("filter_mix")}
+            if settings and fx_now("use_filter") else None,
+            mods={**_layer_mods(settings, evaluated is not None and layer.name in evaluated[1]),
+                  **now},
+            auto=moved_fx,
             repeat={"note_repeat": True, "note_repeat_beats": settings.note_repeat_beats,
                     "note_repeat_fade": float(settings.note_repeat_fade)}
             if settings and settings.note_repeat else {})
@@ -661,33 +802,41 @@ def collect_project(comp, scene):
         project.automate(out.ident, moved_volume, moved_pan)
         used, gains, places, drawn = {}, {}, {}, []
         palette = reader.paint_palette(comp, layer.name) if reader.paints_instruments() else None
-        for slot, points, radius, opacity, times, softness, filled, cyclic, free, exact in \
-                _drawn_strokes(comp, layer, scene, evaluated, palette):
-            material = materials[slot] if 0 <= slot < len(materials) else None
-            if material is None:
-                continue  # (a board material on a layer of the user plays, as in the render)
-            z = points[:, 2]
-            ident = getattr(material, "gp2m_instrument", synth.DEFAULT_INSTRUMENT)
-            if bit:  # Ritmica: the lane says which drum, on the row where it sounds as it is
-                ident = beat.lane_drum(s, beat.stroke_lane(s, z))
-                if beat.is_empty(ident):
-                    continue
-                z = np.full(len(z), (beat.lane_pitch(ident) + 0.5 - s.low_note) * s.row_height)
-            used[material.name] = material
-            stroke = web_project.Stroke(
-                x=points[:, 0], z=z, radius=radius, opacity=float(np.mean(opacity)), times=times,
-                instrument=ident, filled=not bit and filled, softness=softness,
-                cyclic=not bit and cyclic, free=free, exact=exact)
-            if float(np.ptp(opacity)) > 1e-3:
-                stroke.opacities = opacity
-            drawn.append((stroke, material))
+        out.takes = []
+        for seconds, take in _takes(layer, scene, evaluated, sections):
+            out.takes.append((seconds, []))
+            for slot, points, radius, opacity, times, softness, filled, cyclic, free, exact in \
+                    _drawn_strokes(comp, layer, scene, evaluated, palette, take):
+                material = materials[slot] if 0 <= slot < len(materials) else None
+                if material is None:
+                    continue  # (a board material on a layer of the user plays, as in the render)
+                z = points[:, 2]
+                ident = getattr(material, "gp2m_instrument", synth.DEFAULT_INSTRUMENT)
+                if bit:  # Ritmica: the lane says which drum, on the row where it sounds as it is
+                    ident = beat.lane_drum(s, beat.stroke_lane(s, z))
+                    if beat.is_empty(ident):
+                        continue
+                    z = np.full(len(z), (beat.lane_pitch(ident) + 0.5 - s.low_note) * s.row_height)
+                stroke = web_project.Stroke(
+                    x=points[:, 0], z=z, radius=radius, opacity=float(np.mean(opacity)), times=times,
+                    instrument=ident, filled=not bit and filled, softness=softness,
+                    cyclic=not bit and cyclic, free=free, exact=exact)
+                if float(np.ptp(opacity)) > 1e-3:
+                    stroke.opacities = opacity
+                drawn.append((stroke, material, out.takes[-1][1]))
         for ident, material in dict.fromkeys(  # the sounds of their own go in the file
-                (st.instrument, m) for st, m in drawn if st.instrument in ("SAMPLE", "LIBRARY")):
+                (st.instrument, m) for st, m, _take in drawn
+                if st.instrument in ("SAMPLE", "LIBRARY")):
             if material.name not in sound_keys:
                 sound_keys[material.name] = _own_sound(project, material, ident, [
                     float(np.median(st.z)) / s.row_height + s.low_note - 0.5
-                    for st, m in drawn if m == material])
-        for stroke, material in drawn:
+                    for st, m, _take in drawn if m == material])
+        heard = web_project.heard_take(out.takes)[1]
+        if sections is None:  # the drawing that is heard decides the levels and the reverb
+            drawn.sort(key=lambda item: item[2] is not heard)
+        for stroke, material, take in drawn:
+            if sections is not None or take is heard:
+                used[material.name] = material
             if stroke.instrument in ("SAMPLE", "LIBRARY"):
                 stroke.instrument = sound_keys[material.name] or "EPIANO"
             gain = reader.material_gain(material)
@@ -696,11 +845,12 @@ def collect_project(comp, scene):
             place = (stroke.instrument, material.name)
             if place not in places:
                 block = _material_block(material, stroke.instrument, gain, min(
-                    level * louder, web_project.LEVEL_MAX))
+                    level * louder, web_project.LEVEL_MAX), start, loop, fps)
                 places[place] = len(out.materials)
                 out.materials.append(block)
             stroke.material = places[place]
-            out.strokes.append(stroke)
+            take.append(stroke)
+        out.strokes = heard
         out.gains = {ident: gain * louder for ident, gain in gains.items()}
         if out.reverb <= 0.0:
             out.reverb = _instrument_reverb(used.values())
@@ -811,6 +961,9 @@ class GP2M_OT_export_doodle(bpy.types.Operator, ExportHelper):
         except OSError as error:
             self.report({"ERROR"}, f"Salvataggio non riuscito: {error}")
             return {"CANCELLED"}
+        if project.left_out:
+            self.report({"WARNING"}, f"{project.left_out} disegni che non si sentono erano troppo "
+                        "pesanti: non sono nel file")
         self.report({"INFO"}, f"Salvato: {os.path.basename(self.filepath)}")
         return {"FINISHED"}
 

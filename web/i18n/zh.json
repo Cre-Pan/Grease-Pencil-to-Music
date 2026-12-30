@@ -1810,5 +1810,11 @@
  "Tutto salvato": "已全部保存",
  "Non riesco a usare questa cartella.": "无法使用此文件夹。",
  "Preparo la copia…": "正在准备备份…",
- "Riordina": "整理"
+ "Riordina": "整理",
+ "Ogni sezione disegnata in Blender riparte da capo dove c'è la linea tratteggiata, e si ferma dove comincia la prossima. Spenta, il disegno si legge tutto di seguito.": "在 Blender 中绘制的每个段落从虚线处重新开始，到下一个段落开始处结束。关闭后，绘图将连续读取。",
+ "Synth e batteria elettronica": "合成器和电子鼓",
+ "Dell'app": "应用自带",
+ "Come in Blender": "与 Blender 相同",
+ "Come in Blender: i synth e la batteria elettronica hanno il suono dell'add-on, così la composizione è uguale di qua e di là. Una composizione salvata da Blender parte così.": "与 Blender 相同：合成器和电子鼓使用插件的声音，因此作品在两边听起来一样。从 Blender 保存的作品默认如此。",
+ "Si muovono con i keyframe di Blender, finché non sposti il loro slider:": "由 Blender 关键帧控制，直到你移动它们的滑块："
 }

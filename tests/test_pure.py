@@ -3451,3 +3451,116 @@ def test_bands_and_release():
     assert pilot_data.spectrum(audio, 44100, fps, count, 8).shape == (count, 8)
     soft = pilot_data.released(np.array([0, 1.0, 0, 0, 0, 0]), 4, 1.0)
     assert list(soft) == [0, 1.0, 0.75, 0.5, 0.25, 0]
+
+
+# --- Sections, silent drawings and keyframed effects in a .doodle ------------------------
+
+def _web_tone(start, end, row=1.5, **values):
+    return web_project.Stroke(x=np.linspace(start, end, 8), z=np.full(8, row),
+                              radius=np.full(8, 0.02), instrument="SINE", **values)
+
+
+def _sections_project(times=(0.0, 5.0), length=2.0, end=7.0):
+    from grease_pencil_to_music import web_sections
+    layer = web_project.Layer(name="Uno", ident="l1", takes=[
+        (0.0, [_web_tone(0.1, 0.6), _web_tone(1.2, 1.9, 2.5)]), (5.0, [_web_tone(0.0, 1.5, 3.5)])])
+    layer.strokes = layer.takes[0][1]
+    held = web_project.Layer(name="Due", ident="l2", takes=[(0.0, [_web_tone(0.3, 1.8)])])
+    held.strokes = held.takes[0][1]
+    return web_project.Project(
+        name="Prova", board=web_project.Board(bpm=120, length=end, low_note=48, octaves=3),
+        layers=[layer, held], sections=web_sections.Sections(
+            times=list(times), length=length, end=end))
+
+
+def _shape(project):
+    return [[(round(t, 3), [(round(float(st.x[0]), 3), round(float(st.z[0]), 2))
+                            for st in strokes]) for t, strokes in layer.takes]
+            for layer in project.layers]
+
+
+def test_sections_become_one_long_loop_and_come_back():
+    project, known = _sections_project(), set(synth.INSTRUMENT_BY_ID)
+    text = web_project.dump(project)
+    state = json.loads(text)["state"]
+    assert state["synth"] == "blender"
+    # 0, 2 and 4 seconds (the last one cut at 5), then the second section
+    assert state["sections"] == {"len": 4.0, "at": [0.0, 4.0, 8.0, 10.0], "end": 14.0}
+    assert state["bars"] == 4
+    first = sorted(st["pts"][0][0] for st in state["strokes"] if st["layer"] == "l1")
+    assert first == pytest.approx([0.2, 2.4, 4.2, 6.4, 8.2, 10.0])  # no second note in the cut one
+    back = web_project.parse(text, known)
+    assert back.sections == project.sections
+    assert _shape(back) == _shape(project)
+    assert web_project.dump(back) == text
+
+
+def test_a_repetition_changed_in_the_app_becomes_a_keyframe():
+    data = json.loads(web_project.dump(_sections_project()))
+    known, strokes = set(synth.INSTRUMENT_BY_ID), data["state"]["strokes"]
+    moved = next(st for st in strokes if st["layer"] == "l1" and st["pts"][0][0] == 4.2)
+    for q in moved["pts"]:
+        q[1] += 2
+    back = web_project.parse(json.dumps(data), known)
+    assert back.sections.times == pytest.approx([0.0, 2.0, 4.0, 5.0])
+    one, two = _shape(back)
+    assert [t for t, _s in one] == [0.0, 2.0, 4.0, 5.0]
+    assert one[1][1][0][1] != one[0][1][0][1]
+    assert [t for t, _s in two] == [0.0]  # the other layer goes on as it was
+    # drawn after the end: one section more; deleted: an empty drawing
+    data = json.loads(web_project.dump(_sections_project()))
+    late = dict(strokes[0], id="new", pts=[[14.5, 60.5, 0.5, 0], [15.0, 60.5, 0.5, 200]])
+    late.pop("blender", None)
+    data["state"]["strokes"] = [st for st in data["state"]["strokes"]
+                                if not (st["layer"] == "l1" and st["pts"][0][0] >= 10)] + [late]
+    one = _shape(web_project.parse(json.dumps(data), known))[0]
+    assert [(t, len(s)) for t, s in one] == [(0.0, 2), (5.0, 0), (7.0, 1)]
+
+
+def test_sections_longer_than_the_app_or_off_there():
+    project, known = _sections_project(times=(0.0, 70.0), end=72.0), set(synth.INSTRUMENT_BY_ID)
+    project.layers[0].takes[1] = (70.0, project.layers[0].takes[1][1])
+    text = web_project.dump(project)
+    state = json.loads(text)["state"]
+    assert state["bars"] == 32 and max(state["sections"]["at"]) < 128
+    back = web_project.parse(text, known)  # what did not fit was kept aside
+    assert back.sections == project.sections and _shape(back) == _shape(project)
+    state["sections"]["off"] = True
+    assert web_project.parse(json.dumps({"state": state}), known).sections is None
+
+
+def test_drawings_that_are_not_heard_travel_with_the_layer():
+    takes = [(-0.5, [_web_tone(0.0, 1.0)]), (2.0, [_web_tone(0.5, 1.0, 4.5)]), (3.0, [])]
+    project = _full_project()
+    project.layers[0].takes, project.layers[0].strokes = takes, takes[0][1]
+    text = web_project.dump(project)
+    state = json.loads(text)["state"]
+    assert len(state["strokes"]) == 1 and "sections" not in state
+    back = web_project.parse(text, set(synth.INSTRUMENT_BY_ID))
+    assert back.sections is None and _shape(back) == _shape(project)
+    assert len(back.layers[0].strokes) == 1
+
+
+def test_curves_of_the_effects_wait_when_the_app_sets_them():
+    project = _full_project()
+    layer = project.layers[0]
+    layer.mods = {"use_echo": True, "delay_mix": 0.8}
+    layer.filter = {"type": "LOWPASS", "cutoff": 0.4, "res": 0.1, "mix": 1.0}
+    layer.auto = {"delay_mix": np.array([[0.0, 0.0], [1.0, 0.8]]),
+                  "use_echo": np.array([[0.0, 1.0], [0.5, 0.0]]),
+                  "filter_cutoff": np.array([[0.0, 0.4], [1.0, 0.9]])}
+    data, known = json.loads(web_project.dump(project)), set(synth.INSTRUMENT_BY_ID)
+    raw = data["state"]["layers"][0]
+    assert raw["fxAuto"]["delay_mix"] == {"v": 0.8, "p": [[0.0, 0.0], [1.0, 0.8]]}
+    back = web_project.parse(json.dumps(data), known).layers[0].auto
+    assert set(back) == set(layer.auto)
+    assert np.allclose(back["filter_cutoff"], layer.auto["filter_cutoff"])
+    raw["fx"]["delay_mix"] = 0.3  # a slider moved, and the filter switched off
+    raw["filter"]["on"] = False
+    assert set(web_project.parse(json.dumps(data), known).layers[0].auto) == {"use_echo"}
+
+
+def test_a_project_of_the_app_keeps_its_own_synths():
+    project = web_project.parse(_web(), set(synth.INSTRUMENT_BY_ID))
+    assert not project.blender_synths
+    assert "synth" not in json.loads(web_project.dump(project))["state"]

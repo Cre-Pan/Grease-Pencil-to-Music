@@ -1804,6 +1804,7 @@ def ensure_layer_settings(gp_data):
             source_name, values = duplicates[name]
             item = gp_data.gp2m_layers.add()
             item.name = name
+            item.settings_version = SETTINGS_VERSION
             for key, value in values.items():
                 try:
                     setattr(item, key, value)
@@ -1811,10 +1812,13 @@ def ensure_layer_settings(gp_data):
                     pass
             _copy_instruments(gp_data, source_name, layer)
         elif name in fresh:
-            gp_data.gp2m_layers.add().name = name
+            item = gp_data.gp2m_layers.add()
+            item.name = name
+            item.settings_version = SETTINGS_VERSION  # new, nothing to migrate
     for name in missing_groups:
         item = gp_data.gp2m_layers.add()
         item.name = name
+        item.settings_version = SETTINGS_VERSION
         item.is_group = True
     if any(item.solo for item in gp_data.gp2m_layers):
         apply_solo(gp_data)  # a new layer joins the dimmed ones

@@ -1810,5 +1810,11 @@
  "Tutto salvato": "Всё сохранено",
  "Non riesco a usare questa cartella.": "Не удаётся использовать эту папку.",
  "Preparo la copia…": "Готовлю копию…",
- "Riordina": "Упорядочить"
+ "Riordina": "Упорядочить",
+ "Ogni sezione disegnata in Blender riparte da capo dove c'è la linea tratteggiata, e si ferma dove comincia la prossima. Spenta, il disegno si legge tutto di seguito.": "Каждая секция, нарисованная в Blender, начинается заново у пунктирной линии и заканчивается там, где начинается следующая. Если выключено, рисунок читается подряд.",
+ "Synth e batteria elettronica": "Синтезаторы и электронные ударные",
+ "Dell'app": "Как в приложении",
+ "Come in Blender": "Как в Blender",
+ "Come in Blender: i synth e la batteria elettronica hanno il suono dell'add-on, così la composizione è uguale di qua e di là. Una composizione salvata da Blender parte così.": "Как в Blender: синтезаторы и электронные ударные звучат как в аддоне, поэтому композиция одинакова с обеих сторон. Композиция, сохранённая из Blender, начинается так.",
+ "Si muovono con i keyframe di Blender, finché non sposti il loro slider:": "Движутся по ключевым кадрам Blender, пока вы не сдвинете их ползунок:"
 }

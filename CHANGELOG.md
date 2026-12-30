@@ -20,6 +20,12 @@ Allineata all'add-on 0.2.0.
   tutto. I file rinominati, spostati o aggiunti in File cambiano anche nell'app. Serve la nuova .ipa.
 - **Salva tutti i progetti** (Preferenze › Progetti, anche nel browser e nelle app già installate): tutta la
   libreria in un file .zip, che Importa riapre.
+- **Il passaggio da Blender è completo.** Un .doodle fatto in Blender suona con i synth dell'add-on: timbro e volumi
+  sono quelli di Blender, e in Preferenze › Audio si sceglie "Come nell'app" o "Come in Blender". Le composizioni
+  nate nell'app non cambiano. Arrivano anche le **sezioni**: una dopo l'altra sulla tavola, con una riga
+  tratteggiata a ogni inizio, le note tagliate dove tagliano in Blender e la griglia che riparte (si spengono in
+  Preferenze). Gli **effetti con keyframe** si muovono come in Blender finché non tocchi il loro slider.
+- **Corretto:** Annulla rimette a posto anche le impostazioni che prima della modifica non c'erano.
 - **Le composizioni fatte in Blender suonano come là.** L'app ha i synth semplici dell'add-on (Flauto,
   Ocarina, Archi e Marimba "synth"), le sue **Percussioni** e gli **Ambienti** (rumori, pioggia, vento, mare,
   fuoco, vinile, riser). In Preferenze > Tavola ci sono **Swing** e **Forza griglia**, in Preferenze > Audio
@@ -1088,6 +1094,14 @@ Allineata all'add-on 0.2.0.
   piccolo ritmo per le percussioni.
 
 ## Non ancora rilasciato
+
+- **Blender ↔ .doodle, il passaggio completo:** nel file passano anche le **sezioni da keyframe**, **tutti i
+  disegni** di un livello (senza sezioni quelli che non suonano viaggiano nascosti e tornano ai loro fotogrammi) e
+  gli **effetti con keyframe**, dei livelli e degli strumenti. Una ripetizione cambiata nell'app torna in Blender
+  come un keyframe in più. Nell'app si sentono al massimo 32 battute: il resto è conservato. Gli effetti con
+  keyframe degli strumenti e la dimensione del riverbero tornano in Blender ma non si sentono muovere nell'app.
+  I .doodle esportati prima vanno esportati di nuovo.
+- **Corretto:** Eco, Riverbero o Lo-fi con un keyframe che parte da 0 potevano spegnersi da soli su un livello nuovo.
 
 - **Le note con Aggancio Libero restano dove le hai suonate anche in Blender:** aprendo un .doodle, le note
   suonate, scritte o spostate su Libero non tornano più sulla griglia, e quelle suonate alla tastiera tengono

@@ -1810,5 +1810,11 @@
  "Tutto salvato": "Tout est enregistré",
  "Non riesco a usare questa cartella.": "Impossible d’utiliser ce dossier.",
  "Preparo la copia…": "Préparation de la copie…",
- "Riordina": "Réorganiser"
+ "Riordina": "Réorganiser",
+ "Ogni sezione disegnata in Blender riparte da capo dove c'è la linea tratteggiata, e si ferma dove comincia la prossima. Spenta, il disegno si legge tutto di seguito.": "Chaque section dessinée dans Blender recommence à la ligne pointillée et s'arrête là où commence la suivante. Désactivé, le dessin se lit d'une traite.",
+ "Synth e batteria elettronica": "Synthés et batterie électronique",
+ "Dell'app": "De l'app",
+ "Come in Blender": "Comme dans Blender",
+ "Come in Blender: i synth e la batteria elettronica hanno il suono dell'add-on, così la composizione è uguale di qua e di là. Una composizione salvata da Blender parte così.": "Comme dans Blender : les synthés et la batterie électronique ont le son de l'add-on, la composition est donc identique des deux côtés. Une composition enregistrée depuis Blender commence ainsi.",
+ "Si muovono con i keyframe di Blender, finché non sposti il loro slider:": "Animés par les images clés de Blender jusqu'à ce que vous déplaciez leur curseur :"
 }

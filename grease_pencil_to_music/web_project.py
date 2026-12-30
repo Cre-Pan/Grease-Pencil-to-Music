@@ -15,6 +15,8 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 
+from . import web_sections
+
 APP_ID = "grease-pencil-to-music-web"
 VERSION = 3
 SAMPLE_RATE = 44100  # rate of the web app's recorded sounds (mono int16)
@@ -266,6 +268,7 @@ class Stroke:
     material: int = -1  # its instrument in Layer.materials, -1 = the plain one
     free: bool = False  # off the grid (Aggancio "Libero")
     exact: bool = False  # the key that was played, whatever the scale
+    cell: int = -1  # the part of the piece it belongs to, when not the one where it begins
 
 
 @dataclass
@@ -299,6 +302,12 @@ class Layer:
     clip: dict = None  # the volume and pan of its clip in the Sequencer (see _own_clip)
     # The reverb is the one its instruments had in common, not the layer's own.
     instrument_reverb: bool = False
+    # Every drawing of the layer, [(seconds from the start, [Stroke])] by time; None when there
+    # is only ``strokes`` (the one at the start). See web_sections.
+    takes: list = None
+    # The numbers and switches of its effects moved by keyframes, {setting of the layer: points
+    # (place in the loop 0..1, value)} (web app: layer.fxAuto).
+    auto: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -331,6 +340,10 @@ class Project:
     key_changes: list = field(default_factory=list)
     use_key_changes: bool = False
     desk: dict = None  # the web app's desk (state.desk): nodes and wires, see desk_graph
+    sections: web_sections.Sections = None  # each drawing a section (board.length: all of them)
+    # The app plays its synths as the add-on's; False for a project born in the app.
+    blender_synths: bool = True
+    left_out: int = 0  # silent drawings too heavy for the file
 
     def automation(self, ident):
         """``(volume, pan)`` of a track written along the loop: arrays of ``(place in the
@@ -425,6 +438,13 @@ def _simple(values, names):
             and values[k] == values[k]}
 
 
+def _curve_points(raw):
+    """Points ``(place in the loop 0..1, value)`` of a curve of the file, or None."""
+    points = sorted((_clamp(_num(q[0], 0.0), 0.0, 1.0), _num(q[1], 0.0))
+                    for q in _list(raw)[:AUTO_MAX] if isinstance(q, (list, tuple)) and len(q) >= 2)
+    return np.asarray(points, dtype=np.float64) if points else None
+
+
 def _materials(raw):
     out = []
     for m in _list(_own(raw).get("materials"))[:256]:
@@ -435,6 +455,10 @@ def _materials(raw):
                     "volume": _clamp(_num(m.get("volume"), 1.0), 0.0, 2.0),
                     "name": str(m.get("name") or "")[:60],
                     "fx": _simple(m.get("fx"), BLENDER_FX),
+                    "auto": {k: v for k, v in (
+                        (str(k), _curve_points(p)) for k, p in (
+                            m["auto"].items() if isinstance(m.get("auto"), dict) else ()))
+                        if v is not None},
                     "hidden": bool(m.get("hidden")),
                     "library": library if isinstance(library, str) else "",
                     "preset": str(m.get("preset") or "0")[:12]})
@@ -512,6 +536,55 @@ def grid_beats(ident):
 
 # --- Web → add-on -----------------------------------------------------------------------
 
+_FILTER_CURVES = {"filter_cutoff": "cutoff", "filter_resonance": "res", "filter_mix": "mix"}
+AUTO_SWITCHES = ("use_echo", "use_reverb", "use_lofi", "use_filter")
+
+
+def _auto_base(entry, name):
+    """The value of a setting in a layer of the web app, to know if it was changed there (as
+    fxCurveBase of the app). None: the app has no such setting."""
+    filt = read_filter(entry.get("filter"))
+    if name == "use_filter":
+        return filt is not None
+    if name in _FILTER_CURVES:
+        return filt[_FILTER_CURVES[name]] if filt else None
+    reverb = _num(entry.get("reverb"), 0.25)
+    if name in ("reverb_mix", "use_reverb"):
+        return reverb > 0 if name == "use_reverb" else reverb
+    if name == "reverb_size":
+        return 0
+    fx = entry.get("fx") if isinstance(entry.get("fx"), dict) else {}
+    return fx.get(name, False if name in FX_SWITCHES else FX_NUMBERS.get(name, (None,))[0])
+
+
+def write_auto(entry, auto):
+    return {name: {"v": _auto_base(entry, name),
+                   "p": [[round(float(f), 7), round(float(v), 6)] for f, v in points]}
+            for name, points in auto.items()}
+
+
+def read_auto(entry):
+    """The curves of the effects of a web layer that still count: ``{setting: points}``."""
+    out = {}
+    raw = entry.get("fxAuto")
+    for name, curve in raw.items() if isinstance(raw, dict) else ():
+        if not isinstance(curve, dict):
+            continue
+        now, then = _auto_base(entry, name), curve.get("v")
+        if now != then and not (type(now) in (int, float) and _same(now, then, 1e-4)):
+            continue  # set by hand in the web app
+        points = _curve_points(curve.get("p"))
+        if points is not None:
+            out[name] = points
+    return out
+
+
+def heard_take(takes):
+    """``(seconds, strokes)`` of the drawing heard without sections: the one at the start."""
+    before = [take for take in takes if take[0] <= 1e-6]
+    return before[-1] if before else takes[0]
+
+
 def _stroke_from_web(st, board, instrument):
     pts = [q for q in _list(st.get("pts")) if isinstance(q, (list, tuple)) and len(q) >= 3]
     pts = [q for q in pts if all(math.isfinite(_num(v, math.nan)) for v in q[:3])]
@@ -541,6 +614,10 @@ def _stroke_from_web(st, board, instrument):
                  free=st.get("free") is True, exact=st.get("exact") is True)
     if isinstance(own.get("m"), int):
         out.material = own["m"]
+    tag = own.get("cell")
+    if isinstance(tag, list) and len(tag) == 2 and isinstance(tag[0], int) \
+            and _same(tag[1], arr[0, 0], 1e-4):  # (moved in the web app: where it is now)
+        out.cell = tag[0]
     ops = _list(own.get("op"))
     if len(ops) == len(x):  # as many points as then: the opacity of each one
         ops = np.array([_clamp(_num(v, 1.0), 0.0, 1.0) for v in ops])
@@ -675,7 +752,10 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
         quantize=_clamp(_num(state.get("quant"), 1.0), 0.0, 1.0),
         ambience=_clamp(_num(state.get("ambience"), 0.0), 0.0, 1.0),
         blender=_simple(own, BLENDER_ONLY),
+        blender_synths=state.get("synth") == "blender",
     )
+    found = web_sections.read(state.get("sections"), own.get("sections"),
+                              board.seconds_per_beat, bars * 4 * board.seconds_per_beat)
     project.key_changes = read_key_changes(state.get("keys"), own.get("keys"))
     project.use_key_changes = bool(state.get("keysOn")) and bool(project.key_changes)
     sounds = data.get("sounds") if isinstance(data.get("sounds"), dict) else {}
@@ -711,6 +791,7 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
                                      else []), board.low_note, board.octaves),
         )
         layer.ident = str(_ident(raw.get("id")) or "")
+        layer.auto = read_auto(raw)
         mine = _own(raw)
         layer.blender = _simple(mine, BLENDER_LAYER_ONLY)
         layer.materials = _materials(raw)
@@ -730,15 +811,17 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
                                       for v in _list(raw.get("levels"))
                                       if isinstance(v, dict) and isinstance(v.get("inst"), str)
                                       and isinstance(v.get("id"), str)][:64]}
-    for st in _list(state.get("strokes")):
-        if not isinstance(st, dict) or _ident(st.get("layer")) not in by_id:
-            continue
-        level = levels[_ident(st["layer"])].get(str(st.get("inst") or "EPIANO"))
-        if level is None and _ident(st["layer"]) in plugged and not keep_unplugged:
-            continue  # its instrument is not plugged into the track (layer.off): silent
+
+    def read_stroke(st, lid):
+        """A stroke of the file as one of the layer ``lid``, None when it is not heard."""
+        if not isinstance(st, dict):
+            return None
+        level = levels[lid].get(str(st.get("inst") or "EPIANO"))
+        if level is None and lid in plugged and not keep_unplugged:
+            return None  # its instrument is not plugged into the track (layer.off): silent
         # (kept, the Scrivania silences them: plugging an instrument back brings them in)
         if level is not None and level <= 0 and not keep_unplugged:
-            continue  # the track's level of this instrument is muted (kept: at volume 0)
+            return None  # the track's level of this instrument is muted (kept: at volume 0)
         web_inst = str(st.get("inst") or "EPIANO")
         if web_inst in sound_ids:
             inst = web_inst
@@ -749,10 +832,40 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
                     project.skipped.append(web_inst)
                 inst = addon_instrument("EPIANO", available) or "SINE"
         stroke = _stroke_from_web(st, board, inst)
+        if stroke is not None and level is not None and level != 1.0:
+            by_id[lid].gains[stroke.instrument] = level
+        return stroke
+
+    def read_strokes(raw, lid):
+        return [st for st in (read_stroke(v, lid) for v in _list(raw)) if st is not None]
+
+    for st in _list(state.get("strokes")):
+        lid = _ident(st.get("layer")) if isinstance(st, dict) else None
+        if lid not in by_id:
+            continue
+        stroke = read_stroke(st, lid)
         if stroke is not None:
-            by_id[_ident(st["layer"])].strokes.append(stroke)
-            if level is not None and level != 1.0:
-                by_id[_ident(st["layer"])].gains[stroke.instrument] = level
+            by_id[lid].strokes.append(stroke)
+    silent = {}  # layer -> the strokes of each section that are not on the board
+    for raw in state["layers"]:
+        lid = _ident(raw.get("id")) if isinstance(raw, dict) else None
+        if lid not in by_id:
+            continue
+        mine, layer = _own(raw), by_id[lid]
+        if found is not None:
+            rest = {}
+            for item in _list(mine.get("rest")):
+                if isinstance(item, list) and len(item) == 3 and isinstance(item[0], int) \
+                        and isinstance(item[1], list) and len(item[1]) == len(_list(item[2])):
+                    rest[item[0]] = [(int(_num(n, 0)), st) for n, st in zip(
+                        item[1], (read_stroke(v, lid) for v in item[2])) if st is not None]
+            silent[id(layer)] = (rest, {k for k in _list(mine.get("keys")) if isinstance(k, int)})
+        elif state.get("sections") is None and "at" in mine:
+            others = [(_num(item[0], 0.0), read_strokes(item[1], lid))
+                      for item in _list(mine.get("drawings"))
+                      if isinstance(item, list) and len(item) == 2]
+            layer.takes = sorted([(_num(mine["at"], 0.0), layer.strokes), *others],
+                                 key=lambda take: take[0])
     beats = _beats(state)
     for i, b in enumerate(beats):
         own = b.get("name") if isinstance(b.get("name"), str) and b.get("name").strip() else ""
@@ -761,6 +874,12 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
         if layer is not None:
             layer.ident = str(_ident(b.get("id")) or "")
             project.layers.append(layer)
+    if found is not None:  # one drawing for each section
+        project.sections, takes = web_sections.roll(
+            [(layer.strokes, *silent.get(id(layer), ({}, set()))) for layer in project.layers],
+            *found, board)
+        for layer, mine in zip(project.layers, takes):
+            layer.takes, layer.strokes = mine, mine[0][1]
     if isinstance(state.get("desk"), dict):
         project.desk = state["desk"]
     return project
@@ -1143,6 +1262,43 @@ def _blank_beat(on=False):
             "tracks": {i: {"mute": False, "p": [0] * 32, "pB": [0] * 32} for i in WEB_DRUMS}}
 
 
+def _web_stroke(stroke, layer, board, sound_ids, ident, layer_id):
+    inst = sound_ids.get(stroke.instrument) or ADDON_TO_WEB.get(stroke.instrument, "EPIANO")
+    brush = "fill" if stroke.filled else "air" if stroke.softness >= 0.5 else "smooth"
+    own = {}
+    if stroke.cyclic and not stroke.filled:
+        stroke, own["cyc"] = _closed(stroke, layer.mode)
+    own.update(_stroke_block(stroke))
+    out = {"id": ident, "layer": layer_id, "inst": inst,
+           "op": round(_clamp(stroke.opacity, 0.05, 1.0), 5), "brush": brush,
+           "pts": _web_points(stroke, board)}
+    if stroke.cell >= 0:
+        own["cell"] = [stroke.cell, out["pts"][0][0]]
+    if own:
+        out["blender"] = own
+    if stroke.free:
+        out["free"] = True
+    if stroke.exact:
+        out["exact"] = True
+    return out
+
+
+def _silent(takes, layer, board, sound_ids, room):
+    """Drawings that are not heard, for the ``blender`` block of a layer: ``[[number,
+    [strokes]]]``, and how many did not fit in ``room`` points."""
+    out, left = [], 0
+    for number, strokes in takes:
+        points = sum(len(st.x) for st in strokes)
+        if points > room[0]:
+            left += 1
+            continue
+        room[0] -= points
+        out.append([number, [{k: v for k, v in
+                              _web_stroke(st, layer, board, sound_ids, "", "").items()
+                              if k not in ("id", "layer")} for st in strokes if len(st.x)]])
+    return out, left
+
+
 def dump(project):
     """A web project (.json text) from a :class:`Project`."""
     board = project.board
@@ -1160,6 +1316,7 @@ def dump(project):
         pcm = (np.clip(np.asarray(sound.data, dtype=np.float32), -1, 1) * 32767).astype("<i2")
         sounds[ident] = base64.b64encode(pcm.tobytes()).decode("ascii")
     stroke_index = 0
+    room, project.left_out = [web_sections.SILENT_POINTS], 0
     for li, layer in enumerate(project.layers):
         lid = layer.ident or _new_id("l", li)
         entry = {"id": lid, "name": layer.name, "mode": layer.mode if layer.mode in WEB_MODES
@@ -1175,6 +1332,24 @@ def dump(project):
             block["clip"] = layer.clip
         if layer.instrument_reverb:
             block["instReverb"] = entry["reverb"]
+        if project.sections is not None and layer.takes:
+            drawn, rest, keys = web_sections.unroll(layer.takes, project.sections, board)
+            layer = replace(layer, strokes=drawn)
+            block["keys"] = keys
+            saved, left = _silent([(i, [st for _n, st in part]) for i, part in rest], layer,
+                                  board, sound_ids, room)
+            places = {i: [n for n, _st in part] for i, part in rest}
+            if saved:
+                block["rest"] = [[i, places[i], strokes_] for i, strokes_ in saved]
+            project.left_out += left
+        elif layer.takes and (len(layer.takes) > 1 or abs(layer.takes[0][0]) > 1e-6):
+            at, heard = heard_take(layer.takes)
+            block["at"] = round(at, 7)
+            saved, left = _silent([(round(t, 7), sts) for t, sts in layer.takes
+                                   if sts is not heard], layer, board, sound_ids, room)
+            if saved:
+                block["drawings"] = saved
+            project.left_out += left
         if block:
             entry["blender"] = block
         if layer.harmony in HARMONIES and layer.harmony != "OFF":
@@ -1193,6 +1368,8 @@ def dump(project):
         repeat = write_repeat(layer.repeat or layer.mods)
         if repeat:
             entry["repeat"] = repeat
+        if layer.auto:
+            entry["fxAuto"] = write_auto(entry, layer.auto)
         if isinstance(layer.plugs, dict):  # its Strumenti, so that an unplugged one stays off
             entry["levels"] = [dict(v) for v in layer.plugs.get("levels") or []]
             entry["off"] = list(layer.plugs.get("off") or [])
@@ -1212,21 +1389,8 @@ def dump(project):
         for stroke in layer.strokes:
             if len(stroke.x) == 0:
                 continue
-            inst = sound_ids.get(stroke.instrument) or ADDON_TO_WEB.get(stroke.instrument, "EPIANO")
-            brush = "fill" if stroke.filled else "air" if stroke.softness >= 0.5 else "smooth"
-            own = {}
-            if stroke.cyclic and not stroke.filled:
-                stroke, own["cyc"] = _closed(stroke, layer.mode)
-            own.update(_stroke_block(stroke))
-            strokes.append({"id": _new_id("s", stroke_index), "layer": lid, "inst": inst,
-                            "op": round(_clamp(stroke.opacity, 0.05, 1.0), 5), "brush": brush,
-                            "pts": _web_points(stroke, board)})
-            if own:
-                strokes[-1]["blender"] = own
-            if stroke.free:
-                strokes[-1]["free"] = True
-            if stroke.exact:
-                strokes[-1]["exact"] = True
+            strokes.append(_web_stroke(stroke, layer, board, sound_ids,
+                                       _new_id("s", stroke_index), lid))
             stroke_index += 1
     if not layers:
         layers.append({"id": "l0gp2m", "name": "Livello 1", "mode": "QUANTIZED",
@@ -1241,6 +1405,10 @@ def dump(project):
         "grid": grid_beats(project.grid), "layers": layers, "active": layers[-1]["id"],
         "strokes": strokes, "beat": _blank_beat(), "samples": samples, "waves": [],
     }
+    if project.blender_synths:
+        state["synth"] = "blender"
+    if project.sections is not None:
+        state["sections"] = web_sections.web_block(project.sections, board.seconds_per_beat)
     if project.swing > 0.0:
         state["swing"] = round(_clamp(project.swing, 0.0, SWING_MAX), 5)
     if project.quantize < 1.0:
@@ -1250,6 +1418,8 @@ def dump(project):
     state["blender"] = {**_simple(project.blender, BLENDER_ONLY), "bpm": float(board.bpm),
                         "length": float(board.length),
                         "key": [project.scale, int(project.root) % 12]}
+    if project.sections is not None:
+        state["blender"]["sections"] = web_sections.blender_block(project.sections)
     if project.key_changes:
         state["blender"]["keys"] = [[k_scale, int(k_root) % 12] for _bar, k_scale, k_root
                                     in project.key_changes[:KEY_CHANGES_MAX]]
