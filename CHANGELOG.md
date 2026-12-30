@@ -11,10 +11,13 @@ Allineata all'add-on 0.2.0.
   possono avere i decimali, e i colpi disegnati in Blender seguono lo spessore di tutto il tratto. Quello che
   esiste solo in Blender resta nel progetto e torna com'era.
 
+- **Aggiornamenti nella Libreria:** una versione nuova si annuncia con un popup prima di entrare in un
+  progetto, con la versione di prima, quella nuova e due tasti: "Remind Me Later" (lo richiede dopo 4 ore)
+  e "Update Now". Non compare più sopra la composizione. La web app ha ora un numero di versione.
 - **App iPad più pronta e senza rete:** si apre subito dalla copia sull'iPad, senza aspettare il sito, e
   offline ritrova la libreria e i progetti (prima, senza rete, la libreria era vuota). Strumenti, stanze,
   Voce, MP3 e video si leggono dall'app e non più dalla rete. Una versione nuova del sito si scarica da
-  sola e compare "Nuova versione pronta": Aggiorna la apre. Video ed esportazioni lunghe, e i file aperti
+  sola e la Libreria la propone. Video ed esportazioni lunghe, e i file aperti
   con l'app, passano a pezzi: molta meno memoria. Serve la nuova .ipa.
 - **Scrivania più leggera mentre suona:** griglia e fili si ridisegnano solo quando qualcosa si muove.
 - **Composizioni grandi al sicuro:** con molte immagini sulla scrivania (oltre circa 2,5 MB su iPad) la copia
