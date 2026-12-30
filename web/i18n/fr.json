@@ -1758,5 +1758,9 @@
  "muta: collega uno Strumento": "muette : reliez un Instrument",
  "alcuni tratti sono muti: collega uno Strumento": "certains traits sont muets : reliez un Instrument",
  "Non riesco a leggere il file.": "Impossible de lire le fichier.",
- "Salvataggio non riuscito: forse lo spazio sull'iPad è finito.": "Enregistrement impossible : l'iPad manque peut-être d'espace."
+ "Salvataggio non riuscito: forse lo spazio sull'iPad è finito.": "Enregistrement impossible : l'iPad manque peut-être d'espace.",
+ "Suona con la tastiera del computer: A W S E D... sono i tasti, Z e X cambiano ottava": "Jouer avec le clavier de l'ordinateur : A W S E D... sont les touches, Z et X changent d'octave",
+ "Suona con la tastiera del computer": "Jouer avec le clavier de l'ordinateur",
+ "Tastiera del computer accesa: A W S E D suonano, Z e X cambiano ottava": "Clavier de l'ordinateur activé : A W S E D jouent, Z et X changent d'octave",
+ "Tastiera del computer spenta: le lettere sono scorciatoie": "Clavier de l'ordinateur désactivé : les lettres sont des raccourcis"
 }

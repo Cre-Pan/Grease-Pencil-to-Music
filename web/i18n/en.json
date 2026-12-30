@@ -1758,5 +1758,9 @@
  "muta: collega uno Strumento": "silent: wire an Instrument",
  "alcuni tratti sono muti: collega uno Strumento": "some strokes are silent: wire an Instrument",
  "Non riesco a leggere il file.": "I can't read the file.",
- "Salvataggio non riuscito: forse lo spazio sull'iPad è finito.": "Could not save: the iPad may be out of space."
+ "Salvataggio non riuscito: forse lo spazio sull'iPad è finito.": "Could not save: the iPad may be out of space.",
+ "Suona con la tastiera del computer: A W S E D... sono i tasti, Z e X cambiano ottava": "Play with the computer keyboard: A W S E D... are the keys, Z and X change octave",
+ "Suona con la tastiera del computer": "Play with the computer keyboard",
+ "Tastiera del computer accesa: A W S E D suonano, Z e X cambiano ottava": "Computer keyboard on: A W S E D play, Z and X change octave",
+ "Tastiera del computer spenta: le lettere sono scorciatoie": "Computer keyboard off: the letters are shortcuts"
 }

@@ -4,6 +4,13 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Aggancio Libero davvero libero:** in Modifica MIDI, con Aggancio su Libero, le note suonate, scritte,
+  spostate o allungate restano dove le hai messe; prima, poco dopo, tornavano sulla griglia ritmica della
+  composizione. Cambiando Aggancio con delle note scelte, vale anche per loro: così si liberano le
+  registrazioni già fatte.
+- **Tastiera del computer con il suo pulsante** (accanto a quello della tastiera): accesa, A W S E D...
+  suonano in Modifica MIDI, Tracce e sulla Scrivania, e Z / X cambiano ottava; spenta, le lettere sono
+  scorciatoie. **X elimina** le note scelte (e la clip scelta in Tracce) in tutti e due i casi.
 - **App iPad più pronta e senza rete:** si apre subito dalla copia sull'iPad, senza aspettare il sito, e
   offline ritrova la libreria e i progetti (prima, senza rete, la libreria era vuota). Strumenti, stanze,
   Voce, MP3 e video si leggono dall'app e non più dalla rete. Una versione nuova del sito si scarica da
