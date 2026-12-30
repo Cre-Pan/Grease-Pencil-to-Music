@@ -1594,6 +1594,7 @@ input.title-input { font-size: 26px !important; font-weight: 700; letter-spacing
   width: min(340px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); margin: auto; padding: 28px 20px 20px; border: 0; border-radius: 34px; corner-shape: squircle; overflow-y: auto;
   color: var(--fg); background: var(--menu); box-shadow: var(--glass-ring), var(--shadow-lg); text-align: center; outline: none;
 }
+#updatePop:focus-visible { outline: none; }  /* it holds the focus only so that no button shows a ring */
 .update-pop[open] { display: grid; justify-items: center; animation: pop-in 0.3s var(--spring) both; }
 .update-pop::backdrop { background: rgba(0, 0, 0, 0.32); animation: fade-in 0.25s both; }
 .update-ico { width: 76px; height: 76px; border-radius: 22px; corner-shape: squircle; display: grid; place-items: center; background: var(--blue); color: #fff; }
