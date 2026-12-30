@@ -413,8 +413,10 @@ o trascinalo su una cartella per spostarlo. Restano solo su quel dispositivo: pe
 sicurezza o per passarle a Blender usa *Esporta* (file `.json`).
 
 **Aggiornamenti**: quando il branch di GitHub Pages cambia, l'app installata scarica la nuova
-versione la prima volta che la apri con la connessione e mostra *Nuova versione pronta →
-Aggiorna*. I disegni restano. Il link di GitHub Pages è pubblico: chi lo ha può usare l'app,
+versione la prima volta che la apri con la connessione e, nella Libreria, mostra il popup
+*Update* con la versione di prima e quella nuova: *Update Now* la apre, *Remind Me Later* lo
+richiede dopo qualche ora. I disegni restano. Il numero sta in `web/version.json` e sale da solo
+con `tools/build_web.py` quando la pagina cambia. Il link di GitHub Pages è pubblico: chi lo ha può usare l'app,
 ognuno con i propri disegni sul proprio dispositivo.
 
 Il sorgente è `web/app.html`; `python tools/build_web.py` rigenera `docs/app/` (pagina,
