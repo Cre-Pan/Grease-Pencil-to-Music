@@ -1506,9 +1506,63 @@ def test_new_web_instruments_round_trip_to_addon_sounds():
                    "GRAND", "HARPSI", "PIPEORGAN", "XYLO", "TUBULAR", "KALIMBA", "RECORDER",
                    "HARMONICA", "DARBUKA", "CAJON"):
         assert web_project.addon_instrument(web_id, available) in available
-    assert web_project.ADDON_TO_WEB["TRIANGLE"] == "OCARINA"
+    assert web_project.ADDON_TO_WEB["TRIANGLE"] == "SY_OCARINA"  # the synth, not the recording
     assert web_project.ADDON_TO_WEB["CRASH"] == "CRASH"
     assert web_project.ADDON_TO_WEB["COWBELL"] == "COWBELL"
+
+
+def test_every_addon_sound_comes_back_from_the_web_as_itself():
+    from grease_pencil_to_music import web_instruments
+    available, known = set(synth.INSTRUMENT_BY_ID), {r["id"] for r in web_instruments.INSTRUMENTS}
+    for ident in available - {"SAMPLE", "LIBRARY"}:  # (these two go in the file as sounds)
+        web = ident[2:] if ident.startswith("S_") else web_project.ADDON_TO_WEB.get(ident, ident)
+        assert web in known, ident
+        assert web_project.addon_instrument(web, available) == ident
+
+
+def _full_project(**changes):
+    board = web_project.Board(bpm=93.217, length=7.1, low_note=48, octaves=3)
+    layer = web_project.Layer(name="Uno", volume=0.7, ident="l1", strokes=[web_project.Stroke(
+        x=np.linspace(0.1, 2.0, 20), z=np.full(20, 1.5), radius=np.full(20, 0.02),
+        instrument="SINE", softness=0.3, opacities=np.linspace(0.2, 1.0, 20), opacity=0.6)])
+    return web_project.Project(name="Prova", board=board, scale="PENTA_MINOR", root=9,
+                               swing=0.31, quantize=0.6, ambience=0.505, layers=[layer], **changes)
+
+
+def test_doodle_carries_swing_ambience_tempo_length_and_scale():
+    text = web_project.dump(_full_project(blender={"master_volume": 0.8, "min_note": 0.1}))
+    state = json.loads(text)["state"]
+    assert (state["swing"], state["quant"], state["ambience"]) == (0.31, 0.6, 0.505)
+    assert state["bpm"] == 93.217 and state["bars"] == 3  # whole bars there
+    back = web_project.parse(text, set(synth.INSTRUMENT_BY_ID))
+    assert back.board.length == pytest.approx(7.1) and back.board.bpm == pytest.approx(93.217)
+    assert (back.scale, back.root) == ("PENTA_MINOR", 9)
+    assert (back.swing, back.quantize, back.ambience) == (0.31, 0.6, 0.505)
+    assert back.blender["master_volume"] == 0.8 and back.blender["min_note"] == 0.1
+    stroke_back = back.layers[0].strokes[0]
+    assert stroke_back.instrument == "SINE" and stroke_back.softness == pytest.approx(0.3)
+    assert np.allclose(stroke_back.opacities, np.linspace(0.2, 1.0, 20), atol=1e-3)
+
+
+def test_what_the_app_changes_wins_over_what_blender_had():
+    data = json.loads(web_project.dump(_full_project()))
+    data["state"].update(bpm=120, bars=2, scale="MAJOR", root=2)
+    back = web_project.parse(json.dumps(data), set(synth.INSTRUMENT_BY_ID))
+    assert back.board.bpm == 120 and back.board.length == pytest.approx(4.0)
+    assert (back.scale, back.root) == ("MAJOR", 2)
+    del data["state"]["swing"], data["state"]["quant"], data["state"]["ambience"]  # an old file
+    back = web_project.parse(json.dumps(data), set(synth.INSTRUMENT_BY_ID))
+    assert (back.swing, back.quantize, back.ambience) == (0.0, 1.0, 0.0)
+
+
+def test_automation_of_a_track_is_read_with_care():
+    project = _full_project(desk={"auto": {"v:l1": [[0.5, 9], [0, 0.2], ["x"], None], "p:l1": "no"}})
+    volume, pan = project.automation("l1")
+    assert volume.tolist() == [[0.0, 0.2], [0.5, 1.0]] and pan is None
+    project.automate("l1", None, np.array([[0.0, -1.0], [1.0, 1.0]]))
+    assert project.desk["auto"] == {"p:l1": [[0.0, -1.0], [1.0, 1.0]]}
+    project.automate("l1", None, None)
+    assert "auto" not in project.desk
 
 
 def test_web_grid_and_scale_mapping():
@@ -1593,7 +1647,7 @@ def test_reverb_impulse_is_computed_once():
 def test_every_web_instrument_has_its_own_addon_instrument():
     from grease_pencil_to_music import web_instruments
     available = set(synth.INSTRUMENT_BY_ID)
-    assert len(web_instruments.INSTRUMENTS) == 154  # 89 + the drum kit of 0.0.58 + 41 + Voce + 5 (0.3.0)
+    assert len(web_instruments.INSTRUMENTS) == 168  # 89 + the drum kit of 0.0.58 + 41 + Voce + 5 (0.3.0) + 14 synths of the add-on
     for row in web_instruments.INSTRUMENTS:
         ident = web_project.addon_instrument(row["id"], available)
         if row["zones"]:  # recorded: the same recordings, not a synth stand-in

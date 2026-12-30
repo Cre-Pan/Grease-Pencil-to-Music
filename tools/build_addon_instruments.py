@@ -60,7 +60,7 @@ def _hit_length(path):
 
 def main():
     html = APP.read_text(encoding="utf-8")
-    sys_block = re.search(r"const SYS = \{(.*?)\n\};", html, re.S).group(1)
+    sys_block = re.search(r"const SYS = new Proxy\(\{(.*?)\n\}", html, re.S).group(1)
     colours = {k: _hex_rgba(light)
                for k, light in re.findall(r'(\w+): \["(#[0-9A-Fa-f]{6})"', sys_block)}
     block = re.search(r"const INSTRUMENTS = \[(.*?)\n\];", html, re.S).group(1)

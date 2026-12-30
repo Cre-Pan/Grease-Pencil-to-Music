@@ -18,8 +18,9 @@ import numpy as np
 from bpy.props import BoolProperty, StringProperty
 from bpy_extras.io_utils import ExportHelper, ImportHelper
 
-from . import (beat, board, doodle_file, engine, instruments, music, node_tree, props, reader,
-               synth, web_project)
+from . import curves as curves_of
+from . import (animix, beat, board, desk_graph, doodle_file, engine, instruments, music, node_tree,
+               props, reader, synth, web_project)
 from .operators import active_composition, append_instrument
 
 
@@ -49,20 +50,59 @@ def _load_sound(sound):
     return blender_sound
 
 
-def _slot_for(comp, layer_name, key, sounds, cache):
-    """Material slot of ``key`` (instrument id or web sound id) for a layer."""
-    if (layer_name, key) in cache:
-        return cache[(layer_name, key)]
-    if key in sounds:
+def _library(own):
+    """The file of a Libreria instrument when it is on this computer, else None."""
+    path = own.get("library") or ""
+    if not path.lower().endswith((".sf2", ".sfz")):
+        return None
+    full = bpy.path.abspath(path)
+    if full.startswith(("//", "\\\\")):  # never a network folder named by a file
+        return None
+    return path if os.path.isfile(full) else None
+
+
+def _slot_for(comp, layer_name, key, sounds, cache, layer=None, number=-1):
+    """Material slot of ``key`` (instrument id or web sound id) for a layer. ``number``: which
+    of the instruments the layer had in Blender (``layer.materials``), when it is still that
+    instrument: it comes back with its volume and effects."""
+    own = layer.materials[number] if layer is not None and 0 <= number < len(layer.materials) \
+        and layer.materials[number]["inst"] == key else None
+    if own is None:
+        number = -1
+    if (layer_name, key, number) in cache:
+        return cache[(layer_name, key, number)]
+    library = _library(own) if own is not None else None
+    if library is not None:
+        material = board.instrument_material(synth.get_instrument("LIBRARY"))
+        material.gp2m_library_path = library
+        try:
+            material.gp2m_library_preset = own["preset"]
+        except TypeError:
+            pass  # another version of the file, without that preset
+    elif key in sounds:
         material = board.instrument_material(synth.get_instrument("SAMPLE"))
-        sound, root = sounds[key]
+        sound, root, loop = sounds[key]
         material.name = material[board.LABEL_KEY] = sound.name
         material.gp2m_sample = sound
         material.gp2m_sample_root = root
+        material.gp2m_sample_loop = loop
     else:
         material = board.instrument_material(synth.get_instrument(key))
+    level = layer.gains.get(key, 1.0) if layer is not None else 1.0
+    material.gp2m_volume = level
+    if own is not None:
+        if abs(own["level"] - level) < 1e-3:  # not touched in the web app: the exact one
+            material.gp2m_volume = own["volume"]
+            material.grease_pencil.hide = own["hidden"]
+        for name, value in own["fx"].items():
+            try:
+                setattr(material.gp2m_fx, name, value)
+            except (AttributeError, TypeError, ValueError):
+                pass
+        if own["name"]:
+            material.name = material[board.LABEL_KEY] = own["name"]
     material.gp2m_layer = layer_name
-    cache[(layer_name, key)] = index = append_instrument(comp, material)
+    cache[(layer_name, key, number)] = index = append_instrument(comp, material)
     return index
 
 
@@ -76,7 +116,9 @@ def _add_strokes(drawing, strokes, slots, offset=(0.0, 0.0)):
     board.add_strokes_bulk(drawing, [(s.x, s.z, s.radius, slot)
                                      for s, slot in zip(strokes, slots)], offset)
     counts = [len(s.x) for s in strokes]
-    opacity = np.concatenate([np.full(n, s.opacity, np.float32) for s, n in zip(strokes, counts)])
+    opacity = np.concatenate([
+        np.full(n, s.opacity, np.float32) if s.opacities is None
+        else np.asarray(s.opacities, np.float32) for s, n in zip(strokes, counts)])
     attrs = drawing.attributes
     board.write_attribute(attrs, "opacity", "FLOAT", "POINT", "value", first_point, opacity, 1.0)
     if any(s.times is not None for s in strokes):
@@ -95,6 +137,9 @@ def _add_strokes(drawing, strokes, slots, offset=(0.0, 0.0)):
         for i, s in enumerate(strokes):
             if s.filled:
                 drawing.strokes[first_curve + i].cyclic = True
+    for i, s in enumerate(strokes):
+        if s.cyclic and not s.filled:
+            drawing.strokes[first_curve + i].cyclic = True
     drawing.tag_positions_changed()
 
 
@@ -119,12 +164,19 @@ def import_project(context, path):
     defaults = [layer.name for layer in board.user_layers(comp.data)]
     s = comp.gp2m
     b = project.board
+    for name, value in project.blender.items():  # what only Blender has, as it was
+        try:
+            setattr(s, name, value)
+        except (AttributeError, TypeError, ValueError):
+            pass
     s.bpm, s.length = b.bpm, b.length
     board.fit_range(s, b.low_note, b.octaves * 12)  # C4 to C5 stays on the board
     s.scale = project.scale
     s.root = music.NOTE_NAMES[project.root]
     s.time_grid = project.grid
     s.room = project.room
+    s.swing, s.quantize_strength = project.swing, project.quantize
+    s.ambience = project.ambience
     s.key_changes.clear()
     for bar, scale, root in project.key_changes:
         item = s.key_changes.add()
@@ -134,10 +186,18 @@ def import_project(context, path):
     project = web_project.parse(text, available, s.row_height, s.seconds_width,
                                 keep_unplugged=True)
 
-    sounds = {snd.ident: (_load_sound(snd), snd.root)
+    sounds = {snd.ident: (_load_sound(snd), snd.root, snd.loop is not None)
               for snd in project.sounds if snd.data is not None}
     gp = comp.data
     frame = min(1, context.scene.frame_start)
+    wires = {}
+    for layer in project.layers:  # the clips of the Sequencer take back their volume and pan
+        if layer.clip is not None:
+            layer.volume = layer.clip.get("layer", layer.volume)
+            wires.update(layer.clip.get("wires") or {})
+    for link in (project.desk or {}).get("links") or []:
+        if isinstance(link, dict) and isinstance(link.get("id"), str) and link["id"] in wires:
+            link["vol"], link["pan"] = wires[link["id"]]
     cache = {}
     created = []
     # The strokes come on the web board (its lowest note); the board here may start lower.
@@ -148,11 +208,10 @@ def import_project(context, path):
         gp_layer.use_lights = False
         gp_layer.opacity = layer.volume
         drawing = gp_layer.frames.new(frame).drawing
-        slots = [_slot_for(comp, gp_layer.name, st.instrument, sounds, cache)
+        slots = [_slot_for(comp, gp_layer.name, st.instrument, sounds, cache, layer, st.material)
                  for st in layer.strokes]
-        for st, slot in zip(layer.strokes, slots):  # "Volume" of the instrument
-            if st.instrument in layer.gains and 0 <= slot < len(gp.materials):
-                gp.materials[slot].gp2m_volume = layer.gains[st.instrument]
+        if layer.instrument_reverb:  # it is the instruments' own, they have it back
+            layer.reverb = 0.0
         _add_strokes(drawing, layer.strokes, slots, offset)
         created.append((gp_layer, layer))
     for name in defaults:  # the empty layers of a new composition
@@ -178,8 +237,12 @@ def import_project(context, path):
                 settings.filter_resonance = layer.filter["res"]
                 settings.filter_mix = layer.filter["mix"]
                 settings.use_filter = True
+            if layer.clip is not None:
+                settings.clip_volume = layer.clip["volume"]
+                settings.clip_pan = layer.clip["pan"]
             # modifiers, then the effects and the Voce (the add-on's own names)
-            for key, value in {**layer.mods, **layer.fx, **layer.voice, **layer.repeat}.items():
+            for key, value in {**layer.mods, **layer.fx, **layer.voice, **layer.repeat,
+                               **layer.blender}.items():
                 try:
                     setattr(settings, key, value)
                 except (AttributeError, TypeError, ValueError):
@@ -194,8 +257,10 @@ def import_project(context, path):
         if settings is not None:
             settings.mute = layer.muted
             settings.web_id = layer.ident  # the Traccia of the web desk is this layer
-            settings.web_plugs = json.dumps(layer.plugs, separators=(",", ":")) \
+            settings.web_plugs = json.dumps({**layer.plugs, "v": instruments.NAMES_VERSION},
+                                            separators=(",", ":")) \
                 if isinstance(layer.plugs, dict) else ""
+    _restore_automation(comp, context.scene, project, created)
     layers = board.user_layers(gp)
     if layers:
         gp.layers.active = layers[-1]
@@ -224,39 +289,233 @@ def _sound_data(material):
         return None
     mono = data.mean(axis=1) if data.ndim == 2 else data
     peak = float(np.max(np.abs(mono))) if len(mono) else 0.0
-    return (mono / peak).astype(np.float32) if peak > 1.0 else mono.astype(np.float32)
+    # (as loud as the add-on plays it: samples.instrument_key)
+    return (mono / peak if peak > 0.0 else mono).astype(np.float32)
+
+
+LIBRARY_SECONDS = 12.0  # the longest note of a library written in a .doodle
+
+
+def _library_sound(material, pitches, ident):
+    """The note of a SoundFont or .sfz nearest to the ones drawn, as a sound of the web app
+    (it cannot read libraries), or None."""
+    from . import samples
+    key = samples.library_key(material)[len(synth.LIBRARY_PREFIX):]
+    zones = synth.SAMPLES.get(key)
+    if not zones:
+        return None
+    zone = synth.pick_zone(zones, float(np.median(pitches)))
+    root = min(max(int(round(zone.root)), 0), 127)
+    step = zone.rate / web_project.SAMPLE_RATE * 2.0 ** ((root - zone.root) / 12.0)
+    data = np.asarray(zone.data, dtype=np.float64)[zone.offset:]
+    count = int(min((len(data) - 1) / step, LIBRARY_SECONDS * web_project.SAMPLE_RATE))
+    if count < 2:
+        return None
+    data = np.interp(np.arange(count) * step, np.arange(len(data)), data) * zone.gain
+    loop = None
+    if zone.loop:
+        loop = tuple(max(v - zone.offset, 0) / step / web_project.SAMPLE_RATE
+                     for v in (zone.loop_start, zone.loop_end))
+        if loop[1] > count / web_project.SAMPLE_RATE or loop[1] <= loop[0]:
+            loop = None
+    return web_project.Sound(ident=ident, name=board.material_label(material), root=root,
+                             data=data.astype(np.float32), loop=loop)
+
+
+def _material_block(material, ident, gain, level):
+    """What an instrument has only in Blender (web_project.Layer.materials)."""
+    fx = material.gp2m_fx
+    hidden = reader.material_muted(material)
+    block = {"inst": ident, "level": round(level, 5), "volume": round(gain, 5)}
+    if any(getattr(fx, name) for name in ("use_echo", "use_reverb", "use_lofi")):
+        block["fx"] = {name: getattr(fx, name) for name in web_project.BLENDER_FX}
+    if hidden:
+        block["hidden"] = True
+    label = board.material_label(material)
+    if label != synth.get_instrument(material.gp2m_instrument).label:
+        block["name"] = label
+    if material.gp2m_instrument == "LIBRARY":
+        block["library"] = bpy.path.abspath(material.gp2m_library_path)
+        block["preset"] = material.gp2m_library_preset
+    return block
+
+
+def _evaluated(comp):
+    """``(layers by name, layers whose modifiers are already in the strokes, thickness of the
+    volume shown)`` when the composition is read after Blender's modifiers, else None."""
+    if not comp.gp2m.use_modifiers:
+        return None
+    from .feedback import radius_divisors
+    data = comp.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
+    return data.layers, engine._shown_on_strokes(comp), radius_divisors(comp)
+
+
+def _drawn_strokes(comp, layer, scene, evaluated, palette):
+    """``(slot, points, radius, opacity, times, softness, filled, cyclic)`` of the strokes of a
+    layer, in board coordinates, as the render reads them."""
+    if evaluated is None:
+        drawing, divisors = reader.drawing_at(layer, scene.frame_start), None
+    else:
+        source = evaluated[0].get(layer.name)
+        frame = source.current_frame() if source is not None else None
+        drawing, divisors = frame.drawing if frame is not None else None, evaluated[2]
+    curves = len(drawing.strokes) if drawing is not None else 0
+    if not curves:
+        return
+    offsets = np.empty(curves + 1, dtype=np.int32)
+    drawing.curve_offsets.foreach_get("value", offsets)
+    points = int(offsets[-1])
+    matrix = np.asarray(reader._board_space(comp, layer.matrix_local), dtype=np.float64)
+    position = reader._attribute(drawing, "position", points, 3).astype(np.float64)
+    position = position @ matrix[:3, :3].T + matrix[:3, 3]
+    radius = reader._attribute(drawing, "radius", points, default=0.01)
+    opacity = reader._attribute(drawing, "opacity", points, default=1.0)
+    slots = reader._attribute(drawing, "material_index", curves, default=0).astype(int)
+    fill_id = reader._attribute(drawing, "fill_id", curves, default=0).astype(int)
+    cyclic = reader._attribute(drawing, "cyclic", curves, default=0).astype(bool)
+    softness = reader._attribute(drawing, "softness", curves, default=0.0)
+    times = reader._attribute(drawing, "delta_time", points) \
+        if drawing.attributes.get("delta_time") is not None else None
+    color = reader._attribute(drawing, "vertex_color", points, 4) \
+        if palette and drawing.attributes.get("vertex_color") is not None else None
+    for i in range(curves):
+        a, b = int(offsets[i]), int(offsets[i + 1])
+        if b <= a:
+            continue
+        slot = int(slots[i])
+        paint = reader.stroke_paint(color[a:b]) if color is not None else None
+        if paint is not None:  # the color picks the instrument
+            slot = palette[reader.nearest_color(paint, [rgb for rgb, _slot in palette])][1]
+        yield (slot, position[a:b], radius[a:b].astype(np.float64) / (divisors or {}).get(slot, 1.0),
+               opacity[a:b].astype(np.float64), None if times is None else times[a:b].astype(np.float64),
+               float(softness[i]), bool(fill_id[i]) and b - a >= 3, bool(cyclic[i]))
 
 
 WIRE_VOLUME_MAX = 1.5  # the loudest a wire of the web app's Mixer gets
 
 
-def _clip_mix(gp, layer):
+def _clip_mix(gp, layer, curves=None):
     """``(volume, pan)`` of the clip of a layer and of the groups around it, the ones that
     the Sequencer adds to the layer's own volume (the web app has no groups and no clips).
-    A keyframed value counts as it is now."""
+    A keyframed value is not here but in the automation (_automation) when ``curves`` are
+    given, else it counts as it is now."""
     volume, pan = 1.0, 0.0
     for node in [layer, *board.ancestors(layer)]:
         item = props.find_layer_settings(gp, node.name)
         if item is not None:
-            volume *= float(item.clip_volume)
-            pan += float(item.clip_pan)
+            volume *= animix.static_volume(item, curves or {})
+            pan += animix.static_pan(item, curves or {})
     return volume, min(max(pan, -1.0), 1.0)
 
 
+def _thin(points, tolerance):
+    """The points of a line that are needed to draw it (Douglas-Peucker on the values)."""
+    keep = np.zeros(len(points), dtype=bool)
+    keep[[0, -1]] = True
+    todo = [(0, len(points) - 1)]
+    while todo:
+        a, b = todo.pop()
+        if b - a < 2:
+            continue
+        x, y = points[a:b + 1, 0], points[a:b + 1, 1]
+        gap = np.abs(y - (y[0] + (y[-1] - y[0]) * (x - x[0]) / (x[-1] - x[0])))
+        worst = int(np.argmax(gap))
+        if gap[worst] > tolerance:
+            keep[a + worst] = True
+            todo += [(a, a + worst), (a + worst, b)]
+    return points[keep]
+
+
+def _automation(gp, layer, start, loop, fps, curves):
+    """``(volume, pan)`` of a layer moved by keyframes along the first loop, each as points
+    ``[[place in the loop, value], ...]`` or None (web app: ``desk.auto``)."""
+    env = animix.envelope(gp, layer.name, start, loop, fps, curves)
+    if env is None:
+        return None, None
+
+    def points(values):
+        if values is None:
+            return None
+        seconds = np.arange(len(values)) / env.rate
+        inside = np.append(seconds[seconds < loop - 1e-9], loop)
+        out = np.column_stack([inside / loop, np.interp(inside, seconds, values)])
+        if float(np.ptp(out[:, 1])) < 1e-6:
+            return out[:1]  # a single keyframe: the same all along
+        for tolerance in (1e-4, 1e-3, 1e-2, 1.0):
+            thin = _thin(out, tolerance)
+            if len(thin) <= web_project.AUTO_MAX:
+                break
+        return thin
+    return points(env.volume), points(env.pan)
+
+
+def _animate(gp, owner, name, points, start, loop, fps):
+    """Keyframes on a number of a layer from ``(place in the loop, value)`` points; the loop
+    goes round as in the web app."""
+    path = owner.path_from_id(name)
+    curve = curves_of.ensure(gp, path, start)
+    keys = curve.keyframe_points
+    keys.clear()
+    keys.add(len(points))
+    co = np.column_stack([start + points[:, 0] * loop * fps, points[:, 1]])
+    keys.foreach_set("co", co.astype(np.float32).ravel())
+    keys.foreach_set("interpolation", [curves_of.LINEAR] * len(points))
+    curve.update()
+    if len(points) > 1:
+        curve.modifiers.new("CYCLES")
+
+
+def _web_loop(s):
+    """The seconds of the loop of the web app: whole bars."""
+    beat_seconds = 60.0 / max(s.bpm, 1e-6)
+    return web_project.whole_bars(s.length, beat_seconds) * 4 * beat_seconds
+
+
+def _restore_automation(comp, scene, project, created):
+    """The volume and pan written along the loop in the web app (``desk.auto``) become
+    keyframes on the clips of the layers."""
+    gp, loop = comp.data, _web_loop(comp.gp2m)
+    fps = scene.render.fps / scene.render.fps_base
+    start = engine.composition_start_frame(comp, scene)
+    for gp_layer, layer in created:
+        volume, pan = project.automation(layer.ident)
+        settings = props.find_layer_settings(gp, gp_layer.name)
+        if settings is None:
+            continue
+        clip = layer.clip or {}
+        if volume is not None:
+            factor = clip.get("louder", 1.0) * (clip["volume"] if "wires" in clip else 1.0)
+            if clip.get("moves") == "opacity" and clip["volume"] > 1e-4:
+                volume[:, 1] = np.clip(volume[:, 1] * factor / clip["volume"], 0.0, 1.0)
+                _animate(gp, gp_layer, "opacity", volume, start, loop, fps)
+            else:
+                if gp_layer.opacity <= 1e-4:
+                    gp_layer.opacity = 1.0
+                volume[:, 1] *= factor / gp_layer.opacity
+                _animate(gp, settings, "clip_volume", volume, start, loop, fps)
+        if pan is not None:
+            pan[:, 1] = np.clip(pan[:, 1] + (clip["pan"] if "wires" in clip else 0.0), -1.0, 1.0)
+            _animate(gp, settings, "clip_pan", pan, start, loop, fps)
+
+
 def _to_wires(desk, ident, volume, pan):
-    """Put a volume and a pan on the wires that take a track to its Mixers. False when the
+    """Put a volume and a pan on the wires that take a track to its Mixers: what they were and
+    are, ``[[id, volume, pan, volume now, pan now]]``. None when the
     track also goes elsewhere (or nowhere): there the wire has no volume of its own."""
     mixers = {x.get("id") for x in desk.get("extra") or [] if x.get("kind") == "mixer"}
     wires = [link for link in desk.get("links") or []
              if link.get("from") == ident and not link.get("param")]
     if not wires or any(link.get("to") not in mixers for link in wires):
-        return False
+        return None
     if any(link.get("vol", 1.0) * volume > WIRE_VOLUME_MAX for link in wires):
-        return False
+        return None
+    out = []
     for link in wires:
+        old = [link.get("vol", 1.0), link.get("pan", 0.0)]
         link["vol"] = round(link.get("vol", 1.0) * volume, 4)
         link["pan"] = round(min(max(link.get("pan", 0.0) + pan, -1.0), 1.0), 4)
-    return True
+        out.append([link.get("id"), *old, link["vol"], link["pan"]])
+    return out
 
 
 def _instrument_reverb(materials):
@@ -267,28 +526,58 @@ def _instrument_reverb(materials):
     return amounts.pop() if len(amounts) == 1 else 0.0
 
 
+def _layer_mods(settings, shown):
+    """The settings of a layer; ``shown``: its modifiers are already in the strokes."""
+    values = props.layer_values(settings) if settings is not None else {}
+    return {k: v for k, v in values.items() if not (shown and k in props.LAYER_MOD_PROPS)}
+
+
+def _own_sound(project, material, ident, pitches):
+    """Put the sound of a Campione or a Libreria in the project; its id, or None."""
+    key = f"SMP:{len(project.sounds):x}gp2m"
+    if ident == "LIBRARY":
+        sound = _library_sound(material, pitches, key)
+    else:
+        data = _sound_data(material) if material.gp2m_sample is not None else None
+        sound = web_project.Sound(
+            ident=key, name=material.get(board.LABEL_KEY, material.name),
+            root=material.gp2m_sample_root, data=data,
+            loop=(0.0, 0.0) if material.gp2m_sample_loop else None) if data is not None else None
+    if sound is None:
+        return None
+    project.sounds.append(sound)
+    return key
+
+
 def collect_project(comp, scene):
     """The composition as a :class:`web_project.Project` (keyframe at the scene start)."""
     s = comp.gp2m
-    origin_x, origin_z = board.origin(s)  # object local -> board coordinates
     bit = beat.is_beat(s)
     octaves = s.octaves if bit else min(8, math.ceil(board.span(s) / 12))
     b = web_project.Board(bpm=s.bpm, length=s.length, low_note=s.low_note, octaves=octaves,
                           row_height=s.row_height, seconds_width=s.seconds_width)
     project = web_project.Project(name=comp.name, board=b, scale=s.scale,
-                                  root=music.NOTE_NAMES.index(s.root),
-                                  # Forza 0: the notes stay where they were drawn
-                                  grid=s.time_grid if s.quantize_strength > 0.0 else "OFF",
-                                  room=s.room,
+                                  root=music.NOTE_NAMES.index(s.root), grid=s.time_grid,
+                                  swing=s.swing, quantize=s.quantize_strength,
+                                  ambience=s.ambience if s.use_master else 0.0, room=s.room,
                                   key_changes=[(c.bar, c.scale, music.NOTE_NAMES.index(c.root))
                                                for c in s.key_changes],
-                                  use_key_changes=bool(s.use_key_changes))
+                                  use_key_changes=bool(s.use_key_changes),
+                                  blender={name: getattr(s, name)
+                                           for name in web_project.BLENDER_ONLY})
     gp = comp.data
     materials = list(gp.materials)
     sound_keys = {}
     tree = node_tree.tree_of(gp)
     if tree is not None:  # the Scrivania goes with the project, as the desk of the web app
         project.desk = node_tree.to_desk(tree)
+    evaluated = _evaluated(comp)
+    curves = animix.fcurves(gp)
+    if tree is None and animix.has_animation(gp):  # the web app keeps automation on its desk
+        node_tree.ensure_ids(gp)
+        project.desk = desk_graph.wired({}, node_tree.track_ids(gp))
+    start, loop = engine.composition_start_frame(comp, scene), _web_loop(s)
+    fps = scene.render.fps / scene.render.fps_base
     for layer in board.user_layers(gp):
         settings = props.find_layer_settings(gp, layer.name)
         out = web_project.Layer(
@@ -301,11 +590,15 @@ def collect_project(comp, scene):
             filter={"type": settings.filter_type, "cutoff": settings.filter_cutoff,
                     "res": settings.filter_resonance, "mix": settings.filter_mix}
             if settings and settings.use_filter else None,
-            mods=props.layer_values(settings) if settings else {},
+            mods=_layer_mods(settings, evaluated is not None and layer.name in evaluated[1]),
             repeat={"note_repeat": True, "note_repeat_beats": settings.note_repeat_beats,
                     "note_repeat_fade": float(settings.note_repeat_fade)}
             if settings and settings.note_repeat else {})
         out.ident = settings.web_id if settings is not None else ""
+        if settings is not None:
+            defaults = settings.bl_rna.properties
+            out.blender = {name: getattr(settings, name) for name in web_project.BLENDER_LAYER_ONLY
+                           if getattr(settings, name) != defaults[name].default}
         try:
             plugs = json.loads(settings.web_plugs) if settings is not None and settings.web_plugs \
                 else None
@@ -322,69 +615,88 @@ def collect_project(comp, scene):
                          "levels": [{**v, "color": colours[v["id"]]} if v["id"] in colours else v
                                     for v in fresh]}
         project.layers.append(out)
-        clip_volume, clip_pan = _clip_mix(gp, layer)
+        moving = curves if project.desk is not None else None  # (the web has it on its desk)
+        moved_volume, moved_pan = _automation(gp, layer, start, loop, fps, moving) \
+            if moving else (None, None)
+        clip_volume, clip_pan = _clip_mix(gp, layer, moving)
         louder = 1.0  # what the volume of a web track (at most 1) cannot hold
-        if abs(clip_volume - 1.0) > 1e-4 or abs(clip_pan) > 1e-4:
-            if project.desk is None or not _to_wires(project.desk, out.ident, clip_volume,
-                                                     clip_pan):
+        if moved_volume is not None and animix.opacity_animated(gp, layer.name, curves):
+            out.volume = 1.0
+        if abs(clip_volume - 1.0) > 1e-4 or abs(clip_pan) > 1e-4 or moved_volume is not None:
+            out.clip = {"volume": clip_volume, "pan": clip_pan}
+            wires = _to_wires(project.desk, out.ident, clip_volume, clip_pan) \
+                if project.desk is not None else None
+            if wires:
+                out.clip["wires"] = wires
+                total = out.volume
+            else:
                 total = out.volume * clip_volume
-                out.volume, out.pan = min(total, 1.0), clip_pan
-                louder = max(total, 1.0)
-        used, gains = {}, {}
-        drawing = reader.drawing_at(layer, scene.frame_start)
-        curves = len(drawing.strokes) if drawing is not None else 0
-        if not curves:
-            continue
-        offsets = np.empty(curves + 1, dtype=np.int32)
-        drawing.curve_offsets.foreach_get("value", offsets)
-        points = int(offsets[-1])
-        position = reader._attribute(drawing, "position", points, 3)
-        radius = reader._attribute(drawing, "radius", points, default=0.01)
-        opacity = reader._attribute(drawing, "opacity", points, default=1.0)
-        mat_index = reader._attribute(drawing, "material_index", curves, default=0).astype(int)
-        fill_id = reader._attribute(drawing, "fill_id", curves, default=0).astype(int)
-        softness = reader._attribute(drawing, "softness", curves, default=0.0)
-        has_time = drawing.attributes.get("delta_time") is not None
-        times = reader._attribute(drawing, "delta_time", points) if has_time else None
-        for i in range(curves):
-            a, c = int(offsets[i]), int(offsets[i + 1])
-            if c <= a:
-                continue
-            material = materials[mat_index[i]] if 0 <= mat_index[i] < len(materials) else None
+                out.clip["layer"] = out.volume
+                out.pan = clip_pan
+            if moved_volume is not None and not any(
+                    animix.is_animated(props.find_layer_settings(gp, node.name), "clip_volume",
+                                       curves)
+                    for node in [layer, *board.ancestors(layer)]
+                    if props.find_layer_settings(gp, node.name) is not None):
+                out.clip["moves"] = "opacity"  # the clip stays still, after the limiter
+            peak = float(np.max(moved_volume[:, 1])) if moved_volume is not None else 1.0
+            louder = max(total * peak, total, 1.0)
+            if moved_volume is not None:
+                moved_volume[:, 1] *= total / louder
+            if louder > 1.0:
+                out.clip["louder"] = louder
+            if not wires:
+                out.volume = min(total / louder if moved_volume is not None else total, 1.0)
+                out.clip.update(vol=out.volume, p=clip_pan)
+        if moved_pan is not None:
+            moved_pan[:, 1] = np.clip(moved_pan[:, 1] + out.pan, -1.0, 1.0)
+        project.automate(out.ident, moved_volume, moved_pan)
+        used, gains, places, drawn = {}, {}, {}, []
+        palette = reader.paint_palette(comp, layer.name) if reader.paints_instruments() else None
+        for slot, points, radius, opacity, times, softness, filled, cyclic in _drawn_strokes(
+                comp, layer, scene, evaluated, palette):
+            material = materials[slot] if 0 <= slot < len(materials) else None
             if material is None:
                 continue  # (a board material on a layer of the user plays, as in the render)
-            z = position[a:c, 2].astype(np.float64) + origin_z
+            z = points[:, 2]
             ident = getattr(material, "gp2m_instrument", synth.DEFAULT_INSTRUMENT)
             if bit:  # Ritmica: the lane says which drum, on the row where it sounds as it is
                 ident = beat.lane_drum(s, beat.stroke_lane(s, z))
                 if beat.is_empty(ident):
                     continue
-                z = np.full(c - a, (beat.lane_pitch(ident) + 0.5 - s.low_note) * s.row_height)
+                z = np.full(len(z), (beat.lane_pitch(ident) + 0.5 - s.low_note) * s.row_height)
             used[material.name] = material
-            if ident == "SAMPLE" and material.gp2m_sample is not None:
-                key = sound_keys.get(material.name)
-                if key is None:
-                    data = _sound_data(material)
-                    if data is not None:
-                        key = f"SMP:{len(project.sounds):x}gp2m"
-                        sound_keys[material.name] = key
-                        project.sounds.append(web_project.Sound(
-                            ident=key, name=material.get(board.LABEL_KEY, material.name),
-                            root=material.gp2m_sample_root, data=data))
-                ident = key or "EPIANO"
-            gains.setdefault(ident, 0.0 if reader.material_muted(material)
-                             else reader.material_gain(material))  # hidden: not heard
-            out.strokes.append(web_project.Stroke(
-                x=position[a:c, 0].astype(np.float64) + origin_x,
-                z=z,
-                radius=radius[a:c].astype(np.float64),
-                opacity=float(np.mean(opacity[a:c])),
-                times=None if times is None else times[a:c].astype(np.float64),
-                instrument=ident, filled=not bit and bool(fill_id[i]) and c - a >= 3,
-                softness=float(softness[i])))
+            stroke = web_project.Stroke(
+                x=points[:, 0], z=z, radius=radius, opacity=float(np.mean(opacity)), times=times,
+                instrument=ident, filled=not bit and filled, softness=softness,
+                cyclic=not bit and cyclic)
+            if float(np.ptp(opacity)) > 1e-3:
+                stroke.opacities = opacity
+            drawn.append((stroke, material))
+        for ident, material in dict.fromkeys(  # the sounds of their own go in the file
+                (st.instrument, m) for st, m in drawn if st.instrument in ("SAMPLE", "LIBRARY")):
+            if material.name not in sound_keys:
+                sound_keys[material.name] = _own_sound(project, material, ident, [
+                    float(np.median(st.z)) / s.row_height + s.low_note - 0.5
+                    for st, m in drawn if m == material])
+        for stroke, material in drawn:
+            if stroke.instrument in ("SAMPLE", "LIBRARY"):
+                stroke.instrument = sound_keys[material.name] or "EPIANO"
+            gain = reader.material_gain(material)
+            level = gains.setdefault(  # hidden: not heard
+                stroke.instrument, 0.0 if reader.material_muted(material) else gain)
+            place = (stroke.instrument, material.name)
+            if place not in places:
+                block = _material_block(material, stroke.instrument, gain, min(
+                    level * louder, web_project.LEVEL_MAX))
+                places[place] = len(out.materials)
+                out.materials.append(block)
+            stroke.material = places[place]
+            out.strokes.append(stroke)
         out.gains = {ident: gain * louder for ident, gain in gains.items()}
         if out.reverb <= 0.0:
             out.reverb = _instrument_reverb(used.values())
+            out.instrument_reverb = out.reverb > 0.0
     if tree is not None:
         instruments.web_gaps(project)
     return project
