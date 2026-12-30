@@ -240,7 +240,13 @@ def new_strumento(tree, track, ident, auto=True, web_id=None):
     if web_id:
         node.web_id = web_id
     n = len(track.inputs["Strumenti"].links)
-    node.location = (track.location.x - 260.0, track.location.y - 40.0 - 120.0 * n)
+    x, y = track.location.x - 260.0, track.location.y - 40.0 - 120.0 * n
+    beside = sorted((other.location.y for other in tree.nodes if other.bl_idname == INST
+                     and other != node and abs(other.location.x - x) < 200.0), reverse=True)
+    for there in beside:  # below the ones already in that column, never over them
+        if abs(there - y) < 100.0:
+            y = there - 120.0
+    node.location = (x, y)
     tree.links.new(node.outputs[0], track.inputs["Strumenti"])
     return node
 

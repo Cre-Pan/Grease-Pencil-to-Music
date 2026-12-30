@@ -4,6 +4,16 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Le Scrivanie di Blender si aprono in ordine.** I nodi di un file .doodle fatto in Blender si aprono a
+  ventaglio davanti al Mixer, ogni Strumento accanto al suo livello, senza coprirsi e senza cavi intrecciati.
+  Se in Blender li hai disposti a mano, la disposizione resta la tua: si allarga quanto basta e i cavi entrano
+  nell'ordine dei nodi. **Riordina** (Tab tenuto sulla Scrivania, senza nodi scelti) fa il ventaglio in ogni progetto.
+- **Un cavo mostra l'ingresso che avrà.** Portandolo su Mixer, Speaker, Esporta, un effetto o una Traccia
+  (con uno Strumento) il nodo cresce con una riga in più, con il nome di ciò che arriva, e gli altri cavi restano
+  sulle loro prese. Lasciandolo, va lì. Staccato e lasciato sul posto, un cavo torna dov'era.
+- **Con G si sposta e basta:** il clic che appoggia i nodi (o il tasto destro che li rimette a posto) non tocca
+  più pulsanti, slider, muti e tendine che ci sono sotto. Con Taglia, Fascetta e Cornice i controlli dei nodi sono spenti.
+
 - **I progetti nell'app File (app iPad):** ogni progetto è un file .doodle in Su iPad › Doodle Music, con le
   cartelle dei Progetti, salvato da solo quando torni ai Progetti o esci dall'app. In Preferenze › Progetti si
   sceglie una cartella di iCloud Drive: resta anche se l'app viene eliminata, e sceglierla di nuovo riporta

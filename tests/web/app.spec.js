@@ -681,7 +681,7 @@ test("Round 9: note colours, pie with nothing selected hides and deletes notes",
   await page.evaluate(() => deskSelect([]));
   await page.mouse.move(640, 420);
   await page.keyboard.down("Tab");
-  await expect(page.locator(".tab-pie .pie-item")).toHaveCount(6);
+  await expect(page.locator(".tab-pie .pie-item")).toHaveCount(7);  // with Riordina
   await page.locator(".tab-pie .pie-item.danger").click();
   await page.keyboard.up("Tab");
   await expect.poll(() => page.evaluate(() => (state.desk.ink || []).length)).toBe(0);
