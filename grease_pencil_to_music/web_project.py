@@ -11,7 +11,7 @@ seconds × ``seconds_width`` and rows × ``row_height``.
 import base64
 import json
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
@@ -151,6 +151,13 @@ WEB_TO_ADDON.update({"GHIRONDA": ("GHIRONDA", "STRINGS"), "CORNAMUSA": ("CORNAMU
 # The web app's own synths that the add-on now has too (0.0.11).
 WEB_TO_ADDON.update({"ORGAN": ("ORGAN", "SINE"), "CHOIR": ("CHOIR", "PAD", "STRINGS"),
                      "BRASS": ("BRASS", "SAW")})
+# The add-on's synths that were written with the name of a recording (the Flauto (synth) came
+# back as the recorded Flauto), its Percussioni and its Ambienti: the web app has them too.
+AMBIENTS = ("AMB_WHITE", "AMB_PINK", "AMB_BROWN", "AMB_RAIN", "AMB_WIND", "AMB_SEA",
+            "AMB_FIRE", "AMB_VINYL", "AMB_RISER")
+WEB_TO_ADDON.update({"SY_FLUTE": ("SINE",), "SY_OCARINA": ("TRIANGLE", "SINE"),
+                     "SY_STRINGS": ("STRINGS",), "SY_MARIMBA": ("MARIMBA", "BELL"),
+                     "DRUM": ("DRUM", "SNARE"), **{a: (a,) for a in AMBIENTS}})
 WEB_TO_ADDON["VOICE"] = ("VOICE", "CHOIR", "PAD")  # the Voce (Chimera), in both
 # Recorded instruments: the add-on has the same recordings ("S_<id>"); the synth stand-ins
 # above stay as the second choice.
@@ -178,10 +185,10 @@ RECORDED = ('PIANO', 'GRAND', 'HARPSI', 'PIPEORGAN', 'MARIMBA', 'VIBES', 'XYLO',
 for _web in RECORDED:
     WEB_TO_ADDON[_web] = ("S_" + _web,) + WEB_TO_ADDON.get(_web, ())
 ADDON_TO_WEB = {
-    "SINE": "FLUTE", "TRIANGLE": "OCARINA", "SQUARE": "SQUARE", "SAW": "SAW",
-    "STRINGS": "STRINGS", "PLUCK": "GUITAR", "BELL": "BELL", "EPIANO": "EPIANO",
-    "MARIMBA": "MARIMBA", "PAD": "PAD", "BASS": "BASS",
-    "DRUM": "SNARE", "KICK": "KICK", "SNARE": "SNARE", "HIHAT": "HAT", "OPENHAT": "OHAT",
+    "SINE": "SY_FLUTE", "TRIANGLE": "SY_OCARINA", "SQUARE": "SQUARE", "SAW": "SAW",
+    "STRINGS": "SY_STRINGS", "PLUCK": "GUITAR", "BELL": "BELL", "EPIANO": "EPIANO",
+    "MARIMBA": "SY_MARIMBA", "PAD": "PAD", "BASS": "BASS",
+    "DRUM": "DRUM", "KICK": "KICK", "SNARE": "SNARE", "HIHAT": "HAT", "OPENHAT": "OHAT",
     "CRASH": "CRASH", "CLAP": "CLAP", "TOM": "TOM", "COWBELL": "COWBELL", "RIM": "RIM",
     "SHAKER": "SHAKER", "ORGAN": "ORGAN", "CHOIR": "CHOIR", "BRASS": "BRASS",
     "VOICE": "VOICE",  # sung by Chimera in the web app too
@@ -190,6 +197,7 @@ ADDON_TO_WEB = {
     "SNAP": "SNAP",
 }
 ADDON_TO_WEB.update({"S_" + web: web for web in RECORDED})
+ADDON_TO_WEB.update({ident: ident for ident in AMBIENTS})
 ROOMS = {"hall": "HALL", "room": "ROOM", "concert": "CONCERT", "church": "CHURCH"}
 WEB_DRUMS = ("KICK", "SNARE", "CLAP", "HAT", "OHAT", "TOM", "RIM", "SHAKER")
 WEB_DRUM_NOTES = {"KICK": 36, "SNARE": 38, "CLAP": 39, "HAT": 42, "OHAT": 46, "TOM": 45,
@@ -206,8 +214,19 @@ KEY_CHANGES_MAX = 64
 GRIDS = ((0.0, "OFF"), (1.0, "1_4"), (0.5, "1_8"), (1 / 3, "1_8T"), (0.25, "1_16"),
          (1 / 6, "1_16T"), (0.125, "1_32"))
 HARMONIES = ("OFF", "THIRD", "SIXTH", "TRIAD", "FIFTH", "OCTAVE")
+BEAT_REVERB = 0.07  # the reverb send of the beats of the web app
 LEVEL_MAX = 1.5  # the loudest a level of a web track gets
-ADDON_MIN_ROW_WIDTH = 0.04  # thinnest width (rows) written to the web file
+SWING_MAX = 0.5  # part of a grid step, as GP2M_CompositionSettings.swing
+# What only Blender has, kept as it is in the file ("blender" of the project, of a layer and
+# of a stroke): the web app does not read it but gives it back, so the composition returns
+# whole. Only these names are read back.
+BLENDER_ONLY = ("master_volume", "use_master", "min_note", "loop", "sample_rate",
+                "row_height", "seconds_width")
+BLENDER_LAYER_ONLY = ("fill_mode", "glide", "legato_gap", "legato_strength", "reverb_size",
+                      "vinyl_mode", "noise_scale")
+BLENDER_FX = ("use_echo", "delay_mix", "delay_beats", "delay_feedback", "use_reverb",
+              "reverb_mix", "reverb_size", "use_lofi", "lofi")
+ADDON_MIN_ROW_WIDTH = 0.002  # thinnest width (rows) written to the web file
 
 
 class ProjectError(ValueError):
@@ -242,6 +261,9 @@ class Stroke:
     instrument: str = "SINE"  # add-on instrument id, or "SMP:<id>" for a web sound
     filled: bool = False
     softness: float = 0.0
+    opacities: np.ndarray = None  # per point, when they are not all ``opacity``
+    cyclic: bool = False  # a closed outline: heard back to its first point
+    material: int = -1  # its instrument in Layer.materials, -1 = the plain one
 
 
 @dataclass
@@ -267,6 +289,14 @@ class Layer:
     # The volume of its instruments, by Stroke.instrument ("Volume" of the instrument in the
     # add-on, vol of the level in the web app); the ones that are not here play at 1.
     gains: dict = field(default_factory=dict)
+    # Only Blender has these (see BLENDER_LAYER_ONLY): settings of the layer, and its
+    # instruments [{"inst": Stroke.instrument, "level", "volume", "hidden", "name", "fx",
+    # "library", "preset"}].
+    blender: dict = field(default_factory=dict)
+    materials: list = field(default_factory=list)
+    clip: dict = None  # the volume and pan of its clip in the Sequencer (see _own_clip)
+    # The reverb is the one its instruments had in common, not the layer's own.
+    instrument_reverb: bool = False
 
 
 @dataclass
@@ -277,6 +307,7 @@ class Sound:
     name: str
     root: int
     data: np.ndarray = None  # mono float32 in [-1, 1] at SAMPLE_RATE, or None
+    loop: tuple = None  # (start, end) seconds repeated while the note lasts; (0, 0) = all of it
 
 
 @dataclass
@@ -286,7 +317,10 @@ class Project:
     scale: str = "MAJOR"
     root: int = 0
     grid: str = "1_16"
-    swing: float = 0.0
+    swing: float = 0.0  # part of a grid step the off-beats are late by (0..SWING_MAX)
+    quantize: float = 1.0  # how far the notes move to the grid
+    ambience: float = 0.0  # the shared room of the whole mix
+    blender: dict = field(default_factory=dict)  # settings only Blender has (BLENDER_ONLY)
     layers: list = field(default_factory=list)
     sounds: list = field(default_factory=list)
     skipped: list = field(default_factory=list)  # web instruments with no match (waves)
@@ -295,6 +329,34 @@ class Project:
     key_changes: list = field(default_factory=list)
     use_key_changes: bool = False
     desk: dict = None  # the web app's desk (state.desk): nodes and wires, see desk_graph
+
+    def automation(self, ident):
+        """``(volume, pan)`` of a track written along the loop: arrays of ``(place in the
+        loop, value)`` or None each (``desk.auto`` of the web app)."""
+        auto = self.desk.get("auto") if isinstance(self.desk, dict) else None
+        out = []
+        for key, low in (("v", 0.0), ("p", -1.0)):
+            points = auto.get(f"{key}:{ident}") if isinstance(auto, dict) and ident else None
+            points = sorted((_clamp(_num(q[0], 0.0), 0.0, 1.0), _clamp(_num(q[1], 0.0), low, 1.0))
+                            for q in _list(points)[:AUTO_MAX]
+                            if isinstance(q, (list, tuple)) and len(q) >= 2)
+            out.append(np.asarray(points, dtype=np.float64) if points else None)
+        return tuple(out)
+
+    def automate(self, ident, volume, pan):
+        """Write them (None: the track has none)."""
+        if not isinstance(self.desk, dict) or not ident:
+            return
+        auto = self.desk.get("auto")
+        auto = dict(auto) if isinstance(auto, dict) else {}
+        for key, points in (("v", volume), ("p", pan)):
+            auto.pop(f"{key}:{ident}", None)
+            if points is not None:
+                auto[f"{key}:{ident}"] = [[round(float(f), 7), round(float(v), 5)]
+                                          for f, v in points]
+        self.desk.pop("auto", None)
+        if auto:
+            self.desk["auto"] = auto
 
 
 def _levels(raw):
@@ -337,6 +399,106 @@ def addon_instrument(web_id, available):
     return None
 
 
+def web_key(scale, root):
+    """``(web scale, root)`` with the same notes. The web app has one pentatonic: the minor
+    one is the major one that starts three semitones above."""
+    return (SCALE_TO_WEB.get(scale, "MAJOR"),
+            (int(root) + (3 if scale == "PENTA_MINOR" else 0)) % 12)
+
+
+def _own(raw):
+    """The "blender" block of a project, a layer or a stroke, {} without one."""
+    block = raw.get("blender") if isinstance(raw, dict) else None
+    return block if isinstance(block, dict) else {}
+
+
+def _same(a, b, tolerance=1e-3):
+    return abs(_num(a, math.nan) - _num(b, math.nan)) <= tolerance
+
+
+def _simple(values, names):
+    """The plain values of ``values`` with one of ``names``."""
+    return {k: values[k] for k in names if isinstance(values, dict)
+            and isinstance(values.get(k), (bool, int, float, str))
+            and values[k] == values[k]}
+
+
+def _materials(raw):
+    out = []
+    for m in _list(_own(raw).get("materials"))[:256]:
+        if not isinstance(m, dict) or not isinstance(m.get("inst"), str):
+            m = {"inst": ""}  # kept: the strokes count on their places
+        library = m.get("library")
+        out.append({"inst": m["inst"], "level": _num(m.get("level"), 1.0),
+                    "volume": _clamp(_num(m.get("volume"), 1.0), 0.0, 2.0),
+                    "name": str(m.get("name") or "")[:60],
+                    "fx": _simple(m.get("fx"), BLENDER_FX),
+                    "hidden": bool(m.get("hidden")),
+                    "library": library if isinstance(library, str) else "",
+                    "preset": str(m.get("preset") or "0")[:12]})
+    return out
+
+
+def _own_clip(clip, raw, state):
+    """The volume and pan of a layer's clip in Blender, written on the wires of its track or,
+    without them, in its own volume: ``{"volume", "pan", "wires": {id: (vol, pan)}}`` or
+    ``{"volume", "pan", "layer": its volume alone}``. None when the web app changed them."""
+    if not isinstance(clip, dict):
+        return None
+    out = {"volume": _clamp(_num(clip.get("volume"), 1.0), 0.0, 100.0),
+           "pan": _clamp(_num(clip.get("pan"), 0.0), -1.0, 1.0),
+           "louder": _clamp(_num(clip.get("louder"), 1.0), 1.0, 100.0)}
+    if clip.get("moves") == "opacity":
+        out["moves"] = "opacity"
+    if "layer" in clip:
+        if not (_same(clip.get("vol"), raw.get("volume")) and _same(clip.get("p"), raw.get("pan"))):
+            return None
+        out["layer"] = _clamp(_num(clip["layer"], 1.0), 0.0, 1.0)
+        return out
+    desk = state.get("desk") if isinstance(state.get("desk"), dict) else {}
+    links = {w["id"]: w for w in _list(desk.get("links"))
+             if isinstance(w, dict) and isinstance(w.get("id"), str)}
+    wires = {}
+    for wire in _list(clip.get("wires")):
+        link = links.get(wire[0]) if isinstance(wire, list) and len(wire) == 5 \
+            and isinstance(wire[0], str) else None
+        if link is None or not (_same(wire[3], link.get("vol", 1.0))
+                                and _same(wire[4], link.get("pan", 0.0))):
+            return None
+        wires[wire[0]] = (_num(wire[1], 1.0), _num(wire[2], 0.0))
+    out["wires"] = wires
+    return out if wires else None
+
+
+def _own_board(state, bpm, bars):
+    """``(bpm, length)`` as they were in Blender, None each when the web app changed them
+    (it has whole bars and 40-220 BPM)."""
+    own = _own(state)
+    real = _num(own.get("bpm"), 0.0)
+    if not 20.0 <= real <= 300.0 or not _same(_clamp(real, 40.0, 220.0), bpm):
+        return None, None
+    length = _num(own.get("length"), 0.0)
+    if not 0.5 <= length <= 600.0 or whole_bars(length, 60.0 / real) != bars:
+        return real, None
+    return real, length
+
+
+AUTO_MAX = 4000  # points of an automation (the web app keeps no more)
+
+
+def whole_bars(length, seconds_per_beat):
+    """Every bar begun: the end of a composition that stops inside a bar is not cut."""
+    return int(_clamp(math.ceil(length / seconds_per_beat / 4 - 0.01), 1, 32))
+
+
+def _own_key(own, scale, root):
+    """The add-on's scale and root of a web key, ``own`` (its own ones) when they are the same."""
+    if isinstance(own, (list, tuple)) and len(own) == 2 and own[0] in SCALE_TO_WEB \
+            and isinstance(own[1], int) and web_key(*own) == (scale, int(_num(root, 0)) % 12):
+        return own[0], own[1] % 12
+    return SCALE_TO_ADDON.get(scale, "MAJOR"), int(_num(root, 0)) % 12
+
+
 def grid_ident(beats):
     beats = _num(beats, 0.25)
     return min(GRIDS, key=lambda g: abs(g[0] - beats))[1]
@@ -358,7 +520,7 @@ def _stroke_from_web(st, board, instrument):
     spb = board.seconds_per_beat
     x = arr[:, 0] * spb * board.seconds_width
     z = (arr[:, 1] - board.low_note) * board.row_height
-    radius = np.maximum(arr[:, 2], 0.02) * board.row_height / 2
+    radius = np.maximum(arr[:, 2], ADDON_MIN_ROW_WIDTH) * board.row_height / 2
     ms = arr[:, 3]
     times = None
     if np.all(np.isfinite(ms)) and len(ms) > 1 and ms[-1] > ms[0]:
@@ -368,9 +530,29 @@ def _stroke_from_web(st, board, instrument):
     if brush == "pencil":  # graphite: a darker sound, like the web app
         opacity *= 0.65
     filled = brush == "fill" and len(x) >= 3
-    return Stroke(x=x, z=z, radius=radius, opacity=opacity, times=times,
-                  instrument=instrument, filled=filled,
-                  softness=0.8 if brush == "air" else 0.0)
+    own = _own(st)
+    softness = _clamp(_num(own.get("soft"), 0.0), 0.0, 1.0)
+    if (softness >= 0.5) != (brush == "air"):  # (changed in the web app)
+        softness = 0.8 if brush == "air" else 0.0
+    out = Stroke(x=x, z=z, radius=radius, opacity=opacity, times=times,
+                 instrument=instrument, filled=filled, softness=softness)
+    if isinstance(own.get("m"), int):
+        out.material = own["m"]
+    ops = _list(own.get("op"))
+    if len(ops) == len(x):  # as many points as then: the opacity of each one
+        ops = np.array([_clamp(_num(v, 1.0), 0.0, 1.0) for v in ops])
+        mean = max(float(np.mean(ops)), 0.05)
+        out.opacities = ops if _same(mean, opacity) else np.clip(ops * opacity / mean, 0, 1)
+    if own.get("cyc") and not filled:
+        closed = own["cyc"] == 1  # written with its first point again at the end
+        if not closed:
+            out.cyclic = True
+        elif len(x) > 3 and x[0] == x[-1] and z[0] == z[-1]:
+            out.cyclic = True
+            for name in ("x", "z", "radius", "times", "opacities"):
+                values = getattr(out, name)
+                setattr(out, name, None if values is None else values[:-1])
+    return out
 
 
 def beat_hits(beat, bars):
@@ -421,7 +603,8 @@ def _beat_layer(beat, board, available, name):
         return None
     volume = _clamp(_num(beat.get("volume"), 0.8), 0.0, 1.0)
     # Optical: the hits keep their exact (swung) place instead of snapping to the grid.
-    layer = Layer(name=name, mode="OPTICAL", volume=volume)
+    layer = Layer(name=name, mode="OPTICAL", volume=volume,
+                  reverb=BEAT_REVERB)  # as the web app sends it
     spb, h = board.seconds_per_beat, board.row_height
     for pos, ident, vel in hits:
         inst = addon_instrument(ident, available)
@@ -435,6 +618,14 @@ def _beat_layer(beat, board, available, name):
         radius = np.full(2, (0.35 + 0.45 * vel) * h / 2)
         layer.strokes.append(Stroke(x=x, z=z, radius=radius, instrument=inst))
     return layer
+
+
+def _loop(raw):
+    """The part of a sound that repeats, ``(start, end)`` in seconds, or None."""
+    if not isinstance(raw, (list, tuple)) or len(raw) != 2:
+        return None
+    start, end = max(_num(raw[0], 0.0), 0.0), max(_num(raw[1], 0.0), 0.0)
+    return (start, end) if end > start else (0.0, 0.0)
 
 
 def _decode_sound(b64):
@@ -465,17 +656,24 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
     bars = int(_clamp(round(_num(state.get("bars"), 4)), 1, 32))
     if data.get("version", VERSION) == 1 and "length" in state:  # oldest saves: seconds
         bars = int(_clamp(round(_num(state["length"], 8) / (60 / bpm) / 4), 1, 32))
-    board = Board(bpm=bpm, length=_clamp(bars * 4 * 60.0 / bpm, 1.0, 300.0),
+    own = _own(state)
+    real_bpm, real_length = _own_board(state, bpm, bars)
+    bpm = real_bpm or bpm
+    board = Board(bpm=bpm, length=real_length or _clamp(bars * 4 * 60.0 / bpm, 1.0, 300.0),
                   low_note=int(_clamp(round(_num(state.get("low"), 48)), 9, 96)),
                   octaves=int(_clamp(round(_num(state.get("octaves"), 3)), 1, 8)),
                   row_height=row_height, seconds_width=seconds_width)
+    scale, root = _own_key(own.get("key"), state.get("scale"), state.get("root"))
     project = Project(
         name=str(state.get("name") or "Composizione")[:60], board=board,
-        scale=SCALE_TO_ADDON.get(state.get("scale"), "MAJOR"),
-        root=int(_num(state.get("root"), 0)) % 12, grid=grid_ident(state.get("grid", 0.25)),
+        scale=scale, root=root, grid=grid_ident(state.get("grid", 0.25)),
         room=ROOMS.get(state.get("room"), "HALL"),
+        swing=_clamp(_num(state.get("swing"), 0.0), 0.0, SWING_MAX),
+        quantize=_clamp(_num(state.get("quant"), 1.0), 0.0, 1.0),
+        ambience=_clamp(_num(state.get("ambience"), 0.0), 0.0, 1.0),
+        blender=_simple(own, BLENDER_ONLY),
     )
-    project.key_changes = read_key_changes(state.get("keys"))
+    project.key_changes = read_key_changes(state.get("keys"), own.get("keys"))
     project.use_key_changes = bool(state.get("keysOn")) and bool(project.key_changes)
     sounds = data.get("sounds") if isinstance(data.get("sounds"), dict) else {}
     for meta in _list(state.get("samples")):
@@ -483,7 +681,8 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
             project.sounds.append(Sound(
                 ident=meta["id"], name=str(meta.get("name") or "Suono")[:60],
                 root=int(_clamp(round(_num(meta.get("root"), 60)), 0, 127)),
-                data=_decode_sound(sounds[meta["id"]]) if meta["id"] in sounds else None))
+                data=_decode_sound(sounds[meta["id"]]) if meta["id"] in sounds else None,
+                loop=_loop(meta.get("loop"))))
     sound_ids = {s.ident for s in project.sounds if s.data is not None}
 
     by_id, levels, plugged = {}, {}, set()
@@ -509,6 +708,15 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
                                      else []), board.low_note, board.octaves),
         )
         layer.ident = str(_ident(raw.get("id")) or "")
+        mine = _own(raw)
+        layer.blender = _simple(mine, BLENDER_LAYER_ONLY)
+        layer.materials = _materials(raw)
+        layer.instrument_reverb = "instReverb" in mine and _same(mine["instReverb"], layer.reverb)
+        layer.clip = _own_clip(mine.get("clip"), raw, state)
+        if layer.clip is None and isinstance(mine.get("clip"), dict):  # changed in the web app
+            louder = max(_num(mine["clip"].get("louder"), 1.0), 1.0)
+            for m in layer.materials:
+                m["volume"] = min(m["volume"] * louder, 2.0)
         project.layers.append(layer)
         by_id[_ident(raw.get("id"))] = layer
         levels[_ident(raw.get("id"))] = _levels(raw)
@@ -526,8 +734,8 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
         if level is None and _ident(st["layer"]) in plugged and not keep_unplugged:
             continue  # its instrument is not plugged into the track (layer.off): silent
         # (kept, the Scrivania silences them: plugging an instrument back brings them in)
-        if level is not None and level <= 0:
-            continue  # the track's level of this instrument is muted
+        if level is not None and level <= 0 and not keep_unplugged:
+            continue  # the track's level of this instrument is muted (kept: at volume 0)
         web_inst = str(st.get("inst") or "EPIANO")
         if web_inst in sound_ids:
             inst = web_inst
@@ -713,23 +921,28 @@ def write_voice(values):
             "child": voice["voice_child"], "vibrato": voice["voice_vibrato"]}
 
 
-def read_key_changes(raw):
+def read_key_changes(raw, own=None):
     """The key changes of a web project, checked: ``[(bar, add-on scale, root)]``. The web
-    app writes ``{"bar": 2.5, "scale": "CHORD_MINOR", "root": 9}`` (bar 1 = the start)."""
+    app writes ``{"bar": 2.5, "scale": "CHORD_MINOR", "root": 9}`` (bar 1 = the start).
+    ``own``: the ``[scale, root]`` of each one in Blender, taken where they are the same key."""
     out = []
-    for item in _list(raw)[:KEY_CHANGES_MAX]:
+    own = _list(own)
+    for i, item in enumerate(_list(raw)[:KEY_CHANGES_MAX]):
         if not isinstance(item, dict):
             continue
         out.append((round(_clamp(_num(item.get("bar"), 1.0), 1.0, 999.0), 2),
-                    SCALE_TO_ADDON.get(item.get("scale"), "MAJOR"),
-                    int(_num(item.get("root"), 0)) % 12))
+                    *_own_key(own[i] if i < len(own) else None, item.get("scale"),
+                              item.get("root"))))
     return out
 
 
 def write_key_changes(changes):
     """``[(bar, add-on scale, root)]`` as the web app's ``keys`` list."""
-    return [{"bar": round(float(bar), 2), "scale": SCALE_TO_WEB.get(scale, "MAJOR"),
-             "root": int(root) % 12} for bar, scale, root in list(changes)[:KEY_CHANGES_MAX]]
+    out = []
+    for bar, scale, root in list(changes)[:KEY_CHANGES_MAX]:
+        web_scale, web_root = web_key(scale, root)
+        out.append({"bar": round(float(bar), 2), "scale": web_scale, "root": web_root})
+    return out
 
 
 REPEAT_BEATS = ("0.125", "0.25", "0.5", "1", "2")
@@ -885,12 +1098,40 @@ def _web_points(stroke, board):
     pitch = np.asarray(stroke.z) / board.row_height + board.low_note
     width = np.maximum(np.asarray(stroke.radius) * 2 / board.row_height, ADDON_MIN_ROW_WIDTH)
     if stroke.times is not None and len(stroke.times) == len(beats):
-        ms = np.round((np.asarray(stroke.times) - stroke.times[0]) * 1000.0)
+        ms = np.round((np.asarray(stroke.times) - stroke.times[0]) * 1000.0, 2)
     else:  # drawn at the tempo of the music, like the web app's examples
-        ms = np.round(np.abs(beats - beats[0]) * spb * 1000.0)
+        ms = np.round(np.abs(beats - beats[0]) * spb * 1000.0)  # (no time of their own)
     ms = np.maximum.accumulate(ms)
-    return [[round(float(b), 4), round(float(p), 4), round(float(w), 3), int(m)]
+    return [[round(float(b), 6), round(float(p), 6), round(float(w), 5),
+             int(m) if m == int(m) else round(float(m), 2)]
             for b, p, w, m in zip(beats, pitch, width, ms)]
+
+
+def _stroke_block(stroke):
+    """What a stroke has only in Blender (see _stroke_from_web), {} for a plain one."""
+    out = {}
+    if stroke.material >= 0:
+        out["m"] = stroke.material
+    if stroke.opacities is not None:
+        out["op"] = [round(float(v), 4) for v in stroke.opacities]
+    if stroke.softness > 0.0:
+        out["soft"] = round(float(stroke.softness), 4)
+    return out
+
+
+def _closed(stroke, mode):
+    """A closed outline sounds back to its first point: written with that point again. Not
+    when the rhythm is the hand's (the add-on does not close it there)."""
+    timed = stroke.times is not None and len(stroke.times) > 1 \
+        and stroke.times[-1] - stroke.times[0] > 1e-3
+    if mode == "GESTURE" and timed or len(stroke.x) < 3:
+        return stroke, 2
+
+    def again(values):
+        return None if values is None else np.append(values, values[0])
+    times = None if stroke.times is None else np.append(stroke.times, stroke.times[-1])
+    return replace(stroke, x=again(stroke.x), z=again(stroke.z), radius=again(stroke.radius),
+                   times=times, opacities=again(stroke.opacities)), 1
 
 
 def _blank_beat(on=False):
@@ -902,8 +1143,7 @@ def _blank_beat(on=False):
 def dump(project):
     """A web project (.json text) from a :class:`Project`."""
     board = project.board
-    # Every bar begun: the end of a composition that stops inside a bar is not cut.
-    bars = int(_clamp(math.ceil(board.length / board.seconds_per_beat / 4 - 0.01), 1, 32))
+    bars = whole_bars(board.length, board.seconds_per_beat)
     layers, strokes, samples, sounds = [], [], [], {}
     sound_ids = {}
     for index, sound in enumerate(project.sounds):
@@ -911,7 +1151,9 @@ def dump(project):
             continue
         ident = sound.ident if sound.ident.startswith("SMP:") else _new_id("SMP:x", index)
         sound_ids[sound.ident] = ident
-        samples.append({"id": ident, "name": sound.name, "root": int(_clamp(sound.root, 24, 96))})
+        samples.append({"id": ident, "name": sound.name, "root": int(_clamp(sound.root, 0, 127))})
+        if sound.loop:
+            samples[-1]["loop"] = [round(float(v), 6) for v in sound.loop]
         pcm = (np.clip(np.asarray(sound.data, dtype=np.float32), -1, 1) * 32767).astype("<i2")
         sounds[ident] = base64.b64encode(pcm.tobytes()).decode("ascii")
     stroke_index = 0
@@ -919,9 +1161,19 @@ def dump(project):
         lid = layer.ident or _new_id("l", li)
         entry = {"id": lid, "name": layer.name, "mode": layer.mode if layer.mode in WEB_MODES
                  else "QUANTIZED", "visible": layer.visible, "muted": layer.muted,
-                 "volume": round(_clamp(layer.volume, 0, 1), 3),
-                 "pan": round(_clamp(layer.pan, -1, 1), 3),
-                 "reverb": round(_clamp(layer.reverb, 0, 1), 3)}
+                 "volume": round(_clamp(layer.volume, 0, 1), 5),
+                 "pan": round(_clamp(layer.pan, -1, 1), 5),
+                 "reverb": round(_clamp(layer.reverb, 0, 1), 5)}
+        block = _simple(layer.blender, BLENDER_LAYER_ONLY)
+        if layer.materials:
+            block["materials"] = [{**m, "inst": sound_ids.get(m["inst"], m["inst"])}
+                                  for m in layer.materials]
+        if isinstance(layer.clip, dict):
+            block["clip"] = layer.clip
+        if layer.instrument_reverb:
+            block["instReverb"] = entry["reverb"]
+        if block:
+            entry["blender"] = block
         if layer.harmony in HARMONIES and layer.harmony != "OFF":
             entry["harmony"] = layer.harmony
         mods = settings_to_mods(layer.mods, board.low_note, board.octaves)
@@ -959,22 +1211,41 @@ def dump(project):
                 continue
             inst = sound_ids.get(stroke.instrument) or ADDON_TO_WEB.get(stroke.instrument, "EPIANO")
             brush = "fill" if stroke.filled else "air" if stroke.softness >= 0.5 else "smooth"
+            own = {}
+            if stroke.cyclic and not stroke.filled:
+                stroke, own["cyc"] = _closed(stroke, layer.mode)
+            own.update(_stroke_block(stroke))
             strokes.append({"id": _new_id("s", stroke_index), "layer": lid, "inst": inst,
-                            "op": round(_clamp(stroke.opacity, 0.05, 1.0), 3), "brush": brush,
+                            "op": round(_clamp(stroke.opacity, 0.05, 1.0), 5), "brush": brush,
                             "pts": _web_points(stroke, board)})
+            if own:
+                strokes[-1]["blender"] = own
             stroke_index += 1
     if not layers:
         layers.append({"id": "l0gp2m", "name": "Livello 1", "mode": "QUANTIZED",
                        "visible": True, "muted": False, "volume": 0.85, "pan": 0,
                        "reverb": 0.25})
+    bpm = round(float(_clamp(board.bpm, 40, 220)), 3)
+    scale, root = web_key(project.scale, project.root)
     state = {
-        "name": project.name, "example": False, "bpm": int(round(_clamp(board.bpm, 40, 220))),
+        "name": project.name, "example": False, "bpm": int(bpm) if bpm == int(bpm) else bpm,
         "bars": bars, "low": int(board.low_note), "octaves": int(_clamp(board.octaves, 1, 8)),
-        "scale": SCALE_TO_WEB.get(project.scale, "MAJOR"), "root": int(project.root) % 12,
+        "scale": scale, "root": root,
         "grid": grid_beats(project.grid), "layers": layers, "active": layers[-1]["id"],
         "strokes": strokes, "beat": _blank_beat(), "samples": samples, "waves": [],
     }
+    if project.swing > 0.0:
+        state["swing"] = round(_clamp(project.swing, 0.0, SWING_MAX), 5)
+    if project.quantize < 1.0:
+        state["quant"] = round(_clamp(project.quantize, 0.0, 1.0), 5)
+    if project.ambience > 0.0:
+        state["ambience"] = round(_clamp(project.ambience, 0.0, 1.0), 5)
+    state["blender"] = {**_simple(project.blender, BLENDER_ONLY), "bpm": float(board.bpm),
+                        "length": float(board.length),
+                        "key": [project.scale, int(project.root) % 12]}
     if project.key_changes:
+        state["blender"]["keys"] = [[k_scale, int(k_root) % 12] for _bar, k_scale, k_root
+                                    in project.key_changes[:KEY_CHANGES_MAX]]
         state["keys"] = write_key_changes(project.key_changes)
         state["keysOn"] = bool(project.use_key_changes)
     if isinstance(project.desk, dict):

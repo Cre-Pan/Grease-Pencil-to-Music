@@ -38,17 +38,34 @@ def web_name(ident):
 
 def addon_name(web):
     """The add-on instrument of a web app's instrument name (None: unknown)."""
-    if web in synth.INSTRUMENT_BY_ID:
-        return web
-    back = _BACK.get(web)  # the add-on instrument written with that name
+    back = _BACK.get(web)  # first: the web app's TRIANGLE (Triangolo) is not the add-on's
     if back is not None:
         return back
+    if web in synth.INSTRUMENT_BY_ID:
+        return web
     return web_project.addon_instrument(web, set(synth.INSTRUMENT_BY_ID))
 
 
 _BACK = {}
 for _ident, _web in web_project.ADDON_TO_WEB.items():
     _BACK.setdefault(_web, _ident)
+
+
+# Until the web app had them too, these synths were written with the name of a recording: in
+# an ``off`` list of then ("v" missing) that name may stand for the synth.
+_OLD_NAMES = {"SINE": "FLUTE", "TRIANGLE": "OCARINA", "STRINGS": "STRINGS",
+              "MARIMBA": "MARIMBA", "DRUM": "SNARE"}
+NAMES_VERSION = 2
+
+
+def _new_names(plugs, strokes):
+    """``plugs`` with the ``off`` list of an older file in today's names."""
+    if plugs.get("v") == NAMES_VERSION:
+        return plugs
+    off = [w for w in plugs["off"] if isinstance(w, str)]
+    off += [web_name(ident) for ident, old in _OLD_NAMES.items()
+            if old in off and ident in strokes and web_name(ident) not in off]
+    return {**plugs, "off": off, "v": NAMES_VERSION}
 
 
 def plugs_of(settings):
@@ -250,10 +267,11 @@ def sync(comp):
             for ident in strokes:
                 if ident not in have:
                     new_strumento(tree, track, ident)
-            plugs = {"off": [], "on": sorted({n.instrument for n, _l in wired(track)})}
+            plugs = {"v": NAMES_VERSION, "off": [], "on": sorted({n.instrument for n, _l in wired(track)})}
             save_plugs(settings, plugs)
             changed = True
             continue
+        plugs = _new_names(plugs, strokes)
         now = {n.instrument for n, _l in wired(track)}
         off = [w for w in plugs.get("off") if isinstance(w, str)]
         before = plugs.get("on")

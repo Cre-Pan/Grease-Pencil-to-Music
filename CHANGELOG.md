@@ -4,6 +4,13 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Le composizioni fatte in Blender suonano come là.** L'app ha i synth semplici dell'add-on (Flauto,
+  Ocarina, Archi e Marimba "synth"), le sue **Percussioni** e gli **Ambienti** (rumori, pioggia, vento, mare,
+  fuoco, vinile, riser). In Preferenze > Tavola ci sono **Swing** e **Forza griglia**, in Preferenze > Audio
+  **Ambiente**: tutte le tracce un po' nella stessa stanza. I campioni con Ripeti di Blender tengono la nota, i tempi
+  possono avere i decimali, e i colpi disegnati in Blender seguono lo spessore di tutto il tratto. Quello che
+  esiste solo in Blender resta nel progetto e torna com'era.
+
 - **App iPad più pronta e senza rete:** si apre subito dalla copia sull'iPad, senza aspettare il sito, e
   offline ritrova la libreria e i progetti (prima, senza rete, la libreria era vuota). Strumenti, stanze,
   Voce, MP3 e video si leggono dall'app e non più dalla rete. Una versione nuova del sito si scarica da
@@ -1054,6 +1061,13 @@ Allineata all'add-on 0.2.0.
   piccolo ritmo per le percussioni.
 
 ## Non ancora rilasciato
+
+- **Blender > .doodle > Blender senza perdere il suono:** ogni synth torna se stesso (prima il synth
+  sinusoidale diventava Flauto e le Percussioni un Rullante), con swing, forza della quantizzazione, Ambiente,
+  BPM con i decimali, durata, scala pentatonica minore, effetti, volumi e nomi degli strumenti, impostazioni dei
+  livelli, volume e pan della clip (anche con i **keyframe**, che diventano automazione dell'app e viceversa),
+  opacità punto per punto, tratti chiusi, campioni con Ripeti e note delle Librerie. Quello che si cambia
+  nell'app vince. I .doodle salvati prima vanno esportati di nuovo.
 
 - **Corretto nell'add-on (caccia ai bug):**
   - una composizione **duplicata** ha la sua Scrivania: prima copia e originale usavano gli stessi
