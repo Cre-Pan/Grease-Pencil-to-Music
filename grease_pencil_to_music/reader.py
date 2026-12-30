@@ -15,6 +15,8 @@ from .props import layer_silent, layer_volume
 from .interpret import StrokeData, nearest_color, stroke_paint
 from . import synth
 
+FREE, EXACT = "gp2m_free", "gp2m_exact"  # per stroke: off the grid, its own key (StrokeData)
+
 _DTYPES = {"INT": np.int32, "BOOLEAN": bool, "INT8": np.int8}
 
 
@@ -172,6 +174,8 @@ def read_drawing(drawing, materials, layer_name, matrix=None, radius_divisors=No
     softness = _attribute(drawing, "softness", curves, default=0.0)
     fill_id = _attribute(drawing, "fill_id", curves, default=0).astype(np.int64)
     cyclic = _attribute(drawing, "cyclic", curves, default=0).astype(bool)
+    free = _attribute(drawing, FREE, curves, default=0).astype(bool)
+    exact = _attribute(drawing, EXACT, curves, default=0).astype(bool)
     has_time = drawing.attributes.get("delta_time") is not None  # drawing speed
     times = _attribute(drawing, "delta_time", points) if has_time else None
 
@@ -209,6 +213,8 @@ def read_drawing(drawing, materials, layer_name, matrix=None, radius_divisors=No
             filled=bool(fill_id[i] != 0) and b - a >= 3,
             cyclic=bool(cyclic[i]),
             times=None if times is None else times[a:b].astype(np.float64),
+            free=bool(free[i]),
+            exact=bool(exact[i]),
         ))
     return strokes
 
@@ -278,7 +284,7 @@ def has_unsupported_stack(obj):
 
 
 _FINGERPRINT_ATTRIBUTES = ("position", "radius", "opacity", "vertex_color", "material_index",
-                           "softness", "fill_id", "cyclic", "delta_time")
+                           "softness", "fill_id", "cyclic", "delta_time", FREE, EXACT)
 
 
 def drawing_fingerprint(drawing, matrix=None):

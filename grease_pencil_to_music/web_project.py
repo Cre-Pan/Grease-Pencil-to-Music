@@ -264,6 +264,8 @@ class Stroke:
     opacities: np.ndarray = None  # per point, when they are not all ``opacity``
     cyclic: bool = False  # a closed outline: heard back to its first point
     material: int = -1  # its instrument in Layer.materials, -1 = the plain one
+    free: bool = False  # off the grid (Aggancio "Libero")
+    exact: bool = False  # the key that was played, whatever the scale
 
 
 @dataclass
@@ -535,7 +537,8 @@ def _stroke_from_web(st, board, instrument):
     if (softness >= 0.5) != (brush == "air"):  # (changed in the web app)
         softness = 0.8 if brush == "air" else 0.0
     out = Stroke(x=x, z=z, radius=radius, opacity=opacity, times=times,
-                 instrument=instrument, filled=filled, softness=softness)
+                 instrument=instrument, filled=filled, softness=softness,
+                 free=st.get("free") is True, exact=st.get("exact") is True)
     if isinstance(own.get("m"), int):
         out.material = own["m"]
     ops = _list(own.get("op"))
@@ -1220,6 +1223,10 @@ def dump(project):
                             "pts": _web_points(stroke, board)})
             if own:
                 strokes[-1]["blender"] = own
+            if stroke.free:
+                strokes[-1]["free"] = True
+            if stroke.exact:
+                strokes[-1]["exact"] = True
             stroke_index += 1
     if not layers:
         layers.append({"id": "l0gp2m", "name": "Livello 1", "mode": "QUANTIZED",
