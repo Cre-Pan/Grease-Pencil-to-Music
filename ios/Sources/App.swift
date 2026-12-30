@@ -132,6 +132,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
     /// The published web app: every new version reaches the app without reinstalling it.
     private let site = SitePage()
     private let files = FileBridge()
+    private let folder = ProjectFolder()
     private let grip = GripView()
     private let midi = MidiBridge()
     /// The launch logo, as the launch screen shows it, until the page's own logo is in its place.
@@ -152,6 +153,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
         content.add(self, name: "gripRect")
         content.add(self, name: "save")
         content.addScriptMessageHandler(files, contentWorld: .page, name: "file")
+        content.addScriptMessageHandler(folder, contentWorld: .page, name: "folder")
         content.add(self, name: "midi")
         content.add(self, name: "pencil")
         content.add(self, name: "ready")
@@ -186,6 +188,8 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
         grip.web = web
         midi.web = web
         files.share = { [weak self] url in self?.share(url) }
+        folder.present = { [weak self] picker in self?.presentOnTop(picker) }
+        folder.lend = { [weak self] url in self?.files.lend(url) }
         grip.frame = .zero
         root.addSubview(grip)
 
@@ -236,8 +240,9 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
     /// The page reads the file in pieces (FileBridge): a video is not held whole in memory, twice.
     private func send(_ url: URL) {
         guard let (token, size) = files.lend(url),
-              let name = (try? JSONSerialization.data(withJSONObject: [url.lastPathComponent])).flatMap({ String(data: $0, encoding: .utf8) }) else { return }
-        web.evaluateJavaScript("window.__gp2mOpenPieces && window.__gp2mOpenPieces(\(name)[0], \(token), \(size))", completionHandler: nil)
+              // its name and where it is: a file of the projects' folder opens that project, not a copy
+              let name = (try? JSONSerialization.data(withJSONObject: [url.lastPathComponent, url.path])).flatMap({ String(data: $0, encoding: .utf8) }) else { return }
+        web.evaluateJavaScript("window.__gp2mOpenPieces && window.__gp2mOpenPieces(\(name)[0], \(token), \(size), \(name)[1])", completionHandler: nil)
     }
 
     override func viewDidLoad() {
@@ -252,6 +257,19 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKUIDel
         NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             self?.lookForUpdate()
         }
+        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.keepFiles()
+        }
+    }
+
+    /// Leaving the app: a little more time, for the page to write the open composition in its file.
+    /// Not enough for it all? The rest is written the next time the app opens.
+    private func keepFiles() {
+        var task = UIBackgroundTaskIdentifier.invalid
+        let end = { if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid } }
+        task = UIApplication.shared.beginBackgroundTask(withName: "projects", expirationHandler: end)
+        guard task != .invalid else { return }
+        web.callAsyncJavaScript("if (window.__gp2mFolder) await window.__gp2mFolder.flush(); return 1", arguments: [:], in: nil, in: .page) { _ in end() }
     }
 
     /// The newest page on the iPad, under the site's address.

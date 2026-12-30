@@ -46,7 +46,9 @@ targets:
             LSItemContentTypes: [public.json, public.zip-archive, public.midi-audio, public.audio, public.image, public.movie]
         # when the site inside the app was committed (the build passes it): see SitePage.swift
         SiteDate: $(SITE_DATE)
-        LSSupportsOpeningDocumentsInPlace: false
+        # the app's folder in Files (Su iPad › Doodle Music): see ProjectFolder.swift
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UIStatusBarHidden: true
