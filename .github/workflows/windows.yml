@@ -24,6 +24,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
+      - run: git config --global core.autocrlf false  # the files of the site exactly as published
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v5
         with:
@@ -49,7 +50,7 @@ jobs:
           compression-level: 0
       - name: Try it
         shell: cmd
-        timeout-minutes: 6
+        timeout-minutes: 4
         run: |
           call npm install --no-save --no-package-lock --prefix windows/tests playwright-core@1.63.0
           node windows/tests/smoke.js windows/build/Doodle.exe windows/build/test

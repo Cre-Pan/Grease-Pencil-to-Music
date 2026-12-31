@@ -27,11 +27,13 @@ async function start(...args) {
   app.gone = new Promise(ok => app.on("exit", code => ok(code)));
   const browser = await until("WebView2 answers", () => chromium.connectOverCDP(`http://127.0.0.1:${PORT}`).catch(() => null));
   const page = await until("the page", () => browser.contexts()[0].pages().find(p => p.url().startsWith(SITE)));
+  // Playwright takes the downloads for itself: they go back to the app
+  await (await browser.newBrowserCDPSession()).send("Browser.setDownloadBehavior", { behavior: "default" });
   page.on("pageerror", e => errors.push(String(e.stack || e)));
   await page.waitForFunction(() => window.__gp2mWin && document.readyState === "complete" && typeof libReady !== "undefined" && !!libReady);
   await page.evaluate(() => libReady);
-  const paint = await page.evaluate(() => { const p = performance.getEntriesByName("first-contentful-paint")[0]; return p ? Math.round(performance.timeOrigin + p.startTime) : 0; });
-  console.log("first paint after", paint - t, "ms from the launch");
+  const [asked, paint] = await page.evaluate(() => { const p = performance.getEntriesByName("first-contentful-paint")[0]; return [performance.timeOrigin, performance.timeOrigin + (p ? p.startTime : NaN)].map(Math.round); });
+  console.log("from the launch: page asked after", asked - t, "ms, painted after", paint - t, "ms");
   return { app, browser, page };
 }
 async function close({ app, browser }) {
@@ -81,7 +83,8 @@ async function close({ app, browser }) {
 
   console.log("- exports are saved, also over an older one");
   for (const n of [7000001, 1234]) {
-    assert(await page.evaluate(n => saveFile("esporta è.bin", new Uint8Array(n).map((_, i) => i * 7)), n));
+    const saved = page.evaluate(n => saveFile("esporta è.bin", new Uint8Array(n).map((_, i) => i * 7)), n);
+    assert.strictEqual(await Promise.race([saved, sleep(15000).then(() => "no answer")]), true);
     const got = fs.readFileSync(path.join(dir, "esporta è.bin"));
     assert.strictEqual(got.length, n);
     assert(got.every((b, i) => b === (i * 7 & 255)));
