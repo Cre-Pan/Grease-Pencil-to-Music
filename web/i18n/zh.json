@@ -1816,5 +1816,13 @@
  "Dell'app": "应用自带",
  "Come in Blender": "与 Blender 相同",
  "Come in Blender: i synth e la batteria elettronica hanno il suono dell'add-on, così la composizione è uguale di qua e di là. Una composizione salvata da Blender parte così.": "与 Blender 相同：合成器和电子鼓使用插件的声音，因此作品在两边听起来一样。从 Blender 保存的作品默认如此。",
- "Si muovono con i keyframe di Blender, finché non sposti il loro slider:": "由 Blender 关键帧控制，直到你移动它们的滑块："
+ "Si muovono con i keyframe di Blender, finché non sposti il loro slider:": "由 Blender 关键帧控制，直到你移动它们的滑块：",
+ "Salvataggio non riuscito.": "保存失败。",
+ "Microfono non consentito: attivalo in Impostazioni di Windows › Privacy e sicurezza › Microfono.": "未允许使用麦克风：请在 Windows 设置 › 隐私和安全性 › 麦克风中开启。",
+ "I progetti ora sono anche in una cartella: Documenti › Doodle Music.": "你的项目现在也保存在文件夹中：文档 › Doodle Music。",
+ "Un progetto nuovo dalla cartella": "文件夹中有一个新项目",
+ "Progetti nuovi dalla cartella: {0}": "文件夹中的新项目：{0}",
+ "Cartella dei progetti": "项目文件夹",
+ "Ogni progetto è un file .doodle, salvato da solo quando torni ai Progetti o chiudi l'app. Rinominalo o spostalo in Esplora file e cambia anche qui; un .doodle messo nella cartella compare nei Progetti. Per eliminarne uno, eliminalo dall'app: va nel Cestino.": "每个项目都是一个 .doodle 文件，返回“项目”或关闭应用时会自动保存。在文件资源管理器中重命名或移动它，这里也会随之改变；放入该文件夹的 .doodle 会出现在“项目”中。要删除项目，请在应用中删除：它会进入回收站。",
+ "Con una cartella di OneDrive i progetti sono anche sugli altri computer.": "使用 OneDrive 文件夹，项目也会出现在你的其他电脑上。"
 }

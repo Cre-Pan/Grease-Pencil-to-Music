@@ -1816,5 +1816,13 @@
  "Dell'app": "The app's",
  "Come in Blender": "As in Blender",
  "Come in Blender: i synth e la batteria elettronica hanno il suono dell'add-on, così la composizione è uguale di qua e di là. Una composizione salvata da Blender parte così.": "As in Blender: synths and electronic drums sound like the add-on's, so the composition is the same on both sides. A composition saved from Blender starts this way.",
- "Si muovono con i keyframe di Blender, finché non sposti il loro slider:": "Moved by Blender keyframes until you move their slider:"
+ "Si muovono con i keyframe di Blender, finché non sposti il loro slider:": "Moved by Blender keyframes until you move their slider:",
+ "Salvataggio non riuscito.": "Could not save.",
+ "Microfono non consentito: attivalo in Impostazioni di Windows › Privacy e sicurezza › Microfono.": "Microphone not allowed: turn it on in Windows Settings › Privacy & security › Microphone.",
+ "I progetti ora sono anche in una cartella: Documenti › Doodle Music.": "Your projects are now also in a folder: Documents › Doodle Music.",
+ "Un progetto nuovo dalla cartella": "A new project from the folder",
+ "Progetti nuovi dalla cartella: {0}": "New projects from the folder: {0}",
+ "Cartella dei progetti": "Projects folder",
+ "Ogni progetto è un file .doodle, salvato da solo quando torni ai Progetti o chiudi l'app. Rinominalo o spostalo in Esplora file e cambia anche qui; un .doodle messo nella cartella compare nei Progetti. Per eliminarne uno, eliminalo dall'app: va nel Cestino.": "Each project is a .doodle file, saved by itself when you go back to Projects or close the app. Rename or move it in File Explorer and it changes here too; a .doodle put in the folder appears in Projects. To delete one, delete it from the app: it goes to the Recycle Bin.",
+ "Con una cartella di OneDrive i progetti sono anche sugli altri computer.": "With a OneDrive folder your projects are on your other computers too."
 }

@@ -4,6 +4,11 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Doodle Music per Windows 11:** un solo file, `Doodle.exe`, senza installazione. Si apre dal computer, anche senza
+  rete, con tutti gli strumenti dentro. Ogni progetto è un file .doodle in Documenti › Doodle Music (o nella
+  cartella che scegli in Preferenze › Progetti) e un doppio clic su un .doodle lo apre. Le esportazioni chiedono dove
+  salvare, F11 è lo schermo intero, tastiere MIDI e microfono funzionano. Si aggiorna da sola, compreso `Doodle.exe`:
+  la versione nuova si scarica in sottofondo e si apre al prossimo avvio.
 - **Le Scrivanie di Blender si aprono in ordine.** I nodi di un file .doodle fatto in Blender si aprono a
   ventaglio davanti al Mixer, ogni Strumento accanto al suo livello, senza coprirsi e senza cavi intrecciati.
   Se in Blender li hai disposti a mano, la disposizione resta la tua: si allarga quanto basta e i cavi entrano
