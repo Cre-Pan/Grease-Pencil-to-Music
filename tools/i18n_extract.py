@@ -104,7 +104,7 @@ ADD = ["ritardo audio", "con cuffie o casse col filo è più basso", "Pronto: {0
 # and the pieces of comments cut at an apostrophe ("s touch: ...")
 TAG = r"(?:button|input|textarea|select|canvas|img|video|a|span|div|script|style)"
 JUNK = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*(?: [a-z0-9]+(?:-[a-z0-9]+)*)*$|^s [(A-Za-z]|uniform |cubic-bezier\(|translate\(|calc\(|"
-                  r"(?:(?:Key[A-Z]?|Digit|(?:Control|Shift|Alt)(?:Left|Right)|Home|Delete|Backspace|Comma|NumpadDecimal)(?: |$))+$|"
+                  r"(?:(?:Key[A-Z]?|Digit|(?:Control|Shift|Alt)(?:Left|Right)|Home|Delete|Backspace|Comma|Numpad[A-Za-z]*|Quote|Backslash|BracketRight|Semicolon)(?: |$))+$|"
                   r"linear-gradient\(|hsla?\(|:scope|^\((?:max|min|prefers)-|^EXT_|^WebGL|^" + TAG + r"(?:, ?(?:" + TAG + r"\b|[.\[])[^,]*)+$|\{\d\}px ")
 def junk(s):
     if s in ADD or not JUNK.search(s):

@@ -23,7 +23,6 @@
  "Sequenza": "Последовательность",
  "Sequenza dei pattern: tocca per cambiare A, B o pausa": "Последовательность паттернов: коснись, чтобы выбрать A, B или паузу",
  "Registra nel pattern": "Запись в паттерн",
- "Suona i pad con le dita o la Pencil (tasti A S D F G H J K).": "Играй на пэдах пальцами или Pencil (клавиши A S D F G H J K).",
  "spento": "выкл.",
  "colpo": "удар",
  "accento": "акцент",
@@ -1830,5 +1829,6 @@
  "Gli altri tasti": "Остальные клавиши",
  "Soffusi": "Тускло",
  "Spenti": "Выключены",
- "Le note hanno il colore dello strumento, REC è rosso (lampeggia finché aspetta), Play verde, le ottave azzurre, le sezioni e gli spostamenti blu, gli strumenti da disegno arancioni, quello che agisce sulla selezione viola. Tieni premuto Ctrl per vedere le sue scorciatoie. Quando passi a un altro programma o chiudi l'app, tornano le tue luci.": "Ноты цвета инструмента, REC красный (мигает, пока ждёт), Play зелёный, октавы голубые, разделы и перемещение синие, инструменты рисования оранжевые, действия с выделением фиолетовые. Удерживай Ctrl, чтобы увидеть его сочетания. Когда переходишь в другую программу или закрываешь приложение, возвращается твоя подсветка."
+ "Le note hanno il colore dello strumento, REC è rosso (lampeggia finché aspetta), Play verde, le ottave azzurre, le sezioni e gli spostamenti blu, gli strumenti da disegno arancioni, quello che agisce sulla selezione viola. Tieni premuto Ctrl per vedere le sue scorciatoie. Quando passi a un altro programma o chiudi l'app, tornano le tue luci.": "Ноты цвета инструмента, REC красный (мигает, пока ждёт), Play зелёный, октавы голубые, разделы и перемещение синие, инструменты рисования оранжевые, действия с выделением фиолетовые. Удерживай Ctrl, чтобы увидеть его сочетания. Когда переходишь в другую программу или закрываешь приложение, возвращается твоя подсветка.",
+ "Suona i pad con le dita, la Pencil o il tastierino numerico (o i tasti A S D F G H J K).": "Играй на пэдах пальцами, Pencil или цифровым блоком (или клавишами A S D F G H J K)."
 }

@@ -23,7 +23,6 @@
  "Sequenza": "Séquence",
  "Sequenza dei pattern: tocca per cambiare A, B o pausa": "Séquence des patterns : touche pour choisir A, B ou pause",
  "Registra nel pattern": "Enregistrer dans le pattern",
- "Suona i pad con le dita o la Pencil (tasti A S D F G H J K).": "Joue les pads avec les doigts ou la Pencil (touches A S D F G H J K).",
  "spento": "éteint",
  "colpo": "coup",
  "accento": "accent",
@@ -1830,5 +1829,6 @@
  "Gli altri tasti": "Les autres touches",
  "Soffusi": "Tamisées",
  "Spenti": "Éteintes",
- "Le note hanno il colore dello strumento, REC è rosso (lampeggia finché aspetta), Play verde, le ottave azzurre, le sezioni e gli spostamenti blu, gli strumenti da disegno arancioni, quello che agisce sulla selezione viola. Tieni premuto Ctrl per vedere le sue scorciatoie. Quando passi a un altro programma o chiudi l'app, tornano le tue luci.": "Les notes ont la couleur de l'instrument, REC est rouge (il clignote tant qu'il attend), Play vert, les octaves bleu clair, les sections et les déplacements bleus, les outils de dessin orange, ce qui agit sur la sélection violet. Maintiens Ctrl pour voir ses raccourcis. Quand tu passes à un autre programme ou fermes l'app, tes lumières reviennent."
+ "Le note hanno il colore dello strumento, REC è rosso (lampeggia finché aspetta), Play verde, le ottave azzurre, le sezioni e gli spostamenti blu, gli strumenti da disegno arancioni, quello che agisce sulla selezione viola. Tieni premuto Ctrl per vedere le sue scorciatoie. Quando passi a un altro programma o chiudi l'app, tornano le tue luci.": "Les notes ont la couleur de l'instrument, REC est rouge (il clignote tant qu'il attend), Play vert, les octaves bleu clair, les sections et les déplacements bleus, les outils de dessin orange, ce qui agit sur la sélection violet. Maintiens Ctrl pour voir ses raccourcis. Quand tu passes à un autre programme ou fermes l'app, tes lumières reviennent.",
+ "Suona i pad con le dita, la Pencil o il tastierino numerico (o i tasti A S D F G H J K).": "Joue les pads avec les doigts, le Pencil ou le pavé numérique (ou les touches A S D F G H J K)."
 }

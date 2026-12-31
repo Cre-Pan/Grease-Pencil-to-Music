@@ -105,10 +105,10 @@ async function close({ app, browser }) {
   console.log("- the keyboard lights the keys to use; its own lights come back when another window is in front");
   activate(run.app.pid);
   await page.evaluate(() => { if (!$("#gallery").hidden) closeGallery(); if (document.activeElement) document.activeElement.blur(); setPcKeys(true); });
-  try { await until("the lights of the notes", () => follows() && lights()["6d"] && lights()["6d"] !== "0c0c0c", 10000); }
+  try { await until("the lights of the notes", () => follows() && lights()["1a"] === "00c8ff", 10000); }
   catch (e) { console.log(await page.evaluate(() => [document.hasFocus(), document.hidden, !$("#kbLights").hidden, [...lightKeys()].join(" ")])); if (fs.existsSync(told)) console.log(fs.readFileSync(told, "utf8").slice(-3000)); throw e; }
   assert.match(lights()["45"], /^[1-9a-f].0000$/);                  // R: REC
-  assert.strictEqual(lights()["1a"], "00c8ff");                     // 4: the octave
+  for (const k of ["6d", "5f", "4d", "a8"]) assert(!["0c0c0c", undefined].includes(lights()[k]), k);  // A, à, + and ù: notes
   assert.strictEqual(lights()["55"], "0c0c0c");                     // Bloc Maiusc: nothing
   assert.strictEqual(Object.keys(lights()).length, 140);
   const pad = spawn("notepad.exe", { stdio: "ignore" });
