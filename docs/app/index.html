@@ -208,7 +208,7 @@ canvas { display: block; }
 }
 @media (prefers-reduced-motion: reduce) { #app.resizing * { transition: none !important; } }
 /* Narrower windows: the desk tools stand in a column on the left, as Blender's toolbar, Aggiungi at the foot */
-@media (max-width: 1000px) {
+@media (max-width: 1100px) {
   #deskCap { flex-direction: column-reverse; align-items: flex-start; }
   #deskCap .cap { position: static; flex-direction: column; }
 }
@@ -22494,7 +22494,7 @@ function deskFree(r) {
   });
   const top = Math.max(96, ...tops.filter(v => v < r.height / 2).map(v => v + 16));
   const bot = Math.max(110 + lift, ...lows.filter(v => v < r.height / 2).map(v => v + 16));
-  const cap = innerWidth <= 1000 && !isPhone() && vis("#deskCap")[0];  // a column on the left (on iPhone a row at the bottom: one of the lows)
+  const cap = innerWidth <= 1100 && !isPhone() && vis("#deskCap")[0];  // a column on the left (on iPhone a row at the bottom: one of the lows)
   return [top, bot, cap ? Math.max(48, cap.right - d.left + 16) : 48];
 }
 function deskFit(list, quiet) {
@@ -24988,7 +24988,7 @@ function placeMenu(m, anchor) {
   if (low || top + mh > app.height - 12) top = Math.max(12, r.top - app.top - mh - 6);
   const right = r.left + r.width / 2 > app.left + app.width / 2;
   let x = right ? r.right - app.left - mw : r.left - app.left + Math.min(24, r.width / 3);
-  if (anchor.closest && anchor.closest("#deskCap") && matchMedia("(max-width: 1000px)").matches) {  // the tools in a column: beside it, not over the tools below
+  if (anchor.closest && anchor.closest("#deskCap") && matchMedia("(max-width: 1100px)").matches) {  // the tools in a column: beside it, not over the tools below
     x = r.right - app.left + 10; top = clamp(r.top - app.top + r.height / 2 - mh / 2, 12, Math.max(12, app.height - mh - 12));
   }
   m.style.left = clamp(x, 12, Math.max(12, app.width - mw - 12)) + "px";
