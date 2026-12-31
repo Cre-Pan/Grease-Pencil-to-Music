@@ -18,6 +18,10 @@ const until = async (what, fn, ms = 30000) => {
 const files = d => (fs.existsSync(d) ? fs.readdirSync(d, { recursive: true }).map(String) : []);
 const errors = [];
 
+/* What is on the screen, and the processes. */
+function look(name) {
+  spawnSync("powershell", ["-NoProfile", "-Command", `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save('${path.join(dir, name)}'); Get-Process Doodle,msedgewebview2 -ErrorAction SilentlyContinue | Format-Table Name,Id,MainWindowTitle,@{n='MB';e={[int]($_.PrivateMemorySize64/1MB)}} | Out-String -Width 200`], { stdio: "inherit" });
+}
 async function start(...args) {
   const t = Date.now(), app = spawn(exe, args, { env, stdio: "ignore" });
   app.gone = new Promise(ok => app.on("exit", code => ok(code)));
@@ -84,7 +88,7 @@ async function close({ app, browser }) {
   }
 
   await page.screenshot({ path: path.join(dir, "page.png") });
-  spawnSync("powershell", ["-NoProfile", "-Command", `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save('${path.join(dir, "screen.png")}'); 'Doodle.exe itself, MB: ' + ((Get-Process Doodle).PrivateMemorySize64/1MB)`], { stdio: "inherit" });
+  look("screen.png");
 
   console.log("- other pages do not open in the window");
   await page.evaluate(() => { location.href = "https://example.com/"; });
@@ -127,6 +131,9 @@ async function close({ app, browser }) {
   process.exit(0);
 })().catch(e => {
   console.error(e, errors, files(projects));
+  look("failed.png");
+  spawnSync("powershell", ["-NoProfile", "-Command", "Get-CimInstance Win32_Process -Filter \"name='msedgewebview2.exe'\" | Select-Object -First 1 -ExpandProperty CommandLine"], { stdio: "inherit" });
+  console.error(files(path.join(dir, "data")).slice(0, 20));
   spawnSync("taskkill", ["/f", "/im", "Doodle.exe"]);
   process.exit(1);
 });
