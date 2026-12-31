@@ -13,5 +13,5 @@ rc /nologo /i build /i src /fo build\app.res src\app.rc || exit /b 1
 cl /nologo /std:c++20 /utf-8 /permissive- /W4 /WX /external:W0 /external:I "%SDK%\include" /EHsc /O2 /GL /Gy /Gw /MT /guard:cf ^
   /DWINVER=0x0A00 /D_WIN32_WINNT=0x0A00 /Fobuild\ /Febuild\Doodle.exe src\main.cpp build\app.res ^
   /link /LTCG /OPT:REF /OPT:ICF /guard:cf /CETCOMPAT /SUBSYSTEM:WINDOWS /MANIFEST:NO "%SDK%\x64\WebView2LoaderStatic.lib" ^
-  user32.lib gdi32.lib shell32.lib shlwapi.lib ole32.lib oleaut32.lib advapi32.lib dwmapi.lib winhttp.lib bcrypt.lib uuid.lib || exit /b 1
+  user32.lib gdi32.lib shell32.lib shlwapi.lib ole32.lib oleaut32.lib advapi32.lib dwmapi.lib winhttp.lib bcrypt.lib hid.lib setupapi.lib uuid.lib || exit /b 1
 echo build\Doodle.exe

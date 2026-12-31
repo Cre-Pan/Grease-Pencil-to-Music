@@ -1824,5 +1824,11 @@
  "Progetti nuovi dalla cartella: {0}": "文件夹中的新项目：{0}",
  "Cartella dei progetti": "项目文件夹",
  "Ogni progetto è un file .doodle, salvato da solo quando torni ai Progetti o chiudi l'app. Rinominalo o spostalo in Esplora file e cambia anche qui; un .doodle messo nella cartella compare nei Progetti. Per eliminarne uno, eliminalo dall'app: va nel Cestino.": "每个项目都是一个 .doodle 文件，返回“项目”或关闭应用时会自动保存。在文件资源管理器中重命名或移动它，这里也会随之改变；放入该文件夹的 .doodle 会出现在“项目”中。要删除项目，请在应用中删除：它会进入回收站。",
- "Con una cartella di OneDrive i progetti sono anche sugli altri computer.": "使用 OneDrive 文件夹，项目也会出现在你的其他电脑上。"
+ "Con una cartella di OneDrive i progetti sono anche sugli altri computer.": "使用 OneDrive 文件夹，项目也会出现在你的其他电脑上。",
+ "Luci della tastiera": "键盘灯光",
+ "Accendi i tasti da usare": "点亮可用的按键",
+ "Gli altri tasti": "其他按键",
+ "Soffusi": "微亮",
+ "Spenti": "关闭",
+ "Le note hanno il colore dello strumento, REC è rosso (lampeggia finché aspetta), Play verde, le ottave azzurre, le sezioni e gli spostamenti blu, gli strumenti da disegno arancioni, quello che agisce sulla selezione viola. Tieni premuto Ctrl per vedere le sue scorciatoie. Quando passi a un altro programma o chiudi l'app, tornano le tue luci.": "音符使用乐器的颜色,REC 为红色(等待时闪烁),播放为绿色,八度为浅蓝色,分区和移动为蓝色,绘图工具为橙色,作用于所选内容的按键为紫色。按住 Ctrl 可查看它的快捷键。切换到其他程序或关闭应用后,会恢复你自己的灯光。"
 }

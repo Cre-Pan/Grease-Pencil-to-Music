@@ -2,10 +2,11 @@
 // Doodle.exe: Doodle Music as a Windows 11 app. One window with the web app inside, shown by WebView2,
 // the browser engine that is part of Windows 11: nothing else to install, and the .exe carries only
 // the site. What a web page cannot do is here: opening from the computer with no network (site.h), the
-// folder of the projects (folder.h), its own updates (update.h), .doodle files opened with a double click, Save as, full screen.
+// folder of the projects (folder.h), its own updates (update.h), the lights of the keyboard (lights.h), .doodle files opened with a double click, Save as, full screen.
 // The page's side is window.__gp2mWin (web/app.html, winApp).
 #include "common.h"
 #include "folder.h"
+#include "lights.h"
 #include "site.h"
 #include "update.h"
 #include <WebView2.h>
@@ -25,6 +26,7 @@ constexpr ULONG_PTR COPY_FILE = 0x646f6f64;  // WM_COPYDATA: a file (or nothing)
 HWND window;
 Site site;
 ProjectFolder folder;
+Lights lights;
 Com<ICoreWebView2Controller> controller;
 Com<ICoreWebView2> web;
 bool pageReady, updateWaiting, closing, fullScreen, restart;
@@ -96,6 +98,7 @@ const wchar_t* SHIM = LR"js((() => {
     memory: MEMORY_GB,
     file: { postMessage: ask }, folder: { postMessage: ask },
     look: (color, dark) => send("", "look", color, dark ? 1 : 0),
+    lights: { ask: () => ask({ do: "lights?" }), show: frame => send("", "lights", frame) },
     saved: url => new Promise(ok => saves.set(url, ok)),
     saveDone: (url, name) => { const ok = saves.get(url); saves.delete(url); if (ok) ok(name); },
     flush: async (bye) => {
@@ -331,6 +334,8 @@ void message(const std::wstring& text) {
     f.resize(7);
     const std::wstring id = f[0];
     if (f[1] == L"look") return lookFromPage(f[2], f[3] == L"1");
+    if (f[1] == L"lights") { if (!closing) lights.show(f[2]); return; }
+    if (f[1] == L"lights?") return lights.ask([id](bool there) { reply(id, there ? L"true" : L"false"); });
     if (f[1] == L"bye") { if (closing) DestroyWindow(window); return; }
     if (f[1] == L"pick") return onWindow([id] { pickFolder(id); });  // a dialog, never inside an event of the page
     f.erase(f.begin());
@@ -418,7 +423,7 @@ HRESULT setUp(ICoreWebView2Environment* environment, ICoreWebView2Controller* ma
     web->add_NavigationStarting(handler<ICoreWebView2NavigationStartingEventHandler>([](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* a) {
         CoText uri;
         a->get_Uri(&uri);
-        if (ours(uri.str())) { pageReady = false; return S_OK; }
+        if (ours(uri.str())) { pageReady = false; lights.show(L""); return S_OK; }
         a->put_Cancel(TRUE);
         BOOL byUser = FALSE;
         a->get_IsUserInitiated(&byUser);
@@ -568,7 +573,11 @@ LRESULT CALLBACK procedure(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_SETFOCUS:
         if (controller) controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
         return 0;
+    case WM_POWERBROADCAST:
+        if (w == PBT_APMRESUMEAUTOMATIC) lights.again();
+        return TRUE;
     case WM_ACTIVATE:
+        lights.front(LOWORD(w) != WA_INACTIVE);
         if (LOWORD(w) != WA_INACTIVE && pageReady) lookForUpdate();
         break;
     case WM_ERASEBKGND: {
@@ -593,6 +602,7 @@ LRESULT CALLBACK procedure(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (!pageReady) { DestroyWindow(h); return 0; }
         // the window goes at once; the page writes the open composition in its file, then it is over
         closing = true;
+        lights.show(L"");
         run(L"window.__gp2mWin ? window.__gp2mWin.flush(true) : 0");
         ShowWindow(h, SW_HIDE);
         SetTimer(h, TIMER_CLOSE, 15000, nullptr);
@@ -604,7 +614,7 @@ LRESULT CALLBACK procedure(HWND h, UINT m, WPARAM w, LPARAM l) {
         run(L"window.__gp2mWin && window.__gp2mWin.flush()");
         return TRUE;
     case WM_ENDSESSION:
-        if (w) keepPlace();
+        if (w) { keepPlace(); lights.finish(); }
         return 0;
     case WM_DESTROY:
         if (controller) controller->Close();
@@ -666,6 +676,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
     dropOldExe();
     registerProjects();
     worker.start();
+    lights.start();
 
     const std::wstring color = regText(L"Ground");
     groundColor = color.empty() ? RGB(0, 0, 0) : (COLORREF)(_wtoi(color.c_str()) & 0xffffff);
@@ -685,6 +696,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
 
     MSG m;
     while (GetMessageW(&m, nullptr, 0, 0) > 0) { TranslateMessage(&m); DispatchMessageW(&m); }
+    lights.finish();
     worker.finish();
     CloseHandle(only);
     if (restart) {

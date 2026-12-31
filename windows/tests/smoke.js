@@ -19,6 +19,13 @@ const until = async (what, fn, ms = 30000) => {
 };
 const files = d => (fs.existsSync(d) ? fs.readdirSync(d, { recursive: true }).map(String) : []);
 const errors = [];
+/* A keyboard on paper (PaperKeyboard, src/lights.h): the profile it keeps, and what it was told. */
+const profile = path.join(dir, "profile.bin"), told = path.join(dir, "lights.txt");
+const mine = Buffer.alloc(960);  // two effects of its owner: a colour on two keys, a wave on all
+mine.set([7, 0xCC, 0, 3, 3, 1, 1, /**/ 1, 6, 1, 11, 2, 0, 3, 0, 4, 0, 5, 2, 6, 0, 1, 255, 0, 128, 2, 0x6D, 0, 0x6E, 0, /**/ 2, 6, 1, 4, 2, 2, 3, 0, 4, 1, 5, 1, 6, 0, 0, 1, 0x65, 0]);
+const itsOwn = () => fs.readFileSync(profile).subarray(4).equals(mine.subarray(4)), follows = () => fs.readFileSync(profile)[10] === 13;
+const lights = () => { const l = files(dir).includes("lights.txt") ? fs.readFileSync(told, "utf8").trim().split("\n").filter(x => x.startsWith("a1")).pop() || "" : ""; return Object.fromEntries(l.split(" ").slice(1).map(x => x.split(":"))); };
+const activate = what => spawnSync("powershell", ["-NoProfile", "-Command", `(New-Object -ComObject WScript.Shell).AppActivate(${what})`], { stdio: "inherit" });
 
 /* What is on the screen, and the processes. */
 function look(name) {
@@ -53,6 +60,7 @@ async function close({ app, browser }) {
   fs.mkdirSync(path.join(dir, "documents"), { recursive: true });
   fs.mkdirSync(path.dirname(exe));
   fs.copyFileSync(built, exe);
+  fs.writeFileSync(profile, mine);
   let run = await start(), { page } = run;
 
   console.log("- sounds, Voce and scripts come from the .exe; MIDI is allowed");
@@ -94,6 +102,22 @@ async function close({ app, browser }) {
     assert(got.every((b, i) => b === (i * 7 & 255)));
   }
 
+  console.log("- the keyboard lights the keys to use; its own lights come back when another window is in front");
+  activate(run.app.pid);
+  await page.evaluate(() => { if (!$("#gallery").hidden) closeGallery(); if (document.activeElement) document.activeElement.blur(); setPcKeys(true); });
+  try { await until("the lights of the notes", () => follows() && lights()["6d"] && lights()["6d"] !== "0c0c0c", 10000); }
+  catch (e) { console.log(await page.evaluate(() => [document.hasFocus(), document.hidden, !$("#kbLights").hidden, [...lightKeys()].join(" ")])); if (fs.existsSync(told)) console.log(fs.readFileSync(told, "utf8").slice(-3000)); throw e; }
+  assert.match(lights()["45"], /^[1-9a-f].0000$/);                  // R: REC
+  assert.strictEqual(lights()["1a"], "00c8ff");                     // 4: the octave
+  assert.strictEqual(lights()["55"], "0c0c0c");                     // Bloc Maiusc: nothing
+  assert.strictEqual(Object.keys(lights()).length, 140);
+  const pad = spawn("notepad.exe", { stdio: "ignore" });
+  await sleep(1500); activate(pad.pid);
+  await until("its own lights", itsOwn, 15000);
+  spawnSync("taskkill", ["/f", "/im", "notepad.exe"], { stdio: "ignore" });
+  activate(run.app.pid);
+  await until("the lights again", follows, 10000);
+
   await page.screenshot({ path: path.join(dir, "page.png") });
   look("screen.png");
 
@@ -107,6 +131,7 @@ async function close({ app, browser }) {
   await close(run);
   const renamed = path.join(projects, "Cambiata alla fine.doodle");
   assert(fs.existsSync(renamed), files(projects).join());
+  assert(itsOwn(), "the keyboard did not get its lights back");
   const other = path.join(dir, "Da fuori.doodle");
   fs.copyFileSync(renamed, other);
 
@@ -164,6 +189,17 @@ async function close({ app, browser }) {
   assert.deepStrictEqual(fs.readdirSync(path.dirname(exe)), ["Doodle.exe"]);
   await close(run);
   server.close();
+
+  console.log("- stopped by force, the keyboard gets its lights back the next time");
+  run = await start(); activate(run.app.pid);
+  await until("the lights", follows, 10000);
+  await run.browser.close().catch(() => {});
+  spawnSync("taskkill", ["/f", "/t", "/pid", String(run.app.pid)]);
+  await sleep(2000);
+  assert(follows());
+  run = await start();
+  await close(run);
+  assert(itsOwn(), "the lights were lost");
   assert.deepStrictEqual(errors, []);
   console.log("all good");
   process.exit(0);

@@ -1824,5 +1824,11 @@
  "Progetti nuovi dalla cartella: {0}": "Proyectos nuevos de la carpeta: {0}",
  "Cartella dei progetti": "Carpeta de los proyectos",
  "Ogni progetto è un file .doodle, salvato da solo quando torni ai Progetti o chiudi l'app. Rinominalo o spostalo in Esplora file e cambia anche qui; un .doodle messo nella cartella compare nei Progetti. Per eliminarne uno, eliminalo dall'app: va nel Cestino.": "Cada proyecto es un archivo .doodle, que se guarda solo al volver a Proyectos o al cerrar la app. Cámbiale el nombre o muévelo en el Explorador de archivos y también cambia aquí; un .doodle puesto en la carpeta aparece en Proyectos. Para eliminar uno, elimínalo desde la app: va a la Papelera de reciclaje.",
- "Con una cartella di OneDrive i progetti sono anche sugli altri computer.": "Con una carpeta de OneDrive, los proyectos también están en tus otros ordenadores."
+ "Con una cartella di OneDrive i progetti sono anche sugli altri computer.": "Con una carpeta de OneDrive, los proyectos también están en tus otros ordenadores.",
+ "Luci della tastiera": "Luces del teclado",
+ "Accendi i tasti da usare": "Encender las teclas útiles",
+ "Gli altri tasti": "Las demás teclas",
+ "Soffusi": "Tenues",
+ "Spenti": "Apagadas",
+ "Le note hanno il colore dello strumento, REC è rosso (lampeggia finché aspetta), Play verde, le ottave azzurre, le sezioni e gli spostamenti blu, gli strumenti da disegno arancioni, quello che agisce sulla selezione viola. Tieni premuto Ctrl per vedere le sue scorciatoie. Quando passi a un altro programma o chiudi l'app, tornano le tue luci.": "Las notas tienen el color del instrumento, REC es rojo (parpadea mientras espera), Play verde, las octavas celestes, las secciones y los desplazamientos azules, las herramientas de dibujo naranjas, lo que actúa sobre la selección violeta. Mantén pulsado Ctrl para ver sus atajos. Cuando pasas a otro programa o cierras la app, vuelven tus luces."
 }
