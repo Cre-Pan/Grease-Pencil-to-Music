@@ -92,7 +92,7 @@ struct PaperKeyboard : Keyboard {
             DWORD n = 0;
             if (!f || !ReadFile(f.h, answer.data(), (DWORD)answer.size(), &n, nullptr)) return false;
         }
-        if (p[1] == 0xC4) { answer[5] = 7; answer[6] = 20; }
+        if (p[1] == 0xC4) { answer[5] = 9; answer[6] = 20; }
         if (p[1] == 0xC5) for (int x = 0; x < 20; x++) { answer[6 + x * 3] = (BYTE)x; answer[7 + x * 3] = p[4] == 7 ? (BYTE)(1 + p[5] * 20 + x) : (BYTE)0; answer[8 + x * 3] = 0; }
         return p[1] == 0xCA || p[1] == 0xCC ? true : store(L"lights.txt", line.data(), line.size(), true);
     }

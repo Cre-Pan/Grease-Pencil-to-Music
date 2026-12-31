@@ -23,7 +23,6 @@
  "Sequenza": "Secuencia",
  "Sequenza dei pattern: tocca per cambiare A, B o pausa": "Secuencia de patrones: toca para cambiar entre A, B o pausa",
  "Registra nel pattern": "Grabar en el patrón",
- "Suona i pad con le dita o la Pencil (tasti A S D F G H J K).": "Toca los pads con los dedos o con el Pencil (teclas A S D F G H J K).",
  "spento": "apagado",
  "colpo": "golpe",
  "accento": "acento",
@@ -1830,5 +1829,6 @@
  "Gli altri tasti": "Las demás teclas",
  "Soffusi": "Tenues",
  "Spenti": "Apagadas",
- "Le note hanno il colore dello strumento, REC è rosso (lampeggia finché aspetta), Play verde, le ottave azzurre, le sezioni e gli spostamenti blu, gli strumenti da disegno arancioni, quello che agisce sulla selezione viola. Tieni premuto Ctrl per vedere le sue scorciatoie. Quando passi a un altro programma o chiudi l'app, tornano le tue luci.": "Las notas tienen el color del instrumento, REC es rojo (parpadea mientras espera), Play verde, las octavas celestes, las secciones y los desplazamientos azules, las herramientas de dibujo naranjas, lo que actúa sobre la selección violeta. Mantén pulsado Ctrl para ver sus atajos. Cuando pasas a otro programa o cierras la app, vuelven tus luces."
+ "Le note hanno il colore dello strumento, REC è rosso (lampeggia finché aspetta), Play verde, le ottave azzurre, le sezioni e gli spostamenti blu, gli strumenti da disegno arancioni, quello che agisce sulla selezione viola. Tieni premuto Ctrl per vedere le sue scorciatoie. Quando passi a un altro programma o chiudi l'app, tornano le tue luci.": "Las notas tienen el color del instrumento, REC es rojo (parpadea mientras espera), Play verde, las octavas celestes, las secciones y los desplazamientos azules, las herramientas de dibujo naranjas, lo que actúa sobre la selección violeta. Mantén pulsado Ctrl para ver sus atajos. Cuando pasas a otro programa o cierras la app, vuelven tus luces.",
+ "Suona i pad con le dita, la Pencil o il tastierino numerico (o i tasti A S D F G H J K).": "Toca los pads con los dedos, el Pencil o el teclado numérico (o las teclas A S D F G H J K)."
 }

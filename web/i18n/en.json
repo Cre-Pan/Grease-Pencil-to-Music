@@ -23,7 +23,6 @@
  "Sequenza": "Sequence",
  "Sequenza dei pattern: tocca per cambiare A, B o pausa": "Pattern sequence: tap to switch between A, B or rest",
  "Registra nel pattern": "Record into pattern",
- "Suona i pad con le dita o la Pencil (tasti A S D F G H J K).": "Play the pads with your fingers or the Pencil (keys A S D F G H J K).",
  "spento": "off",
  "colpo": "hit",
  "accento": "accent",
@@ -1830,5 +1829,6 @@
  "Gli altri tasti": "The other keys",
  "Soffusi": "Dim",
  "Spenti": "Off",
- "Le note hanno il colore dello strumento, REC è rosso (lampeggia finché aspetta), Play verde, le ottave azzurre, le sezioni e gli spostamenti blu, gli strumenti da disegno arancioni, quello che agisce sulla selezione viola. Tieni premuto Ctrl per vedere le sue scorciatoie. Quando passi a un altro programma o chiudi l'app, tornano le tue luci.": "The notes have the colour of the instrument, REC is red (it blinks while it waits), Play green, the octaves light blue, sections and moving around blue, drawing tools orange, what acts on the selection violet. Hold Ctrl to see its shortcuts. When you go to another program or close the app, your own lights come back."
+ "Le note hanno il colore dello strumento, REC è rosso (lampeggia finché aspetta), Play verde, le ottave azzurre, le sezioni e gli spostamenti blu, gli strumenti da disegno arancioni, quello che agisce sulla selezione viola. Tieni premuto Ctrl per vedere le sue scorciatoie. Quando passi a un altro programma o chiudi l'app, tornano le tue luci.": "The notes have the colour of the instrument, REC is red (it blinks while it waits), Play green, the octaves light blue, sections and moving around blue, drawing tools orange, what acts on the selection violet. Hold Ctrl to see its shortcuts. When you go to another program or close the app, your own lights come back.",
+ "Suona i pad con le dita, la Pencil o il tastierino numerico (o i tasti A S D F G H J K).": "Play the pads with your fingers, the Pencil or the numeric keypad (or the keys A S D F G H J K)."
 }

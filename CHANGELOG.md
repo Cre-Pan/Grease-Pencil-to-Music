@@ -13,6 +13,9 @@ Allineata all'add-on 0.2.0.
   tastiera del computer accesa le note hanno il colore dello strumento, i numeri e Z / X delle ottave sono azzurri e
   Spazio (sustain) giallo; R è REC, rosso, e lampeggia finché aspetta. Sono accese anche le scorciatoie della sezione
   aperta, e tenendo Ctrl le sue. Passando a un altro programma tornano le luci di prima. Si spegne in Preferenze.
+- **Più tasti da suonare:** con la tastiera del computer accesa anche à, + e ù suonano (Fa, Fa♯ e Sol dopo il Mi di ò).
+- **Il beat sul tastierino numerico:** in Beat 1 è il primo pad, 0 il decimo, poi + - * / e la virgola. Ogni pad mostra il suo
+  tasto e la tastiera luminosa lo accende del colore del pad.
 - **Le Scrivanie di Blender si aprono in ordine.** I nodi di un file .doodle fatto in Blender si aprono a
   ventaglio davanti al Mixer, ogni Strumento accanto al suo livello, senza coprirsi e senza cavi intrecciati.
   Se in Blender li hai disposti a mano, la disposizione resta la tua: si allarga quanto basta e i cavi entrano

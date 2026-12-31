@@ -56,9 +56,29 @@ test("the keyboard lights show the keys that do something now", async ({ page })
   await page.keyboard.up("a");
   await page.keyboard.press("5");
   expect((await lit()).Digit5).toBe("00c8ff");
+  // à + ù go on with the piano, after ò
+  for (const [code, d] of [["Semicolon", 16], ["Quote", 17], ["BracketRight", 18], ["Backslash", 19]]) {
+    await page.keyboard.down(code);
+    expect(await page.evaluate(() => [...heldNotes.values()].map(n => n.midi - ui.kbBase))).toEqual([d]);
+    expect((await lit())[code]).toBe("ffffff");
+    await page.keyboard.up(code);
+  }
+  expect(await page.evaluate(() => heldNotes.size)).toBe(0);
   // REC: on while recording, blinking while it waits
   const rec = await page.evaluate(() => { const real = Date.now, out = []; ui.armed = true; for (const t of [100, 600]) { Date.now = () => t; out.push(lightKeys().get("KeyR")); } Date.now = real; ui.recording = true; out.push(lightKeys().get("KeyR")); ui.recording = ui.armed = false; return out; });
   expect(rec).toEqual(["ff0000", "4d0000", "ff0000"]);
+  // Beat: the numeric keypad is the pads, in their colours; the numbers in the row are still the sections
+  for (const mode of ["grid", "pads"]) {
+    const hits = await page.evaluate(mode => {
+      showView("beat", true); ui.beatMode = mode; ensureBeat(); const was = hitPad, out = []; hitPad = id => out.push(id);
+      for (const [code, key] of [["Numpad1", "1"], ["Numpad7", "Home"], ["Numpad8", "ArrowUp"], ["Numpad9", "9"]]) document.body.dispatchEvent(new KeyboardEvent("keydown", { code, key, bubbles: true, cancelable: true }));
+      hitPad = was; return { out, want: [0, 6, 7].map(i => beatIds()[i]), view: ui.view };
+    }, mode);
+    expect(hits.out).toEqual(hits.want); expect(hits.view).toBe("beat");
+  }
+  k = await lit();
+  expect(k.Numpad1).toBe(await page.evaluate(() => ledColor(colorOf(beatIds()[0]))));
+  expect([k.Numpad9, k.KeyA]).toEqual([undefined, undefined]);
   // without it the letters are shortcuts, each section its own
   await page.evaluate(() => { setPcKeys(false); showView("draw", true); setTool("eraser"); });
   k = await lit();
