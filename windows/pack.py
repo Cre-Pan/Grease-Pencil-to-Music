@@ -52,6 +52,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     git = subprocess.run(["git", "log", "-1", "--format=%ct"], cwd=ROOT, capture_output=True, text=True, check=True)
     (out / "site.bin").write_bytes(pack(int(git.stdout)))
+    (out / "date.txt").write_text(git.stdout.strip(), encoding="ascii")  # for Doodle.version (windows/src/update.h)
     icon(out / "app.ico")
     version = json.loads((ROOT / "web" / "version.json").read_text(encoding="utf-8"))["version"]
     numbers = (version.split(".") + ["0"] * 4)[:4]

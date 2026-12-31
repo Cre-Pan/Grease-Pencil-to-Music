@@ -4,9 +4,11 @@
 //   node windows/tests/smoke.js windows/build/Doodle.exe windows/build/test
 const { chromium } = require("playwright-core");
 const { spawn, spawnSync, execFileSync } = require("child_process");
+const crypto = require("crypto"), http = require("http");
 const fs = require("fs"), path = require("path"), assert = require("assert");
 
-const exe = path.resolve(process.argv[2]), dir = path.resolve(process.argv[3]);
+const built = path.resolve(process.argv[2]), dir = path.resolve(process.argv[3]);
+const exe = path.join(dir, "app", "Doodle.exe");  // a copy: it updates itself
 const PORT = 9333, SITE = "https://cre-pan.github.io/Grease-Pencil-to-Music/app/";
 const env = { ...process.env, DOODLE_TEST_DIR: dir, DOODLE_TEST_PORT: String(PORT) };
 const projects = path.join(dir, "documents", "Doodle Music");
@@ -49,6 +51,8 @@ async function close({ app, browser }) {
 (async () => {
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(path.join(dir, "documents"), { recursive: true });
+  fs.mkdirSync(path.dirname(exe));
+  fs.copyFileSync(built, exe);
   let run = await start(), { page } = run;
 
   console.log("- sounds, Voce and scripts come from the .exe; MIDI is allowed");
@@ -129,6 +133,37 @@ async function close({ app, browser }) {
   assert(!fs.existsSync(path.join(projects, "Una cartella")));
 
   await close(run);
+
+  console.log("- a new page and a new .exe are taken from the site and from the release");
+  const next = Buffer.concat([fs.readFileSync(built), Buffer.from("a newer one")]);  // still a good .exe
+  const page2 = fs.readFileSync(path.join(__dirname, "../../docs/app/index.html"), "utf8").replace("</html>", "<!-- newer --></html>");
+  const feed = { sum: "0".repeat(64), asked: 0 };
+  const server = http.createServer((q, a) => {
+    if (q.url === "/app/") return a.writeHead(200, { "Last-Modified": new Date().toUTCString(), ETag: '"two"' }).end(page2);
+    if (q.url === "/Doodle.version") return a.end(`${Math.floor(Date.now() / 1000)} ${feed.sum} ${next.length}\n`);
+    if (q.url === "/Doodle.exe") { feed.asked++; return a.end(next); }
+    a.writeHead(404).end();
+  });
+  await new Promise(ok => server.listen(0, "127.0.0.1", ok));
+  env.DOODLE_TEST_FEED = `http://127.0.0.1:${server.address().port}`;
+  const size = () => (fs.existsSync(exe) ? fs.statSync(exe).size : 0);
+  run = await start();
+  await until("the .exe is asked", () => feed.asked === 1);
+  await sleep(1500);
+  assert.strictEqual(size(), fs.statSync(built).size, "an .exe with the wrong sum was taken");
+  await run.page.waitForFunction(() => updateWaiting);
+  await close(run);
+  feed.sum = crypto.createHash("sha256").update(next).digest("hex");
+  run = await start();
+  assert(await run.page.evaluate(() => document.documentElement.outerHTML.includes("<!-- newer -->")), "the old page opened");
+  await until("the new .exe", () => size() === next.length);
+  await run.page.evaluate(() => __gp2mFolder.flush());  // the window goes on with the old one
+  await close(run);
+  delete env.DOODLE_TEST_FEED;
+  run = await start();
+  assert.deepStrictEqual(fs.readdirSync(path.dirname(exe)), ["Doodle.exe"]);
+  await close(run);
+  server.close();
   assert.deepStrictEqual(errors, []);
   console.log("all good");
   process.exit(0);

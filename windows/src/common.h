@@ -126,6 +126,9 @@ inline std::wstring env(const wchar_t* name) {
 // The automatic tests (windows/tests) work in this folder and never see a dialog; empty otherwise.
 inline const std::wstring& testFolder() { static const std::wstring dir = env(L"DOODLE_TEST_DIR"); return dir; }
 
+// Where the tests publish their updates (http://127.0.0.1...), only together with the folder above.
+inline const std::wstring& testFeed() { static const std::wstring url = testFolder().empty() ? L"" : env(L"DOODLE_TEST_FEED"); return url; }
+
 inline std::wstring knownFolder(REFKNOWNFOLDERID id) {
     CoText path;
     SHGetKnownFolderPath(id, KF_FLAG_CREATE, nullptr, &path);

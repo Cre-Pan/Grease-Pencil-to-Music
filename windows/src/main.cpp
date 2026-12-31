@@ -2,11 +2,12 @@
 // Doodle.exe: Doodle Music as a Windows 11 app. One window with the web app inside, shown by WebView2,
 // the browser engine that is part of Windows 11: nothing else to install, and the .exe carries only
 // the site. What a web page cannot do is here: opening from the computer with no network (site.h), the
-// folder of the projects (folder.h), .doodle files opened with a double click, Save as, full screen.
+// folder of the projects (folder.h), its own updates (update.h), .doodle files opened with a double click, Save as, full screen.
 // The page's side is window.__gp2mWin (web/app.html, winApp).
 #include "common.h"
 #include "folder.h"
 #include "site.h"
+#include "update.h"
 #include <WebView2.h>
 #include <dwmapi.h>
 #include <shellapi.h>
@@ -217,7 +218,8 @@ void tellUpdate() {
     run(L"window.__gp2mUpdate && window.__gp2mUpdate()");
 }
 void lookForUpdate() {
-    if (testFolder().empty()) site.refresh([] { onWindow([] { updateWaiting = true; tellUpdate(); }); });
+    if (testFolder().empty() || !testFeed().empty())
+        site.refresh([] { onWindow([] { updateWaiting = true; tellUpdate(); }); }, [] { updateExe(site.date()); });
 }
 
 // .doodle files open with this .exe (this user's registry only, and again if the .exe is moved).
@@ -661,6 +663,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
 
     if (!site.open()) { MessageBoxW(nullptr, L"Doodle.exe non è completo: scaricalo di nuovo.", APP_NAME, MB_ICONERROR); return 1; }
     SetCurrentProcessExplicitAppUserModelID(L"CrePan.DoodleMusic");
+    dropOldExe();
     registerProjects();
     worker.start();
 

@@ -43,14 +43,27 @@ jobs:
           for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
           call windows\build.cmd || exit /b 1
           dir windows\build\Doodle.exe
+      - name: What the release says of it (windows/src/update.h)
+        shell: pwsh
+        run: |
+          cd windows/build
+          "$(Get-Content date.txt) $((Get-FileHash Doodle.exe).Hash.ToLower()) $((Get-Item Doodle.exe).Length)" | Out-File Doodle.version -Encoding ascii
+          Get-Content Doodle.version
+          Compress-Archive Doodle.exe Doodle.zip
       - uses: actions/upload-artifact@v4
         with:
           name: Doodle-exe
-          path: windows/build/Doodle.exe
+          path: |
+            windows/build/Doodle.exe
+            windows/build/Doodle.zip
+            windows/build/Doodle.version
           compression-level: 0
+      - name: The script that reads the keyboard
+        shell: cmd
+        run: call windows\tools\leggi-tastiera.cmd nopause
       - name: Try it
         shell: cmd
-        timeout-minutes: 4
+        timeout-minutes: 5
         run: |
           call npm install --no-save --no-package-lock --prefix windows/tests playwright-core@1.63.0
           node windows/tests/smoke.js windows/build/Doodle.exe windows/build/test
@@ -75,5 +88,7 @@ jobs:
         with:
           name: Doodle-exe
       - run: |
-          gh release view windows-app >/dev/null 2>&1 || gh release create windows-app --title "App Windows" --notes "L'ultima build di Doodle Music per Windows 11. Scarica Doodle.exe e aprilo: non si installa nulla. Al primo avvio Windows può dire che l'autore è sconosciuto: Ulteriori informazioni, poi Esegui comunque." --latest=false
-          gh release upload windows-app Doodle.exe --clobber
+          gh release view windows-app >/dev/null 2>&1 || gh release create windows-app --title "App Windows" --notes "L'ultima build di Doodle Music per Windows 11. Scarica Doodle.zip (o Doodle.exe) e apri Doodle.exe: non si installa nulla e poi si aggiorna da solo. Al primo avvio Windows può dire che l'autore è sconosciuto: Ulteriori informazioni, poi Esegui comunque." --latest=false
+          # Doodle.version goes last: the apps look for it, and check the .exe against it
+          gh release upload windows-app Doodle.exe Doodle.zip --clobber
+          gh release upload windows-app Doodle.version --clobber
