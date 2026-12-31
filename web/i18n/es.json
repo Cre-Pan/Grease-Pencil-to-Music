@@ -1816,5 +1816,13 @@
  "Dell'app": "De la app",
  "Come in Blender": "Como en Blender",
  "Come in Blender: i synth e la batteria elettronica hanno il suono dell'add-on, così la composizione è uguale di qua e di là. Una composizione salvata da Blender parte così.": "Como en Blender: los sintetizadores y la batería electrónica suenan como los del add-on, así la composición es igual en los dos lados. Una composición guardada desde Blender empieza así.",
- "Si muovono con i keyframe di Blender, finché non sposti il loro slider:": "Se mueven con los keyframes de Blender hasta que muevas su control:"
+ "Si muovono con i keyframe di Blender, finché non sposti il loro slider:": "Se mueven con los keyframes de Blender hasta que muevas su control:",
+ "Salvataggio non riuscito.": "No se pudo guardar.",
+ "Microfono non consentito: attivalo in Impostazioni di Windows › Privacy e sicurezza › Microfono.": "Micrófono no permitido: actívalo en Configuración de Windows › Privacidad y seguridad › Micrófono.",
+ "I progetti ora sono anche in una cartella: Documenti › Doodle Music.": "Tus proyectos ahora también están en una carpeta: Documentos › Doodle Music.",
+ "Un progetto nuovo dalla cartella": "Un proyecto nuevo de la carpeta",
+ "Progetti nuovi dalla cartella: {0}": "Proyectos nuevos de la carpeta: {0}",
+ "Cartella dei progetti": "Carpeta de los proyectos",
+ "Ogni progetto è un file .doodle, salvato da solo quando torni ai Progetti o chiudi l'app. Rinominalo o spostalo in Esplora file e cambia anche qui; un .doodle messo nella cartella compare nei Progetti. Per eliminarne uno, eliminalo dall'app: va nel Cestino.": "Cada proyecto es un archivo .doodle, que se guarda solo al volver a Proyectos o al cerrar la app. Cámbiale el nombre o muévelo en el Explorador de archivos y también cambia aquí; un .doodle puesto en la carpeta aparece en Proyectos. Para eliminar uno, elimínalo desde la app: va a la Papelera de reciclaje.",
+ "Con una cartella di OneDrive i progetti sono anche sugli altri computer.": "Con una carpeta de OneDrive, los proyectos también están en tus otros ordenadores."
 }

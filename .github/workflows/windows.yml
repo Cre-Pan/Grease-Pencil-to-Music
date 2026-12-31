@@ -1,0 +1,78 @@
+# Builds the Windows app (windows/), one Doodle.exe with everything inside, and tries it for real
+# (windows/tests/smoke.js). On main the .exe is published in the "windows-app" release.
+name: Windows app
+
+on:
+  push:
+    branches: [main]
+    paths: ["windows/**", "docs/app/**", ".github/workflows/windows.yml"]
+  # The app takes the newest page from the site by itself: a pull request that only changes the web
+  # app needs no build.
+  pull_request:
+    paths: ["windows/**", ".github/workflows/windows.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Get the WebView2 SDK
+        shell: pwsh
+        run: |
+          pip install pillow==13.0.0
+          $v = "1.0.4443.33"
+          Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/$v/microsoft.web.webview2.$v.nupkg" -OutFile sdk.zip
+          if ((Get-FileHash sdk.zip).Hash -ne "a570cb0767db31c525040c4f889aa32cedbd71ff92d5fc2e0e98b85f9530d44b") { throw "not the SDK we know" }
+          Expand-Archive sdk.zip windows/build/sdk/Microsoft.Web.WebView2
+      - name: Build
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          call windows\build.cmd || exit /b 1
+          dir windows\build\Doodle.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Doodle-exe
+          path: windows/build/Doodle.exe
+          compression-level: 0
+      - name: Try it
+        shell: cmd
+        timeout-minutes: 6
+        run: |
+          call npm install --no-save --no-package-lock --prefix windows/tests playwright-core@1.63.0
+          node windows/tests/smoke.js windows/build/Doodle.exe windows/build/test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-screens
+          path: windows/build/test/*.png
+          if-no-files-found: ignore
+
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Doodle-exe
+      - run: |
+          gh release view windows-app >/dev/null 2>&1 || gh release create windows-app --title "App Windows" --notes "L'ultima build di Doodle Music per Windows 11. Scarica Doodle.exe e aprilo: non si installa nulla. Al primo avvio Windows può dire che l'autore è sconosciuto: Ulteriori informazioni, poi Esegui comunque." --latest=false
+          gh release upload windows-app Doodle.exe --clobber

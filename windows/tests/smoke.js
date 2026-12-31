@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Doodle.exe tried for real on Windows: started, used through WebView2's debugging port, closed and
+// started again. It works in a folder of its own (DOODLE_TEST_DIR) and never opens a dialog.
+//   node windows/tests/smoke.js windows/build/Doodle.exe windows/build/test
+const { chromium } = require("playwright-core");
+const { spawn, spawnSync, execFileSync } = require("child_process");
+const fs = require("fs"), path = require("path"), assert = require("assert");
+
+const exe = path.resolve(process.argv[2]), dir = path.resolve(process.argv[3]);
+const PORT = 9333, SITE = "https://cre-pan.github.io/Grease-Pencil-to-Music/app/";
+const env = { ...process.env, DOODLE_TEST_DIR: dir, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` };
+const projects = path.join(dir, "documents", "Doodle Music");
+const sleep = ms => new Promise(ok => setTimeout(ok, ms));
+const until = async (what, fn, ms = 30000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) { const v = await fn(); if (v) return v; }
+  throw new Error("never happened: " + what);
+};
+const files = d => (fs.existsSync(d) ? fs.readdirSync(d, { recursive: true }).map(String) : []);
+const errors = [];
+
+async function start(...args) {
+  const t = Date.now(), app = spawn(exe, args, { env, stdio: "ignore" });
+  app.gone = new Promise(ok => app.on("exit", code => ok(code)));
+  const browser = await until("WebView2 answers", () => chromium.connectOverCDP(`http://127.0.0.1:${PORT}`).catch(() => null), 60000);
+  const page = await until("the page", () => browser.contexts()[0].pages().find(p => p.url().startsWith(SITE)));
+  page.on("pageerror", e => errors.push(String(e.stack || e)));
+  await page.waitForFunction(() => window.__gp2mWin && document.readyState === "complete" && typeof libReady !== "undefined" && !!libReady);
+  await page.evaluate(() => libReady);
+  const paint = await page.evaluate(() => { const p = performance.getEntriesByName("first-contentful-paint")[0]; return p ? Math.round(performance.timeOrigin + p.startTime) : 0; });
+  console.log("first paint after", paint - t, "ms from the launch");
+  return { app, browser, page };
+}
+async function close({ app, browser }) {
+  const t = Date.now();
+  await browser.close().catch(() => {});
+  execFileSync("taskkill", ["/pid", String(app.pid)]);  // as the X of the window: WM_CLOSE
+  const code = await Promise.race([app.gone, sleep(20000).then(() => "still open")]);
+  assert.strictEqual(code, 0, "closing: " + code);
+  console.log("closed in", Date.now() - t, "ms");
+  await sleep(1500);  // the engine's own processes
+}
+
+(async () => {
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(path.join(dir, "documents"), { recursive: true });
+  let run = await start(), { page } = run;
+
+  console.log("- sounds, Voce and scripts come from the .exe; MIDI is allowed");
+  const names = ["samples/AC_KICK/0.mp3", "rooms/church.mp3", "chimera/chimera.wasm", "lame.min.js"];
+  const served = await page.evaluate(async names => {
+    const out = [];
+    for (const f of names) { const r = await fetch(f); out.push([r.status, (await r.arrayBuffer()).byteLength, r.headers.get("server")]); }
+    await wantZone("CELLO");
+    return { out, cello: zoneBufs.has("CELLO"), sw: (await fetch("sw.js")).status, memory: __gp2mWin.memory,
+      midi: await navigator.requestMIDIAccess({ sysex: true }).then(() => "ok", e => String(e)) };
+  }, names);
+  console.log(JSON.stringify(served));
+  names.forEach((f, i) => assert.deepStrictEqual(served.out[i], [200, fs.statSync(path.join(__dirname, "../../docs/app", f)).size, null], f));
+  assert(served.cello && served.sw === 404);
+  assert.strictEqual(served.midi, "ok");
+
+  console.log("- a composition becomes a file of the folder");
+  await page.locator(".gal-item:not(.folder) .gal-tile").first().dblclick();
+  await page.waitForFunction(() => ui.view === "desk" && $("#gallery").hidden);
+  await page.evaluate(async () => { remember(); state.name = "Prova Windows è"; changed({ ink: true }); save(); await __gp2mFolder.flush(); });
+  const file = path.join(projects, "Prova Windows è.doodle");
+  await until("the .doodle", () => fs.existsSync(file));
+  assert.strictEqual(fs.readFileSync(file).subarray(0, 2).toString(), "PK");
+  assert(!files(projects).some(f => f.endsWith(".tmp")), "a .tmp was left");
+
+  console.log("- it plays");
+  await page.evaluate(() => { togglePlay(); });
+  const plays = await page.waitForFunction(() => ui.playing && live && live.state === "running" && live.currentTime > 0.3, null, { timeout: 15000 }).then(() => true, () => false);
+  console.log(JSON.stringify(await page.evaluate(() => ({ playing: ui.playing, state: live && live.state, rate: live && live.sampleRate, base: live && live.baseLatency }))));
+  assert(plays, "no sound");
+  await page.evaluate(() => { togglePlay(); });
+
+  console.log("- exports are saved, also over an older one");
+  for (const n of [7000001, 1234]) {
+    assert(await page.evaluate(n => saveFile("esporta è.bin", new Uint8Array(n).map((_, i) => i * 7)), n));
+    const got = fs.readFileSync(path.join(dir, "esporta è.bin"));
+    assert.strictEqual(got.length, n);
+    assert(got.every((b, i) => b === (i * 7 & 255)));
+  }
+
+  await page.screenshot({ path: path.join(dir, "page.png") });
+  spawnSync("powershell", ["-NoProfile", "-Command", `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save('${path.join(dir, "screen.png")}'); 'Doodle.exe itself, MB: ' + ((Get-Process Doodle).PrivateMemorySize64/1MB)`], { stdio: "inherit" });
+
+  console.log("- other pages do not open in the window");
+  await page.evaluate(() => { location.href = "https://example.com/"; });
+  await sleep(1000);
+  assert(page.url().startsWith(SITE));
+
+  console.log("- the last change is written on closing");
+  await page.evaluate(() => { remember(); state.name = "Cambiata alla fine"; changed({ ink: true }); save(); });
+  await close(run);
+  const renamed = path.join(projects, "Cambiata alla fine.doodle");
+  assert(fs.existsSync(renamed), files(projects).join());
+  const other = path.join(dir, "Da fuori.doodle");
+  fs.copyFileSync(renamed, other);
+
+  console.log("- opened again, the library is there; a second launch hands its file to the same window");
+  run = await start(); page = run.page;
+  assert(await page.evaluate(() => [...lib.values()].some(r => r.name === "Cambiata alla fine")), "the library is empty");
+  const before = await page.evaluate(() => lib.size);
+  const second = spawn(exe, [other], { env, stdio: "ignore" });
+  assert.strictEqual(await new Promise(ok => second.on("exit", ok)), 0);
+  await page.waitForFunction(n => lib.size === n + 1 && $("#gallery").hidden, before);
+  await page.evaluate(() => __gp2mFolder.flush());
+
+  console.log("- paths outside the folder are refused, changed files are not overwritten, deleted ones go");
+  const refused = await page.evaluate(async () => {
+    const out = [], put = (path, was) => __gp2mWin.folder.postMessage({ do: "write", path, at: 0, data: "AAAA", last: true, was }).then(() => "written", e => e.message);
+    for (const p of ["../x.doodle", "a/../../x.doodle", "C:/x.doodle", "x.exe", "..\\x.doodle", "/x.doodle", "x.doodle:y.doodle"]) out.push(await put(p, null));
+    out.push(await put("Cambiata alla fine.doodle", [1, 1]));
+    return out;
+  });
+  assert.deepStrictEqual(refused, [...Array(7).fill("path"), "changed"]);
+  await page.evaluate(() => __gp2mWin.folder.postMessage({ do: "move", path: "Cambiata alla fine.doodle", to: "Una cartella/Spostata.doodle" }));
+  assert(fs.existsSync(path.join(projects, "Una cartella", "Spostata.doodle")));
+  await page.evaluate(() => __gp2mWin.folder.postMessage({ do: "trash", path: "Una cartella/Spostata.doodle" }));
+  assert(!fs.existsSync(path.join(projects, "Una cartella")));
+
+  await close(run);
+  assert.deepStrictEqual(errors, []);
+  console.log("all good");
+  process.exit(0);
+})().catch(e => {
+  console.error(e, errors, files(projects));
+  spawnSync("taskkill", ["/f", "/im", "Doodle.exe"]);
+  process.exit(1);
+});

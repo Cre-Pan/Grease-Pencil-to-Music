@@ -1816,5 +1816,13 @@
  "Dell'app": "De l'app",
  "Come in Blender": "Comme dans Blender",
  "Come in Blender: i synth e la batteria elettronica hanno il suono dell'add-on, così la composizione è uguale di qua e di là. Una composizione salvata da Blender parte così.": "Comme dans Blender : les synthés et la batterie électronique ont le son de l'add-on, la composition est donc identique des deux côtés. Une composition enregistrée depuis Blender commence ainsi.",
- "Si muovono con i keyframe di Blender, finché non sposti il loro slider:": "Animés par les images clés de Blender jusqu'à ce que vous déplaciez leur curseur :"
+ "Si muovono con i keyframe di Blender, finché non sposti il loro slider:": "Animés par les images clés de Blender jusqu'à ce que vous déplaciez leur curseur :",
+ "Salvataggio non riuscito.": "Échec de l'enregistrement.",
+ "Microfono non consentito: attivalo in Impostazioni di Windows › Privacy e sicurezza › Microfono.": "Micro non autorisé : activez-le dans Paramètres de Windows › Confidentialité et sécurité › Microphone.",
+ "I progetti ora sono anche in una cartella: Documenti › Doodle Music.": "Vos projets sont maintenant aussi dans un dossier : Documents › Doodle Music.",
+ "Un progetto nuovo dalla cartella": "Un nouveau projet depuis le dossier",
+ "Progetti nuovi dalla cartella: {0}": "Nouveaux projets depuis le dossier : {0}",
+ "Cartella dei progetti": "Dossier des projets",
+ "Ogni progetto è un file .doodle, salvato da solo quando torni ai Progetti o chiudi l'app. Rinominalo o spostalo in Esplora file e cambia anche qui; un .doodle messo nella cartella compare nei Progetti. Per eliminarne uno, eliminalo dall'app: va nel Cestino.": "Chaque projet est un fichier .doodle, enregistré tout seul quand vous revenez aux Projets ou fermez l'app. Renommez-le ou déplacez-le dans l'Explorateur de fichiers et il change aussi ici ; un .doodle placé dans le dossier apparaît dans les Projets. Pour en supprimer un, supprimez-le depuis l'app : il va dans la Corbeille.",
+ "Con una cartella di OneDrive i progetti sono anche sugli altri computer.": "Avec un dossier OneDrive, vos projets sont aussi sur vos autres ordinateurs."
 }
