@@ -110,7 +110,7 @@ async function close({ app, browser }) {
   assert.match(lights()["45"], /^[1-9a-f].0000$/);                  // R: REC
   for (const k of ["6d", "5f", "4d", "a8"]) assert(!["0c0c0c", undefined].includes(lights()[k]), k);  // A, à, + and ù: notes
   assert.strictEqual(lights()["55"], "0c0c0c");                     // Bloc Maiusc: nothing
-  assert.strictEqual(Object.keys(lights()).length, 140);
+  assert.strictEqual(Object.keys(lights()).length, 180);
   const pad = spawn("notepad.exe", { stdio: "ignore" });
   await sleep(1500); activate(pad.pid);
   await until("its own lights", itsOwn, 15000);
