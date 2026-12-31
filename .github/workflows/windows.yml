@@ -88,7 +88,7 @@ jobs:
         with:
           name: Doodle-exe
       - run: |
-          gh release view windows-app >/dev/null 2>&1 || gh release create windows-app --title "App Windows" --notes "L'ultima build di Doodle Music per Windows 11. Scarica Doodle.zip (o Doodle.exe) e apri Doodle.exe: non si installa nulla e poi si aggiorna da solo. Al primo avvio Windows può dire che l'autore è sconosciuto: Ulteriori informazioni, poi Esegui comunque." --latest=false
+          gh release view windows-app >/dev/null 2>&1 || gh release create windows-app --title "App Windows" --notes "L'ultima build di Doodle Music per Windows 11. Scarica Doodle.zip (o Doodle.exe) e apri Doodle.exe: si mette al suo posto, con l'icona sul desktop, e poi si aggiorna da solo. Al primo avvio Windows può dire che l'autore è sconosciuto: Ulteriori informazioni, poi Esegui comunque." --latest=false
           # Doodle.version goes last: the apps look for it, and check the .exe against it
           gh release upload windows-app Doodle.exe Doodle.zip --clobber
           gh release upload windows-app Doodle.version --clobber

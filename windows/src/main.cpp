@@ -2,10 +2,11 @@
 // Doodle.exe: Doodle Music as a Windows 11 app. One window with the web app inside, shown by WebView2,
 // the browser engine that is part of Windows 11: nothing else to install, and the .exe carries only
 // the site. What a web page cannot do is here: opening from the computer with no network (site.h), the
-// folder of the projects (folder.h), its own updates (update.h), the lights of the keyboard (lights.h), .doodle files opened with a double click, Save as, full screen.
+// folder of the projects (folder.h), its own updates (update.h) and place on the computer (install.h), the lights of the keyboard (lights.h), .doodle files opened with a double click, Save as, full screen.
 // The page's side is window.__gp2mWin (web/app.html, winApp).
 #include "common.h"
 #include "folder.h"
+#include "install.h"
 #include "lights.h"
 #include "site.h"
 #include "update.h"
@@ -642,6 +643,18 @@ bool handOver(const std::vector<std::wstring>& files) {
     return true;
 }
 
+int uninstall() {
+    const bool quiet = !testFolder().empty();
+    if (HWND open = FindWindowW(WINDOW_CLASS, nullptr)) {  // it closes as with its X, saving
+        PostMessageW(open, WM_CLOSE, 0, 0);
+        for (int i = 0; i < 200 && FindWindowW(WINDOW_CLASS, nullptr); i++) Sleep(100);
+    }
+    unregisterProjects();
+    leaveHome();
+    if (!quiet) MessageBoxW(nullptr, L"Doodle Music non è più su questo computer.\n\nI tuoi progetti restano in Documenti, nella cartella Doodle Music.", APP_NAME, MB_ICONINFORMATION);
+    return 0;
+}
+
 }  // namespace
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
@@ -655,6 +668,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
     std::vector<std::wstring> files;
     for (int i = 1; i < count; i++) {
         if (!wcscmp(words[i], L"--unregister")) { unregisterProjects(); return 0; }
+        if (!wcscmp(words[i], L"--uninstall")) return uninstall();
         wchar_t path[32768];
         const DWORD n = GetFullPathNameW(words[i], 32768, path, nullptr);
         if (n && n < 32768 && PathFileExistsW(path)) files.push_back(path);
@@ -672,8 +686,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
     }
 
     if (!site.open()) { MessageBoxW(nullptr, L"Doodle.exe non è completo: scaricalo di nuovo.", APP_NAME, MB_ICONERROR); return 1; }
-    SetCurrentProcessExplicitAppUserModelID(L"CrePan.DoodleMusic");
+    SetCurrentProcessExplicitAppUserModelID(APP_ID);
+    if (mayInstall() && !atHome() && goHome(site.date(), files, only)) return 0;
     dropOldExe();
+    if (mayInstall() && atHome()) settleHome(site.date());
     registerProjects();
     worker.start();
     lights.start();

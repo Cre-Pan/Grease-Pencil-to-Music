@@ -64,9 +64,6 @@ test("the keyboard lights show the keys that do something now", async ({ page })
     await page.keyboard.up(code);
   }
   expect(await page.evaluate(() => heldNotes.size)).toBe(0);
-  // REC: on while recording, blinking while it waits
-  const rec = await page.evaluate(() => { const real = Date.now, out = []; ui.armed = true; for (const t of [100, 600]) { Date.now = () => t; out.push(lightKeys().get("KeyR")); } Date.now = real; ui.recording = true; out.push(lightKeys().get("KeyR")); ui.recording = ui.armed = false; return out; });
-  expect(rec).toEqual(["ff0000", "4d0000", "ff0000"]);
   // Beat: the numeric keypad is the pads, in their colours; the numbers in the row are still the sections
   for (const mode of ["grid", "pads"]) {
     const hits = await page.evaluate(mode => {
@@ -90,6 +87,38 @@ test("the keyboard lights show the keys that do something now", async ({ page })
   expect(await page.evaluate(() => { const i = document.createElement("input"); document.body.append(i); i.focus(); const n = lightKeys().size; i.remove(); return n; })).toBe(0);
   // sent to the app, and off from Preferenze
   await expect.poll(() => page.evaluate(() => frames_.at(-1) || "")).toMatch(/^\*:0c0c0c .*KeyE:ff6000/);
-  expect(await page.evaluate(() => { const s = $("#swKbLights"), shown = !$("#kbLights").hidden; s.checked = false; s.onchange({ target: s }); return [shown, frames_.at(-1), $("#kbLightsRest").hidden]; })).toEqual([true, "", true]);
+  expect(await page.evaluate(() => { const s = $("#swKbLights"), shown = !$("#kbLights").hidden; s.checked = false; s.onchange({ target: s }); return [shown, frames_.at(-1), $("#kbLightsRest").hidden]; })).toEqual([true, "", false]);  // (the other keys still matter to a Tastiera node)
+  expect(errors).toEqual([]);
+});
+
+test("a Tastiera node plays the lights in every section, REC keeps the time, Maiusc+Spazio holds the sustain", async ({ page }) => {
+  await page.addInitScript(() => { window.frames_ = []; window.__gp2mWin.lights = { ask: async () => true, show: f => frames_.push(f) }; });
+  const errors = await openApp(page, true);
+  await page.evaluate(() => { showView("desk", true); deskAdd("keys", [300, 400]); if (document.activeElement) document.activeElement.blur(); play(); });
+  await page.waitForFunction(() => ui.playing && player && live.currentTime > player.t0 + 0.2);
+  for (const fx of ["pulse", "bars", "wave", "notes", "spark"]) {
+    await page.evaluate(fx => { kbdNode().set.fx = fx; }, fx);
+    await expect.poll(() => page.evaluate(() => Math.max(...[...genState(kbdNode().id).lit.values()].flat())), { message: fx }).toBeGreaterThan(0.3);
+  }
+  await page.evaluate(() => { showView("export", true); frames_.length = 0; });
+  await expect.poll(() => page.evaluate(() => new Set(frames_).size)).toBeGreaterThan(5);  // away from the desk too
+  await page.evaluate(() => { deskPos(kbdNode().id).m = true; stop(); });
+  expect(await page.evaluate(() => kbdNode())).toBeUndefined();
+  // armed: on for half of each beat; recording: brightest on the beat
+  const rec = await page.evaluate(() => {
+    const real = performance.now.bind(performance), at = b => { performance.now = () => b * spb() * 1000; const v = recLight(); performance.now = real; return +v.toFixed(2); };
+    ui.armed = true; const a = [at(8.1), at(8.6), at(9.1)]; ui.recording = true; const r = [at(8.01), at(8.9)]; ui.armed = ui.recording = false; return [a, r[0] > 0.9, r[1] < 0.5];
+  });
+  expect(rec).toEqual([[1, 0.12, 1], true, true]);
+  await page.evaluate(() => { showView("tracks", true); setPcKeys(true); });
+  await page.keyboard.press("Shift+Space");
+  await page.keyboard.press("a");
+  expect(await page.evaluate(() => [ui.sustainLatch, heldNotes.size, ui.playing])).toEqual([true, 1, false]);
+  await page.keyboard.press("Shift+Space");
+  expect(await page.evaluate(() => [ui.sustainLatch, heldNotes.size, ui.playing])).toEqual([false, 0, false]);
+  // Esporta: the wave stays in its card when the window gets smaller
+  await page.evaluate(() => showView("export", true));
+  await page.setViewportSize({ width: 800, height: 700 });
+  await expect.poll(() => page.evaluate(() => $("#wave").getBoundingClientRect().right < $(".ex-summary").getBoundingClientRect().right && $("#wave").getBoundingClientRect().width > 300)).toBe(true);
   expect(errors).toEqual([]);
 });

@@ -4,7 +4,8 @@
 
 Allineata all'add-on 0.2.0.
 
-- **Doodle Music per Windows 11:** un solo file, `Doodle.exe`, senza installazione. Si apre dal computer, anche senza
+- **Doodle Music per Windows 11:** un solo file, `Doodle.exe`: aprendolo si mette al suo posto, con l'icona sul desktop e nel
+  menu Start, senza domande (si toglie da Impostazioni › App, i progetti restano). Si apre dal computer, anche senza
   rete, con tutti gli strumenti dentro. Ogni progetto è un file .doodle in Documenti › Doodle Music (o nella
   cartella che scegli in Preferenze › Progetti) e un doppio clic su un .doodle lo apre. Le esportazioni chiedono dove
   salvare, F11 è lo schermo intero, tastiere MIDI e microfono funzionano. Si aggiorna da sola, compreso `Doodle.exe`:
@@ -16,6 +17,12 @@ Allineata all'add-on 0.2.0.
 - **Più tasti da suonare:** con la tastiera del computer accesa anche à, + e ù suonano (Fa, Fa♯ e Sol dopo il Mi di ò).
 - **Il beat sul tastierino numerico:** in Beat 1 è il primo pad, 0 il decimo, poi + - * / e la virgola. Ogni pad mostra il suo
   tasto e la tastiera luminosa lo accende del colore del pad.
+- **Nodo Tastiera** (Scrivania › Aggiungi › Uscite): quello che ci arriva, o tutto se non ha cavi, muove le luci della
+  tastiera in ogni sezione di Doodle.exe. Cinque effetti (Pulsazione, Spettro, Onde, Note, Scintille), con i colori delle
+  tracce o quelli scelti; il nodo ne mostra l'anteprima ovunque e il suo Video va dove vanno le immagini.
+- **REC segue i BPM:** il tasto R lampeggia a ogni battito finché aspetta e pulsa mentre registri; anche il pulsante.
+- **Maiusc+Spazio tiene il Sostenuto**, di nuovo lo lascia (Modifica MIDI, Tracce, Scrivania).
+- **Esporta:** l'onda resta dentro la sua cornice anche quando il mix è forte, e dentro l'isola rimpicciolendo la finestra.
 - **Le Scrivanie di Blender si aprono in ordine.** I nodi di un file .doodle fatto in Blender si aprono a
   ventaglio davanti al Mixer, ogni Strumento accanto al suo livello, senza coprirsi e senza cavi intrecciati.
   Se in Blender li hai disposti a mano, la disposizione resta la tua: si allarga quanto basta e i cavi entrano
