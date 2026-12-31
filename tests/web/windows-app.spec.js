@@ -37,3 +37,39 @@ test("exports go to Save as, and a cancelled one says so", async ({ page }) => {
   });
   expect(r).toEqual([true, false, [5000, 10]]);
 });
+
+test("the keyboard lights show the keys that do something now", async ({ page }) => {
+  await page.addInitScript(() => { window.frames_ = []; window.__gp2mWin.lights = { ask: async () => true, show: f => frames_.push(f) }; });
+  const errors = await openApp(page, true);
+  const lit = () => page.evaluate(() => Object.fromEntries([...lightKeys()]));
+  // the piano on the keys of the computer
+  await page.evaluate(() => { showView("midi", true); ui.pcKeys = false; setPcKeys(true); });
+  let k = await lit();
+  expect(k.KeyA).toBe(await page.evaluate(() => ledColor(colorOf(ui.inst))));
+  expect(k.KeyW).not.toBe(k.KeyA);          // a black key: lower
+  expect(k.KeyR).toMatch(/^[1-9a-f][0-9a-f]0000$/);
+  expect(k.Digit4).toBe("00c8ff");          // the octave it starts from
+  expect(k.Digit5).not.toBe(k.Digit4);
+  expect(k.Digit5).toMatch(/^00/);
+  await page.keyboard.down("a");
+  expect((await lit()).KeyA).toBe("ffffff");
+  await page.keyboard.up("a");
+  await page.keyboard.press("5");
+  expect((await lit()).Digit5).toBe("00c8ff");
+  // REC: on while recording, blinking while it waits
+  const rec = await page.evaluate(() => { const real = Date.now, out = []; ui.armed = true; for (const t of [100, 600]) { Date.now = () => t; out.push(lightKeys().get("KeyR")); } Date.now = real; ui.recording = true; out.push(lightKeys().get("KeyR")); ui.recording = ui.armed = false; return out; });
+  expect(rec).toEqual(["ff0000", "4d0000", "ff0000"]);
+  // without it the letters are shortcuts, each section its own
+  await page.evaluate(() => { setPcKeys(false); showView("draw", true); setTool("eraser"); });
+  k = await lit();
+  expect([k.KeyE, k.KeyB, k.Digit1, k.Digit2, k.KeyW]).toEqual(["ff6000", "4d1d00", "0040ff", "00134d", undefined]);
+  await page.keyboard.down("Control");
+  expect(Object.keys(await lit()).sort()).toEqual(["Comma", "ControlLeft", "ControlRight", "KeyZ"]);
+  await page.keyboard.up("Control");
+  // what is written in a field is not a shortcut
+  expect(await page.evaluate(() => { const i = document.createElement("input"); document.body.append(i); i.focus(); const n = lightKeys().size; i.remove(); return n; })).toBe(0);
+  // sent to the app, and off from Preferenze
+  await expect.poll(() => page.evaluate(() => frames_.at(-1) || "")).toMatch(/^\*:0c0c0c .*KeyE:ff6000/);
+  expect(await page.evaluate(() => { const s = $("#swKbLights"), shown = !$("#kbLights").hidden; s.checked = false; s.onchange({ target: s }); return [shown, frames_.at(-1), $("#kbLightsRest").hidden]; })).toEqual([true, "", true]);
+  expect(errors).toEqual([]);
+});

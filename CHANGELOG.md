@@ -9,6 +9,10 @@ Allineata all'add-on 0.2.0.
   cartella che scegli in Preferenze › Progetti) e un doppio clic su un .doodle lo apre. Le esportazioni chiedono dove
   salvare, F11 è lo schermo intero, tastiere MIDI e microfono funzionano. Si aggiorna da sola, compreso `Doodle.exe`:
   la versione nuova si scarica in sottofondo e si apre al prossimo avvio.
+- **La tastiera del portatile mostra i tasti da usare** (Doodle.exe, Lenovo Legion con le luci tasto per tasto): con la
+  tastiera del computer accesa le note hanno il colore dello strumento, i numeri e Z / X delle ottave sono azzurri e
+  Spazio (sustain) giallo; R è REC, rosso, e lampeggia finché aspetta. Sono accese anche le scorciatoie della sezione
+  aperta, e tenendo Ctrl le sue. Passando a un altro programma tornano le luci di prima. Si spegne in Preferenze.
 - **Le Scrivanie di Blender si aprono in ordine.** I nodi di un file .doodle fatto in Blender si aprono a
   ventaglio davanti al Mixer, ogni Strumento accanto al suo livello, senza coprirsi e senza cavi intrecciati.
   Se in Blender li hai disposti a mano, la disposizione resta la tua: si allarga quanto basta e i cavi entrano

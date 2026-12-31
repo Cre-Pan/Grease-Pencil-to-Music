@@ -8,6 +8,9 @@ versione nuova, la propone nei Progetti.
 - `src/site.h` i file del sito dentro il .exe e la pagina più nuova
 - `src/folder.h` la cartella dei progetti (gli stessi messaggi di `ios/Sources/ProjectFolder.swift`)
 - `src/update.h` l'aggiornamento di Doodle.exe dalla release `windows-app`
+- `src/lights.h` le luci della tastiera, tasto per tasto (Lenovo Legion 2022-2024, controller ITE `048D:C9xx`). I
+  messaggi vengono da [Lenovo Legion Toolkit](https://github.com/BartoszCichecki/LenovoLegionToolkit) (GPL-3.0) e
+  [OpenRGB](https://openrgb.org) (GPL-2.0-or-later). Quali tasti e di che colore lo decide la pagina (`lightKeys`)
 - `tools/leggi-tastiera.cmd` legge modello e luci della tastiera (solo lettura)
 - `pack.py`, `build.cmd` la compilazione (le istruzioni sono in cima a `build.cmd`)
 - `tests/smoke.js` prova il .exe vero; gira su GitHub a ogni modifica (`.github/workflows/windows.yml`)

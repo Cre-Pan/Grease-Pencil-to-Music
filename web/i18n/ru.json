@@ -1824,5 +1824,11 @@
  "Progetti nuovi dalla cartella: {0}": "Новые проекты из папки: {0}",
  "Cartella dei progetti": "Папка проектов",
  "Ogni progetto è un file .doodle, salvato da solo quando torni ai Progetti o chiudi l'app. Rinominalo o spostalo in Esplora file e cambia anche qui; un .doodle messo nella cartella compare nei Progetti. Per eliminarne uno, eliminalo dall'app: va nel Cestino.": "Каждый проект — это файл .doodle, который сохраняется сам, когда вы возвращаетесь к проектам или закрываете приложение. Переименуйте или переместите его в Проводнике — он изменится и здесь; файл .doodle, помещённый в папку, появится в проектах. Чтобы удалить проект, удалите его в приложении: он попадёт в Корзину.",
- "Con una cartella di OneDrive i progetti sono anche sugli altri computer.": "С папкой OneDrive проекты будут и на других ваших компьютерах."
+ "Con una cartella di OneDrive i progetti sono anche sugli altri computer.": "С папкой OneDrive проекты будут и на других ваших компьютерах.",
+ "Luci della tastiera": "Подсветка клавиатуры",
+ "Accendi i tasti da usare": "Подсвечивать нужные клавиши",
+ "Gli altri tasti": "Остальные клавиши",
+ "Soffusi": "Тускло",
+ "Spenti": "Выключены",
+ "Le note hanno il colore dello strumento, REC è rosso (lampeggia finché aspetta), Play verde, le ottave azzurre, le sezioni e gli spostamenti blu, gli strumenti da disegno arancioni, quello che agisce sulla selezione viola. Tieni premuto Ctrl per vedere le sue scorciatoie. Quando passi a un altro programma o chiudi l'app, tornano le tue luci.": "Ноты цвета инструмента, REC красный (мигает, пока ждёт), Play зелёный, октавы голубые, разделы и перемещение синие, инструменты рисования оранжевые, действия с выделением фиолетовые. Удерживай Ctrl, чтобы увидеть его сочетания. Когда переходишь в другую программу или закрываешь приложение, возвращается твоя подсветка."
 }
