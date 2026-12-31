@@ -134,8 +134,8 @@ void paintFrame(COLORREF color, bool dark) {
     if (auto c = controller.as<ICoreWebView2Controller2>()) c->put_DefaultBackgroundColor({255, GetRValue(color), GetGValue(color), GetBValue(color)});
 }
 void lookFromPage(const std::wstring& css, bool dark) {
-    unsigned v = 0;
-    if (css.size() != 7 || swscanf(css.c_str(), L"#%6x", &v) != 1) return;
+    if (css.size() != 7 || css[0] != L'#' || css.find_first_not_of(L"0123456789abcdefABCDEF", 1) != std::wstring::npos) return;
+    const unsigned long v = wcstoul(css.c_str() + 1, nullptr, 16);
     const COLORREF color = RGB(v >> 16, v >> 8 & 255, v & 255);
     if (color == groundColor && regText(L"Dark") == (dark ? L"1" : L"0")) return;
     paintFrame(color, dark);
