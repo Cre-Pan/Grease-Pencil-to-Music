@@ -102,7 +102,10 @@ inline void leaveHome() {
     // a running .exe cannot be deleted, but it can be moved: Windows empties that folder by itself
     wchar_t temp[MAX_PATH + 1] = L"", gone[MAX_PATH] = L"";
     GetTempPathW(MAX_PATH + 1, temp);
-    if (GetTempFileNameW(temp, L"ddl", 0, gone)) MoveFileExW(homeExe().c_str(), gone, MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED);
+    if (!GetTempFileNameW(temp, L"ddl", 0, gone) || !MoveFileExW(homeExe().c_str(), gone, MOVEFILE_REPLACE_EXISTING)) {
+        DeleteFileW(gone);  // the temporary files are on another disk: beside the library, then
+        MoveFileExW(homeExe().c_str(), (dataFolder() + L"\\Doodle.exe.old").c_str(), MOVEFILE_REPLACE_EXISTING);
+    }
     dropOldExe();
     RemoveDirectoryW(homeFolder().c_str());
 }
