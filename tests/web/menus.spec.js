@@ -12,7 +12,7 @@ test("menus: names only, moved by the header", async ({ page }) => {
   const errors = await openApp(page, true);
   await page.evaluate(() => atPoint(400, 300, a => deskAddMenu(a, [0, 0])));
   await page.locator(".ctx-menu .menu-item", { hasText: "Uscite" }).click();
-  expect(await page.evaluate(() => [...document.querySelectorAll(".ctx-sub .menu-item span:not(.mi-ico)")].map(e => e.textContent))).toEqual(["Speaker", "Esporta", "Sfondo", "Visualizzatore", "Spettro", "Fase"]);
+  expect(await page.evaluate(() => [...document.querySelectorAll(".ctx-sub .menu-item span:not(.mi-ico)")].map(e => e.textContent))).toEqual(["Speaker", "Esporta", "Sfondo", "Visualizzatore", "Spettro", "Fase", "Tastiera"]);
   await page.locator(".ctx-menu .menu-item", { hasText: "Immagini dalla musica" }).click();
   expect(await page.evaluate(() => [...document.querySelectorAll(".ctx-sub .menu-item span:not(.mi-ico)")].map(e => e.textContent))).toEqual(["Trama", "Sabbia", "Nebbia", "Fluido"]);
   await page.locator(".ctx-menu .menu-item", { hasText: "Ingressi" }).click();
