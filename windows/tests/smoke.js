@@ -118,6 +118,31 @@ async function close({ app, browser }) {
   activate(run.app.pid);
   await until("the lights again", follows, 10000);
 
+  console.log("- the Blender add-on takes the lights when it is in front, and gives them back to Doodle.exe");
+  const blender = spawn("python", [path.join(__dirname, "blender_lights.py")], { env, stdio: "inherit" });
+  const gone = new Promise(ok => blender.on("exit", ok)), changes = () => fs.readFileSync(told, "utf8").split("\n").filter(x => x.startsWith("cb")).length;
+  await until("its window", () => files(dir).includes("blender.txt"), 15000);
+  const red = () => lights()["83"] === "ff0000" && lights()["6d"] === "000000", notes = () => lights()["1a"] === "00c8ff";
+  const written = changes();
+  for (let i = 0; i < 2; i++) {
+    activate(blender.pid);
+    await until("the lights of Blender", red, 10000);
+    await sleep(3500);
+    assert(red() && follows(), "Doodle.exe took them back");
+    activate(run.app.pid);
+    await until("the lights of Doodle.exe", notes, 10000);
+    await sleep(3500);
+    assert(notes() && follows(), "Blender took them back");
+  }
+  assert.strictEqual(changes(), written, "the profile was written again");
+  activate(blender.pid);
+  await until("the lights of Blender", red, 10000);
+  execFileSync("taskkill", ["/pid", String(blender.pid)]);
+  assert.strictEqual(await gone, 0);
+  await until("its own lights, or Doodle.exe's", () => itsOwn() || notes(), 10000);
+  activate(run.app.pid);
+  await until("the lights again", () => follows() && notes(), 10000);
+
   await page.screenshot({ path: path.join(dir, "page.png") });
   look("screen.png");
 

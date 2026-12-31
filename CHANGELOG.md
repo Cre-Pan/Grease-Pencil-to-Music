@@ -1107,6 +1107,13 @@ Allineata all'add-on 0.2.0.
 
 ## Non ancora rilasciato
 
+- **La tastiera del portatile mostra le scorciatoie** (Windows, Lenovo Legion con le luci tasto per tasto): si
+  accendono i tasti che fanno qualcosa nell'editor sotto il mouse e nella modalità in cui sei, ognuno del colore di
+  ciò che fa (sposta, seleziona, aggiungi, elimina, tempo, vista, modalità, Doodle Music). Le scorciatoie sono lette da
+  Blender: anche quelle degli altri add-on e quelle che hai cambiato o aggiunto tu; i comandi che in quel momento
+  non si possono usare restano spenti. Tenendo Ctrl, Shift o Alt si vedono le loro. Con G, R o S **X è rosso, Y verde
+  e Z blu**, e con *Suona con la tastiera* si accendono le note. Colori e interruttore in Preferences › *Luci della
+  tastiera*. Con Doodle.exe aperto le luci sono del programma in primo piano; negli altri tornano le tue.
 - **Blender ↔ .doodle, il passaggio completo:** nel file passano anche le **sezioni da keyframe**, **tutti i
   disegni** di un livello (senza sezioni quelli che non suonano viaggiano nascosti e tornano ai loro fotogrammi) e
   gli **effetti con keyframe**, dei livelli e degli strumenti. Una ripetizione cambiata nell'app torna in Blender

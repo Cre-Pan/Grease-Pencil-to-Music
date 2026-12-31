@@ -9,7 +9,7 @@ on:
   # The app takes the newest page from the site by itself: a pull request that only changes the web
   # app needs no build.
   pull_request:
-    paths: ["windows/**", ".github/workflows/windows.yml"]
+    paths: ["windows/**", "grease_pencil_to_music/legion_keyboard.py", ".github/workflows/windows.yml"]
   workflow_dispatch:
 
 permissions:

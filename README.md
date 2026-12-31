@@ -369,6 +369,7 @@ Voce è il Coro. `python tools/build_chimera.py` ricompila il motore.
 | Opacità | **Brillantezza**, Volume, Nessuno |
 | Vertex color | **Nessuno**, Pan stereo (rosso = sinistra, blu = destra), Brillantezza, Strumento |
 | Morbidezza | **Attacco**, Nessuno |
+| Luci della tastiera | **sì** (solo Windows, con le Lenovo Legion 2022-2024 con una luce per tasto): i tasti delle scorciatoie dell'editor sotto il mouse, un colore per tipo di comando |
 
 **Preset**: *Classico* (quello sopra), *Espressivo* (jitter = vibrato, colore = pan),
 *McLaren* (spessore e opacità = volume, colore chiaro = brillante), *Pittore* (colore =
