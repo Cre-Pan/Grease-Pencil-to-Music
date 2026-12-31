@@ -87,7 +87,7 @@ test("the keyboard lights show the keys that do something now", async ({ page })
   expect(await page.evaluate(() => { const i = document.createElement("input"); document.body.append(i); i.focus(); const n = lightKeys().size; i.remove(); return n; })).toBe(0);
   // sent to the app, and off from Preferenze
   await expect.poll(() => page.evaluate(() => frames_.at(-1) || "")).toMatch(/^\*:0c0c0c .*KeyE:ff6000/);
-  expect(await page.evaluate(() => { const s = $("#swKbLights"), shown = !$("#kbLights").hidden; s.checked = false; s.onchange({ target: s }); return [shown, frames_.at(-1), $("#kbLightsRest").hidden]; })).toEqual([true, "", true]);
+  expect(await page.evaluate(() => { const s = $("#swKbLights"), shown = !$("#kbLights").hidden; s.checked = false; s.onchange({ target: s }); return [shown, frames_.at(-1), $("#kbLightsRest").hidden]; })).toEqual([true, "", false]);  // (the other keys still matter to a Tastiera node)
   expect(errors).toEqual([]);
 });
 
