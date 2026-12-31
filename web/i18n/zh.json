@@ -1781,7 +1781,6 @@
  "Suona con la tastiera del computer": "用电脑键盘演奏",
  "Tastiera del computer spenta: le lettere sono scorciatoie": "电脑键盘已关闭:字母键为快捷键",
  "Suona con la tastiera del computer: le lettere sono i tasti, Spazio il sustain, i numeri da 1 a 7 le ottave": "用电脑键盘演奏:字母是琴键,空格是延音,数字 1 到 7 选择八度",
- "Tastiera del computer accesa: le lettere suonano, Spazio è il sustain, i numeri scelgono l'ottava": "电脑键盘已开启:字母发声,空格为延音,数字选择八度",
  "Nuova versione pronta": "新版本已就绪",
  "Aggiorna": "更新",
  "Progetti nell'app File": "“文件”App 中的项目",
@@ -1829,6 +1828,10 @@
  "Gli altri tasti": "其他按键",
  "Soffusi": "微亮",
  "Spenti": "关闭",
- "Le note hanno il colore dello strumento, REC è rosso (lampeggia finché aspetta), Play verde, le ottave azzurre, le sezioni e gli spostamenti blu, gli strumenti da disegno arancioni, quello che agisce sulla selezione viola. Tieni premuto Ctrl per vedere le sue scorciatoie. Quando passi a un altro programma o chiudi l'app, tornano le tue luci.": "音符使用乐器的颜色,REC 为红色(等待时闪烁),播放为绿色,八度为浅蓝色,分区和移动为蓝色,绘图工具为橙色,作用于所选内容的按键为紫色。按住 Ctrl 可查看它的快捷键。切换到其他程序或关闭应用后,会恢复你自己的灯光。",
- "Suona i pad con le dita, la Pencil o il tastierino numerico (o i tasti A S D F G H J K).": "用手指、Pencil 或数字小键盘演奏打击垫(也可用 A S D F G H J K 键)。"
+ "Suona i pad con le dita, la Pencil o il tastierino numerico (o i tasti A S D F G H J K).": "用手指、Pencil 或数字小键盘演奏打击垫(也可用 A S D F G H J K 键)。",
+ "Le note hanno il colore dello strumento, REC è rosso e segue i BPM, Play verde, le ottave azzurre, le sezioni e gli spostamenti blu, gli strumenti da disegno arancioni, quello che agisce sulla selezione viola. Tieni premuto Ctrl per vedere le sue scorciatoie. Con un nodo Tastiera sulla Scrivania le luci seguono la musica. Quando passi a un altro programma o chiudi l'app, tornano le tue luci.": "音符使用乐器的颜色,REC 为红色并跟随 BPM,播放为绿色,八度为浅蓝色,分区和移动为蓝色,绘图工具为橙色,作用于所选内容的按键为紫色。按住 Ctrl 可查看它的快捷键。工作台上有“键盘”节点时,灯光会跟随音乐。切换到其他程序或关闭应用后,会恢复你自己的灯光。",
+ "Tastiera del computer accesa: le lettere suonano, Spazio è il sustain (Maiusc+Spazio lo tiene), i numeri scelgono l'ottava": "电脑键盘已开启:字母发声,空格为延音(Shift+空格保持),数字选择八度",
+ "Pulsazione": "脉动",
+ "Scintille": "火花",
+ "le luci della tastiera a ritmo di musica": "键盘灯光随音乐律动"
 }

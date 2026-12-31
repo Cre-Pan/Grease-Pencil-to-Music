@@ -317,7 +317,7 @@ private:
                 {L"Escape", 0x01}, {L"Insert", 0x0E}, {L"PrintScreen", 0x0F}, {L"Delete", 0x10}, {L"Home", 0x11}, {L"End", 0x12}, {L"PageUp", 0x13}, {L"PageDown", 0x14},
                 {L"Backquote", 0x16}, {L"Minus", 0x21}, {L"Equal", 0x22}, {L"Backspace", 0x38}, {L"Tab", 0x40}, {L"BracketLeft", 0x4C}, {L"BracketRight", 0x4D},
                 {L"CapsLock", 0x55}, {L"Semicolon", 0x5D}, {L"Quote", 0x5F}, {L"Backslash", 0xA8}, {L"Enter", 0x77}, {L"ShiftLeft", 0x6A}, {L"IntlBackslash", 0x4E},
-                {L"Comma", 0x74}, {L"Period", 0x75}, {L"Slash", 0x76}, {L"ShiftRight", 0x8D}, {L"ControlLeft", 0x7F}, {L"MetaLeft", 0x96}, {L"AltLeft", 0x97}, {L"Space", 0x98},
+                {L"Comma", 0x74}, {L"Period", 0x75}, {L"Slash", 0x76}, {L"ShiftRight", 0x8D}, {L"ControlLeft", 0x7F}, {L"Fn", 0x80}, {L"MetaLeft", 0x96}, {L"AltLeft", 0x97}, {L"Space", 0x98},
                 {L"AltRight", 0x9A}, {L"ControlRight", 0x9B}, {L"ArrowLeft", 0x9C}, {L"ArrowUp", 0x9D}, {L"ArrowDown", 0x9F}, {L"ArrowRight", 0xA1},
                 {L"NumLock", 0x26}, {L"NumpadDivide", 0x27}, {L"NumpadMultiply", 0x28}, {L"NumpadSubtract", 0x29}, {L"NumpadAdd", 0x68}, {L"NumpadEnter", 0xA7}, {L"NumpadDecimal", 0xA5}};
             const std::pair<const wchar_t*, std::vector<WORD>> rows[] = {

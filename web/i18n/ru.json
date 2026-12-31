@@ -1781,7 +1781,6 @@
  "Suona con la tastiera del computer": "Играть на клавиатуре компьютера",
  "Tastiera del computer spenta: le lettere sono scorciatoie": "Клавиатура компьютера выключена: буквы — сочетания клавиш",
  "Suona con la tastiera del computer: le lettere sono i tasti, Spazio il sustain, i numeri da 1 a 7 le ottave": "Играть на клавиатуре компьютера: буквы — клавиши, пробел — сустейн, цифры от 1 до 7 — октавы",
- "Tastiera del computer accesa: le lettere suonano, Spazio è il sustain, i numeri scelgono l'ottava": "Клавиатура компьютера включена: буквы играют, пробел — сустейн, цифры выбирают октаву",
  "Nuova versione pronta": "Новая версия готова",
  "Aggiorna": "Обновить",
  "Progetti nell'app File": "Проекты в приложении «Файлы»",
@@ -1829,6 +1828,10 @@
  "Gli altri tasti": "Остальные клавиши",
  "Soffusi": "Тускло",
  "Spenti": "Выключены",
- "Le note hanno il colore dello strumento, REC è rosso (lampeggia finché aspetta), Play verde, le ottave azzurre, le sezioni e gli spostamenti blu, gli strumenti da disegno arancioni, quello che agisce sulla selezione viola. Tieni premuto Ctrl per vedere le sue scorciatoie. Quando passi a un altro programma o chiudi l'app, tornano le tue luci.": "Ноты цвета инструмента, REC красный (мигает, пока ждёт), Play зелёный, октавы голубые, разделы и перемещение синие, инструменты рисования оранжевые, действия с выделением фиолетовые. Удерживай Ctrl, чтобы увидеть его сочетания. Когда переходишь в другую программу или закрываешь приложение, возвращается твоя подсветка.",
- "Suona i pad con le dita, la Pencil o il tastierino numerico (o i tasti A S D F G H J K).": "Играй на пэдах пальцами, Pencil или цифровым блоком (или клавишами A S D F G H J K)."
+ "Suona i pad con le dita, la Pencil o il tastierino numerico (o i tasti A S D F G H J K).": "Играй на пэдах пальцами, Pencil или цифровым блоком (или клавишами A S D F G H J K).",
+ "Le note hanno il colore dello strumento, REC è rosso e segue i BPM, Play verde, le ottave azzurre, le sezioni e gli spostamenti blu, gli strumenti da disegno arancioni, quello che agisce sulla selezione viola. Tieni premuto Ctrl per vedere le sue scorciatoie. Con un nodo Tastiera sulla Scrivania le luci seguono la musica. Quando passi a un altro programma o chiudi l'app, tornano le tue luci.": "Ноты цвета инструмента, REC красный и держит BPM, Play зелёный, октавы голубые, разделы и перемещение синие, инструменты рисования оранжевые, действия с выделением фиолетовые. Удерживай Ctrl, чтобы увидеть его сочетания. С узлом «Клавиатура» на Столе подсветка следует за музыкой. Когда переходишь в другую программу или закрываешь приложение, возвращается твоя подсветка.",
+ "Tastiera del computer accesa: le lettere suonano, Spazio è il sustain (Maiusc+Spazio lo tiene), i numeri scelgono l'ottava": "Клавиатура компьютера включена: буквы играют, пробел — сустейн (Shift+пробел держит его), цифры выбирают октаву",
+ "Pulsazione": "Пульсация",
+ "Scintille": "Искры",
+ "le luci della tastiera a ritmo di musica": "подсветка клавиатуры в ритме музыки"
 }

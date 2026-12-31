@@ -200,6 +200,24 @@ async function close({ app, browser }) {
   run = await start();
   await close(run);
   assert(itsOwn(), "the lights were lost");
+
+  console.log("- downloaded and opened, it puts itself in its place, with its icons; and it can be removed");
+  env.DOODLE_TEST_INSTALL = "1";
+  const home = path.join(dir, "programs", "Doodle Music", "Doodle.exe"), icons = ["desktop", "menu"].map(d => path.join(dir, d, "Doodle Music.lnk"));
+  const first = spawn(exe, [other], { env, stdio: "ignore" });
+  assert.strictEqual(await new Promise(ok => first.on("exit", ok)), 0);
+  const moved = await until("WebView2 answers", () => chromium.connectOverCDP(`http://127.0.0.1:${PORT}`).catch(() => null));
+  const at = await until("the page", () => moved.contexts()[0].pages().find(p => p.url().startsWith(SITE)));
+  await at.waitForFunction(() => window.__gp2mWin && typeof lib !== "undefined" && $("#gallery").hidden);  // with the file it was opened with
+  const target = f => spawnSync("powershell", ["-NoProfile", "-Command", `(New-Object -ComObject WScript.Shell).CreateShortcut('${f}').TargetPath`]).stdout.toString().trim();
+  const where = spawnSync("powershell", ["-NoProfile", "-Command", "(Get-Process Doodle).Path"]).stdout.toString().trim();
+  const same = (a, b) => assert.strictEqual(fs.realpathSync.native(a).toLowerCase(), fs.realpathSync.native(b).toLowerCase());
+  same(where, home); for (const f of icons) same(target(f), home);
+  assert.strictEqual(fs.statSync(home).size, fs.statSync(exe).size);
+  await moved.close().catch(() => {});
+  assert.strictEqual(spawnSync(home, ["--uninstall"], { env }).status, 0);
+  assert.deepStrictEqual([home, path.dirname(home), ...icons].filter(f => fs.existsSync(f)), []);
+  assert(files(projects).length > 0, "the projects went away");
   assert.deepStrictEqual(errors, []);
   console.log("all good");
   process.exit(0);

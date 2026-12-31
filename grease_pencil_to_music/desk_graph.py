@@ -18,7 +18,7 @@ TRACKS = ("layer", "beat", "audio")
 VALUES = ("lfo", "num", "env", "steps", "rand", "inv", "shift", "map", "smooth")
 NOTE_FX = ("arp", "chord", "quant", "transpose", "human", "scale", "prog", "chance", "pfilter",
            "echo", "len", "vel")
-VIEWERS = ("meter", "spectrum", "scope", "weave", "sand", "bg", "fog", "fluid")
+VIEWERS = ("meter", "spectrum", "scope", "weave", "sand", "bg", "fog", "fluid", "keys")
 ENDS = ("export", "env", "pilot", "light", "material", "geonodes", "modifier", "gpfx", "compositor",
         "object", "prop") + VIEWERS  # they hear, nothing comes out (deskLinksOut)
 MAX_WAYS = 24  # DESK_MAX_WAYS of the web app
