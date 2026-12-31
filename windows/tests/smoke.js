@@ -8,7 +8,7 @@ const fs = require("fs"), path = require("path"), assert = require("assert");
 
 const exe = path.resolve(process.argv[2]), dir = path.resolve(process.argv[3]);
 const PORT = 9333, SITE = "https://cre-pan.github.io/Grease-Pencil-to-Music/app/";
-const env = { ...process.env, DOODLE_TEST_DIR: dir, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` };
+const env = { ...process.env, DOODLE_TEST_DIR: dir, DOODLE_TEST_PORT: String(PORT) };
 const projects = path.join(dir, "documents", "Doodle Music");
 const sleep = ms => new Promise(ok => setTimeout(ok, ms));
 const until = async (what, fn, ms = 30000) => {
@@ -25,7 +25,7 @@ function look(name) {
 async function start(...args) {
   const t = Date.now(), app = spawn(exe, args, { env, stdio: "ignore" });
   app.gone = new Promise(ok => app.on("exit", code => ok(code)));
-  const browser = await until("WebView2 answers", () => chromium.connectOverCDP(`http://127.0.0.1:${PORT}`).catch(() => null), 60000);
+  const browser = await until("WebView2 answers", () => chromium.connectOverCDP(`http://127.0.0.1:${PORT}`).catch(() => null));
   const page = await until("the page", () => browser.contexts()[0].pages().find(p => p.url().startsWith(SITE)));
   page.on("pageerror", e => errors.push(String(e.stack || e)));
   await page.waitForFunction(() => window.__gp2mWin && document.readyState === "complete" && typeof libReady !== "undefined" && !!libReady);

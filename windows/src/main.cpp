@@ -504,7 +504,11 @@ struct Options : ICoreWebView2EnvironmentOptions, ICoreWebView2EnvironmentOption
     }
     ULONG STDMETHODCALLTYPE AddRef() override { return ++refs; }
     ULONG STDMETHODCALLTYPE Release() override { ULONG n = --refs; if (!n) delete this; return n; }
-    HRESULT STDMETHODCALLTYPE get_AdditionalBrowserArguments(LPWSTR* v) override { return give(L"--autoplay-policy=no-user-gesture-required", v); }
+    HRESULT STDMETHODCALLTYPE get_AdditionalBrowserArguments(LPWSTR* v) override {
+        std::wstring args = L"--autoplay-policy=no-user-gesture-required";
+        if (!testFolder().empty()) args += L" --remote-debugging-port=" + env(L"DOODLE_TEST_PORT");
+        return give(args.c_str(), v);
+    }
     HRESULT STDMETHODCALLTYPE put_AdditionalBrowserArguments(LPCWSTR) override { return E_NOTIMPL; }
     HRESULT STDMETHODCALLTYPE get_Language(LPWSTR* v) override { *v = nullptr; return S_OK; }
     HRESULT STDMETHODCALLTYPE put_Language(LPCWSTR) override { return E_NOTIMPL; }
