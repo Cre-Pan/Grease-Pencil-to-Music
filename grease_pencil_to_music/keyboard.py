@@ -3,8 +3,13 @@
 
 Layout (like a piano on a QWERTY keyboard)::
 
-     W E   T Y U   O P
-    A S D F G H J K L ;      Z / X = octave down / up, R = record, Esc = exit
+     W E   T Y U   O P   ]
+    A S D F G H J K L ; '  \\     Z / X = octave down / up, 1-7 = that octave,
+                                 R = record, M = metronome, Esc = exit
+
+as in the app: on an Italian keyboard the keys after L are ò à + ù. On the rhythm board the
+numeric keypad plays the lanes too (1 is the first one, 0 the tenth, then + - * / and the
+point). Recording starts after a bar of count-in (Preferences).
 
 While recording and while the scene plays, every held key becomes a stroke on
 the active layer, at the row of its note, from press to release.
@@ -13,6 +18,7 @@ A connected MIDI keyboard plays too (velocity = volume, sustain pedal held notes
 see :mod:`midi_input`.
 """
 
+import time
 from collections import OrderedDict
 
 import bpy
@@ -22,16 +28,39 @@ from . import board, engine, interpret, reader, synth
 from .operators import active_composition
 
 KEYMAP = {"A": 0, "W": 1, "S": 2, "E": 3, "D": 4, "F": 5, "T": 6, "G": 7, "Y": 8, "H": 9,
-          "U": 10, "J": 11, "K": 12, "O": 13, "L": 14, "P": 15, "SEMI_COLON": 16}
+          "U": 10, "J": 11, "K": 12, "O": 13, "L": 14, "P": 15, "SEMI_COLON": 16,
+          "QUOTE": 17, "RIGHT_BRACKET": 18, "BACK_SLASH": 19}
+# The keys after L by what they write: Blender names them after the American layout, and on
+# others the same name is another key (Italian Windows: ò is ACCENT_GRAVE, è is SEMI_COLON).
+BY_CHARACTER = {"ò": "SEMI_COLON", "à": "QUOTE", "+": "RIGHT_BRACKET", "ù": "BACK_SLASH"}
+AMERICAN = {"SEMI_COLON": ";:", "QUOTE": "'\"", "RIGHT_BRACKET": "]}", "BACK_SLASH": "\\|"}
+OCTAVES = {name: (number + 1) * 12 for number, name in enumerate(
+    ("ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN"), 1)}
 # Rhythm board: one key per lane, from the top (Corsia 1 = A).
 LANE_KEYS = ("A", "S", "D", "F", "G", "H", "J", "K", "L", "SEMI_COLON",
              "W", "E", "T", "Y", "U", "O")
 LANE_KEY_NAMES = "A S D F G H J K L ò W E T Y U O"
+# and the numeric keypad, as the pads of the app (PAD_NUM of the web app).
+LANE_PAD = tuple(f"NUMPAD_{n}" for n in "1234567890") + (
+    "NUMPAD_PLUS", "NUMPAD_MINUS", "NUMPAD_ASTERIX", "NUMPAD_SLASH", "NUMPAD_PERIOD")
 MIDI_FIRST_LANE = 36  # a MIDI keyboard on the rhythm board: C2 plays Corsia 1, C#2 the next...
 NOTE_SECONDS = 4.0  # held notes longer than this fade out
 
 _device = [None]
 _sounds = OrderedDict()
+
+
+def key_of(event):
+    """The key of :data:`KEYMAP` an event is, whatever the layout; None for the others."""
+    kind = event.type
+    if kind.startswith("NUMPAD"):
+        return None
+    text = (getattr(event, "unicode", "") or "").lower()
+    if text in BY_CHARACTER:
+        return BY_CHARACTER[text]
+    if kind in AMERICAN and text and text not in AMERICAN[kind]:
+        return None  # the è of an Italian keyboard, and the like
+    return kind if kind in KEYMAP else None
 
 
 def device():
@@ -105,7 +134,6 @@ def preview(ident, sample_rate=44100, again=False):
     """A short note of an instrument: played when the mouse rests on it in the instrument
     menus (Blender asks for its tooltip; there is no hover event for menu entries).
     ``again``: also right after the same one (a button pressed twice)."""
-    import time
     if ident in ("SAMPLE", "LIBRARY") or ident not in synth.INSTRUMENT_BY_ID:
         return
     now = time.monotonic()
@@ -153,6 +181,59 @@ def hits_buffer(ident, sample_rate=44100):
     for i in range(count):
         out[i * step:i * step + len(hit)] += hit
     return out, total / sample_rate
+
+
+BEATS = 4  # of a bar, as everywhere
+
+
+def clicks(bpm, sample_rate=44100):
+    """One bar of metronome, mono: the first click higher."""
+    beat = 60.0 / max(float(bpm), 1e-6)
+    out = np.zeros(int(round(beat * BEATS * sample_rate)), np.float32)
+    t = np.arange(int(0.05 * sample_rate)) / sample_rate
+    for i in range(BEATS):
+        at = int(round(i * beat * sample_rate))
+        click = np.sin(2 * np.pi * (1760.0 if i == 0 else 1174.7) * t) * np.exp(-t * 90.0)
+        part = out[at:at + len(t)]
+        part += (0.45 if i == 0 else 0.3) * click[:len(part)]
+    return out
+
+
+class Metronome:
+    """The clicks under the music that plays: started where the music is, and again when it
+    jumps (the end of the loop, a click on the timeline)."""
+
+    LATE = 0.09  # seconds out of step before it starts again
+
+    def __init__(self):
+        self.handle = None
+        self.origin = 0.0  # the clock when the music was at 0
+        self.bpm = None
+
+    def stop(self):
+        if self.handle is not None:
+            try:
+                self.handle.stop()
+            except Exception:  # noqa: BLE001 - it ended by itself
+                pass
+        self.handle = self.bpm = None
+
+    def start(self, bpm, seconds, now, loop=True):
+        self.stop()
+        self.bpm, self.origin = bpm, now - seconds
+        out = device()
+        if out is None:
+            return
+        import aud
+        bar = clicks(bpm)
+        skip = int(round(seconds * 44100)) % len(bar)
+        sound = aud.Sound.buffer(np.roll(bar, -skip)[:, None], 44100.0)
+        self.handle = out.play(sound.loop(-1) if loop else sound)
+
+    def follow(self, bpm, seconds, now):
+        """While the music plays, at ``seconds``."""
+        if self.bpm != bpm or abs(now - self.origin - seconds) > self.LATE:
+            self.start(bpm, seconds, now)
 
 
 def velocity_volume(velocity):
@@ -217,7 +298,11 @@ def record_stroke(comp, scene, pitch, t0, t1, material_index, lane=None):
     else:
         z = np.full(count, (pitch - s.low_note + 0.5) * s.row_height)
     radius = np.full(count, s.row_height * prefs.get_prefs().record_thickness)
+    first = len(drawing.strokes)
     board.add_strokes_bulk(drawing, [(x, z, radius, material_index)], board.local_offset(s))
+    if lane is None and prefs.get_prefs().record_free:  # where it was played, as in the app
+        board.write_attribute(drawing.attributes, reader.FREE, "INT", "CURVE", "value", first,
+                              np.ones(1, np.int32), 0)
     return 1
 
 
@@ -257,16 +342,20 @@ class GP2M_OT_play_keyboard(bpy.types.Operator):
         from . import music, prefs
         style = prefs.get_prefs().note_naming
         state = "● REGISTRA" if self.recording else "R = registra"
+        if getattr(self, "counting", None) is not None:
+            state = f"● Si parte tra {self.counting[1]}"
+        state += " · M = metronomo " + (
+            "●" if getattr(prefs.get_prefs(), "metronome", False) else "spento")
         latch = getattr(prefs.get_prefs(), "sustain_latch", False)
         state += " · Tab = sostenuto " + ("●" if latch else "spento")
         midi = f" · MIDI: {self.midi.name}" if self.midi is not None else ""
         comp = bpy.data.objects.get(getattr(self, "comp_name", ""))
         if comp is not None and _rhythm(comp):
-            text = (f"Corsie: {LANE_KEY_NAMES} = Corsia 1, 2, 3… · {state} "
+            text = (f"Corsie: {LANE_KEY_NAMES}, o il tastierino 1 2 3… = Corsia 1, 2, 3… · {state} "
                     f"· Spazio = play · Esc = esci{midi}")
         else:
-            text = (f"Tastiera: A W S E D F T G Y H U J K = {music.note_name(self.base, style)}… "
-                    f"· Z/X ottava · {state} · Spazio = play · Esc = esci{midi}")
+            text = (f"Tastiera: da A a ù = {music.note_name(self.base, style)}… "
+                    f"· 1-7 e Z/X ottava · {state} · Spazio = play · Esc = esci{midi}")
         area = self._area(context)
         if area is not None:
             area.header_text_set(text)
@@ -306,9 +395,9 @@ class GP2M_OT_play_keyboard(bpy.types.Operator):
         self.held = {}  # key -> (handle, pitch, start seconds)
         self.sustained = {}  # MIDI keys released while the pedal is down
         self.midi = self._open_midi()
-        self.timer = None
-        if self.midi is not None:
-            self.timer = context.window_manager.event_timer_add(0.01, window=context.window)
+        self.counting = None  # [when it started, beats left]: the count-in before recording
+        self.metronome = Metronome()
+        self.timer = context.window_manager.event_timer_add(0.01, window=context.window)
         context.window_manager.modal_handler_add(self)
         self._header(context)
         return {"RUNNING_MODAL"}
@@ -318,6 +407,7 @@ class GP2M_OT_play_keyboard(bpy.types.Operator):
             note_off(handle)
         self.held.clear()
         self.sustained.clear()
+        self.metronome.stop()
         if self.timer is not None:
             context.window_manager.event_timer_remove(self.timer)
             self.timer = None
@@ -385,6 +475,46 @@ class GP2M_OT_play_keyboard(bpy.types.Operator):
             else:
                 record_stroke(comp, scene, pitch, start, end, index)
 
+    def _record(self, context, comp, now):
+        """R: recording on (after a bar of count-in when nothing plays) or off."""
+        from . import prefs
+        playing = context.screen is not None and context.screen.is_animation_playing
+        if self.recording or self.counting is not None:
+            self.recording, self.counting = False, None
+            self.metronome.stop()
+        elif playing or context.screen is None or not prefs.get_prefs().count_in:
+            self.recording = True
+            if context.screen is not None and not playing:
+                bpy.ops.screen.animation_play()
+        else:
+            self.counting = [now, BEATS]
+            self.metronome.start(comp.gp2m.bpm, 0.0, now, loop=False)
+        self._header(context)
+
+    def _tick(self, context, comp, now):
+        """The count-in and the metronome, at every timer."""
+        from . import prefs
+        if self.counting is not None:
+            left = BEATS - int((now - self.counting[0]) * comp.gp2m.bpm / 60.0)
+            if left > 0:
+                if left != self.counting[1]:
+                    self.counting[1] = left
+                    self._header(context)
+                return
+            self.counting, self.recording = None, True
+            self.metronome.stop()
+            bpy.ops.screen.animation_play()
+            self._header(context)
+        playing = context.screen is not None and context.screen.is_animation_playing
+        p = prefs.get_prefs()
+        if playing and (p.metronome or self.recording and p.count_in):
+            scene = context.scene
+            seconds = composition_seconds(comp, scene, scene.frame_current)
+            if seconds >= 0.0:
+                self.metronome.follow(comp.gp2m.bpm, seconds, now)
+        elif self.metronome.bpm is not None:
+            self.metronome.stop()
+
     def _poll_midi(self, context, comp, messages=None):
         """Play the MIDI messages waiting on the shared port (or ``messages``)."""
         from . import midi_control, midi_input
@@ -424,30 +554,41 @@ class GP2M_OT_play_keyboard(bpy.types.Operator):
         if event.type == "TIMER":
             if self.midi is not None:
                 self._poll_midi(context, comp)
+            self._tick(context, comp, time.monotonic())
             return {"PASS_THROUGH"}
-        if _rhythm(comp) and event.type in LANE_KEYS:
-            if event.value == "PRESS" and not event.is_repeat and event.type not in self.held:
-                pitch = _lane_pitch(comp, LANE_KEYS.index(event.type))
-                if pitch is not None:
-                    self._press(context, comp, event.type, pitch)
-            elif event.value == "RELEASE":
-                self._release(context, comp, event.type)
+        if event.value == "RELEASE" and event.type in self.held:  # (it writes nothing now)
+            self._release(context, comp, event.type)
             return {"RUNNING_MODAL"}
-        if event.type in KEYMAP:
-            if event.value == "PRESS" and not event.is_repeat and event.type not in self.held:
-                self._press(context, comp, event.type, self.base + KEYMAP[event.type])
-            elif event.value == "RELEASE":
-                self._release(context, comp, event.type)
+        key, pitch = key_of(event), None
+        if _rhythm(comp):
+            places = LANE_PAD if event.type in LANE_PAD else LANE_KEYS
+            place = event.type if places is LANE_PAD else key
+            if place in places:
+                pitch = _lane_pitch(comp, places.index(place))
+                key = place
+        elif key is not None:
+            pitch = self.base + KEYMAP[key]
+        if key is not None:
+            if event.value == "PRESS" and not event.is_repeat and pitch is not None:
+                self._press(context, comp, event.type, pitch)
+            return {"RUNNING_MODAL"}
+        if event.value == "PRESS" and event.type in OCTAVES and not _rhythm(comp):
+            self.base = OCTAVES[event.type]
+            self._header(context)
             return {"RUNNING_MODAL"}
         if event.value == "PRESS" and event.type in ("Z", "X"):
             self.base = min(max(self.base + (12 if event.type == "X" else -12), 12), 108)
             self._header(context)
             return {"RUNNING_MODAL"}
         if event.value == "PRESS" and event.type == "R":
-            self.recording = not self.recording
-            if self.recording and context.screen is not None \
-                    and not context.screen.is_animation_playing:
-                bpy.ops.screen.animation_play()
+            if not event.is_repeat:
+                self._record(context, comp, time.monotonic())
+            return {"RUNNING_MODAL"}
+        if event.value == "PRESS" and event.type == "M":
+            from . import prefs
+            p = prefs.get_prefs()
+            if not event.is_repeat and hasattr(p, "metronome"):
+                p.metronome = not p.metronome
             self._header(context)
             return {"RUNNING_MODAL"}
         if event.value == "PRESS" and event.type == "TAB" and not event.is_repeat:

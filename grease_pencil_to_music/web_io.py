@@ -20,7 +20,7 @@ from bpy_extras.io_utils import ExportHelper, ImportHelper
 
 from . import curves as curves_of
 from . import (animix, beat, board, desk_graph, doodle_file, effects, engine, instruments, music,
-               node_tree, props, reader, synth, web_project, web_sections)
+               music_file, node_tree, props, reader, synth, web_project, web_sections)
 from .operators import active_composition, append_instrument
 
 
@@ -29,7 +29,7 @@ from .operators import active_composition, append_instrument
 def _write_wav(path, data, rate):
     pcm = (np.clip(data, -1.0, 1.0) * 32767).astype("<i2")
     with wave.open(path, "wb") as handle:
-        handle.setnchannels(1)
+        handle.setnchannels(1 if pcm.ndim == 1 else pcm.shape[1])
         handle.setsampwidth(2)
         handle.setframerate(rate)
         handle.writeframes(pcm.tobytes())
@@ -48,6 +48,102 @@ def _load_sound(sound):
     except RuntimeError:
         pass  # stays linked to the temporary file; still plays in this session
     return blender_sound
+
+
+def _own_file(track):
+    """The sound of a File audio node that went to the app and came back: the one of this
+    file, else the song on this computer, else the one in the project."""
+    name, path = track.file.get("set", {}).get("sound"), track.file.get("path") or ""
+    sound = bpy.data.sounds.get(name) if isinstance(name, str) else None
+    if sound is not None and music_file.readable(sound) \
+            and os.path.abspath(bpy.path.abspath(sound.filepath)) == path:
+        return sound
+    if isinstance(path, str) and path.lower().endswith(music_file.EXTENSIONS) \
+            and not path.startswith(("//", "\\\\")) and os.path.isfile(path):
+        try:
+            return bpy.data.sounds.load(path, check_existing=True)
+        except RuntimeError:
+            pass
+    return _load_sound(track) if track.data is not None else None
+
+
+def _renamed(desk, old, new):
+    """The node ``old`` of a desk is called ``new``."""
+    for link in (*desk["links"], *(desk.get("loose") or [])):
+        for end in ("from", "to"):
+            if link.get(end) == old:
+                link[end] = new
+    if old in desk["nodes"]:
+        desk["nodes"][new] = desk["nodes"].pop(old)
+    desk["seen"] = [new if t == old else t for t in desk["seen"]]
+
+
+def _audio_in(project, tracks):
+    """The audio tracks of the app become nodes of the Scrivania: Traccia audio, or the File
+    audio they were in Blender when the app left their clip where it was."""
+    if not project.audio:
+        return
+    tracks = [*((t, "layer") for t, _name in tracks), *((a.ident, "audio") for a in project.audio)]
+    desk = desk_graph.layout(desk_graph.wired(project.desk, tracks), tracks)
+    for track in project.audio:
+        pos = desk["nodes"].setdefault(track.ident, {})
+        pos.pop("m", None)
+        if track.muted:
+            pos["m"] = True
+        own = track.file
+        if own and own.get("clips") == track.clips and not track.pan \
+                and isinstance(own.get("set"), dict) and isinstance(own.get("id"), str):
+            sound = _own_file(track)
+            values = {**own["set"], "sound": sound.name if sound is not None else ""}
+            if abs(own.get("volume", -1.0) - track.volume) > 1e-3:
+                values["volume"] = track.volume  # moved in the app
+            desk["extra"].append({"id": own["id"], "kind": "musicfile", "set": values})
+            _renamed(desk, track.ident, own["id"])
+            desk["seen"].remove(own["id"])
+            continue
+        sound = _load_sound(track) if track.data is not None else None
+        desk["extra"].append({
+            "id": track.ident, "kind": "audio", "name": track.name, "color": track.color,
+            "set": {"sound": sound.name if sound is not None else "", "volume": track.volume,
+                    "pan": track.pan, "clips": track.clips}})
+    project.desk = desk
+
+
+def _audio_out(project, tree):
+    """The Traccia audio and File audio nodes of the Scrivania, as audio tracks of the app."""
+    desk, rate, rest = project.desk, web_project.SAMPLE_RATE, []
+    for x in desk["extra"]:
+        node = next((n for n in tree.nodes if getattr(n, "web_id", "") == x["id"]), None) \
+            if x["kind"] in ("audio", "musicfile") else None
+        if node is None or (x["kind"] == "musicfile" and not music_file.readable(node.sound)):
+            rest.append(x)
+            continue
+        data = music_file.samples_of(node.sound, rate)[0] \
+            if music_file.readable(node.sound) else None
+        values = x["set"]
+        ident = x["id"] if x["id"].startswith("AUD:") else "AUD:" + x["id"]
+        track = web_project.AudioTrack(
+            ident=ident, name=x.get("name") or values.get("sound") or "Audio", clips=[],
+            volume=min(values["volume"], 1.5), pan=values.get("pan", 0.0),
+            color=x.get("color") or "", muted=bool(node.mute))
+        if x["kind"] == "audio":
+            track.clips = values["clips"]
+        else:
+            data = data[:web_project.AUDIO_SECONDS * rate]
+            track.clips = [{"id": "c" + x["id"], "at": round(
+                values["start"] * project.board.bpm / 60.0, 6), "off": 0.0,
+                "len": round(len(data) / rate, 6)}]
+            track.file = {"id": x["id"], "set": values, "volume": round(track.volume, 4),
+                          "clips": track.clips,
+                          "path": os.path.abspath(bpy.path.abspath(node.sound.filepath))}
+        track.data = data
+        if ident != x["id"]:
+            _renamed(desk, x["id"], ident)
+        if ident not in desk["seen"]:  # its wires are the ones it has here
+            desk["seen"].append(ident)
+        desk["nodes"].get(ident, {}).pop("m", None)
+        project.audio.append(track)
+    desk["extra"] = rest
 
 
 def _library(own):
@@ -269,6 +365,8 @@ def import_project(context, path):
         gp_layer.hide = not layer.visible
         if settings is not None:
             settings.mute = layer.muted
+            if layer.beat:
+                settings["gp2m_beat"] = True
             settings.web_id = layer.ident  # the Traccia of the web desk is this layer
             settings.web_plugs = json.dumps({**layer.plugs, "v": instruments.NAMES_VERSION},
                                             separators=(",", ":")) \
@@ -279,6 +377,7 @@ def import_project(context, path):
         gp.layers.active = layers[-1]
     comp.name = project.name
     node_tree.ensure_ids(gp)
+    _audio_in(project, node_tree.track_ids(gp))
     if project.desk is not None:  # the desk of the web app: the Scrivania of the composition
         node_tree.own_songs(node_tree.ensure_tree(comp, project.desk))
     if project.sections is not None:
@@ -714,6 +813,7 @@ def collect_project(comp, scene):
     tree = node_tree.tree_of(gp)
     if tree is not None:  # the Scrivania goes with the project, as the desk of the web app
         project.desk = node_tree.to_desk(tree)
+        _audio_out(project, tree)
     evaluated = _evaluated(comp)
     curves = animix.fcurves(gp)
     if tree is None and animix.has_animation(gp):  # the web app keeps automation on its desk
@@ -918,6 +1018,8 @@ class GP2M_OT_export_web(bpy.types.Operator, ExportHelper):
         project = collect_project(comp, context.scene)
         if not self.include_sounds:
             project.sounds = []
+            for track in project.audio:
+                track.data = None
         try:
             with open(self.filepath, "w", encoding="utf-8") as handle:
                 handle.write(web_project.dump(project))
@@ -956,6 +1058,8 @@ class GP2M_OT_export_doodle(bpy.types.Operator, ExportHelper):
         project = collect_project(comp, context.scene)
         if not self.include_sounds:
             project.sounds = []
+            for track in project.audio:
+                track.data = None
         try:
             doodle_file.write(self.filepath, web_project.dump(project))
         except OSError as error:
