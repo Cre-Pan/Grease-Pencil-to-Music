@@ -15,10 +15,11 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 
-from . import web_sections
+from . import desk_sounds, web_sections
 
 APP_ID = "grease-pencil-to-music-web"
 VERSION = 3
+AUDIO_SECONDS = 180  # the longest audio track of the app (AUDIO_MAX_SEC)
 SAMPLE_RATE = 44100  # rate of the web app's recorded sounds (mono int16)
 
 # Web instrument → add-on instrument. Missing add-on instruments fall back to the
@@ -278,6 +279,7 @@ class Layer:
     visible: bool = True
     muted: bool = False
     volume: float = 0.85
+    beat: bool = False  # a Beat section of the app (its Modificatore nodes leave it alone)
     pan: float = 0.0  # written to the web file only (an import has it on the Mixer's wire)
     reverb: float = 0.0
     harmony: str = "OFF"
@@ -343,6 +345,7 @@ class Project:
     sections: web_sections.Sections = None  # each drawing a section (board.length: all of them)
     # The app plays its synths as the add-on's; False for a project born in the app.
     blender_synths: bool = True
+    audio: list = field(default_factory=list)  # [AudioTrack] of the app
     left_out: int = 0  # silent drawings too heavy for the file
 
     def automation(self, ident):
@@ -372,6 +375,33 @@ class Project:
         self.desk.pop("auto", None)
         if auto:
             self.desk["auto"] = auto
+
+
+@dataclass
+class AudioTrack:
+    """An audio track of the app: a recording or a file, cut in clips."""
+
+    ident: str
+    name: str
+    clips: list  # desk_sounds.read_clips
+    muted: bool = False
+    volume: float = 0.9
+    pan: float = 0.0
+    color: str = ""
+    data: np.ndarray = None  # (n, 2) float32 at SAMPLE_RATE
+    file: dict = None  # the File audio node it is in Blender (web_io.restore_file)
+
+
+def _decode_stereo(pair):
+    """The two channels of a recording (base64, 16 bit) as ``(n, 2)`` floats, or None."""
+    try:
+        sides = [_decode_sound(text) for text in (pair[0], pair[-1])]
+    except (TypeError, IndexError, KeyError):
+        return None
+    if any(side is None for side in sides):
+        return None
+    n = min(len(side) for side in sides)
+    return np.stack([side[:n] for side in sides], axis=1) if n else None
 
 
 def _levels(raw):
@@ -786,7 +816,6 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
             voice=read_voice(raw.get("voice")),
             repeat=read_repeat(raw.get("repeat")),
             mods=mods_to_settings((raw.get("mods") if isinstance(raw.get("mods"), list) else [])
-                                  + desk_mods(state, raw.get("id"))
                                   + (state.get("mods") if isinstance(state.get("mods"), list)
                                      else []), board.low_note, board.octaves),
         )
@@ -873,6 +902,7 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
         layer = _beat_layer(b, board, available, label)
         if layer is not None:
             layer.ident = str(_ident(b.get("id")) or "")
+            layer.beat = True
             project.layers.append(layer)
     if found is not None:  # one drawing for each section
         project.sections, takes = web_sections.roll(
@@ -882,6 +912,22 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
             layer.takes, layer.strokes = mine, mine[0][1]
     if isinstance(state.get("desk"), dict):
         project.desk = state["desk"]
+    recordings = data.get("audio") if isinstance(data.get("audio"), dict) else {}
+    files = state["blender"].get("files") if isinstance(state.get("blender"), dict) else None
+    for raw in _list(state.get("audio")):
+        if not isinstance(raw, dict) or not str(raw.get("id", "")).startswith("AUD:"):
+            continue
+        ident = raw["id"]
+        track = AudioTrack(
+            ident=ident, name=str(raw.get("name") or "Audio")[:60], muted=bool(raw.get("muted")),
+            volume=_clamp(_num(raw.get("volume"), 0.9), 0.0, 1.5),
+            pan=_clamp(_num(raw.get("pan"), 0.0), -1.0, 1.0),
+            color=raw.get("color") if isinstance(raw.get("color"), str) else "",
+            clips=desk_sounds.read_clips(raw.get("clips")),
+            data=_decode_stereo(recordings.get(ident)),
+            file=files.get(ident) if isinstance(files, dict)
+            and isinstance(files.get(ident), dict) else None)
+        project.audio.append(track)
     return project
 
 
@@ -1087,49 +1133,6 @@ def write_repeat(values):
         return None
     return {"on": True, "every": float(values.get("note_repeat_beats", "0.5")),
             "fade": round(_clamp(_num(values.get("note_repeat_fade"), 0.0), 0.0, 1.0), 3)}
-
-
-def desk_mods(state, layer_id):
-    """The modifiers of the Modificatore nodes on the wire of a track, on the web app's desk.
-
-    The way is the one the sound takes: from the track along its wires (a Mixer passes each
-    input to the out of its row) to a Speaker, else to an Esporta; the modifier nodes met on
-    the way, in order."""
-    desk = state.get("desk") if isinstance(state, dict) else None
-    if not isinstance(desk, dict) or not isinstance(layer_id, str):
-        return []
-    extra = {x["id"]: x for x in _list(desk.get("extra"))
-             if isinstance(x, dict) and isinstance(x.get("id"), str)}
-    if not any(x.get("kind") == "mod" for x in extra.values()):
-        return []
-    links = [l for l in _list(desk.get("links")) if isinstance(l, dict) and isinstance(l.get("id"), str)
-             and not l.get("param") and l.get("out", "o") != "n" and not l.get("mute")]
-    muted = {k for k, p in (desk.get("nodes") or {}).items() if isinstance(p, dict) and p.get("m")}
-
-    def walk(node, came, sink, path, seen):
-        kind = extra.get(node, {}).get("kind")
-        for link in links:
-            out = link.get("out", "o")
-            if link.get("from") != node or link["id"] in seen:
-                continue
-            if not (out == "o" or (kind == "mixer" and came and out == "o:" + came["id"])):
-                continue
-            to = link.get("to")
-            to_kind = extra.get(to, {}).get("kind")
-            if to in muted or to_kind is None:
-                continue
-            here = path + [to] if to_kind == "mod" else path
-            if to_kind == sink:
-                return here
-            found = walk(to, link, sink, here, seen | {link["id"]})
-            if found is not None:
-                return found
-        return None
-
-    ids = walk(layer_id, None, "speaker", [], frozenset())
-    if ids is None:
-        ids = walk(layer_id, None, "export", [], frozenset()) or []
-    return [extra[i]["m"] for i in ids if isinstance(extra[i].get("m"), dict)]
 
 
 def mods_to_settings(mods, low_note=48, octaves=3):
@@ -1427,8 +1430,24 @@ def dump(project):
         state["keysOn"] = bool(project.use_key_changes)
     if isinstance(project.desk, dict):
         state["desk"] = project.desk
+    recordings, files = {}, {}
+    for track in project.audio:
+        state.setdefault("audio", []).append({
+            "id": track.ident, "name": track.name, "muted": track.muted,
+            "volume": round(_clamp(track.volume, 0.0, 1.5), 4),
+            "pan": round(_clamp(track.pan, -1.0, 1.0), 4), "color": track.color or "teal",
+            "clips": track.clips})
+        if track.data is not None and len(track.data):
+            recordings[track.ident] = [base64.b64encode(
+                (np.clip(track.data[:, c], -1, 1) * 32767).astype("<i2").tobytes()).decode("ascii")
+                for c in (0, 1)]
+        if track.file:
+            files[track.ident] = track.file
+    if files:
+        state["blender"]["files"] = files
     room = next((web for web, ident in ROOMS.items() if ident == project.room), "hall")
     if room != "hall":  # the web app leaves out its default room
         state["room"] = room
-    return json.dumps({"app": APP_ID, "version": VERSION, "state": state, "sounds": sounds},
+    return json.dumps({"app": APP_ID, "version": VERSION, "state": state, "sounds": sounds,
+                       **({"audio": recordings} if recordings else {})},
                       ensure_ascii=False, separators=(",", ":"))

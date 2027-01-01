@@ -144,9 +144,11 @@ Lo stesso disegno passa dall'iPad a Blender e viceversa con il progetto `.json` 
 
 ### Suonare con la tastiera
 
-*Suona con la tastiera* (pannello N o Dati oggetto): **A W S E D F T G Y H U J K** sono le
-note (come i tasti di un pianoforte), **Z / X** cambiano ottava, **R** registra (e fa partire
-il play): ogni tasto tenuto diventa un tratto sul livello attivo. **Esc** esce.
+*Suona con la tastiera* (pannello N o Dati oggetto): **A W S E D F T G Y H U J K O L P ò à + ù**
+sono le note (come i tasti di un pianoforte), **Z / X** cambiano ottava e **1-7** la scelgono, **R**
+registra (conta una battuta, poi parte il play): ogni tasto tenuto diventa un tratto sul livello
+attivo, dove l'hai suonato. **M** accende il metronomo, **Esc** esce. Sulla tavola ritmica le corsie
+sono anche sul tastierino numerico: 1 è la prima. Conteggio e aggancio sono nelle Preferences.
 
 Una **tastiera MIDI** collegata suona insieme alla tastiera del PC (velocity = volume, pedale
 di sustain); la porta si sceglie nelle Preferences (vuoto = la prima trovata). Con le

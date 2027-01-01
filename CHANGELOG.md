@@ -4,6 +4,8 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Corretto: una traccia muta per colpa di un Teletrasporto.** Con più cavi nello stesso Teletrasporto, se uno non
+  usciva da nessuna parte potevano tacere anche gli altri.
 - **Niente si perde riaprendo un progetto:** tutti gli appunti a penna della Scrivania (oltre 600 tratti gli ultimi
   sparivano, e un tratto molto lungo si accorciava), i Beat dopo il sedicesimo, gli Appunti molto lunghi e le automazioni
   dei nodi, che tornavano schiacciate fra -1 e 1,5 (il ritardo di Trasla, le note di Filtro note, la velocità di un Oscillatore).
@@ -1139,6 +1141,21 @@ Allineata all'add-on 0.2.0.
   controlla e la installa quando riapri Blender: preferenze e file aperto restano come sono. Nel pannello *Musica*
   *Aggiorna ora* la mette subito. Blender deve avere il permesso di usare Internet: se manca, il pannello ha il pulsante
   *Consenti aggiornamenti*. Si spegne in *Preferences → Add-ons → Doodle Music → Aggiornamenti*.
+- **La Scrivania di Blender ha i nodi dell'app** (Aggiungi, divisi come nell'app), e un .doodle li porta avanti e indietro:
+  - **Generatore:** onda, woosh, salita, pale, ronzio e vento, con lo stesso suono dell'app, numeri guidabili ed effetti;
+  - **Traccia audio:** le registrazioni e i file dell'app, con le loro clip, volume e pan. Prima sparivano aprendo il
+    progetto in Blender. Un nodo **File audio** di Blender diventa una traccia audio nell'app, e torna com'era;
+  - **Teletrasporto:** ogni cavo esce dalla sua uscita. Prima i cavi dello stesso canale si mescolavano;
+  - **Modificatore:** si aggiunge e si regola sul cavo. Prima, tornando nell'app, il suo effetto valeva due volte;
+  - **Visualizzatore, Spettro e Fase:** disegnati nella scena in Geometry Nodes, da mettere in un render;
+  - i movimenti registrati nell'app sui numeri dei nodi si sentono anche in Blender.
+- **Suona con la tastiera, come nell'app:** suonano anche à, + e ù (e ò sulla tastiera italiana di Windows), i numeri da
+  1 a 7 scelgono l'ottava e sulla tavola ritmica il **tastierino numerico** suona le corsie. **R** conta una battuta
+  prima di registrare, **M** accende il metronomo, e le note registrate restano dove le hai suonate. Conteggio e
+  aggancio si cambiano nelle Preferences.
+- Restano solo nell'app i nodi di immagini, colori, texture, Sfondo, Nebbia, Fluido, Tastiera e Ingresso MIDI: in
+  Blender ci sono materiali e compositor. Aprendo un progetto restano al loro posto e tornano nell'app.
+
 - **Blender ↔ .doodle, il passaggio completo:** nel file passano anche le **sezioni da keyframe**, **tutti i
   disegni** di un livello (senza sezioni quelli che non suonano viaggiano nascosti e tornano ai loro fotogrammi) e
   gli **effetti con keyframe**, dei livelli e degli strumenti. Una ripetizione cambiata nell'app torna in Blender

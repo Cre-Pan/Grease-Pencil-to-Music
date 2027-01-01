@@ -13,6 +13,8 @@ import math
 
 import numpy as np
 
+from . import desk_graph
+
 VALUES = ("lfo", "num", "steps", "rand", "inv", "shift", "map", "smooth", "env")
 MATH = ("inv", "shift", "map", "smooth")  # they take value nodes into their Valore
 DEFAULTS = {
@@ -71,12 +73,26 @@ class Graph:
                       if isinstance(x, dict) and isinstance(x.get("id"), str)}
         muted = {k for k, p in (desk.get("nodes") or {}).items() if isinstance(p, dict) and p.get("m")}
         self.drivers = {}
-        for link in desk.get("links") or []:
+        for link in desk_graph.through(desk):
             if not isinstance(link, dict) or not link.get("param") or link.get("mute"):
                 continue
             x = self.extra.get(link.get("from"))
             if x is not None and x.get("kind") in VALUES and x["id"] not in muted:
                 self.drivers.setdefault(link["param"], []).append(x)
+        # The curves recorded in the app on the numbers of the nodes (``desk.auto``); those on
+        # the volume and pan of a drawn track are keyframes in Blender.
+        own = {x["id"] for x in self.extra.values() if x.get("kind") in ("gen", "audio")}
+        self.auto = {}
+        for key, points in (desk.get("auto") or {}).items() \
+                if isinstance(desk.get("auto"), dict) else ():
+            if not (key.startswith("f:") or key[:2] in ("v:", "p:") and key[2:] in own):
+                continue
+            points = sorted((float(p[0]), float(p[1])) for p in points
+                            if isinstance(p, (list, tuple)) and len(p) >= 2
+                            and all(isinstance(v, (int, float)) for v in p[:2])) \
+                if isinstance(points, list) else ()
+            if points:
+                self.auto[key] = np.asarray(points, dtype=np.float64).T
         self.loop_beats = max(float(loop_beats), 1e-6)
         self.ranges = ranges
         self.env_data = {}  # Inviluppo id -> loudness along the loop (0..1), from the last render
@@ -233,17 +249,17 @@ class Graph:
 
     # -- a number driven by them -------------------------------------------------------------
     def driven(self, key):
-        return bool(self.drivers.get(key))
+        return bool(self.drivers.get(key)) or key in self.auto
 
     def param_fn(self, key, base):
         """``f -> number`` of ``key`` along the loop, or None when no wire moves it."""
-        drivers = self.drivers.get(key)
-        if not drivers:
+        drivers, auto = self.drivers.get(key, ()), self.auto.get(key)
+        if not drivers and auto is None:
             return None
         low, high = self.range(key)
 
         def at(f):
-            v = float(base)
+            v = float(base) if auto is None else float(np.interp(f, auto[0], auto[1]))
             for x in drivers:
                 own, a = self.sig(x, f)
                 v = low + a * (high - low) if own else v + a * (high - low) / 2
