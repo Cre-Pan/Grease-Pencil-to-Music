@@ -4,6 +4,13 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Quattro stili nuovi in Trama:** Sfumature (pieghe di colore a grana grossa che salgono con bassi, medi e alti), Linee (un
+  campo di righe dove ogni suono passa come un'onda), Scacchi (una scacchiera che si stringe e si colora a tempo) e Ritagli
+  (forme di carta: una a ogni attacco, grande per i bassi e piccola per gli alti). Hanno la Dimensione, che si anima come gli altri
+  valori, e i colori e le texture si scelgono o si collegano come prima. Passando da Blender lo stile resta nel file.
+- **In video esce ogni immagine della Scrivania:** il Video di Nebbia, Fluido e Tastiera, e l'uscita di Dithering, Pixel, Rumore,
+  Sfocatura a grana, Mix, Texture e Gradiente, si collega a Esporta come già Sabbia, Trama, Spettro, Fase e Livello.
+- **Nebbia, Fluido e Tastiera sentono i cavi:** con un cavo collegato reagivano appena. Ora si muovono come con lo Speaker.
 - **Niente si perde riaprendo un progetto:** tutti gli appunti a penna della Scrivania (oltre 600 tratti gli ultimi
   sparivano, e un tratto molto lungo si accorciava), i Beat dopo il sedicesimo, gli Appunti molto lunghi e le automazioni
   dei nodi, che tornavano schiacciate fra -1 e 1,5 (il ritardo di Trasla, le note di Filtro note, la velocità di un Oscillatore).
