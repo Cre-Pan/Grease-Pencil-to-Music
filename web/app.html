@@ -310,6 +310,7 @@ canvas { display: block; }
 .dn-inst-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .dn-inst-row .dn-select { flex: 1; min-width: 0; margin-top: 0; }
 .dn-swatch { width: 30px; height: 30px; flex: 0 0 auto; border-radius: 50%; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.18); }
+.dnode.gone { pointer-events: none; }
 .dn-sock { position: absolute; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; box-shadow: 0 0 0 2.5px var(--dn-body), 0 1px 3px 2.5px rgba(0, 0, 0, 0.25); cursor: crosshair; touch-action: none; z-index: 1; transition: transform 0.15s var(--ease); }
 .dn-sock::after { content: ""; position: absolute; inset: -11px; border-radius: 50%; }
 .dn-sock.l { left: -14px; }
@@ -745,6 +746,16 @@ canvas { display: block; }
 }
 @supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--fg) 30%, transparent) transparent; } }
 .popover:not([hidden]) { animation: pop-in 0.36s var(--spring) both; }
+/* Closing: what was open fades away instead of vanishing (only the look: for the code it is closed
+   at once, and it takes no more taps). Where display cannot be animated it closes as before. */
+:is(.popover, .scrim, .help-overlay, .toast, .gallery, .float-win, .sel-bar)[hidden] { --out: 0.16s; pointer-events: none;
+  animation: fade-out var(--out) var(--ease) both; transition: display var(--out) allow-discrete; }
+:is(.popover, .toast, .float-win, .sel-bar)[hidden] { animation-name: pop-out; }
+.help-overlay[hidden] > .help-card { animation: shrink-out 0.16s var(--ease) both; }
+.gallery[hidden] { --out: 0.24s; }
+@keyframes fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes shrink-out { to { scale: 0.96; } }
+@keyframes pop-out { from { opacity: 1; } to { opacity: 0; scale: 0.96; } }
 @keyframes pop-in { from { opacity: 0; transform: scale(0.9) translateY(-6px); } to { opacity: 1; transform: none; } }
 .pop-head { display: flex; align-items: center; justify-content: space-between; margin: 2px 4px 12px; }
 .pop-head h2 { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
@@ -3265,6 +3276,7 @@ const beatIds = (b = activeBeat()) => (b && b.order) || BEAT_TRACKS;
 /* Beats: state.beats is a list (each a beat as below, with an id and a name: a beat track in
    Tracce, a layer in the Beat view); state.beatActive is the one the Beat view edits. */
 function activeBeat() { const bs = state.beats || []; return bs.find(b => b.id === state.beatActive) || bs[0] || null; }
+const BEATS_MAX = 128;  // what a file may hold: new beats had no limit, and opening again kept only the first 16
 function newBeat(name) {
   const names = new Set((state.beats || []).map(b => b.name));
   let n = (state.beats || []).length + 1;
@@ -3620,7 +3632,7 @@ function sanitize(s) {
   out.root = ((Math.round(+out.root || 0) % 12) + 12) % 12;
   out.keys = sanitizeKeys(s.keys);
   out.keysOn = !!s.keysOn && out.keys.length > 0;
-  const beatList = Array.isArray(s.beats) ? s.beats.filter(x => x && typeof x === "object").slice(0, 16) : [{ ...(s.beat || {}), id: "beat", name: "Beat" }];
+  const beatList = Array.isArray(s.beats) ? s.beats.filter(x => x && typeof x === "object").slice(0, BEATS_MAX) : [{ ...(s.beat || {}), id: "beat", name: "Beat" }];
   const seen = new Set();
   out.beats = beatList.map((sb, i) => {
     let id = typeof sb.id === "string" && sb.id && !seen.has(sb.id) ? sb.id : newId("b");
@@ -3676,7 +3688,7 @@ function sanitizeDesk(d, tracks, lay = new Set()) {
       const q = { id: x.id, kind: x.kind };
       if (x.kind === "tele") q.ch = clamp(Math.round(+x.ch || 1), 1, 8);
       if (x.kind === "mod") { const m = sanitizeMods([x.m])[0]; if (!m) continue; q.m = { ...m, open: false }; }
-      if (x.kind === "text") q.text = typeof x.text === "string" ? x.text.slice(0, 8000) : "";
+      if (x.kind === "text") q.text = typeof x.text === "string" ? x.text.slice(0, 200000) : "";
       if (x.kind === "image") { if (typeof x.src === "string" && x.src.length < 4e6 && /^data:image\/(png|jpeg|webp|gif);base64,/.test(x.src)) q.src = x.src; if (Number.isFinite(+x.w)) q.w = clamp(Math.round(+x.w), 120, 1200); }
       if (x.kind === "video") { if (sid(x.media)) q.media = x.media; if (Number.isFinite(+x.w)) q.w = clamp(Math.round(+x.w), 120, 1200); }
       if (x.kind === "inst") { if (x.auto) q.auto = true; q.inst = typeof x.inst === "string" && INST[x.inst] ? x.inst : "EPIANO"; if (typeof x.color === "string" && SYS[x.color]) q.color = x.color; if (x.repeat && typeof x.repeat === "object") q.repeat = { on: !!x.repeat.on, every: clamp(+x.repeat.every || 0.5, 0.125, 2), fade: clamp(+x.repeat.fade || 0, 0, 1) }; }
@@ -3722,8 +3734,6 @@ function sanitizeDesk(d, tracks, lay = new Set()) {
         if (l.mute) q.mute = true;
         if (LOOK_BLENDS.some(b => b[0] === l.blend)) q.blend = l.blend;
         if (num(l.amt)) q.amt = clamp(+l.amt, 0, 1);
-        const via = (Array.isArray(l.via) ? l.via : []).filter(id => ties.has(id));
-        if (via.length) q.via = via;
         out.links.push(q); lids.add(l.id);
         continue;
       }
@@ -3764,10 +3774,10 @@ function sanitizeDesk(d, tracks, lay = new Set()) {
       if (num(l.vol) && +l.vol !== 1) q.vol = clamp(+l.vol, 0, 1.5);
       if (num(l.pan) && +l.pan) q.pan = clamp(+l.pan, -1, 1);
       if (l.mute) q.mute = true;
-      const via = (Array.isArray(l.via) ? l.via : []).filter(id => ties.has(id));
-      if (via.length) q.via = via;
       out.links.push(q); lids.add(l.id);
     }
+    const held = new Map((Array.isArray(d.links) ? d.links : []).filter(l => l && Array.isArray(l.via)).map(l => [l.id, l.via.filter(id => ties.has(id))]));
+    for (const q of out.links) { const via = held.get(q.id); if (via && via.length) q.via = via; }  // the ties, whatever the wire carries
     /* the loose ends a knife leaves between two ties: from a node to a tie (from), or from a tie to a node (to) */
     out.loose = [];
     for (const l of Array.isArray(d.loose) ? d.loose : []) {
@@ -3775,17 +3785,17 @@ function sanitizeDesk(d, tracks, lay = new Set()) {
       if (!l || !sid(l.id) || lids.has(l.id) || !via.length) continue;
       const head = ids.has(l.from) && !ties.has(l.from), tail = !head && ids.has(l.to) && !ties.has(l.to) && !tracks.has(l.to);
       if (!head && !tail) continue;
-      const q = head ? { id: l.id, from: l.from, out: typeof l.out === "string" && /^(o(:.{1,40})?|r)$/.test(l.out) ? l.out : "o", via } : { id: l.id, to: l.to, via };
-      if (tail) { if (l.port === "b") q.port = "b"; if (num(l.vol) && +l.vol !== 1) q.vol = clamp(+l.vol, 0, 1.5); if (num(l.pan) && +l.pan) q.pan = clamp(+l.pan, -1, 1); if (l.mute) q.mute = true; }
+      const q = head ? { id: l.id, from: l.from, out: typeof l.out === "string" && /^(o(:.{1,40})?|r|t\d{1,2})$/.test(l.out) ? l.out : "o", via } : { id: l.id, to: l.to, via };
+      if (tail) { if (l.port === "b" || TELE_SLOT.test(l.port || "")) q.port = l.port; if (num(l.vol) && +l.vol !== 1) q.vol = clamp(+l.vol, 0, 1.5); if (num(l.pan) && +l.pan) q.pan = clamp(+l.pan, -1, 1); if (l.mute) q.mute = true; }
       out.loose.push(q); lids.add(l.id);
     }
     if (!out.loose.length) delete out.loose;
     out.seen = [...new Set((Array.isArray(d.seen) ? d.seen : []).filter(id => tracks.has(id)))];
-    const auto = {};
+    const auto = {};  // f: the number of a node, in its own unit (Hz, notes, beats): not the 0..1.5 of a volume
     for (const [k, pts] of Object.entries(d.auto && typeof d.auto === "object" ? d.auto : {})) {
       const m = /^(v|p|lv|lp|f):([^:]{1,40})(:[a-z_]{1,30})?$/.exec(k);
       if (!m || !Array.isArray(pts) || !(m[1] === "f" ? m[3] && out.extra.some(x => x.id === m[2] && SET_KINDS.includes(x.kind)) : !m[3] && (m[1].length === 1 ? tracks.has(m[2]) : lids.has(m[2])))) continue;
-      const q = pts.filter(x => Array.isArray(x) && num(x[0]) && num(x[1])).slice(0, 4000).map(x => [clamp(+x[0], 0, 1), clamp(+x[1], -1, 1.5)]).sort((a, b) => a[0] - b[0]);
+      const q = pts.filter(x => Array.isArray(x) && num(x[0]) && num(x[1])).slice(0, 4000).map(x => [clamp(+x[0], 0, 1), m[1] === "f" ? clamp(+x[1], -20000, 20000) : clamp(+x[1], -1, 1.5)]).sort((a, b) => a[0] - b[0]);
       if (q.length) auto[k] = q;
     }
     if (Object.keys(auto).length) out.auto = auto;
@@ -3804,8 +3814,8 @@ function sanitizeDesk(d, tracks, lay = new Set()) {
     out.nodes[id] = q;
   }
   // notes written on the desk with the pen: world points, flat [x, y, x, y, ...]
-  const ink = (Array.isArray(d.ink) ? d.ink : []).filter(k => k && sid(k.id) && Array.isArray(k.d)).slice(0, 600).map(k => {
-    const pts = k.d.slice(0, 4000).map(Number); if (pts.length % 2) pts.pop();
+  const ink = (Array.isArray(d.ink) ? d.ink : []).filter(k => k && sid(k.id) && Array.isArray(k.d)).slice(0, 20000).map(k => {
+    const pts = k.d.slice(0, 60000).map(Number); if (pts.length % 2) pts.pop();
     if (!(pts.length >= 2 && pts.every(Number.isFinite))) return null;
     const q = { id: k.id, d: pts.map(x => clamp(Math.round(x * 10) / 10, -1e5, 1e5)) };
     if (Array.isArray(k.r) && k.r.length === pts.length / 2 && k.r.every(Number.isFinite)) q.r = k.r.map(x => clamp(+x, 0.2, 60)); else q.w = clamp(+k.w || 3, 1, 24);
@@ -3909,11 +3919,16 @@ function restore(snap) {
 function dropMissingInst() {
   if (/^(SMP|WAV):/.test(ui.inst) && !state.samples.some(m => m.id === ui.inst) && !state.waves.some(w => w.id === ui.inst)) ui.inst = "EPIANO";
 }
+/* A name still being typed is kept first, as a step of its own: taken away by the undo it was written
+   on what the undo had just replaced (lost), and the steps to redo went with it. */
+function endTyping() { const a = document.activeElement; if (a && a.matches("input, textarea") && a.type !== "range") a.blur(); }
 function undo() {
+  endTyping();
   if (!history.length) return;
   future.push(snapshot()); restore(history.pop()); afterUndo();
 }
 function redo() {
+  endTyping();
   if (!future.length) return;
   history.push(snapshot()); restore(future.pop()); afterUndo();
 }
@@ -13437,7 +13452,7 @@ function placeKbd() {
   const dock = $("#kbdDock"), host = ui.view === "midi" ? $(".midi-view") : ui.view === "desk" ? $("#viewDesk") : $(".tracks-view");
   if (dock.parentElement !== host) host.append(dock);
   if (!keysFolded()) {  // a new page: the keyboard rises from the bottom, the page above makes room as it comes
-    host.style.setProperty("--kbdh", "0px");
+    if (ui.view !== "desk") host.style.setProperty("--kbdh", "0px");
     applyKbH(true); buildKeys(); slideKbd(true);
   } else { slideKbd(); applyKbH(); }
   connectMidi();  // a MIDI keyboard is heard even with the keys on the glass folded away
@@ -13480,6 +13495,7 @@ function applyKbH(animate) {
   call.setAttribute("aria-pressed", String(!folded));
   if (ui.view === "desk") requestAnimationFrame(deskLift);
   call.setAttribute("aria-label", t(folded ? "Mostra la tastiera" : "Nascondi la tastiera"));
+  if (ui.view === "desk") { cancelAnimationFrame(kbdAnim); return; }  // the desk runs under the keys: nothing makes room (--kbdh there restyled every node at each frame)
   const to = folded ? 0 : dock.offsetHeight - 12;  // the page above comes down to the grip
   if (!animate) { cancelAnimationFrame(kbdAnim); host.style.setProperty("--kbdh", to + "px"); return; }
   /* the page above follows the keyboard as it glides up or down, frame by frame */
@@ -13505,7 +13521,7 @@ let kbdAnim = 0;
     if (!keysFolded() && ui.view === "desk" && ui.deskTimeline) { ui.deskTimeline = false; deskDockLayout(); }  // one or the other
     if (ui.view === "desk") {  // on the desk the keys glide up from the bottom, and glide away before they fold
       if (!keysFolded()) { applyKbH(); buildKeys(); slideKbd(true); }
-      else { ui.kbH = ui.kbHShown; applyKbH(); ui.kbH = -1; slideKbd(false); clearTimeout(toggle.t); toggle.t = setTimeout(() => { if (keysFolded()) { applyKbH(); slideKbd(); } }, 210); requestAnimationFrame(() => { $("#app").style.setProperty("--desk-lift", "0px"); $("#app").classList.remove("desk-lift"); }); }
+      else { ui.kbH = ui.kbHShown; applyKbH(); ui.kbH = -1; slideKbd(false); clearTimeout(toggle.t); toggle.t = setTimeout(() => { if (keysFolded()) { applyKbH(); slideKbd(); } }, 210); requestAnimationFrame(() => { setDeskLift(0); $("#app").classList.remove("desk-lift"); }); }
       saveSoon(); return;
     }
     applyKbH(true); if (!keysFolded()) buildKeys(); saveSoon();
@@ -18563,6 +18579,8 @@ function deskForget(ids) {
 function renderDesk() {
   deskStale = false;
   if (ui.view !== "desk") return;
+  const typing = deskWorld.querySelector(".dn-name-edit");
+  if (typing && document.activeElement === typing) { typing.blur(); return; }  // the name is kept, and the desk drawn by that
   bgvWake();
   deskPruneTies();
   deskNodes = deskList();
@@ -18857,8 +18875,8 @@ function deskRenameInline(id) {
   let done = false;
   const end = keep => {
     if (done) return; done = true;
-    const v = inp.value.trim();
-    if (keep && v && v !== deskName(n)) { remember(); n.x.name = v; changed(); }
+    const v = inp.value.trim(), now = deskNode(id);
+    if (keep && v && now && now.x && v !== deskName(now)) { remember(); now.x.name = v; changed(); }
     renderDesk();
   };
   for (const k of ["pointerdown", "click", "dblclick"]) inp.addEventListener(k, e => e.stopPropagation());
@@ -22467,14 +22485,21 @@ function deskDockLayout() {
   deskLift();
   deskDockDraw();
 }
-/* The islands at the bottom rise above the timeline or the keyboard. */
+/* The islands at the bottom rise above the timeline or the keyboard. The height is written on those
+   islands only: on #app every node of the desk was styled again at each change. */
+let deskLiftPx = 0;
+function setDeskLift(px) {
+  if (px === deskLiftPx) return;
+  deskLiftPx = px;
+  for (const id of ["transport", "deskCap", "kbdCallCap", "timeCap"]) $("#" + id).style.setProperty("--desk-lift", px + "px");
+}
 function deskLift() {
   const app = $("#app"), on = ui.view === "desk";
   let lift = 0;
   if (on && ui.deskTimeline) lift = parseFloat($("#deskDock").style.height) || 0;
   else if (on && !keysFolded() && $("#kbdDock").parentElement === deskEl) lift = $("#kbdDock").offsetHeight;
   app.classList.toggle("desk-lift", lift > 0);
-  app.style.setProperty("--desk-lift", (lift ? lift + 10 : 0) + "px");
+  setDeskLift(lift ? lift + 10 : 0);
   $("#deskTimeBtn").hidden = !on;
 }
 function deskDockDraw() {
@@ -22659,7 +22684,7 @@ function deskApply() {
 /* The part of the desk that the islands leave free: under the top bars, above the bottom row,
    right of the tools when they stand in a column (narrow windows). */
 function deskFree(r) {
-  const d = deskEl.getBoundingClientRect(), lift = parseFloat(getComputedStyle($("#app")).getPropertyValue("--desk-lift")) || 0;
+  const d = deskEl.getBoundingClientRect(), lift = deskLiftPx;
   const vis = sel => [...document.querySelectorAll(sel)].map(e => e.getBoundingClientRect()).filter(b => b.width && b.height);
   const tops = vis("#topLeft, #topRight").map(b => b.bottom - d.top);
   // the bottom islands where they are going (they may still be sliding up or down with the keyboard)
@@ -22724,7 +22749,7 @@ function deskWirePaths() {
   const out = [], through = new Map();  // tie -> the links through it, from the top
   const links = idx.links.filter(l => deskNode(l.from) && deskNode(l.to));
   const loose = (desk().loose || []).filter(l => l.from ? deskNode(l.from) : deskNode(l.to));
-  for (const l of [...links, ...loose]) for (const tid of l.via || []) if (deskNode(tid)) { if (!through.has(tid)) through.set(tid, []); through.get(tid).push(l); }
+  for (const l of [...desk().links, ...loose]) for (const tid of l.via || []) if (deskNode(tid)) { if (!through.has(tid)) through.set(tid, []); through.get(tid).push(l); }
   const endY = l => (l.from ? deskSock(deskNode(l.from), "out:" + l.out) : deskLooseEnd(l)) || [0, 0];
   for (const [, list] of through) list.sort((a, b) => endY(a)[1] - endY(b)[1]);
   const tiePt = (l, tid) => { const list = through.get(tid), p = deskPos(tid); return [S([p.x, p.y]), (list.indexOf(l) - (list.length - 1) / 2) * DESK_TIE_GAP * v.z]; };
@@ -22737,59 +22762,58 @@ function deskWirePaths() {
     if (pts.length < 2) continue;
     out.push({ l, pts, offs, lines: wireLines(pts, offs), color: l.from ? outColor(idx, l.from, l.out) : colors["fg-2"], live: false, loose: true });
   }
+  const thread = (l, a, b) => {  // from a socket to the other, through its ties: the middle of each, and how far off it this wire runs
+    const pts = [S(a)], offs = [0];
+    for (const tid of l.via || []) if (deskNode(tid)) { const [q, o] = tiePt(l, tid); pts.push(q); offs.push(o); }
+    pts.push(S(b)); offs.push(0);
+    return { l, pts, offs, lines: wireLines(pts, offs) };
+  };
   for (const l of links) {
     const a = deskSock(deskNode(l.from), "out:" + l.out), b = deskSock(deskNode(l.to), "in:" + l.id);
     if (!a || !b) continue;
-    const pts = [S(a)], offs = [0];  // through a tie: its middle, and how far off it this wire runs
-    for (const tid of l.via || []) {
-      const tn = deskNode(tid); if (!tn) continue;
-      const list = through.get(tid), k = list.indexOf(l), p = deskPos(tid);
-      pts.push(S([p.x, p.y])); offs.push((k - (list.length - 1) / 2) * DESK_TIE_GAP * v.z);
-    }
-    pts.push(S(b)); offs.push(0);
-    out.push({ l, pts, offs, lines: wireLines(pts, offs), color: wireColor(idx, l), live: deskLive.links.has(l.id) && !l.mute });
+    out.push({ ...thread(l, a, b), color: wireColor(idx, l), live: deskLive.links.has(l.id) && !l.mute });
   }
   for (const l of idx.nlinks) {  // indigo: notes
     const fn = deskNode(l.from), tn = deskNode(l.to);
     if (!fn || !tn) continue;
     const a = deskSock(fn, "out:n"), b = deskSock(tn, "in:" + l.id);
     if (!a || !b) continue;
-    out.push({ l, pts: [S(a), S(b)], lines: wireLines([S(a), S(b)]), color: wireTint("notes"), live: deskLive.links.has(l.id) });
+    out.push({ ...thread(l, a, b), color: wireTint("notes"), live: deskLive.links.has(l.id) });
   }
   for (const l of idx.vidlinks) {  // pink: a picture (the sand of Sabbia) into Esporta
     const fn = deskNode(l.from), tn = deskNode(l.to);
     if (!fn || !tn) continue;
     const a = deskSock(fn, "out:v"), b = deskSock(tn, "in:" + l.id) || deskPinAt(tn);
     if (!a || !b) continue;
-    out.push({ l, pts: [S(a), S(b)], lines: wireLines([S(a), S(b)]), color: wireTint("video"), live: true });
+    out.push({ ...thread(l, a, b), color: wireTint("video"), live: true });
   }
   for (const l of idx.looks) {  // pink: a picture into a colour or a texture input (a colour wire wears its colour)
     const fn = deskNode(l.from), tn = deskNode(l.to);
     if (!fn || !tn) continue;
     const a = deskSock(fn, "out:" + l.out), b = deskSock(tn, "in:" + l.id) || deskSock(tn, "look:head") || deskPinAt(tn);
     if (!a || !b) continue;
-    out.push({ l, pts: [S(a), S(b)], lines: wireLines([S(a), S(b)]), color: lookWireColor(fn.x), live: true });
+    out.push({ ...thread(l, a, b), color: lookWireColor(fn.x), live: true });
   }
   for (const l of idx.ilinks) {  // a Strumento into a level: an instrument is data, its wire the instrument colour of Preferenze
     const fn = deskNode(l.from), tn = deskNode(l.to);
     if (!fn || !tn) continue;
     const a = deskSock(fn, "out:i"), b = deskSock(tn, "in:lv:" + l.port) || deskPinAt(tn);
     if (!a || !b) continue;
-    out.push({ l, pts: [S(a), S(b)], lines: wireLines([S(a), S(b)]), color: wireTint("inst"), live: deskLive.nodes.has(l.to) });  // the data colour, not the instrument's
+    out.push({ ...thread(l, a, b), color: wireTint("inst"), live: deskLive.nodes.has(l.to) });  // the data colour, not the instrument's
   }
   for (const l of idx.tlinks) {  // in and out of a Teletrasporto: values, notes, pictures, each its colour
     const fn = deskNode(l.from), tn = deskNode(l.to);
     if (!fn || !tn) continue;
     const type = wireType(l), a = deskSock(fn, "out:" + l.out), b = deskSock(tn, "in:" + l.id) || (l.param && deskSock(tn, "pin:" + l.param)) || deskSock(tn, "look:head") || deskPinAt(tn);
     if (!a || !b) continue;
-    out.push({ l, pts: [S(a), S(b)], lines: wireLines([S(a), S(b)]), color: type ? typeColor(type) : colors["fg-2"], live: !!type, value: type === "value" });
+    out.push({ ...thread(l, a, b), color: type ? typeColor(type) : colors["fg-2"], live: !!type, value: type === "value" });
   }
   for (const l of idx.vlinks) {  // grey: a value into a number
     const fn = deskNode(l.from), tn = deskNode(l.to);
     if (!fn || !tn) continue;
     const a = deskSock(fn, "out:o"), b = deskSock(tn, "pin:" + l.param) || deskPinAt(tn);
     if (!a || !b) continue;
-    out.push({ l, pts: [S(a), S(b)], lines: wireLines([S(a), S(b)]), color: wireTint("value"), live: !deskPos(l.from).m, value: true });
+    out.push({ ...thread(l, a, b), color: wireTint("value"), live: !deskPos(l.from).m, value: true });
   }
   return out;
 }
@@ -23018,12 +23042,12 @@ function deskTick() {
     if (n.lookDraw && (n.imgFx || n.lookMoves || paramMaybe(n.id))) n.lookDraw();
     if (n.lookSw) for (const fn of n.lookSw) fn();
   }
-  for (const n of deskNodes) {
-    if (!n.ph) continue;
+  const heads = deskNodes.filter(n => n.ph), wide = heads.map(n => n.ph.parentNode.clientWidth);  // read first, then written: no layout in between
+  for (const [i, n] of heads.entries()) {
     let u = f;
     if (n.kind === "beat") { const len = beatLen(n.row.beat); u = ((f * L * 4) % len) / len; }
     else if (n.kind === "steps") { const k = stepsCount(n.x), ph = f * loopBeats() / clamp(stepsValue(n.x, "len"), 1 / 8, 4); u = ((Math.floor(ph) % k) + 0.5) / k; }
-    n.ph.style.transform = `translateX(${(u * (n.ph.parentNode.clientWidth - 8) + 4).toFixed(1)}px)`;
+    n.ph.style.transform = `translateX(${(u * (wide[i] - 8) + 4).toFixed(1)}px)`;
   }
   if (ui.playing) {
     deskBgLive();
@@ -23057,9 +23081,10 @@ function deskCut(p0, p1) {
   if (!hits.length) return;
   remember();
   const d = desk(), gone = new Set(hits.map(h => h.l.id)), keep = [];
+  const sound = l => (d.loose || []).includes(l) || wireType(l) === "audio";  // the other wires (notes, values, pictures, instruments) go whole
   for (const h of hits) {
     const l = h.l, via = (l.via || []).filter(id => deskNode(id)), s = h.seg;
-    if (!via.length || l.param || l.out === "n") continue;
+    if (!via.length || !sound(l)) continue;
     if (d.loose && d.loose.includes(l)) {  // a loose end cut again: what still hangs from its tie stays
       const rest = l.from ? via.slice(0, s) : via.slice(s + 1);
       if (rest.length) keep.push({ ...l, via: rest });
@@ -23126,6 +23151,20 @@ function deskCollapse(ids) {
   for (const n of list) { if (c) deskPos(n.id).c = true; else delete deskPos(n.id).c; }
   saveSoon(); renderDesk();
 }
+/* A new node comes up in its place, a deleted one fades away: only the look, the desk has changed already. */
+function deskPopIn(ids) {
+  if (deskStill()) return;
+  for (const id of ids) { const n = deskNode(id); if (n && n.el) n.el.animate([{ opacity: 0, scale: 0.9 }, { opacity: 1, scale: 1 }], { duration: 220, easing: "cubic-bezier(0.2, 0.9, 0.25, 1)" }); }
+}
+function deskPopOut(els) {
+  if (deskStill() || els.length > 24) return;
+  for (const el of els) {
+    if (!el || el.isConnected) continue;
+    el.removeAttribute("data-id"); el.classList.add("gone"); el.inert = true; deskWorld.append(el);
+    el.animate([{ opacity: 1, scale: 1 }, { opacity: 0, scale: 0.92 }], { duration: 160, easing: "ease-out", fill: "forwards" });
+    setTimeout(() => el.remove(), 160);
+  }
+}
 function deskDelete(ids) {
   const list = ids.map(deskNode).filter(Boolean);
   if (!list.length) return;
@@ -23156,7 +23195,8 @@ function deskDelete(ids) {
   d.links = d.links.filter(l => !gone.has(l.from) && (!gone.has(l.to) || l.out === "i"));  // (syncLevels takes the Strumento nodes of a deleted track)
   for (const id of gone) delete d.nodes[id];
   deskSel = new Set();
-  changed({ ink: true }); refreshPanels(); renderDesk();
+  const els = list.map(n => n.el);
+  changed({ ink: true }); refreshPanels(); renderDesk(); deskPopOut(els);
   const named = list.filter(n => n.kind !== "tie");
   if (named.length) toast((named.length === 1 ? `Eliminato «${deskName(named[0])}»` : `Eliminati ${named.length} nodi`) + " · due dita per annullare");
 }
@@ -23174,7 +23214,7 @@ function deskDuplicate(ids) {
       state.strokes.push(...state.strokes.filter(st => st.layer === l.id).map(st => ({ ...JSON.parse(JSON.stringify(st)), id: newId("s"), layer: copy.id })));
       id = copy.id; levelCopyWires(l.id, id);
     } else if (n.kind === "beat") {
-      if ((state.beats || []).length >= 16) continue;
+      if ((state.beats || []).length >= BEATS_MAX) continue;
       const copy = { ...JSON.parse(JSON.stringify(n.row.beat)), id: newId("b"), name: n.row.beat.name + " 2" };
       state.beats.splice(state.beats.indexOf(n.row.beat) + 1, 0, copy); id = copy.id;
     } else if (n.kind === "audio") {
@@ -23195,7 +23235,7 @@ function deskDuplicate(ids) {
     const p = deskPos(n.id); d.nodes[id] = { x: p.x + 40, y: p.y + 40, ...(p.c ? { c: true } : {}), ...(p.v ? { v: p.v } : {}) };
     made.push(id);
   }
-  changed({ ink: true }); refreshPanels(); renderDesk(); deskSelect(made);
+  changed({ ink: true }); refreshPanels(); renderDesk(); deskSelect(made); deskPopIn(made);
   return made;
 }
 function deskRename(id) {
@@ -23275,7 +23315,7 @@ function deskAdd(kind, at, wire) {
     if (mix) d.links.push({ id: newId("w"), from: l.id, out: "o", to: mix.id });
   }
   if (kind === "text") { deskTextEditing = id; deskTextUndo = id; }  // a new note: straight to writing (its making is the undo step)
-  changed(); refreshPanels(); renderDesk(); deskSelect([id]);
+  changed(); refreshPanels(); renderDesk(); deskSelect([id]); deskPopIn([id]);
   if (kind === "text") deskTextFocus(id);
 }
 let deskAddAt = null;  // where an imported audio track goes (the file picker answers later)
@@ -23546,7 +23586,7 @@ function deskLinkStart(sock, e) {
     // a number already driven: its wire comes out of it, to go elsewhere (one wire per input, as in Blender)
     remember();
     d.links = d.links.filter(x => x !== l);
-    const from = deskNode(l.from), g = { kind: "link", dir: "out", node: l.from, key: l.out, a: deskSock(from, "out:" + l.out), color: wireTint("value"), pointer: e.pointerId, x: e.clientX, y: e.clientY, was: l, remembered: true };
+    const from = deskNode(l.from), g = { kind: "link", dir: "out", node: l.from, key: l.out, a: deskSock(from, "out:" + l.out), color: wireTint("value"), pointer: e.pointerId, x: e.clientX, y: e.clientY, was: l, remembered: true, ...(l.via && l.via.length ? { via: l.via } : {}) };
     changed(); renderDesk();
     return g;
   }
@@ -23555,7 +23595,7 @@ function deskLinkStart(sock, e) {
     if (!l) return { kind: "link", dir: "in", node, level: lv || "new", a: deskSock(n, key), color: SYS.orange[darkMode ? 1 : 0], pointer: e.pointerId, x: e.clientX, y: e.clientY };
     remember();
     d.links = d.links.filter(x => x !== l);
-    const from = deskNode(l.from), g = { kind: "link", dir: "out", node: l.from, key: "i", a: deskSock(from, "out:i"), color: sock.style.background, pointer: e.pointerId, x: e.clientX, y: e.clientY, was: l, remembered: true };
+    const from = deskNode(l.from), g = { kind: "link", dir: "out", node: l.from, key: "i", a: deskSock(from, "out:i"), color: sock.style.background, pointer: e.pointerId, x: e.clientX, y: e.clientY, was: l, remembered: true, ...(l.via && l.via.length ? { via: l.via } : {}) };
     renderDesk();  // not changed(): its level stays until the wire is let go (deskLinkEnd)
     return g;
   }
@@ -23589,7 +23629,7 @@ function deskLinkEnd(g, x, y) {
   }
   deskLinkDrop(g, x, y);
   const l = deskGraph().links.find(k => !before.has(k));
-  if (!l || l.param || l.out === "n") return;
+  if (!l) return;
   l.via = g.via.filter(id => (d.ties || []).includes(id));  // through its ties again
   if (!l.via.length) delete l.via;
   if (g.loose) {
@@ -24558,7 +24598,7 @@ function showView(view, instant) {
   $("#beatModeCap").hidden = $("#beatModsCap").hidden = $("#beatLayersCap").hidden = $("#beatInstCap").hidden = view !== "beat";
   $("#beatToolCap").hidden = view !== "beat" || ui.beatMode === "pads";
   roles.forEach((r, i) => { if (roleOn[i]) for (const el of r) if (!el.hidden) el.classList.add("stay"); });
-  tabsChange(() => { for (const k of Object.keys(TAB)) $(TAB[k]).setAttribute("aria-selected", String(k === tabOf(view))); fitTabs(); });
+  tabsChange(() => { for (const k of Object.keys(TAB)) $(TAB[k]).setAttribute("aria-selected", String(k === tabOf(view))); });
   clearSelection();
   if (view === "draw") { applySideY(); layoutDraw(); }
   if (view === "beat") setBeatMode(ui.beatMode || "grid");
@@ -24765,32 +24805,9 @@ function setCompact(on) {
   if (tabs.classList.contains("compact") === on) return;
   tabsChange(() => tabs.classList.toggle("compact", on));
 }
-/* The names of the sections grow and shrink, the island with them, and the pill goes straight to
-   where its tab will be, on the same curve: nothing follows a moving layout frame by frame.
-   The new layout is measured with the transitions off, then each name starts from where it was. */
-function tabsChange(mutate) {
-  const tabs = $("#tabs"), items = [...tabs.querySelectorAll(".tab")];
-  const was = items.map(t => {
-    const cs = getComputedStyle(t), l = t.querySelector(".tl");
-    return { pl: cs.paddingLeft, pr: cs.paddingRight, gap: cs.columnGap, w: l ? l.getBoundingClientRect().width + "px" : "", o: l ? getComputedStyle(l).opacity : "" };
-  });
-  tabs.classList.add("measure");
-  mutate();
-  void tabs.offsetWidth;
-  movePill();  // the end of the move: its transition carries it there
-  items.forEach((t, i) => {
-    const l = t.querySelector(".tl"), v = was[i];
-    t.style.paddingLeft = v.pl; t.style.paddingRight = v.pr; t.style.columnGap = v.gap;
-    if (l) { l.style.maxWidth = v.w; l.style.opacity = v.o; }
-  });
-  void tabs.offsetWidth;
-  tabs.classList.remove("measure");
-  void tabs.offsetWidth;
-  for (const t of items) {
-    t.style.paddingLeft = t.style.paddingRight = t.style.columnGap = "";
-    const l = t.querySelector(".tl"); if (l) l.style.maxWidth = l.style.opacity = "";
-  }
-}
+/* The sections as tabs gave way to the path at the top (#tabs is not shown): nothing to measure or
+   move (measuring them laid the whole page out five times at each change of section). */
+function tabsChange(mutate) { mutate(); }
 
 function vslider(el, get, set, label, fmt) {
   const paint = () => {
@@ -25062,7 +25079,8 @@ function hoverHear(el, play, wait = 420) {
 /* Touch and hold anything with options (a layer, a sound, a wave): a small menu right by the finger. */
 let ctxMenu = null, ctxSub = null;
 function contextMenu(anchor, title, items) {
-  closeContextMenu();
+  closeContextMenu(true);
+  for (const old of document.querySelectorAll(".ctx-menu.gone")) old.remove();  // one still fading: its fields have the same names
   const m = document.createElement("div"); m.className = "ctx-menu glass";
   if (title) { const h = document.createElement("div"); h.className = "ctx-title"; h.dataset.notr = ""; h.textContent = title; m.append(h); }
   fillMenu(m, items);
@@ -25140,7 +25158,7 @@ function fillMenu(m, items, depth = 0) {
 }
 function openSubMenu(b, items, depth) {
   if (b.classList.contains("open")) return;
-  closeSubMenus(depth);
+  closeSubMenus(depth, true);  // the next section takes its place
   for (const o of b.parentElement.querySelectorAll(".has-sub.open")) o.classList.remove("open");
   b.classList.add("open");
   const m = document.createElement("div"); m.className = "ctx-menu ctx-sub glass"; m.dataset.depth = depth; m.owner = b;
@@ -25154,9 +25172,9 @@ function openSubMenu(b, items, depth) {
   menuDraggable(m);
   (ctxSub = ctxSub || []).push(m);
 }
-function closeSubMenus(depth = 1) {
+function closeSubMenus(depth = 1, now = false) {
   if (!ctxSub) return;
-  ctxSub = ctxSub.filter(m => { if (+m.dataset.depth < depth) return true; m.owner?.classList.remove("open"); m.remove(); return false; });
+  ctxSub = ctxSub.filter(m => { if (+m.dataset.depth < depth) return true; m.owner?.classList.remove("open"); menuGone(m, now); return false; });
 }
 /* A menu beside its anchor, whole on the screen: below it, or above when there is no room;
    from the anchor's left edge, or its right edge when the anchor is on the right half. */
@@ -25174,7 +25192,14 @@ function placeMenu(m, anchor) {
   m.style.top = top + "px";
   m.style.maxHeight = (app.height - 24) + "px";
 }
-function closeContextMenu() { closeSubMenus(); if (ctxMenu) { ctxMenu.remove(); ctxMenu = null; $("#btnKbdSet")?.setAttribute("aria-expanded", "false"); $("#kbdCall")?.setAttribute("aria-expanded", "false"); } }
+/* A menu that closes fades away under the finger; with another one opening in its place it goes at once. */
+function menuGone(m, now) {
+  if (now || !m.isConnected || matchMedia("(prefers-reduced-motion: reduce)").matches) { m.remove(); return; }
+  m.inert = true; m.style.pointerEvents = "none"; m.classList.add("gone");
+  m.animate([{ opacity: 1, scale: 1 }, { opacity: 0, scale: 0.96 }], { duration: 140, easing: "ease-out", fill: "forwards" });
+  setTimeout(() => m.remove(), 140);  // not the end of the animation: a page in the background does not play it
+}
+function closeContextMenu(now) { closeSubMenus(1, now === true); if (ctxMenu) { menuGone(ctxMenu, now === true); ctxMenu = null; $("#btnKbdSet")?.setAttribute("aria-expanded", "false"); $("#kbdCall")?.setAttribute("aria-expanded", "false"); } }
 document.addEventListener("pointerdown", e => { if (ctxMenu && !e.target.closest(".ctx-menu")) closeContextMenu(); }, true);
 
 /* On/off buttons in a list (mute, speaker, eye) behave the same everywhere:

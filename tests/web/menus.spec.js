@@ -22,7 +22,7 @@ test("menus: names only, moved by the header", async ({ page }) => {
   await page.mouse.move(h.x + 120, h.y + 86, { steps: 8 }); await page.mouse.up();
   const h2 = await page.locator(".ctx-menu:not(.ctx-sub) .ctx-title").boundingBox();
   expect(Math.round(h2.x - h.x)).toBe(100); expect(Math.round(h2.y - h.y)).toBe(80);
-  expect(await page.locator(".ctx-sub").count()).toBe(0);  // its open section closed
+  expect(await page.locator(".ctx-sub:not(.gone)").count()).toBe(0);  // its open section closed
   await page.evaluate(() => closeContextMenu());
   // a node menu keeps its keys
   await page.evaluate(() => { deskAdd("fx:filter", [6000, 6000]); atPoint(400, 300, a => deskNodeMenu(deskNode([...deskSel][0]), a)); });
@@ -63,7 +63,7 @@ test("a wire pulled out of a number: moved or gone, never two in one", async ({ 
   // pulled out of the number into the empty: gone, no Aggiungi
   await carry(pinSel, [-220, 160]);
   expect(await drivers()).toEqual([]);
-  expect(await page.locator(".ctx-menu").count()).toBe(0);
+  expect(await page.locator(".ctx-menu:not(.gone)").count()).toBe(0);
   // Numero in, then Oscillatore on the same number: it takes the place
   await carry(`.dnode[data-id="${ids.num}"] .dn-sock[data-sock="out:o"]`, pinSel);
   await carry(`.dnode[data-id="${ids.lfo}"] .dn-sock[data-sock="out:o"]`, pinSel);

@@ -4,6 +4,16 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Niente si perde riaprendo un progetto:** tutti gli appunti a penna della Scrivania (oltre 600 tratti gli ultimi
+  sparivano, e un tratto molto lungo si accorciava), i Beat dopo il sedicesimo, gli Appunti molto lunghi e le automazioni
+  dei nodi, che tornavano schiacciate fra -1 e 1,5 (il ritardo di Trasla, le note di Filtro note, la velocità di un Oscillatore).
+- **Le fascette tengono ogni cavo:** anche quelli di note, valori, immagini e strumenti ci passano dentro, e restano lì
+  riaprendo. Il coltello su questi cavi li toglie interi.
+- **Annulla mentre scrivi un nome** (Cornice): il nome resta come passo a sé. Prima si perdeva, con tutti i passi da rifare.
+- **Chiusure animate:** finestre, menu, avvisi, libreria e aiuto svaniscono invece di sparire di colpo; un nodo nuovo
+  cresce al suo posto e uno eliminato sfuma. Con Riduci movimento tutto resta immediato.
+- **Passare da una sezione all'altra è più fluido**, soprattutto con molti nodi: la tastiera che sale non ridisegna più
+  tutta la Scrivania a ogni fotogramma.
 - **Doodle Music per Windows 11:** un solo file, `Doodle.exe`: aprendolo si mette al suo posto, con l'icona sul desktop e nel
   menu Start, senza domande (si toglie da Impostazioni › App, i progetti restano). Si apre dal computer, anche senza
   rete, con tutti gli strumenti dentro. Ogni progetto è un file .doodle in Documenti › Doodle Music (o nella
