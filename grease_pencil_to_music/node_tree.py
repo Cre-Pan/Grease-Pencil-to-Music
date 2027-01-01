@@ -303,7 +303,7 @@ def to_desk(tree):
             if kind == "frame":
                 x["w"], x["h"] = round(node.width), round(node.height)
             elif node.text is not None:
-                x["text"] = node.text.as_string()[:8000]
+                x["text"] = node.text.as_string()[:200000]
             extra.append(x)
             continue
         if not _ours(node) or not node.web_id:
