@@ -30,6 +30,12 @@ Allineata all'add-on 0.2.0.
 - **Nodo Tastiera** (Scrivania › Aggiungi › Uscite): quello che ci arriva, o tutto se non ha cavi, muove le luci della
   tastiera in ogni sezione di Doodle.exe. Cinque effetti (Pulsazione, Spettro, Onde, Note, Scintille), con i colori delle
   tracce o quelli scelti; il nodo ne mostra l'anteprima ovunque e il suo Video va dove vanno le immagini.
+- **REC registra nel beat anche dalla Griglia**, mentre suoni i pad dal tastierino numerico: prima funzionava solo nella pagina
+  Pad. Ogni colpo va nella battuta in cui lo suoni, anche se il beat è più corto del loop, e si vede subito. Un colpo appena
+  prima della fine del conteggio vale come il primo.
+- **Beat e traccia insieme:** selezionandoli entrambi (Maiusc+clic, anche in Tracce) il tastierino numerico suona i pad e le
+  lettere le note, con le luci di tutti e due; sullo schermo c'è l'ultimo scelto. REC li registra insieme.
+- **Tasto Q: tastiera musicale accesa o spenta** (Scrivania, Tracce, Modifica MIDI), come il pulsante con la nota.
 - **La tastiera suona quello che hai scelto.** Selezionando una Traccia o uno Strumento sulla Scrivania, una traccia o una
   clip in Tracce, o aprendo Modifica MIDI, i tasti suonano e registrano con quello strumento. Collegando uno Strumento a
   una Traccia suonata con la tastiera, le sue note passano a quello: prima restavano al suono generico.
