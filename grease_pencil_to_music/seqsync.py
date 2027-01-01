@@ -473,7 +473,8 @@ def _sync_order(scene, obj):
         if len(inside) < 2:
             continue
         by_channel = [_node_name(strip) for strip in
-                      sorted(inside, key=lambda strip: (strip.channel, _node_name(strip)))]
+                      sorted(inside, key=lambda strip: (strip.channel, _node_name(strip)))
+                      if _node(obj.data, _node_name(strip)) is not None]  # (not a Generatore)
         if undo_order.get(key) == by_channel:
             continue  # after Ctrl+Z: the clips as the step has them, not moved by hand
         group = gp.layer_groups.get(container.get(engine.LAYER_GROUP_KEY) or "") \

@@ -13,6 +13,7 @@ web app hear the same graph.
 """
 
 import random
+import re
 
 TRACKS = ("layer", "beat", "audio")
 VALUES = ("lfo", "num", "env", "steps", "rand", "inv", "shift", "map", "smooth")
@@ -22,6 +23,8 @@ VIEWERS = ("meter", "spectrum", "scope", "weave", "sand", "bg", "fog", "fluid", 
 ENDS = ("export", "env", "pilot", "light", "material", "geonodes", "modifier", "gpfx", "compositor",
         "object", "prop") + VIEWERS  # they hear, nothing comes out (deskLinksOut)
 MAX_WAYS = 24  # DESK_MAX_WAYS of the web app
+SLOT = re.compile(r"^t\d{1,2}$")  # a slot of a Teletrasporto: TELE_SLOT of the web app
+CHANNELS = 8  # of the Teletrasporti
 
 # Size of a node on the web desk (DESK_W) and the gaps of the automatic layout.
 NODE_W = 220
@@ -57,6 +60,68 @@ def clean(desk):
     desk["seen"] = [t for t in _list(desk.get("seen")) if isinstance(t, str)] \
         if isinstance(desk.get("seen"), list) else None
     return desk
+
+
+def is_slot(name):
+    return isinstance(name, str) and SLOT.match(name) is not None
+
+
+def channel(x):
+    """The channel of a Teletrasporto (1..8)."""
+    ch = x.get("ch")
+    return min(max(int(ch), 1), CHANNELS) if isinstance(ch, (int, float)) and ch else 1
+
+
+def slotted(desk):
+    """The wires of ``desk`` with every wire into a Teletrasporto on a slot of its own, as
+    ``sanitizeDesk`` leaves them: older projects mixed them all into one out, "o"."""
+    teles = {x["id"]: channel(x) for x in _list(desk.get("extra")) if x.get("kind") == "tele"}
+    links = desk.get("links")
+    if not teles or not isinstance(links, list):
+        return links
+    top = {}
+    for link in links:
+        if link["to"] in teles and is_slot(link.get("port")):
+            ch = teles[link["to"]]
+            top[ch] = max(top.get(ch, 0), int(link["port"][1:]))
+    out = []
+    for link in links:
+        link = dict(link)
+        if link["to"] in teles and not is_slot(link.get("port")):
+            ch = teles[link["to"]]
+            top[ch] = top.get(ch, 0) + 1
+            link["port"] = f"t{top[ch]}"
+        if link["from"] in teles and not is_slot(link.get("out")):
+            link["out"] = "t1"
+        out.append(link)
+    return out
+
+
+def through(desk):
+    """The wires of ``desk`` seen through the Teletrasporti (``wireSrc`` of the web app): a
+    wire out of a slot starts where the wire into that slot does. Those with nothing at the
+    other end are left out."""
+    extra = {x["id"]: x for x in _list(desk.get("extra"))
+             if isinstance(x, dict) and isinstance(x.get("id"), str)}
+    teles = {i: channel(x) for i, x in extra.items() if x.get("kind") == "tele"}
+    links = [link for link in _list(desk.get("links")) if isinstance(link, dict)]
+    if not teles:
+        return links
+    into = {}
+    for link in links:
+        if link.get("to") in teles and is_slot(link.get("port")):
+            into.setdefault((teles[link["to"]], link["port"]), link)
+    out = []
+    for link in links:
+        real, depth = link, 0
+        while real is not None and real.get("from") in teles and is_slot(real.get("out")):
+            real = into.get((teles[real["from"]], real["out"])) if depth <= 6 else None
+            depth += 1
+        if real is link:
+            out.append(link)
+        elif real is not None:
+            out.append({**link, "from": real.get("from"), "out": real.get("out") or "o"})
+    return out
 
 
 def wired(desk, tracks):
@@ -116,8 +181,8 @@ def _index(desk, tracks):
     channels = {}
     for x in desk["extra"]:
         if x["kind"] == "tele":
-            channels.setdefault(x.get("ch") or 1, []).append(x["id"])
-    tele = {x["id"]: channels[x.get("ch") or 1] for x in desk["extra"] if x["kind"] == "tele"}
+            channels.setdefault(channel(x), []).append(x["id"])
+    tele = {x["id"]: channels[channel(x)] for x in desk["extra"] if x["kind"] == "tele"}
     return kind, links, tele
 
 
@@ -127,7 +192,12 @@ def _links_out(kind, links, tele, node, in_link):
         return []
     if k == "tele":
         everyone = set(tele.get(node, [node]))
-        return [link for link in links if link["from"] in everyone]
+        slot = in_link.get("port") if in_link is not None else None
+        if not is_slot(slot):  # an old project: all the wires in come out together
+            return [link for link in links if link["from"] in everyone
+                    and not is_slot(link.get("out"))]
+        return [link for link in links  # what enters a slot comes out of that slot
+                if link["from"] in everyone and link.get("out") == slot]
     out = []
     for link in links:
         if link["from"] != node:
@@ -168,7 +238,8 @@ def routes(desk, tracks, target=None, muted=()):
     out = {}
 
     def walk(node, in_link, gain, pan, fx, stack, ways, base=1.0, mixes=()):
-        key = node + "|" + (in_link["id"] if in_link and kind.get(node) == "mixer" else "")
+        key = node + "|" + (in_link["id"] if in_link and kind.get(node) in ("mixer", "tele")
+                            else "")
         if key in dead:
             return
         before = len(ways)

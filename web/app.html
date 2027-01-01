@@ -18303,7 +18303,7 @@ function deskRoutes(target, all = false) {  // all: muted tracks too (where thei
   const idx = deskIndex(), out = new Map(), dead = new Set();  // node|way in that reached nothing
   const path = [];
   const walk = (node, inLink, gain, pan, fx, stack, ways) => {
-    const key = node + "|" + (inLink && idx.kind.get(node) === "mixer" ? inLink.id : "");
+    const key = node + "|" + (inLink && ["mixer", "tele"].includes(idx.kind.get(node)) ? inLink.id : "");
     if (dead.has(key)) return;
     const before = ways.length;
     for (const l of linksOut(idx, node, inLink)) {
@@ -18337,8 +18337,8 @@ function deskRoutes(target, all = false) {  // all: muted tracks too (where thei
 /* The nodes and wires on a way from a sounding track to a Speaker or an Esporta: the others are dimmed. */
 function deskLiveSet() {
   const idx = deskIndex(), nodes = new Set(), links = new Set(), memo = new Map();
-  const walk = (node, inLink) => {  // once per node and way in (a Mixer row): no path is walked twice
-    const key = node + "|" + (inLink && idx.kind.get(node) === "mixer" ? inLink.id : "");
+  const walk = (node, inLink) => {  // once per node and way in (a Mixer row, a slot of a Teletrasporto): no path is walked twice
+    const key = node + "|" + (inLink && ["mixer", "tele"].includes(idx.kind.get(node)) ? inLink.id : "");
     if (memo.has(key)) return memo.get(key);
     memo.set(key, false);  // a loop back here goes nowhere
     let any = false;

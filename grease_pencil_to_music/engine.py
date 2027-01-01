@@ -22,7 +22,7 @@ import aud
 import bpy
 import numpy as np
 
-from . import (animix, beat, board, effects, interpret, midi, mixer, music, prefs, props, reader,
+from . import (animix, beat, board, desk_sounds, effects, interpret, midi, mixer, music, prefs, props, reader,
                synth, voice)
 from .once import once, reading
 
@@ -235,6 +235,11 @@ def _route_notes(gp_data, layer_name):
     return route_notes(gp_data, layer_name)
 
 
+def _route_mods(gp_data, layer_name):
+    from .node_tree import route_mods
+    return route_mods(gp_data, layer_name)
+
+
 def _tiled(curve, loop_seconds, seconds):
     """``(rate, values)``: a curve over one loop repeated for ``seconds``."""
     count = len(curve)
@@ -245,11 +250,15 @@ def _tiled(curve, loop_seconds, seconds):
 def desk_fx(gp_data, layer_name, seconds=0.0):
     """The effects of the effect nodes on the wire of a layer (Scrivania), in order. A number
     a value node moves is an :class:`effects.Automation` for ``seconds`` of sound."""
-    from dataclasses import fields, replace
     from .node_tree import route_effects
+    return _desk_fx_of(route_effects(gp_data, layer_name), seconds)
+
+
+def _desk_fx_of(nodes, seconds):
+    from dataclasses import fields, replace
     out = []
     names = {f.name for f in fields(mixer.LayerFx)}
-    for values in route_effects(gp_data, layer_name):
+    for values in nodes:
         moving, loop_seconds = values.pop("_curves", ({}, 0.0))
         fx = _layer_fx(_Defaults(**values), None, {})
         changes = {}
@@ -399,7 +408,32 @@ def layer_envelopes(obj, scene, names):
     return out
 
 
-def _layer_inputs(obj, reads, scene=None, envelopes=None, use_modifiers=None):
+def source_inputs(obj, span):
+    """The sounds of the Scrivania nobody draws (Generatore, Traccia audio) that reach a
+    Speaker, as :class:`mixer.LayerInput`: with the volume, pan and effects of their wires."""
+    from . import node_tree
+    gp, rate = obj.data, int(obj.gp2m.sample_rate)
+    try:
+        found = node_tree.sources(gp)
+    except Exception as error:  # noqa: BLE001 - the tracks play anyway
+        print(f"[Doodle Music] Scrivania: {error!r}")
+        return []
+    out = []
+    for node, name, route in found:
+        source, volume, pan, moving, loop = node_tree.source_input(gp, node, route, rate)
+        envelope = None
+        if moving is not None:
+            envelope = mixer.Envelope(*_tiled(moving, loop, span))
+        fx = (mixer.LayerFx(reverb_mix=desk_sounds.GEN_REVERB)
+              if node.bl_idname == node_tree.GEN else mixer.LayerFx())
+        out.append(mixer.LayerInput(
+            name=name, strokes=[], gain=volume, fx=fx, source=source, pan=round(pan, 4),
+            envelope=envelope,
+            desk_fx=_desk_fx_of(node_tree.effects_on(gp, route), span)))
+    return out
+
+
+def _layer_inputs(obj, reads, scene=None, envelopes=None, use_modifiers=None, sources=True):
     """``envelopes``: ``{layer: Envelope}``, or None to read them now (with ``scene``).
     ``use_modifiers``: the strokes were read evaluated (None: as the composition says)."""
     if use_modifiers is None:
@@ -449,8 +483,9 @@ def _layer_inputs(obj, reads, scene=None, envelopes=None, use_modifiers=None):
             voice=voice_settings(settings),
             desk_fx=desk_fx(obj.data, read.name, span),
             note_fx=_route_notes(obj.data, read.name),
+            desk_mods=_route_mods(obj.data, read.name),
         ))
-    return layers
+    return layers + source_inputs(obj, span) if sources else layers
 
 
 def sync_instruments(obj):
@@ -752,12 +787,15 @@ def plan_active_layer(obj, scene):
         return None, None
     layers = reader.audible_layers(obj.data)
     names = [layer.name for layer in layers]
-    if active.name not in names or names != list(kept):
+    if active.name not in names:
         return None, None
     context = _context_signature(obj, scene)
     if st.get("context") != context:
         return None, None
     signatures = _layer_signatures(obj, layers, scene)
+    names += [name for name in signatures if name not in names]  # the sources, after them
+    if names != list(kept):
+        return None, None
     previous = st.get("signatures") or {}
     if any(signatures[name] != previous.get(name) for name in names if name != active.name):
         return None, None
@@ -773,7 +811,7 @@ def plan_active_layer(obj, scene):
     spec, mapping, rate = board_spec(s), prefs.get_mapping(), int(s.sample_rate)
     fx = master_fx(s)
     effects.room_ir(fx.room, rate)
-    inputs = _layer_inputs(obj, reads, scene)
+    inputs = _layer_inputs(obj, reads, scene, sources=False)
     loop, master_volume, length = s.loop, s.master_volume, s.length
     others = dict(kept)
     active_name = active.name
@@ -1872,9 +1910,12 @@ def dress_strip(obj, strip, layer_name):
     color = item.color if item is not None else "NONE"
     if strip.color_tag != color:
         strip.color_tag = color
-    if item is None:
-        return
     scene = strip.id_data
+    if item is None:  # a sound of the Scrivania: its volume is in it, the groups' is not
+        for attr, value in zip(("volume", "pan"), strip_bus(scene, obj, layer_name)):
+            if not is_animated(scene, strip, attr) and abs(getattr(strip, attr) - value) > 1e-5:
+                setattr(strip, attr, value)
+        return
     volume, pan = strip_bus(scene, obj, layer_name)
     curves = animix.fcurves(obj.data)
     for attr, value in (("volume", animix.static_volume(item, curves) * volume),
@@ -2243,7 +2284,8 @@ def preview_timeline(obj, scene=None, evaluated=False):
     st = state(obj)
     use_modifiers = s.use_modifiers or evaluated
     reads = reader.read_composition(obj, scene.frame_start, use_modifiers=use_modifiers)
-    inputs = _layer_inputs(obj, reads, envelopes={}, use_modifiers=use_modifiers)
+    inputs = _layer_inputs(obj, reads, envelopes={}, use_modifiers=use_modifiers,
+                           sources=False)
     notes, curves = mixer.preview(inputs, board_spec(s), prefs.get_mapping(), loop=s.loop)
     data = dict(st.get("timeline") or {})
     data.update(timeline_notes(notes, curves, s))
