@@ -335,10 +335,11 @@ def read(comp):
 
 
 def _read(link, comp, before):
-    """:func:`read`, its strokes with the ids they have in ``before``."""
+    """:func:`read`, its strokes and wires with the ids they have in ``before``."""
     began = time.perf_counter()
     state, link.names = read(comp)
     live_merge.adopt(state, before, _fresh)
+    live_merge.adopt_wires(state, before)
     link.cost = time.perf_counter() - began
     link.last = state
     return state

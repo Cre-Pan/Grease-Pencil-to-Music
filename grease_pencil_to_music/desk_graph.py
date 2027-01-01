@@ -62,6 +62,90 @@ def clean(desk):
     return desk
 
 
+def _wire(link):
+    """What makes two wires the same one when Blender gave one of them another id."""
+    return (link.get("from"), link.get("out") or "o", link.get("to"), link.get("port"),
+            link.get("param"))
+
+
+def untied(desk):
+    """What Blender does not draw of the cable ties (Fascette) of ``desk``: ``{"wires": the
+    wires that go through one, "was": where the nodes around them are}``, for :func:`retied`."""
+    links = desk["links"]
+    held = {_wire(link) for link in links if _list(link.get("via"))}
+    wires = [{k: link[k] for k in ("id", "from", "out", "to", "port", "param", "via")
+              if k in link} for link in links if _wire(link) in held]
+    frames = {x["id"]: x for x in desk["extra"] if x["kind"] == "frame"}
+    ends = {link.get(end) for link in (*wires, *_loose(desk)) for end in ("from", "to")}
+    return {"wires": wires, "was": {
+        k: [_num(p.get("x"), 0), _num(p.get("y"), 0),
+            *(_num(frames.get(k, {}).get(size), 0) for size in ("w", "h"))]
+        for k, p in desk["nodes"].items() if k in ends or k in frames}}
+
+
+def _loose(desk):
+    return [link for link in _list(desk.get("loose")) if isinstance(link, dict)]
+
+
+def retied(desk, held):
+    """Put the cable ties ``held`` by :func:`untied` back in ``desk``, as it is now: on the
+    wires that are still there, moved along with the nodes around them. A tie left with no
+    wire goes, as in the web app (deskPruneTies)."""
+    ties = {t for t in _list(desk.get("ties")) if isinstance(t, str)}
+    if not ties:
+        return
+    links, nodes = desk["links"], desk["nodes"]
+    left = [w for w in _list(held.get("wires")) if isinstance(w, dict)]
+    found = set()
+    for same in (lambda a, b: a["id"] == b.get("id") and a["from"] == b.get("from")
+                 and a["to"] == b.get("to"), lambda a, b: _wire(a) == _wire(b)):
+        for link in links if left else ():
+            wire = next((w for w in left if same(link, w)), None) \
+                if id(link) not in found else None
+            if wire is not None:
+                left.remove(wire)
+                found.add(id(link))
+                if wire.get("via"):
+                    link["via"] = list(wire["via"])
+    frames = {x["id"]: x for x in desk["extra"] if x["kind"] == "frame"}
+    alive = {x["id"] for x in desk["extra"]} | {k for k in nodes if k not in ties}
+    loose = [link for link in _loose(desk) if (link.get("from") or link.get("to")) in alive]
+    desk.pop("loose", None)
+    if loose:
+        desk["loose"] = loose
+    was = held.get("was") or {}
+
+    def moved(ident):
+        old, now = was.get(ident), nodes.get(ident)
+        return (_num(now.get("x"), 0) - old[0], _num(now.get("y"), 0) - old[1]) \
+            if old and now else (0, 0)
+
+    shifts = {}
+    for link in (*links, *loose):
+        via = [t for t in _list(link.get("via")) if t in ties]
+        a, b = (moved(link.get(end) or link.get(other))
+                for end, other in (("from", "to"), ("to", "from")))
+        for i, tie in enumerate(via):  # the nearer end pulls more
+            k = (i + 1) / (len(via) + 1)
+            shifts.setdefault(tie, []).append([p + (q - p) * k for p, q in zip(a, b)])
+    for tie, pulls in shifts.items():
+        pos = nodes.get(tie)
+        if pos is None:
+            continue
+        dx, dy = (sum(pull[i] for pull in pulls) / len(pulls) for i in (0, 1))
+        at = pos.get("at")
+        frame = at[0] if isinstance(at, list) and len(at) == 2 else None
+        if frame in frames and frame in was:  # on the edge of a Cornice: it stays there
+            dx, dy = moved(frame)
+            dx += _num(frames[frame].get("w"), 0) - was[frame][2] if at[1] == "r" else 0
+            dy += _num(frames[frame].get("h"), 0) - was[frame][3] if at[1] == "b" else 0
+        nodes[tie] = {**pos, "x": round(_num(pos.get("x"), 0) + dx),
+                      "y": round(_num(pos.get("y"), 0) + dy)}
+    desk["ties"] = [t for t in desk["ties"] if t in shifts]
+    for tie in ties - set(shifts):
+        nodes.pop(tie, None)
+
+
 def is_slot(name):
     return isinstance(name, str) and SLOT.match(name) is not None
 

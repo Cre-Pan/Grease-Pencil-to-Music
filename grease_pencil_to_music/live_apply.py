@@ -409,6 +409,8 @@ def _same_graph(tree, before, after):
     if not live_merge.same({k: v for k, v in before.items() if k not in rest},
                            {k: v for k, v in after.items() if k not in rest}):
         return False
+    if after.get("ties") and not live_merge.same(before.get("nodes"), after.get("nodes")):
+        return False  # the cable ties are kept with the places around them (desk_graph.untied)
     was, now = _items(before.get("extra")), _items(after.get("extra"))
     links_was, links_now = _items(before.get("links")), _items(after.get("links"))
     if was.keys() != now.keys() or links_was.keys() != links_now.keys():

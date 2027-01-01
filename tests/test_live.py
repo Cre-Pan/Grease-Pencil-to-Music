@@ -66,6 +66,18 @@ def test_strokes_keep_their_ids():
     assert [s["id"] for s in after["strokes"]] == ["s0", "s1", "s2", "s3", "s4", "s5", "fresh"]
 
 
+def test_wires_keep_their_ids():
+    before = {"desk": {"links": [{"id": "w1", "from": "a", "to": "fx"},
+                                 {"id": "w2", "from": "fx", "out": "o", "to": "m", "port": "q"},
+                                 {"id": "w3", "from": "l", "to": "fx", "param": "f"}]}}
+    after = {"desk": {"links": [{"id": "x1", "from": "fx", "out": "o", "to": "m"},
+                                {"id": "w3", "from": "l", "out": "o", "to": "fx", "param": "f"},
+                                {"id": "x2", "from": "a", "out": "o", "to": "fx"},
+                                {"id": "x3", "from": "b", "out": "o", "to": "fx"}]}}
+    live_merge.adopt_wires(after, before)
+    assert [w["id"] for w in after["desk"]["links"]] == ["w2", "w3", "w1", "x3"]
+
+
 def _as_layer(state):
     """Blender's side: the beat is a layer of hits."""
     out = copy.deepcopy(state)

@@ -1148,6 +1148,10 @@ Allineata all'add-on 0.2.0.
   resta com'è, compreso quello che solo Blender ha (materiali, modificatori, nodi suoi). Si accende con **Doodle dal vivo**
   nel pannello Doodle Music o nelle Preferenze dell'add-on; è spento finché non lo chiedi, e ascolta soltanto la pagina di
   Doodle su questo computer. In Edit Mode aspetta che tu ne esca. In una Composizione Ritmica i tratti vanno solo da Blender a Doodle.
+- **Le Fascette passano da Blender:** un .doodle aperto in Blender e riportato nell'app ritrova le sue Fascette su ogni
+  cavo (suono, note, valori, immagini, strumenti), anche quelle sul bordo di una Cornice e i cavi tagliati a metà. Prima
+  sparivano. Spostando i nodi in Blender le Fascette li seguono; un cavo tolto in Blender lascia la sua. Sulla
+  Scrivania di Blender non si vedono.
 - **La Scrivania di Blender ha i nodi dell'app** (Aggiungi, divisi come nell'app), e un .doodle li porta avanti e indietro:
   - **Generatore:** onda, woosh, salita, pale, ronzio e vento, con lo stesso suono dell'app, numeri guidabili ed effetti;
   - **Traccia audio:** le registrazioni e i file dell'app, con le loro clip, volume e pan. Prima sparivano aprendo il

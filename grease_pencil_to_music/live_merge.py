@@ -179,6 +179,39 @@ def adopt(state, before, fresh):
             stroke["id"] = gone[n] if changed else fresh()
 
 
+def adopt_wires(state, before):
+    """Give the wires of ``state`` the ids they had in ``before``: Blender keeps the id only of
+    some, the others (into an effect) get a new one. The same ends and socket, or the only one
+    left between the same two nodes."""
+    def wires(of):
+        desk = of.get("desk")
+        found = desk.get("links") if isinstance(desk, dict) else None
+        return [w for w in found or [] if isinstance(w, dict) and w.get("id")]
+    links, olds = wires(state), wires(before)
+    here, were = {w["id"] for w in links}, {w["id"] for w in olds}
+    links = [w for w in links if w["id"] not in were]
+    olds = [w for w in olds if w["id"] not in here]
+    ends = ("from", "out", "to")
+    for keys in ((*ends, "port", "param"), ends):
+        def name(wire, keys=keys):
+            return tuple(wire.get(k) or ("o" if k == "out" else "") for k in keys)
+        places, count = {}, {}
+        for wire in olds:
+            places.setdefault(name(wire), []).append(wire)
+        for wire in links:
+            count[name(wire)] = count.get(name(wire), 0) + 1
+        left = []
+        for wire in links:
+            same_ones = places.get(name(wire)) or []
+            if same_ones and (keys is not ends or len(same_ones) == count[name(wire)] == 1):
+                old = same_ones.pop(0)
+                wire["id"] = old["id"]
+                olds = [w for w in olds if w is not old]
+            else:
+                left.append(wire)
+        links = left
+
+
 def pair(state, source):
     """The first time: the strokes of ``state`` (Blender's export of ``source``, just opened)
     take the ids of the app's. Returns the layers where they are not as many."""
