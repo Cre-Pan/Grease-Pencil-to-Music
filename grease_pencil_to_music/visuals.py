@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Sabbia and Trama of the Scrivania in Geometry Nodes: the music as a picture in the scene.
+"""The visualizers of the Scrivania in Geometry Nodes: the music as a picture in the scene.
 
 After every render each Sabbia or Trama node hears the tracks wired into it and writes
 what it draws, one row per frame (:mod:`vis_data`), on a small data mesh (one vertex per
@@ -18,6 +18,8 @@ in it can be changed in the modifier and in the groups.
   register, and the line of the loudness), *Nastro* (a ribbon that wanders with the
   music, cut in the colours of the registers), *Tessuto* (a weave: a warp strip for every
   step of the loop, a weft for each register). It is computed at every frame: nothing to bake.
+* **Visualizzatore**, **Spettro**, **Fase**: the level of the two sides, the frequencies and the
+  stereo image, as in the web app: the same numbers, one row per frame, nothing to bake.
 """
 
 import math
@@ -589,6 +591,190 @@ def weave_group():
 GROUP_MAKERS = {"fog": fog_group, "ribbon": ribbon_group, "weave": weave_group}
 
 
+# --- Visualizzatore, Spettro, Fase -----------------------------------------------------------
+
+METER_GROUPS = {"meter": "Doodle Music · Visualizzatore", "spectrum": "Doodle Music · Spettro",
+                "scope": "Doodle Music · Fase"}
+# Each is drawn on a plate of this size (the pixels of the web app), then scaled.
+METER_PLATES = {"meter": (220.0, 40.0), "spectrum": (220.0, 70.0), "scope": (150.0, 120.0)}
+METER_COLORS = {"meter": "#34C759", "spectrum": "#00C8B3", "scope": "#00C8B3"}  # green, mint
+
+
+def plate_size(kind):
+    """``(width, height)`` of a visualizer, times Dimensione."""
+    if kind in METER_PLATES:
+        w, h = METER_PLATES[kind]
+        k = 1.0 / 120.0 if kind == "scope" else WEAVE_W / w
+        return w * k, h * k
+    return (1.0, 1.0) if kind == "sand" else (WEAVE_W, WEAVE_H)
+
+
+_METER_INPUTS = [
+    ("Geometry", "NodeSocketGeometry"),
+    ("Dati", "NodeSocketObject", None),
+    ("Inizio", "NodeSocketInt", 1, -1048574, 1048574, "Il frame dove parte la composizione"),
+    ("Dimensione", "NodeSocketFloat", 2.0, 0.01, 1000.0),
+    ("Colore", "NodeSocketColor", srgb("#34C759")),
+    ("Forte", "NodeSocketColor", srgb(APP_COLORS["yellow"])),
+    ("Troppo", "NodeSocketColor", srgb(APP_COLORS["red"])),
+    ("Penna", "NodeSocketColor", srgb("#f1ece1")),
+    ("Materiale", "NodeSocketMaterial", None),
+]
+
+
+class _Plate:
+    """The plate of a visualizer in the pixels of the web app: x right, y down."""
+
+    def __init__(self, b, kind):
+        self.b, (self.w, self.h) = b, METER_PLATES[kind]
+        self.scale = plate_size(kind)[0] / self.w
+        self.parts = []
+
+    def at(self, x, y):
+        b = self.b
+        return b.xyz(b.sub(x, self.w / 2), b.sub(self.h / 2, y), 0.0)
+
+    def boxes(self, count, x, y, w, h, colour, alpha, z=0.3, mesh=None):
+        """``count`` boxes with their centre at ``(x, y)``: fields of the index."""
+        b = self.b
+        self.parts.append(_instances(b, count, self.at(x, y), b.xyz(w, h, 1.0),
+                                     mesh or _quad(b), colour, alpha, z, b.arg("Materiale")))
+
+    def line(self, x0, y0, x1, y1, width, alpha):
+        b = self.b
+        mesh = b.out(b.new("GeometryNodeTransform", _quad(b), None, None,
+                           (0.0, 0.0, math.atan2(y0 - y1, x1 - x0)),
+                           (math.hypot(x1 - x0, y1 - y0), width, 1.0)))
+        self.boxes(1, (x0 + x1) / 2, (y0 + y1) / 2, 1.0, 1.0, b.arg("Penna"), alpha, 0.2, mesh)
+
+    def label(self, text, x, y, size):
+        b = self.b
+        node = b.new("GeometryNodeStringToCurves")
+        node.inputs["String"].default_value = text
+        node.inputs["Size"].default_value = size
+        for name, value in (("align_x", "CENTER"), ("align_y", "MIDDLE")):
+            if hasattr(node, name):
+                setattr(node, name, value)
+            else:
+                node.inputs[name.replace("_", " ").title()].default_value = value.title()
+        curves = b.out(b.new("GeometryNodeRealizeInstances", node.outputs[0]))
+        self.boxes(1, x, y, 1.0, 1.0, b.arg("Penna"), 0.7, 0.3,
+                   b.store(b.out(b.new("GeometryNodeFillCurve", curves)), "gp2m_alfa", 1.0))
+
+    def finish(self):
+        b = self.b
+        size = b.mul(b.arg("Dimensione"), self.scale)
+        whole = b.out(b.new("GeometryNodeTransform", b.join(*self.parts), None, None, None,
+                            b.xyz(size, size, size)))
+        out = b.new("NodeGroupOutput")
+        b.links.new(b.join(b.arg("Geometry"), whole), out.inputs["Geometry"])
+
+
+def _level_colour(b, warm, hot):
+    """Forte where ``warm``, Troppo where ``hot``, else Colore."""
+    return b.colour_switch(b.add(warm, hot), [b.arg("Colore"), b.arg("Forte"), b.arg("Troppo")])
+
+
+def meter_group():
+    """Two bars, left and right, of thin ticks: 2 dB each, with the peak held for a second."""
+    group, fresh = _fresh(METER_GROUPS["meter"])
+    if not fresh:
+        return group
+    _interface(group, list(_METER_INPUTS))
+    b = _Builder(group)
+    plate = _Plate(b, "meter")
+    data = _data_geometry(b)
+    row, inside, _rel = _frame_of(b, data)
+    ticks = vis_data.METER_TICKS
+    i = b.index()
+    k, side = b.m("FLOORED_MODULO", i, float(ticks)), b.m("FLOOR", b.div(i, float(ticks)))
+    level = b.switch(side, [b.sample(data, n, row) for n in ("sinistra", "destra")])
+    held = b.switch(side, [b.sample(data, n, row) for n in ("tieni_s", "tieni_d")])
+    lit = b.mul(inside, b.m("MAXIMUM", b.m("LESS_THAN", k, level), b.m("COMPARE", k, held, 0.5)))
+
+    def over(db):
+        return b.m("GREATER_THAN", k, (db - vis_data.METER_LO) / vis_data.METER_STEP - 0.5)
+    colour = b.out(b.new("GeometryNodeSwitch", b.m("GREATER_THAN", lit, 0.5), b.arg("Penna"),
+                         _level_colour(b, over(-6.0), over(0.0)), input_type="RGBA"))
+    pad, step = 10.0, (plate.w - 20.0) / ticks
+    plate.boxes(2 * ticks, b.madd(k, step, pad + step / 2 - 1.0), b.madd(side, 9.0, 11.5),
+                step - 2.0, 5.0, colour, b.madd(lit, 0.9, 0.1))
+    for db in (-36, -18, -6, 0):
+        plate.label(str(db).replace("-", "−"), pad + (db - vis_data.METER_LO)
+                    / (vis_data.METER_HI - vis_data.METER_LO) * (plate.w - 2 * pad), 33.0, 9.0)
+    plate.finish()
+    return group
+
+
+def spectrum_group():
+    """The bands at the frame shown, from 40 Hz to 16 kHz, in lit segments with their peaks."""
+    group, fresh = _fresh(METER_GROUPS["spectrum"])
+    if not fresh:
+        return group
+    _interface(group, list(_METER_INPUTS) + [("Bande", "NodeSocketObject", None)])
+    b = _Builder(group)
+    plate = _Plate(b, "spectrum")
+    row, inside, _rel = _frame_of(b, _data_geometry(b))
+    bands = _data_geometry(b, "Bande")
+    segs, count = 14, vis_data.SPEC_BANDS
+    i = b.index()
+    k, band = b.m("FLOORED_MODULO", i, float(segs)), b.m("FLOOR", b.div(i, float(segs)))
+    at = b.add(b.mul(row, float(count)), band)
+    on = b.m("ROUND", b.mul(b.sample(bands, "valore", at), float(segs)))
+    peak = b.sub(b.m("ROUND", b.mul(b.sample(bands, "picco", at), float(segs))), 1.0)
+    lit = b.mul(inside, b.m("MAXIMUM", b.m("LESS_THAN", k, b.sub(on, 0.5)),
+                            b.m("COMPARE", k, peak, 0.5)))
+    pad, top, bottom = 6.0, 6.0, plate.h - 14.0
+    bw, sh = (plate.w - 2 * pad) / count, (bottom - top) / segs
+    colour = _level_colour(b, b.m("GREATER_THAN", k, segs - 5.5), b.m("GREATER_THAN", k, segs - 2.5))
+    plate.boxes(count * segs, b.madd(band, bw, pad + bw / 2 - 1.0),
+                b.sub(bottom + 1.0 - sh / 2 - 0.25, b.mul(k, sh)), bw - 2.0, sh - 1.5,
+                colour, b.madd(lit, 0.9, 0.1))
+    for hz, text in ((100, "100"), (1000, "1k"), (10000, "10k")):
+        plate.label(text, pad + math.log(hz / vis_data.SPEC_LO) / math.log(vis_data.SPEC_RATIO)
+                    * (plate.w - 2 * pad), plate.h - 6.0, 9.5)
+    plate.finish()
+    return group
+
+
+def scope_group():
+    """The stereo image as the goniometer of a mixing desk, and under it the correlation: on
+    the right mono, in the middle wide, on the left (red) it vanishes in mono."""
+    group, fresh = _fresh(METER_GROUPS["scope"])
+    if not fresh:
+        return group
+    _interface(group, list(_METER_INPUTS) + [
+        ("Campioni", "NodeSocketObject", None),
+        ("Punti", "NodeSocketInt", vis_data.SCOPE_DOTS, 1, 4096, "I punti di un frame")])
+    b = _Builder(group)
+    plate = _Plate(b, "scope")
+    data = _data_geometry(b)
+    row, inside, _rel = _frame_of(b, data)
+    dots = _data_geometry(b, "Campioni")
+    bar = 12.0
+    cx, cy = plate.w / 2, (plate.h - bar) / 2
+    r = cy - 6.0
+    for x0, y0, x1, y1 in ((-r, r, r, -r), (r, r, -r, -r), (0.0, -r, 0.0, r)):
+        plate.line(cx + x0, cy + y0, cx + x1, cy + y1, 0.7, 0.25)
+    at = b.add(b.mul(row, b.arg("Punti")), b.index())
+    plate.boxes(b.arg("Punti"), b.madd(b.sample(dots, "x", at), r, cx),
+                b.sub(cy, b.mul(b.sample(dots, "y", at), r)), 1.5, 1.5, b.arg("Colore"),
+                b.mul(inside, 0.75), 0.4)
+    y, wide = plate.h - bar / 2, plate.w - 20.0
+    plate.boxes(1, cx, y, wide, 3.0, b.arg("Penna"), 0.18, 0.2)
+    corr = b.sample(data, "correlazione", row)
+    colour = _level_colour(b, b.m("LESS_THAN", corr, 0.3), b.m("LESS_THAN", corr, 0.0))
+    plate.boxes(1, b.madd(b.mul(corr, inside), wide / 2, cx), y, 3.5, 3.5, colour,
+                b.madd(inside, 0.7, 0.3), 0.5, _quad_disc(b))
+    plate.finish()
+    return group
+
+
+METER_MAKERS = {"meter": meter_group, "spectrum": spectrum_group, "scope": scope_group}
+TITLES = {"sand": "Sabbia", "weave": "Trama", "meter": "Visualizzatore", "spectrum": "Spettro",
+          "scope": "Fase"}
+
+
 # --- Materials -------------------------------------------------------------------------------
 
 def material(name, ground=False):
@@ -690,10 +876,10 @@ def ensure_object(node, comp):
     """The object that shows ``node`` (made next to the composition, standing up, facing the
     front view)."""
     obj = node.target
-    w, h = (1.0, 1.0) if node.kind == "sand" else (WEAVE_W, WEAVE_H)
+    w, h = plate_size(node.kind)
     size = float(node.size)
     if obj is None or obj.name not in bpy.data.objects or obj.type != "MESH":
-        title = "Sabbia" if node.kind == "sand" else "Trama"
+        title = TITLES.get(node.kind, "Sabbia")
         name = f"{title} · {node.label}" if node.label else title
         obj = bpy.data.objects.new(name, _plane(name, w * size, h * size))
         collections = list(comp.users_collection) or [bpy.context.scene.collection]
@@ -786,7 +972,7 @@ def _modifier(obj, name, group):
 
 
 def _plate(obj, node):
-    w, h = (1.0, 1.0) if node.kind == "sand" else (WEAVE_W, WEAVE_H)
+    w, h = plate_size(node.kind)
     size = float(node.size)
     want = [round(w * size, 5), round(h * size, 5)]
     if [round(v, 5) for v in obj.get("gp2m_plate", ())] != want:  # a new size, or Sabbia > Trama
@@ -827,6 +1013,22 @@ def apply_settings(node):
             keep.add(mod.name)
         for mod in [m for m in obj.modifiers if m.name.startswith("Sabbia ") and m.name not in keep]:
             obj.modifiers.remove(mod)
+    elif node.kind in METER_MAKERS:
+        ground = node.meter_colour("bg")
+        dark = sum(srgb(ground)[:3]) < 0.6
+        obj["gp2m_sfondo"] = srgb(ground)[:3]
+        obj["gp2m_luce"] = obj["gp2m_grana"] = 0.0
+        if data and data[0] is not None:
+            mod = _modifier(obj, TITLES[node.kind], METER_MAKERS[node.kind]())
+            more = data[1] if len(data) > 1 else None
+            set_inputs(mod, {"Dati": data[0], "Bande": more, "Campioni": more,
+                             "Punti": int(obj.get("gp2m_punti", vis_data.SCOPE_DOTS)),
+                             "Inizio": start, "Dimensione": float(node.size),
+                             "Colore": srgb(node.meter_colour("bar")),
+                             "Forte": srgb(node.meter_colour("warm")),
+                             "Troppo": srgb(node.meter_colour("hot")),
+                             "Penna": srgb("#f1ece1" if dark else "#1d1b18"),
+                             "Materiale": material("Doodle Music · Trama")})
     else:
         ground, pen = WEAVE_BG.get(node.weave_bg, WEAVE_BG["paper"])
         obj["gp2m_sfondo"] = srgb(ground)[:3]
@@ -869,6 +1071,25 @@ def _weave(src, layers, sample_rate, fps, count):
     return rows, {"x": path[:, 0], "y": path[:, 1], "guida": path[:, 2], "spessore": path[:, 3]}
 
 
+def _stereo(src, layers):
+    audio = np.zeros((max((len(src.sounds[name]) for name in layers), default=0), 2), np.float32)
+    for name in layers:
+        sound = np.asarray(src.sounds[name], np.float32)
+        audio[:len(sound)] += sound if sound.ndim == 2 else sound[:, None]
+    return audio
+
+
+def _meter(kind, src, layers, sample_rate, fps, count):
+    """``(rows of every frame, rows of every band or dot or None, peak or dots)``."""
+    if kind == "meter":
+        rows, peak = vis_data.meter_frames(_stereo(src, layers), sample_rate, fps, count)
+        return rows, None, peak
+    if kind == "spectrum":
+        return {"frame": np.arange(count)}, vis_data.spectrum_frames(
+            src.mono(layers), sample_rate, fps, count), 0
+    return vis_data.scope_frames(_stereo(src, layers), sample_rate, fps, count)
+
+
 def inputs_of(node, desk, tracks, names):
     """The layers heard by each input wire of ``node``: ``[[layer name]]`` (one sand each)."""
     from . import node_tree
@@ -877,7 +1098,7 @@ def inputs_of(node, desk, tracks, names):
         if link.to_node != node or link.is_muted or link.from_node.mute:
             continue
         a = link.from_node
-        if a.bl_idname in (node_tree.TRACK, node_tree.FILE):
+        if a.bl_idname in (node_tree.TRACK, node_tree.FILE, *node_tree.SOURCES):
             ids = [a.web_id]
         else:
             ids = list(desk_graph.routes(desk, tracks, target=a.web_id))
@@ -916,6 +1137,15 @@ def follow(obj, scene, result, src=None):
                     src.key(layers, "sand", fps, count),
                     partial(_sand, src, layers, result.sample_rate, fps, count))
                 data.append(data_object(target, f"dati {i + 1}", rows))
+        elif node.kind in METER_MAKERS:
+            layers = sorted({name for g in groups for name in g})
+            rows, more, number = music_file.remember(
+                src.key(layers, node.kind, fps, count),
+                partial(_meter, node.kind, src, layers, result.sample_rate, fps, count))
+            data = [data_object(target, "dati", rows)]
+            if more is not None:
+                data.append(data_object(target, "punti", more))
+            target["gp2m_picco" if node.kind == "meter" else "gp2m_punti"] = number
         else:
             layers = sorted({name for g in groups for name in g})
             rows, ribbon = music_file.remember(

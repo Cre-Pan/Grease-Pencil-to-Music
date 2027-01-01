@@ -244,6 +244,15 @@ class GP2M_Preferences(bpy.types.AddonPreferences):
                                     max=1.0, subtype="FACTOR",
                                     description="Spessore dei tratti registrati con la "
                                     "tastiera, rispetto all'altezza della riga")
+    record_free: BoolProperty(name="Registra senza aggancio", default=True,
+                              description="Le note registrate restano dove le suoni, anche nei "
+                              "livelli agganciati alla griglia (Aggancio Libero dell'app)")
+    count_in: BoolProperty(name="Conta prima di registrare", default=True,
+                           description="Una battuta di metronomo prima che parta la "
+                           "registrazione, e il metronomo mentre registri")
+    metronome: BoolProperty(name="Metronomo", default=False,
+                            description="Nella modalità 'Suona con la tastiera' batte il tempo "
+                            "mentre il brano suona (M)")
     use_midi_input: BoolProperty(name="Usa una tastiera MIDI", default=True,
                                  description="Nella modalità 'Suona con la tastiera' ascolta "
                                  "anche una tastiera MIDI collegata")
@@ -316,6 +325,9 @@ class GP2M_Preferences(bpy.types.AddonPreferences):
         sub.prop(self, "midi_port")
         col.prop(self, "sustain_latch")
         col.prop(self, "record_thickness", slider=True)
+        col.prop(self, "record_free")
+        col.prop(self, "count_in")
+        col.prop(self, "metronome")
 
         col = self._section(layout, "Controller MIDI", "EVENT_M")
         col.use_property_split = False
@@ -370,6 +382,9 @@ class _Defaults:
     new_instruments = "ONE"
     new_sample_rate = "44100"
     record_thickness = 0.25
+    record_free = True
+    count_in = True
+    metronome = False
     use_midi_input = True
     midi_port = ""
     use_midi_controller = False

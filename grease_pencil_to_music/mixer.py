@@ -11,7 +11,7 @@ from dataclasses import astuple, dataclass, field, replace
 
 import numpy as np
 
-from . import effects, interpret, layer_mods, music, synth, voice
+from . import desk_sounds, effects, interpret, layer_mods, music, synth, voice
 
 
 @dataclass
@@ -233,6 +233,9 @@ class LayerInput:
     envelope: Envelope = None  # volume / pan animated in time (applied to the layer's sound)
     voice: "voice.VoiceSettings" = None  # how its Voce strokes sing (None: the defaults)
     desk_fx: tuple = ()  # LayerFx of the effect nodes on its wire (Scrivania), after its own
+    desk_mods: tuple = ()  # layer_mods.Stack of the Modificatore nodes on its wire, in order
+    source: object = None  # a sound of its own instead of strokes (desk_sounds)
+    pan: float = 0.0  # of a source: the layers have theirs on their clip
     note_fx: tuple = ()  # Note nodes on its wire (Scrivania): dicts {id, kind, set}, in order
 
 
@@ -245,10 +248,11 @@ def mods_board(spec, rows):
 
 def with_modifiers(layer, spec):
     """The layer with its strokes passed through its modifiers."""
-    if not layer.mods:
-        return layer
-    return replace(layer, strokes=layer_mods.apply(layer.strokes, layer.mods,
-                                                   mods_board(spec, layer.rows)))
+    for stack in (layer.mods, *layer.desk_mods):
+        if stack:
+            layer = replace(layer, strokes=layer_mods.apply(layer.strokes, stack,
+                                                            mods_board(spec, layer.rows)))
+    return layer
 
 
 @dataclass
@@ -992,7 +996,9 @@ def _render_layers(layers, spec, mapping, sample_rate, loop, master_volume, room
                   spec.bpm, sample_rate, room, fx_offset,
                   (round(layer.legato_gap, 4), round(layer.legato_strength, 4)) if legato
                   else None, layer.harmony,
-                  voice_settings if voice_strokes else None)).encode(),
+                  voice_settings if voice_strokes else None,
+                  (repr(layer.source), round(layer.pan, 4), loop_n) if layer.source is not None
+                  else None)).encode(),
             digest_size=16).hexdigest()
         buffer = _layer_cache.get(layer_key)
         if buffer is None:
@@ -1007,12 +1013,17 @@ def _render_layers(layers, spec, mapping, sample_rate, loop, master_volume, room
                     part = effects.apply_chain(part, sample_rate, LayerFx(*fx), spec.bpm, room,
                                                offset=time_offset)
                 buffer = _add(buffer, part)
+            if layer.source is not None:
+                buffer = _add(buffer, desk_sounds.loop_of(layer.source, spec.length, spec.bpm,
+                                                          sample_rate))
             # ...then the layer effects.
             buffer = effects.apply_chain(buffer, sample_rate, layer.fx, spec.bpm, room,
                                          offset=time_offset)
             for fx in layer.desk_fx:  # ...and those of the effect nodes on its wire
                 buffer = effects.apply_chain(buffer, sample_rate, fx, spec.bpm, room,
                                              offset=time_offset)
+            if layer.pan:
+                buffer = desk_sounds.panned(buffer, layer.pan)
             if errors.count == errors_before:  # incomplete layers are rendered again
                 _layer_cache.put(layer_key, buffer)
 

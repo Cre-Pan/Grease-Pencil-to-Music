@@ -130,3 +130,19 @@ test("Numero into Inverti into a slider: it moves at once, stopped", async ({ pa
   expect(await page.evaluate(() => ui.playing)).toBe(false);
   expect(errors).toEqual([]);
 });
+
+test("a Teletrasporto slot nobody takes out leaves the others sounding", async ({ page }) => {
+  await openApp(page, true);
+  const got = await page.evaluate(() => {
+    const d = deskGraph(), add = (k, at) => { deskAdd(k, at); return d.extra[d.extra.length - 1]; };
+    const [a, b] = trackRows().slice(0, 2).map(r => r.id), t1 = add("tele", [0, 0]), t2 = add("tele", [600, 0]);
+    const spk = d.extra.find(x => x.kind === "speaker");
+    d.links = d.links.filter(l => ![a, b].includes(l.from) || l.out === "i");
+    d.links.push({ id: "wa", from: a, out: "o", to: t1.id, port: "t1" }, { id: "wb", from: b, out: "o", to: t1.id, port: "t2" },
+      { id: "wo", from: t2.id, out: "t2", to: spk.id });
+    changed(); renderDesk();
+    const routes = deskRoutes(null, true), live = deskLiveSet();
+    return { a: routes.has(a), b: routes.has(b), wire: live.links.has("wb"), dead: live.links.has("wa") };
+  });
+  expect(got).toEqual({ a: false, b: true, wire: true, dead: false });
+});
