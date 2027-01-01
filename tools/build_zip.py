@@ -12,13 +12,20 @@ MIDI keyboards) are bundled and listed in the manifest's ``wheels`` field.
 
 The web app's recordings go in ``sounds/``: the recorded instruments (docs/app/samples,
 CC0) and the reverb rooms (docs/app/rooms, CC BY-SA 4.0), with their licences.
+
+``build.json`` in the zip (the date of the commit) lets the add-on update itself
+(grease_pencil_to_music/updater.py); ``--store`` leaves it out, for extensions.blender.org.
+``--feed`` also writes ``addon.json``, which the installed add-ons look for in the release.
 """
 
 import argparse
 import hashlib
+import json
 import pathlib
 import re
+import subprocess
 import sys
+import time
 import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -36,7 +43,30 @@ def read_manifest():
     return text, ident, version, [p.strip().strip('"') for p in platforms.split(",") if p.strip()]
 
 
-def build(out_dir, platform=None):
+def commit_date():
+    """When this version was committed, in seconds: a newer one replaces it."""
+    out = subprocess.run(["git", "-C", str(ROOT), "log", "-1", "--format=%ct"],
+                         capture_output=True, text=True)
+    return int(out.stdout) if out.returncode == 0 else int(time.time())
+
+
+def write_feed(zips, out_dir, date):
+    """addon.json: what the release has, for updater.fetch."""
+    text, _ident, version, _platforms = read_manifest()
+    blender = re.search(r'^blender_version_min\s*=\s*"([^"]+)"', text, re.M).group(1)
+    files = {platform: {"name": path.name, "size": path.stat().st_size,
+                        "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+             for platform, path in zips.items()}
+    target = out_dir / "addon.json"
+    target.write_text(json.dumps({"date": date, "version": version, "files": files,
+                                  "blender_min": [int(n) for n in blender.split(".")]},
+                                 indent=1), encoding="utf-8")
+    return target
+
+
+def build(out_dir, platform=None, date=None):
+    """``date``: that of the commit when None, 0 for a zip that does not update itself."""
+    date = commit_date() if date is None else date
     text, ident, version, platforms = read_manifest()
     if platform:
         text = re.sub(r'^platforms\s*=\s*\[[^\]]*\]', f'platforms = ["{platform}"]', text,
@@ -48,6 +78,10 @@ def build(out_dir, platform=None):
         listed = ", ".join(f'"./wheels/{w.name}"' for w in wheels)
         text = re.sub(r'^(platforms\s*=.*)$', rf'\1\n\nwheels = [{listed}]', text, count=1,
                       flags=re.M)
+    if date:
+        text = re.sub(r"^(\[permissions\])$",
+                      r'\1\nnetwork = "Download new versions of the add-on from GitHub"', text,
+                      count=1, flags=re.M)
     out_dir.mkdir(parents=True, exist_ok=True)
     target = out_dir / f"{ident}-{version}-{suffix}.zip"
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -59,6 +93,8 @@ def build(out_dir, platform=None):
                 archive.writestr(name, text)
             else:
                 archive.write(path, name, compresslevel=9)
+        if date:
+            archive.writestr("build.json", json.dumps({"date": date}))
         for folder, source in SOUNDS.items():
             seen, aliases = {}, []
             for path in sorted(source.rglob("*")):
@@ -86,10 +122,18 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--platform", help="build only this platform (e.g. linux-x64)")
     parser.add_argument("--out", type=pathlib.Path, default=ROOT / "dist")
+    parser.add_argument("--store", action="store_true",
+                        help="for extensions.blender.org: it does not update itself")
+    parser.add_argument("--feed", action="store_true", help="also write addon.json")
     args = parser.parse_args(argv)
+    date = 0 if args.store else commit_date()
+    zips = {}
     # Blender Extensions takes one upload per platform: each zip carries only its own wheels.
     for platform in [args.platform] if args.platform else read_manifest()[3]:
-        print(build(args.out, platform))
+        zips[platform] = build(args.out, platform, date)
+        print(zips[platform])
+    if args.feed:
+        print(write_feed(zips, args.out, date))
 
 
 if __name__ == "__main__":

@@ -30,7 +30,7 @@ jobs:
           pip install bpy==5.3.0 pytest
           python -m pytest tests/test_release.py -q
       - name: Build the zips
-        run: python tools/build_zip.py --out dist
+        run: python tools/build_zip.py --store --out dist
       - uses: actions/upload-artifact@v4
         with:
           name: extension-zips

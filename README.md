@@ -33,7 +33,7 @@ progetti dell'add-on. Sotto: la tavola in Blender.*
 
 Serve **Blender 5.3** o più recente.
 
-1. Dalla pagina [Releases](https://github.com/Cre-Pan/Grease-Pencil-to-Music/releases/latest)
+1. Dalla pagina [Add-on per Blender](https://github.com/Cre-Pan/Grease-Pencil-to-Music/releases/tag/blender-addon)
    scarica lo zip del tuo sistema:
 
    | Sistema | File |
@@ -45,11 +45,16 @@ Serve **Blender 5.3** o più recente.
 
 2. In Blender: *Edit → Preferences → Get Extensions → ▾ (in alto a destra) → Install from Disk…*
    (oppure trascina lo zip nella finestra di Blender).
-3. Scegli lo zip. L'add-on si attiva da solo (un aggiornamento sostituisce la versione precedente).
+3. Scegli lo zip. L'add-on si attiva da solo.
+
+Serve una volta sola: poi l'add-on **si aggiorna da solo**. Scarica in sottofondo la versione nuova e la installa quando
+riapri Blender, con le tue preferenze e il file aperto come prima. Nel pannello *Musica* compare *Aggiorna ora* per
+averla subito. Serve *Allow Online Access* acceso in Blender (il pannello ha il pulsante *Consenti aggiornamenti*); si spegne in
+*Preferences → Add-ons → Doodle Music → Aggiornamenti*.
 
 Ogni zip contiene già tutto: gli strumenti registrati e le due librerie Python che servono per
 le tastiere MIDI (`rtmidi2`) e per la Voce (`wasmtime`). Non serve installare altro e l'add-on
-non usa internet.
+usa internet solo per aggiornarsi.
 
 ## Uso
 
@@ -603,6 +608,15 @@ con le impostazioni di fabbrica in una cartella temporanea): così si provano le
 ```
 
 Vedi [DESIGN.md](DESIGN.md) per decisioni e roadmap, [RESEARCH.md](RESEARCH.md) per le fonti, [CHANGELOG.md](CHANGELOG.md) per le versioni.
+
+### Aggiornamenti dell'add-on
+
+A ogni modifica dell'add-on su `main` il workflow *Blender add-on* prova i test e pubblica i quattro zip, con
+`addon.json`, nella release
+[blender-addon](https://github.com/Cre-Pan/Grease-Pencil-to-Music/releases/tag/blender-addon). Gli add-on
+installati la controllano all'apertura di Blender e ogni 6 ore, scaricano in sottofondo la versione più recente e la
+installano alla riapertura (`grease_pencil_to_music/updater.py`). Vale la data del commit, non `version`. Gli zip per
+extensions.blender.org si fanno con `--store`, senza aggiornamento automatico: lì ci pensa il sito.
 
 ### Pubblicare una versione
 

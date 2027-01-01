@@ -197,6 +197,11 @@ class GP2M_Preferences(bpy.types.AddonPreferences):
                              description="Qualità dei file MP3 esportati: più alta, file più "
                              "grandi")
 
+    auto_update: BoolProperty(
+        name="Aggiorna da solo", default=True,
+        description="Scarica in sottofondo le versioni nuove dell'add-on e le installa quando "
+        "riapri Blender")
+
     # Defaults for new compositions (each composition keeps its own copy).
     new_bpm: FloatProperty(name="BPM", default=120.0, min=20.0, max=300.0,
                            description="BPM delle nuove composizioni")
@@ -271,6 +276,10 @@ class GP2M_Preferences(bpy.types.AddonPreferences):
         layout = self.layout
         layout.use_property_split = True
         layout.use_property_decorate = False
+
+        from . import updater
+        if updater.enabled():
+            updater.draw_preferences(self._section(layout, "Aggiornamenti", "FILE_REFRESH"), self)
 
         col = self._section(layout, "Tavola e riproduzione", "SEQ_PREVIEW")
         col.prop(self, "note_naming")
@@ -355,6 +364,7 @@ class _Defaults:
     debounce = 0.35
     background_render = True
     mp3_bitrate = 192
+    auto_update = True
     new_bpm = 120.0
     new_length = 8.0
     new_follow_scene = True
