@@ -69,7 +69,7 @@ def _own_file(track):
 
 def _renamed(desk, old, new):
     """The node ``old`` of a desk is called ``new``."""
-    for link in desk["links"]:
+    for link in (*desk["links"], *(desk.get("loose") or [])):
         for end in ("from", "to"):
             if link.get(end) == old:
                 link[end] = new

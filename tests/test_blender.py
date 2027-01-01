@@ -7376,3 +7376,95 @@ def test_nodes_kept_by_an_older_version_become_real(comp):
     assert nodes[made["lfo2"]].bl_idname == node_tree.WEB  # from a newer app: kept as it is
     mod = nodes[made["mod"]]  # off: that version wrote it in the layers
     assert mod.bl_idname == node_tree.MOD and mod.mute and mod.mod.fade_direction == "OUT"
+
+
+def _tied_json():
+    """:func:`_same_nodes_json` with a cable tie on a wire of every kind."""
+    import json
+    data = json.loads(_same_nodes_json())
+    state = data["state"]
+    desk = state["desk"]
+    state["layers"][0]["levels"] = [{"id": "lv1", "inst": "SINE"}]
+    desk["extra"] += [{"id": "lf", "kind": "lfo", "set": {}},
+                      {"id": "st", "kind": "inst", "inst": "SINE"},
+                      {"id": "ch", "kind": "chord", "set": {"chord": "maj"}},
+                      {"id": "gr", "kind": "ramp"}, {"id": "sp", "kind": "spectrum"},
+                      {"id": "ex", "kind": "export", "what": "video"},
+                      {"id": "fr", "kind": "frame", "w": 400, "h": 200}]
+    desk["links"] += [
+        {"id": "v1", "from": "lf", "out": "o", "to": "f", "param": "f:f:cutoff"},
+        {"id": "i1", "from": "st", "out": "i", "to": "a", "port": "lv1"},
+        {"id": "n1", "from": "b", "out": "n", "to": "ch"},
+        {"id": "c1", "from": "gr", "out": "c", "to": "sp", "port": "c"},
+        {"id": "p1", "from": "sp", "out": "v", "to": "ex"},
+        {"id": "e1", "from": "s", "out": "o", "to": "ex"}]
+    via = {"w1": ["k1"], "w2": ["k2"], "w3": ["k2"], "w4": ["k3"], "w5": ["k3", "k4"],
+           "w6": ["k5"], "w7": ["k6"], "w8": ["k6"], "w9": ["k4"], "v1": ["k7"], "i1": ["k8"],
+           "n1": ["k9"], "c1": ["k10"], "p1": ["k11"], "e1": ["k11"]}
+    for link in desk["links"]:
+        if link["id"] in via:
+            link["via"] = via[link["id"]]
+    desk["ties"] = [f"k{i}" for i in range(1, 13)]
+    desk["loose"] = [{"id": "z1", "from": "AUD:x", "out": "o", "via": ["k12"]}]
+    for i, x in enumerate([{"id": "a"}, {"id": "b"}, *desk["extra"]]):
+        desk["nodes"][x["id"]] = {"x": 300 * i, "y": 40 * i}
+    for i, tie in enumerate(desk["ties"]):
+        desk["nodes"][tie] = {"x": 111 * i, "y": 7 * i}
+    desk["nodes"]["k9"]["at"] = ["fr", "r"]
+    return json.dumps(data), via
+
+
+def test_cable_ties_survive_a_trip_through_blender(addon, tmp_path):
+    import json
+    node_tree = sub("node_tree")
+    text, via = _tied_json()
+    path = tmp_path / "fascette.json"
+    path.write_text(text, encoding="utf-8")
+    was = json.loads(text)["state"]["desk"]
+
+    def ends(desk):
+        return sorted((w["from"], w.get("out") or "o", w["to"], w["via"])
+                      for w in desk["links"] if w.get("via"))
+    for _trip in range(2):
+        assert bpy.ops.gp2m.import_web(filepath=str(path)) == {"FINISHED"}
+        obj = bpy.context.view_layer.objects.active
+        desk = _web_out(path)["state"]["desk"]
+        assert ends(desk) == ends(was) and len(ends(desk)) == len(via)
+        assert sorted(desk["ties"]) == sorted(was["ties"]) and desk["loose"] == was["loose"]
+        assert {t: desk["nodes"][t] for t in was["ties"]} == {
+            t: was["nodes"][t] for t in was["ties"]}
+        assert "held" not in desk
+
+    # The nodes move in Blender: a tie comes along, half way with one end, whole with both.
+    tree = node_tree.tree_of(obj.data)
+    nodes = _by_id(tree)
+    nodes["lf"].location.x += 100  # k7, from the LFO to the filter
+    nodes["st"].location.y -= 60  # k8, both ends
+    nodes["a"].location.y -= 60
+    frame = next(n for n in tree.nodes if n.get("gp2m_web") == "fr")
+    frame.location.x += 30  # k9, on its right edge
+    frame.width += 20
+    desk = node_tree.to_desk(tree)
+
+    def shift(tie):
+        now, old = desk["nodes"][tie], was["nodes"][tie]
+        return now["x"] - old["x"], now["y"] - old["y"]
+    assert shift("k7") == (50, 0) and shift("k8") == (0, 60) and shift("k9") == (50, 0)
+    assert shift("k5") == (0, 0)
+    assert desk == node_tree.to_desk(tree)  # read again: not moved twice
+
+    # A wire cut in Blender leaves its ties, and one that is left empty goes.
+    for link in list(nodes["f"].inputs[0].links) + list(nodes["f"].outputs[0].links):
+        tree.links.remove(link)
+    other = next(link for link in tree.links if link.to_node == nodes["m"]
+                 and link.from_node == nodes["AUD:x"])
+    tree.links.remove(other)
+    desk = node_tree.to_desk(tree)
+    assert "k6" not in desk["ties"] and "k6" not in desk["nodes"]
+    assert "k4" in desk["ties"] and ["k3", "k4"] in [w.get("via") for w in desk["links"]]
+    # A new wire in their place has no tie of theirs.
+    tree.links.new(nodes["AUD:x"].outputs[0], nodes["s"].inputs[0])
+    new = next(w for w in node_tree.to_desk(tree)["links"]
+               if w["from"] == "AUD:x" and w["to"] == "s")
+    assert "via" not in new
+    sub("engine")._state.pop(obj.name, None)

@@ -305,6 +305,7 @@ def to_desk(tree):
     """The tree as the web app's ``state.desk``."""
     base = _base(tree)
     kept = [link for link in base.pop("kept", []) if isinstance(link, dict)]
+    held = base.pop("held", None)
     nodes = {k: v for k, v in (base.get("nodes") or {}).items() if isinstance(v, dict)}
     extra, links, here = [], [], set()
     for node in tree.nodes:
@@ -432,6 +433,7 @@ def to_desk(tree):
     desk = {**base, "nodes": {k: v for k, v in nodes.items()
                               if k in alive or k in (base.get("ties") or [])},
             "extra": extra, "links": links, "seen": seen}
+    desk_graph.retied(desk, held if isinstance(held, dict) else {})
     return desk
 
 
@@ -576,6 +578,8 @@ def from_desk(tree, desk, gp_data):
     base = {k: v for k, v in desk.items() if k not in ("extra", "links", "nodes")}
     base["nodes"] = {k: v for k, v in desk["nodes"].items() if k not in made and k not in frames}
     base["kept"] = kept
+    if desk["ties"]:
+        base["held"] = desk_graph.untied(desk)
     tree.desk_json = json.dumps(base, ensure_ascii=False, separators=(",", ":"))
     sync_teles(tree)
     refresh(tree)
