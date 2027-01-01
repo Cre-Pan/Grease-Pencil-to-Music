@@ -392,6 +392,20 @@ Lo spessore è un volume **assoluto**, uguale alla web app: un tratto largo 0,8 
 massimo, uno più sottile più piano. Non dipende dagli altri tratti: un tratto spesso in un
 livello non abbassa gli altri strumenti.
 
+## Doodle dal vivo
+
+Con Blender e Doodle (`Doodle.exe` o la pagina nel browser) aperti sullo stesso computer, la stessa composizione
+resta uguale nei due programmi mentre la modifichi, in un verso e nell'altro.
+
+1. In Blender, pannello **Doodle Music**: accendi **Doodle dal vivo**.
+2. In Doodle: File › **Blender dal vivo…**, accendi l'interruttore, poi **Porta questo progetto in Blender**. Per il
+   verso contrario, lì sotto trovi le composizioni aperte in Blender.
+
+Un browser la prima volta può chiedere il permesso di raggiungere questo computer. Il collegamento resta nel .blend:
+se modifichi da una parte sola con l'altra chiusa, le modifiche si uniscono quando si ritrovano. Dall'iPad non si può.
+Nel codice: `live_merge.py` (che cosa è cambiato), `live_apply.py` (lo scrive sulla composizione), `live_server.py` (la
+porta, solo 127.0.0.1 e solo per la pagina di Doodle) e `live.py`; nella pagina, «Blender dal vivo» in `web/app.html`.
+
 ## Web app per iPad (senza App Store)
 
 La stessa idea gira anche nel browser, pensata per iPad e Apple Pencil: sezioni **Disegna**,

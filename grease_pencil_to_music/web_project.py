@@ -301,6 +301,7 @@ class Layer:
     # "library", "preset"}].
     blender: dict = field(default_factory=dict)
     materials: list = field(default_factory=list)
+    material_names: list = field(default_factory=list)  # in Blender, of ``materials`` (live.py)
     clip: dict = None  # the volume and pan of its clip in the Sequencer (see _own_clip)
     # The reverb is the one its instruments had in common, not the layer's own.
     instrument_reverb: bool = False
@@ -1302,8 +1303,9 @@ def _silent(takes, layer, board, sound_ids, room):
     return out, left
 
 
-def dump(project):
-    """A web project (.json text) from a :class:`Project`."""
+def dump(project, sounds_too=True):
+    """A web project (.json text) from a :class:`Project`. ``sounds_too``: False leaves the
+    recordings out (only their names stay)."""
     board = project.board
     bars = whole_bars(board.length, board.seconds_per_beat)
     layers, strokes, samples, sounds = [], [], [], {}
@@ -1316,6 +1318,8 @@ def dump(project):
         samples.append({"id": ident, "name": sound.name, "root": int(_clamp(sound.root, 0, 127))})
         if sound.loop:
             samples[-1]["loop"] = [round(float(v), 6) for v in sound.loop]
+        if not sounds_too:
+            continue
         pcm = (np.clip(np.asarray(sound.data, dtype=np.float32), -1, 1) * 32767).astype("<i2")
         sounds[ident] = base64.b64encode(pcm.tobytes()).decode("ascii")
     stroke_index = 0
@@ -1437,7 +1441,7 @@ def dump(project):
             "volume": round(_clamp(track.volume, 0.0, 1.5), 4),
             "pan": round(_clamp(track.pan, -1.0, 1.0), 4), "color": track.color or "teal",
             "clips": track.clips})
-        if track.data is not None and len(track.data):
+        if sounds_too and track.data is not None and len(track.data):
             recordings[track.ident] = [base64.b64encode(
                 (np.clip(track.data[:, c], -1, 1) * 32767).astype("<i2").tobytes()).decode("ascii")
                 for c in (0, 1)]

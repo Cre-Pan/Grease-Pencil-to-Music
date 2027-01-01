@@ -1838,5 +1838,18 @@
  "Tastiera del computer accesa: le lettere suonano, Spazio è il sustain (Maiusc+Spazio lo tiene), i numeri scelgono l'ottava": "Клавиатура компьютера включена: буквы играют, пробел — сустейн (Shift+пробел держит его), цифры выбирают октаву",
  "Pulsazione": "Пульсация",
  "Scintille": "Искры",
- "le luci della tastiera a ritmo di musica": "подсветка клавиатуры в ритме музыки"
+ "le luci della tastiera a ritmo di musica": "подсветка клавиатуры в ритме музыки",
+ "Blender dal vivo…": "Blender вживую…",
+ "Blender dal vivo": "Blender вживую",
+ "Collega a Blender": "Связать с Blender",
+ "Porta questo progetto in Blender": "Открыть этот проект в Blender",
+ "Apri da Blender": "Открыть из Blender",
+ "Quello che cambi qui si aggiorna subito in Blender, e viceversa, senza passare dal file. In Blender: pannello Doodle Music, Doodle dal vivo.": "Всё, что вы меняете здесь, сразу обновляется в Blender, и наоборот, без файла. В Blender: панель Doodle Music, Doodle dal vivo.",
+ "Collegato a Blender: {0}": "Связано с Blender: {0}",
+ "Una Composizione Ritmica si disegna in Blender: i tratti cambiati qui non ci arrivano.": "Composizione Ritmica рисуется в Blender: штрихи, изменённые здесь, туда не попадают.",
+ "Cerco Blender…": "Ищу Blender…",
+ "Blender è aperto": "Blender открыт",
+ "In Blender esci da Edit Mode: poi si aggiorna": "Выйдите из Edit Mode в Blender: потом обновится",
+ "Blender è occupato…": "Blender занят…",
+ "Collegato": "Связано"
 }

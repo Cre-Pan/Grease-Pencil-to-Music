@@ -7376,3 +7376,157 @@ def test_nodes_kept_by_an_older_version_become_real(comp):
     assert nodes[made["lfo2"]].bl_idname == node_tree.WEB  # from a newer app: kept as it is
     mod = nodes[made["mod"]]  # off: that version wrote it in the layers
     assert mod.bl_idname == node_tree.MOD and mod.mute and mod.mod.fade_direction == "OUT"
+
+
+# --- Doodle dal vivo (live.py) -----------------------------------------------------------------
+
+class _Door:
+    """The server's place: what the page says and what it hears."""
+
+    def __init__(self):
+        self.inbox, self.out = [(1, True)], []
+
+    def received(self):
+        got, self.inbox = self.inbox, []
+        return got
+
+    def send(self, _client, text):
+        import json
+        self.out.append(text if isinstance(text, dict) else json.loads(text))
+
+    def stop(self):
+        pass
+
+
+def _live_state():
+    def note(ident, layer, beat, pitch):
+        return {"id": ident, "layer": layer, "inst": "EPIANO", "w": 1, "vel": 0.6,
+                "pts": [[beat, pitch + 0.5, 0.5, 0], [beat + 1, pitch + 0.5, 0.5, 0]]}
+    return {"name": "Dal vivo", "bpm": 120, "bars": 2, "beats": [], "samples": [],
+            "layers": [{"id": "a", "name": "Uno", "volume": 0.5, "pan": 0, "color": "#ff5577"},
+                       {"id": "b", "name": "Due", "volume": 0.5, "pan": 0, "color": "#55aaff"}],
+            "strokes": [note("s1", "a", 0, 60), note("s2", "a", 2, 64), note("s3", "b", 1, 67)]}
+
+
+@pytest.fixture
+def doodle(addon):
+    import copy
+    live = sub("live")
+    live.stop()
+    live._now.links.clear()
+    door = live._now.server = _Door()
+
+    def tell(state, rev, **more):
+        door.inbox.append((1, {"t": "state", "id": "p1", "rev": rev,
+                               "state": copy.deepcopy(state), **more}))
+        live.step()
+        return [m for m in door.out if m["t"] == "ok"][-1:]
+
+    state = _live_state()
+    assert tell(state, 1, link=True)
+    comp = next(c for c in sub("handlers").compositions() if c.get(live.LIVE_ID) == "p1")
+    door.comp, door.tell, door.state = comp, tell, state
+    yield door
+    live._now.server = None
+    live._now.clients.clear()
+    live._now.links.clear()
+    left = bpy.data.objects.get(door.comp.name)
+    if left is not None:
+        bpy.data.objects.remove(left)
+
+
+def _live_look(door):
+    """What Blender tells after the user changed something."""
+    live = sub("live")
+    door.out.clear()
+    live.touch(door.comp)
+    live._now.links["p1"].touched = 1e-9  # the pause after the last edit is over
+    live.step()
+    return [m for m in door.out if m["t"] == "state"]
+
+
+def _live_layer(comp, name):
+    return next(v for v in sub("board").user_layers(comp.data) if v.name == name)
+
+
+def test_live_changes_of_the_app_are_made_in_place(doodle):
+    comp, state = doodle.comp, doodle.state
+    layer = _live_layer(comp, "Uno")
+    strokes = layer.frames[0].drawing.strokes
+    assert len(strokes) == 2 and abs(layer.opacity - 0.5) < 1e-6
+    other = [tuple(p.position) for p in strokes[1].points]
+    state["layers"][0]["volume"] = 0.8
+    state["strokes"][0]["pts"][0][1] = state["strokes"][0]["pts"][1][1] = 62.5
+    low = strokes[0].points[0].position[2]
+    assert doodle.tell(state, 2)[0]["rev"] == 2
+    layer = _live_layer(comp, "Uno")
+    strokes = layer.frames[0].drawing.strokes
+    assert abs(layer.opacity - 0.8) < 1e-6
+    assert len(strokes) == 2 and strokes[0].points[0].position[2] > low
+    assert [tuple(p.position) for p in strokes[1].points] == other
+    assert _live_look(doodle) == []  # what came is not sent back
+
+
+def test_live_changes_of_blender_go_to_the_app(doodle):
+    comp = doodle.comp
+    _live_layer(comp, "Due").opacity = 0.25
+    _live_layer(comp, "Uno").frames[0].drawing.remove_strokes(indices=[0])
+    said, = _live_look(doodle)
+    assert said["base"] == 1
+    assert [s["id"] for s in said["state"]["strokes"]] == ["s2", "s3"]
+    assert abs(said["state"]["layers"][1]["volume"] - 0.25) < 1e-6
+    assert said["state"]["layers"][0] == {**said["state"]["layers"][0], **doodle.state["layers"][0]}
+    doodle.tell(said["state"], 2, echo=said["rev"])
+    assert _live_look(doodle) == []
+
+
+def test_live_both_at_once(doodle):
+    comp, state = doodle.comp, doodle.state
+    _live_layer(comp, "Due").opacity = 0.25
+    state["layers"][0]["volume"] = 0.8
+    doodle.tell(state, 2)
+    said = [m for m in doodle.out if m["t"] == "state"][-1]["state"]
+    assert [round(v["volume"], 3) for v in said["layers"]] == [0.8, 0.25]
+    assert abs(_live_layer(comp, "Due").opacity - 0.25) < 1e-6
+    assert abs(_live_layer(comp, "Uno").opacity - 0.8) < 1e-6
+
+
+def test_live_waits_for_edit_mode(doodle):
+    comp, state = doodle.comp, doodle.state
+    bpy.context.view_layer.objects.active = comp
+    bpy.ops.object.mode_set(mode="EDIT")
+    state["layers"][0]["volume"] = 0.8
+    doodle.tell(state, 2)
+    assert doodle.out[-1] == {"t": "wait", "id": "p1", "edit": True}
+    assert abs(_live_layer(comp, "Uno").opacity - 0.5) < 1e-6
+    bpy.ops.object.mode_set(mode="OBJECT")
+    sub("live").step()
+    assert abs(_live_layer(comp, "Uno").opacity - 0.8) < 1e-6
+
+
+def test_live_meets_again_after_reopening(doodle, tmp_path):
+    live = sub("live")
+    path = str(tmp_path / "vivo.blend")
+    bpy.ops.wm.save_as_mainfile(filepath=path)
+    _live_layer(doodle.comp, "Due").opacity = 0.25  # Doodle is closed
+    live._now.clients.clear()
+    bpy.ops.wm.save_as_mainfile(filepath=path)
+    bpy.ops.wm.open_mainfile(filepath=path)
+    assert not live._now.links
+    doodle.comp = comp = next(c for c in sub("handlers").compositions() if c.get(live.LIVE_ID) == "p1")
+    doodle.state["bpm"] = 90
+    doodle.inbox.append((1, True))
+    doodle.tell(doodle.state, 7)
+    assert comp.gp2m.bpm == 90 and abs(_live_layer(comp, "Due").opacity - 0.25) < 1e-6
+    said = [m for m in doodle.out if m["t"] == "state"] or _live_look(doodle)
+    assert said[-1]["state"]["bpm"] == 90 and abs(said[-1]["state"]["layers"][1]["volume"] - 0.25) < 1e-6
+
+
+def test_live_is_off_until_asked(addon):
+    live = sub("live")
+    preferences = bpy.context.preferences.addons[MODULE].preferences
+    assert not preferences.live_link and not live.running()
+    assert bpy.ops.gp2m.live_link() == {"FINISHED"}
+    assert preferences.live_link and live.running()
+    assert bpy.ops.gp2m.live_link() == {"FINISHED"}
+    assert not preferences.live_link and not live.running()
