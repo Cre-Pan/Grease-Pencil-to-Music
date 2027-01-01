@@ -92,3 +92,62 @@ test("a beat selected: the keyboard shows its pads, the numeric keypad plays and
   expect(await invariants(page)).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+test("REC writes the keypad in the beat from the grid too, each hit in its own bar", async ({ page }) => {
+  const errors = await openApp(page);
+  await page.evaluate(() => { showView("beat"); setBeatMode("grid"); for (const i of beatIds()) activeBeat().tracks[i].p = []; activeBeat().tracks[beatIds()[0]].p = [1]; changed(); refreshBeat(); });
+  const ids = await page.evaluate(() => beatIds()), snap = () => page.evaluate(() => beatHits(true).map(h => h.id + h.t.toFixed(2)).join());
+  const before = await snap();
+  await page.keyboard.press("r");
+  await page.evaluate(() => { window.countReal = countIn; togglePlay(); });  // counts a bar in
+  await page.waitForFunction(() => countInRun && countInRun.end - performance.now() < 70, null, { polling: 5 });
+  await page.keyboard.press("Numpad2");  // just before the one
+  await expect.poll(() => page.evaluate(() => ui.recording && ui.playing && !!player)).toBe(true);
+  await page.waitForFunction(() => fraction() * state.bars > 1.3 && fraction() * state.bars < 1.8, null, { polling: 5 });
+  await page.keyboard.press("Numpad3"); await page.waitForTimeout(50);
+  const r = await page.evaluate(ids => ({ kick: activeBeat().tracks[ids[0]].p.map((v, i) => v ? i : -1).filter(i => i >= 0), snare: activeBeat().tracks[ids[1]].p.findIndex(v => v), clap: activeBeat().tracks[ids[2]].p.findIndex(v => v), shown: !!document.querySelector(`#beatGrid .pad.on[data-track="${ids[2]}"]`), steps: activeBeat().steps }), ids);
+  expect(r.kick.slice(0, 2)).toEqual([0, 16]);  // it sounds as before, written out
+  expect(r.snare).toBe(0);
+  expect(r.clap).toBeGreaterThanOrEqual(16); expect(r.clap).toBeLessThan(32);
+  expect(r.shown).toBe(true);
+  await page.evaluate(() => { stop(); undo(); });
+  expect(await snap()).toBe(before);
+  // from Pad, its own button
+  await page.evaluate(() => setBeatMode("pads"));
+  await page.click("#padRec");
+  await expect.poll(() => page.evaluate(() => ui.recording), { timeout: 8000 }).toBe(true);
+  await page.keyboard.press("a"); expect(await snap()).not.toBe(before);
+  await page.click("#padRec"); expect(await page.evaluate(() => [ui.recording, ui.armed, ui.playing])).toEqual([false, false, true]);
+  expect(await invariants(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("a beat and a track selected: the keypad plays the pads, the letters the notes; Q turns them on", async ({ page }) => {
+  const errors = await openApp(page, true);
+  const [l, b] = await page.evaluate(() => { ui.kbH = 0; applyKbH(); buildKeys(); window.hits = []; const real = scheduleDrum; window.scheduleDrum = (c, g, i, ...r) => { hits.push(i); return real(c, g, i, ...r); }; return [state.layers[1].id, state.beats[0].id]; });
+  const pads = page.locator("#keys .live-pad"), held = () => page.evaluate(() => [...heldNotes.keys()]), ids = await page.evaluate(() => beatIds());
+  const both = async () => {
+    await page.evaluate(() => { hits.length = 0; });
+    await page.keyboard.down("a"); await page.keyboard.press("Numpad2");
+    expect(await held()).toEqual(["kKeyA"]); expect(await page.evaluate(() => hits)).toEqual([ids[1]]);
+    expect(await page.evaluate(() => heldNotes.get("kKeyA").inst === layerInst(activeLayer()))).toBe(true);
+    await page.keyboard.up("a");
+    expect(await page.evaluate(() => { const m = lightKeys(); return ["KeyA", "KeyW", "Numpad1", "Numpad8", "KeyQ"].every(k => m.has(k)); })).toBe(true);
+  };
+  await page.keyboard.press("q"); expect(await page.evaluate(() => ui.pcKeys)).toBe(true);
+  await page.evaluate(([l, b]) => { deskSelect([l]); deskSelect([b], "add"); }, [l, b]);
+  await expect(pads).toHaveCount(ids.length); await both();
+  await page.evaluate(([l, b]) => { deskSelect([b]); deskSelect([l], "add"); }, [l, b]);
+  await expect(pads).toHaveCount(0); await both();
+  expect(await page.evaluate(() => state.active)).toBe(l);
+  // in Tracce, with Maiusc
+  await page.evaluate(() => { deskSelect([]); showView("tracks"); }); await page.waitForTimeout(600);
+  await page.locator(".trk-head.trk-layer").first().click({ position: { x: 60, y: 20 } });
+  await page.locator(".trk-head.trk-beat").click({ position: { x: 60, y: 20 }, modifiers: ["Shift"] });
+  await expect(pads).toHaveCount(ids.length); await expect(page.locator(".trk-head.active")).toHaveCount(2); await both();
+  await page.keyboard.press("q"); expect(await page.evaluate(() => ui.pcKeys)).toBe(false);
+  await page.keyboard.press("a"); expect(await held()).toEqual([]);
+  await page.screenshot({ path: "/tmp/both.png" });
+  expect(await invariants(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
