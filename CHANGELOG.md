@@ -11,6 +11,12 @@ Allineata all'add-on 0.2.0.
 - **In video esce ogni immagine della Scrivania:** il Video di Nebbia, Fluido e Tastiera, e l'uscita di Dithering, Pixel, Rumore,
   Sfocatura a grana, Mix, Texture e Gradiente, si collega a Esporta come già Sabbia, Trama, Spettro, Fase e Livello.
 - **Nebbia, Fluido e Tastiera sentono i cavi:** con un cavo collegato reagivano appena. Ora si muovono come con lo Speaker.
+- **Blender dal vivo** (Doodle.exe e il browser del computer): modifichi in Doodle e Blender, aperto sullo stesso computer,
+  si aggiorna subito, senza passare da un file; quello che cambi in Blender torna qui, con il suo Annulla. Vale per tratti,
+  tracce, volumi, Beat, nodi e cavi, effetti, automazioni, BPM, registrazioni e tracce audio. Si accende in File ›
+  **Blender dal vivo…**, e **Porta questo progetto in Blender** lo apre di là; sotto ci sono le composizioni di Blender da
+  aprire qui. Cambiando la stessa composizione da tutte e due le parti restano entrambe le modifiche, anche se uno dei due
+  era chiuso. Sull'iPad non c'è: una pagina web non può raggiungere il computer.
 - **Corretto: una traccia muta per colpa di un Teletrasporto.** Con più cavi nello stesso Teletrasporto, se uno non
   usciva da nessuna parte potevano tacere anche gli altri.
 - **Niente si perde riaprendo un progetto:** tutti gli appunti a penna della Scrivania (oltre 600 tratti gli ultimi
@@ -1144,6 +1150,15 @@ Allineata all'add-on 0.2.0.
 
 ## Non ancora rilasciato
 
+- **Doodle dal vivo.** La composizione aperta in Doodle (Doodle.exe o il browser, sullo stesso computer) si aggiorna in
+  Blender mentre la modifichi, e quello che cambi in Blender va in Doodle. Cambia solo ciò che è diverso: il resto
+  resta com'è, compreso quello che solo Blender ha (materiali, modificatori, nodi suoi). Si accende con **Doodle dal vivo**
+  nel pannello Doodle Music o nelle Preferenze dell'add-on; è spento finché non lo chiedi, e ascolta soltanto la pagina di
+  Doodle su questo computer. In Edit Mode aspetta che tu ne esca. In una Composizione Ritmica i tratti vanno solo da Blender a Doodle.
+- **L'add-on si aggiorna da solo.** Quando una versione nuova è pubblicata su GitHub la scarica in sottofondo, la
+  controlla e la installa quando riapri Blender: preferenze e file aperto restano come sono. Nel pannello *Musica*
+  *Aggiorna ora* la mette subito. Blender deve avere il permesso di usare Internet: se manca, il pannello ha il pulsante
+  *Consenti aggiornamenti*. Si spegne in *Preferences → Add-ons → Doodle Music → Aggiornamenti*.
 - **Le Fascette passano da Blender:** un .doodle aperto in Blender e riportato nell'app ritrova le sue Fascette su ogni
   cavo (suono, note, valori, immagini, strumenti), anche quelle sul bordo di una Cornice e i cavi tagliati a metà. Prima
   sparivano. Spostando i nodi in Blender le Fascette li seguono; un cavo tolto in Blender lascia la sua. Sulla

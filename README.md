@@ -33,7 +33,7 @@ progetti dell'add-on. Sotto: la tavola in Blender.*
 
 Serve **Blender 5.3** o più recente.
 
-1. Dalla pagina [Releases](https://github.com/Cre-Pan/Grease-Pencil-to-Music/releases/latest)
+1. Dalla pagina [Add-on per Blender](https://github.com/Cre-Pan/Grease-Pencil-to-Music/releases/tag/blender-addon)
    scarica lo zip del tuo sistema:
 
    | Sistema | File |
@@ -45,11 +45,16 @@ Serve **Blender 5.3** o più recente.
 
 2. In Blender: *Edit → Preferences → Get Extensions → ▾ (in alto a destra) → Install from Disk…*
    (oppure trascina lo zip nella finestra di Blender).
-3. Scegli lo zip. L'add-on si attiva da solo (un aggiornamento sostituisce la versione precedente).
+3. Scegli lo zip. L'add-on si attiva da solo.
+
+Serve una volta sola: poi l'add-on **si aggiorna da solo**. Scarica in sottofondo la versione nuova e la installa quando
+riapri Blender, con le tue preferenze e il file aperto come prima. Nel pannello *Musica* compare *Aggiorna ora* per
+averla subito. Serve *Allow Online Access* acceso in Blender (il pannello ha il pulsante *Consenti aggiornamenti*); si spegne in
+*Preferences → Add-ons → Doodle Music → Aggiornamenti*.
 
 Ogni zip contiene già tutto: gli strumenti registrati e le due librerie Python che servono per
 le tastiere MIDI (`rtmidi2`) e per la Voce (`wasmtime`). Non serve installare altro e l'add-on
-non usa internet.
+usa internet solo per aggiornarsi.
 
 ## Uso
 
@@ -392,6 +397,20 @@ Lo spessore è un volume **assoluto**, uguale alla web app: un tratto largo 0,8 
 massimo, uno più sottile più piano. Non dipende dagli altri tratti: un tratto spesso in un
 livello non abbassa gli altri strumenti.
 
+## Doodle dal vivo
+
+Con Blender e Doodle (`Doodle.exe` o la pagina nel browser) aperti sullo stesso computer, la stessa composizione
+resta uguale nei due programmi mentre la modifichi, in un verso e nell'altro.
+
+1. In Blender, pannello **Doodle Music**: accendi **Doodle dal vivo**.
+2. In Doodle: File › **Blender dal vivo…**, accendi l'interruttore, poi **Porta questo progetto in Blender**. Per il
+   verso contrario, lì sotto trovi le composizioni aperte in Blender.
+
+Un browser la prima volta può chiedere il permesso di raggiungere questo computer. Il collegamento resta nel .blend:
+se modifichi da una parte sola con l'altra chiusa, le modifiche si uniscono quando si ritrovano. Dall'iPad non si può.
+Nel codice: `live_merge.py` (che cosa è cambiato), `live_apply.py` (lo scrive sulla composizione), `live_server.py` (la
+porta, solo 127.0.0.1 e solo per la pagina di Doodle) e `live.py`; nella pagina, «Blender dal vivo» in `web/app.html`.
+
 ## Web app per iPad (senza App Store)
 
 La stessa idea gira anche nel browser, pensata per iPad e Apple Pencil: sezioni **Disegna**,
@@ -605,6 +624,15 @@ con le impostazioni di fabbrica in una cartella temporanea): così si provano le
 ```
 
 Vedi [DESIGN.md](DESIGN.md) per decisioni e roadmap, [RESEARCH.md](RESEARCH.md) per le fonti, [CHANGELOG.md](CHANGELOG.md) per le versioni.
+
+### Aggiornamenti dell'add-on
+
+A ogni modifica dell'add-on su `main` il workflow *Blender add-on* prova i test e pubblica i quattro zip, con
+`addon.json`, nella release
+[blender-addon](https://github.com/Cre-Pan/Grease-Pencil-to-Music/releases/tag/blender-addon). Gli add-on
+installati la controllano all'apertura di Blender e ogni 6 ore, scaricano in sottofondo la versione più recente e la
+installano alla riapertura (`grease_pencil_to_music/updater.py`). Vale la data del commit, non `version`. Gli zip per
+extensions.blender.org si fanno con `--store`, senza aggiornamento automatico: lì ci pensa il sito.
 
 ### Pubblicare una versione
 

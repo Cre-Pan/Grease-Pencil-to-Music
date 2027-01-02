@@ -133,6 +133,11 @@ def _controller_changed(_self, _context):
     midi_control.sync()
 
 
+def _live_changed(_self, _context):
+    from . import live
+    live.follow_prefs()
+
+
 def _port_changed(_self, _context):
     from . import midi_control
     if midi_control.connected():  # reopen on the new port
@@ -196,6 +201,11 @@ class GP2M_Preferences(bpy.types.AddonPreferences):
     mp3_bitrate: IntProperty(name="Bitrate MP3 (kbps)", default=192, min=64, max=320,
                              description="Qualità dei file MP3 esportati: più alta, file più "
                              "grandi")
+
+    auto_update: BoolProperty(
+        name="Aggiorna da solo", default=True,
+        description="Scarica in sottofondo le versioni nuove dell'add-on e le installa quando "
+        "riapri Blender")
 
     # Defaults for new compositions (each composition keeps its own copy).
     new_bpm: FloatProperty(name="BPM", default=120.0, min=20.0, max=300.0,
@@ -274,12 +284,20 @@ class GP2M_Preferences(bpy.types.AddonPreferences):
         description="Le note continuano anche dopo aver lasciato il tasto, come col pedale "
         "premuto: per suonare senza pedale. Spento, le note che suonano si fermano")
     midi_bindings: CollectionProperty(type=GP2M_MidiBinding)
+    live_link: BoolProperty(
+        name="Doodle dal vivo", default=False, update=_live_changed,
+        description="Quello che cambi in Doodle su questo computer si aggiorna subito in "
+        "Blender, e viceversa. Blender ascolta solo questo computer, mai la rete")
 
     def draw(self, _context):
         # The same layout as the panels: labels on the left, values on the right.
         layout = self.layout
         layout.use_property_split = True
         layout.use_property_decorate = False
+
+        from . import updater
+        if updater.enabled():
+            updater.draw_preferences(self._section(layout, "Aggiornamenti", "FILE_REFRESH"), self)
 
         col = self._section(layout, "Tavola e riproduzione", "SEQ_PREVIEW")
         col.prop(self, "note_naming")
@@ -334,6 +352,9 @@ class GP2M_Preferences(bpy.types.AddonPreferences):
         from . import midi_control
         midi_control.draw_controller(col)
 
+        col = self._section(layout, "Doodle dal vivo", "LINKED")
+        col.prop(self, "live_link")
+
         col = self._section(layout, "Avanzate", "PREFERENCES")
         col.prop(self, "debounce")
         col.prop(self, "background_render")
@@ -367,6 +388,7 @@ class _Defaults:
     debounce = 0.35
     background_render = True
     mp3_bitrate = 192
+    auto_update = True
     new_bpm = 120.0
     new_length = 8.0
     new_follow_scene = True
