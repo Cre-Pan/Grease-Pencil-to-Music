@@ -1354,6 +1354,23 @@ def test_keyboard_recording_and_notes(comp):
     assert keyboard.composition_seconds(comp, scene, scene.frame_start) == 0.0
 
 
+def test_a_held_note_goes_round_for_as_long_as_it_is_held(comp):
+    keyboard = sub("keyboard")
+    for ident, pitch in (("S_STRINGS_TREM", 67), ("S_VIOLIN", 67), ("S_TROMBONE", 34),
+                         ("SAW", 67), ("PAD", 67), ("AMB_PINK", 67)):
+        assert keyboard.endless(ident), ident
+        start, loop = keyboard.held_parts(ident, pitch)
+        sound = np.concatenate([start, loop, loop, loop])[:, 0]
+        steps = np.abs(np.diff(sound))
+        for k in range(3):  # no click where a round meets the next
+            assert steps[len(start) + k * len(loop) - 1] <= steps[len(start) // 2:].max()
+        level = [float(np.sqrt(np.mean(part ** 2)))
+                 for part in np.array_split(sound[len(start) // 2:], 16)]
+        assert min(level) > 0.4 * max(level) > 0.004, (ident, level)
+    for ident in ("S_PIANO", "PLUCK", "S_GONG", "KICK", "AMB_RISER"):
+        assert not keyboard.endless(ident), ident
+
+
 def test_blank_keyframe_is_a_silent_section(comp):
     """Blender 5.3 has no frame durations: a pause is a blank keyframe (empty drawing)."""
     engine = sub("engine")
@@ -1743,7 +1760,7 @@ def test_sound_while_drawing_follows_the_stroke_being_drawn(comp, monkeypatch):
         def stop(self):
             self.status = 0
 
-    def note_on(instrument, pitch, rate=44100, volume=1.0):
+    def note_on(instrument, pitch, rate=44100, volume=1.0, held=False):
         played.append((instrument, pitch))
         return Handle()
 
@@ -1799,7 +1816,7 @@ def test_sound_while_drawing_plays_the_top_row(comp, monkeypatch):
             self.status = 0
 
     monkeypatch.setattr(keyboard, "note_on",
-                        lambda instrument, pitch, rate=44100, volume=1.0:
+                        lambda instrument, pitch, rate=44100, volume=1.0, held=False:
                         played.append(pitch) or Handle())
     monkeypatch.setattr(keyboard, "note_off", lambda handle: None)
     scene = bpy.context.scene
@@ -7286,7 +7303,7 @@ def test_the_computer_keyboard_plays_as_in_the_app(comp, monkeypatch):
     from types import SimpleNamespace
     keyboard, reader, board = sub("keyboard"), sub("reader"), sub("board")
     heard = []
-    monkeypatch.setattr(keyboard, "note_on", lambda ident, pitch, *a: heard.append((ident, pitch)))
+    monkeypatch.setattr(keyboard, "note_on", lambda ident, pitch, *a, **k: heard.append((ident, pitch)))
     monkeypatch.setattr(keyboard, "device", lambda: None)
     scene, p = bpy.context.scene, bpy.context.preferences.addons[MODULE].preferences
     methods = keyboard.GP2M_OT_play_keyboard.__dict__

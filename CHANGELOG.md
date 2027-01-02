@@ -4,6 +4,10 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Un tasto tenuto suona finché lo tieni premuto:** archi, tremolo, fiati, organi, pad e ambienti si fermavano dopo 10 secondi
+  (4 nell'add-on). Ora girano senza stacchi e senza ondate di volume, finché lasci il tasto o il Sostenuto. Lo stesso per
+  l'anteprima lunga di uno strumento e per Ripeti nota. Piano, corde pizzicate e percussioni si spengono da soli come prima.
+- **Una sola anteprima alla volta:** passando al suono seguente, quello di prima tace subito, anche se è un gong o un ride.
 - **Meno ritardo fra il tasto e il suono.** Su Windows l'app chiede alla scheda audio i blocchi più piccoli che sa fare invece
   dei 10 ms fissi; se così il suono si rompe, torna da sola a quelli di prima. Tasti, pad e anteprime non passano più dal
   compressore, che tratteneva ogni suono 6 ms, e partono senza margini.
@@ -1159,6 +1163,8 @@ Allineata all'add-on 0.2.0.
 
 ## Non ancora rilasciato
 
+- **Un tasto tenuto suona finché lo tieni premuto** (tastiera del computer, MIDI, disegno dal vivo): archi, fiati, organi, pad e
+  ambienti si fermavano dopo 4 secondi. Ora girano senza stacchi, come nell'app.
 - **Doodle dal vivo.** La composizione aperta in Doodle (Doodle.exe o il browser, sullo stesso computer) si aggiorna in
   Blender mentre la modifichi, e quello che cambi in Blender va in Doodle. Cambia solo ciò che è diverso: il resto
   resta com'è, compreso quello che solo Blender ha (materiali, modificatori, nodi suoi). Si accende con **Doodle dal vivo**

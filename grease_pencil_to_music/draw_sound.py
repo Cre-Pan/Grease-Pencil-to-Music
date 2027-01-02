@@ -221,7 +221,7 @@ def _play(obj, tip, event):
         alive = handle is not None and bool(getattr(handle, "status", 0))
         if not alive:
             _Live.pitch = round(pitch)
-            _Live.handle = keyboard.note_on(_Live.instrument, _Live.pitch, rate, 1.0)
+            _Live.handle = keyboard.note_on(_Live.instrument, _Live.pitch, rate, 1.0, held=True)
             handle = _Live.handle
         if handle is not None:
             try:
@@ -238,7 +238,7 @@ def _play(obj, tip, event):
         return
     _silence()  # a new row: a new note
     _Live.pitch = pitch
-    _Live.handle = keyboard.note_on(_Live.instrument, pitch, rate, volume)
+    _Live.handle = keyboard.note_on(_Live.instrument, pitch, rate, volume, held=True)
 
 
 def step(obj, scene, now=None):

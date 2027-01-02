@@ -550,7 +550,7 @@ def _play_note(event):
         handle = keyboard.note_on(instrument, beat.lane_pitch(instrument), rate, volume)
     else:
         instrument, _index = keyboard.instrument_of(comp)
-        handle = keyboard.note_on(instrument, note, rate, volume)
+        handle = keyboard.note_on(instrument, note, rate, volume, held=True)
     if handle is not None:
         _state["notes"][note] = handle
 
