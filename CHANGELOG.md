@@ -1177,15 +1177,6 @@ Allineata all'add-on 0.2.0.
 
 - **Un tasto tenuto suona finché lo tieni premuto** (tastiera del computer, MIDI, disegno dal vivo): archi, fiati, organi, pad e
   ambienti si fermavano dopo 4 secondi. Ora girano senza stacchi, come nell'app.
-- **La tastiera del portatile mostra le scorciatoie** (Windows, Lenovo Legion con le luci tasto per tasto): si
-  accendono i tasti che fanno qualcosa nell'editor sotto il mouse e nella modalità in cui sei, ognuno del colore di
-  ciò che fa (sposta, seleziona, aggiungi, elimina, tempo, vista, modalità, Doodle Music). Le scorciatoie sono lette da
-  Blender: anche quelle degli altri add-on e quelle che hai cambiato o aggiunto tu; i comandi che in quel momento
-  non si possono usare restano spenti. Tenendo Ctrl, Shift o Alt si vedono le loro. Con G, R o S **X è rosso, Y verde
-  e Z blu**, e con *Suona con la tastiera* si accendono le note. Colori e interruttore in Preferences › *Luci della
-  tastiera*. Con Doodle.exe aperto le luci sono del programma in primo piano; negli altri tornano le tue.
-  La sezione c'è su ogni computer Windows e dice se la tastiera è stata trovata e cosa non va, con *Cerca di nuovo* e
-  *Copia i dettagli*.
 - **Doodle dal vivo.** La composizione aperta in Doodle (Doodle.exe o il browser, sullo stesso computer) si aggiorna in
   Blender mentre la modifichi, e quello che cambi in Blender va in Doodle. Cambia solo ciò che è diverso: il resto
   resta com'è, compreso quello che solo Blender ha (materiali, modificatori, nodi suoi). Si accende con **Doodle dal vivo**
