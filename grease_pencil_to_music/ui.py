@@ -11,7 +11,7 @@
 import bpy
 
 from . import (beat, board, compat, engine, families, help, live, music, operators, prefs, props,
-               reader, voice)
+               reader, updater, voice)
 from .icons import composition_icon, family_icon, icon, icon_kwargs, instrument_icon
 from .operators import active_composition
 
@@ -1770,6 +1770,7 @@ class GP2M_PT_main(_Panel, bpy.types.Panel):
 
     def draw(self, context):
         layout = self.layout
+        updater.draw_notice(layout)
         comp = active_composition(context)
         if comp is None:
             layout.label(text="Nessuna composizione selezionata", icon="INFO")
