@@ -225,3 +225,98 @@ def weave_cell_frame(frame, step, loop, steps=WEAVE_STEPS):
     if step == now:
         return int(frame)
     return (turn - 1) * loop + last if turn else -1
+
+
+# --- Visualizzatore, Spettro, Fase (deskMeterLive, deskSpecLive, deskScopeLive of the web app) ---
+
+METER_LO, METER_HI, METER_STEP = -48.0, 6.0, 2.0  # dB: one tick every METER_STEP
+METER_TICKS = int((METER_HI - METER_LO) / METER_STEP)
+SPEC_BANDS = 28  # from 40 Hz to 16 kHz
+SPEC_LO, SPEC_RATIO = 40.0, 400.0
+SCOPE_N = 1024  # samples the phase is read on
+SCOPE_DOTS = 256  # of those, the ones drawn (fewer in a long piece: SCOPE_ROWS in all)
+SCOPE_ROWS = 600000
+
+
+def _stereo(audio):
+    audio = np.asarray(audio, dtype=np.float64)
+    return np.column_stack([audio, audio]) if audio.ndim == 1 else audio[:, :2]
+
+
+def meter_frames(audio, sample_rate, fps, count):
+    """``{name: array(count)}``: ``sinistra`` and ``destra`` (how many ticks are lit, with
+    decimals), ``tieni_s`` and ``tieni_d`` (the tick of the peak held for a second, -1: none),
+    and the peak of the whole. Fast up, 20 dB a second down."""
+    audio, count, dt = np.abs(_stereo(audio)), int(count), 1.0 / float(fps)
+    hop = sample_rate / float(fps)
+    out, top = {}, 0.0
+    for c, (level, held) in enumerate((("sinistra", "tieni_s"), ("destra", "tieni_d"))):
+        side = audio[:, c]
+        top = max(top, float(side.max()) if len(side) else 0.0)
+        out[level], out[held] = np.zeros(count), np.full(count, -1.0)
+        now = hold = 0.0
+        since = 0.0
+        fall = 10.0 ** (-dt)
+        for f in range(count):
+            part = side[int(f * hop):max(int((f + 1) * hop), int(f * hop) + 1)]
+            now = max(float(part.max()) if len(part) else 0.0, now * fall)
+            since += dt
+            if now >= hold or since > 1.0:
+                hold, since = now, 0.0
+            out[level][f] = max((_db(now) - METER_LO) / METER_STEP, 0.0)
+            out[held][f] = max(math.floor((_db(hold) - METER_LO) / METER_STEP), -1)
+    return out, top
+
+
+def spectrum_frames(mono, sample_rate, fps, count, size=512):
+    """``{"valore", "picco"}``: the bands of every frame, one frame after the other (``count *
+    SPEC_BANDS`` numbers from 0 to 1): what sounds and the peaks that come down slowly."""
+    mono, count, dt = np.asarray(mono, np.float64), int(count), 1.0 / float(fps)
+    window = 0.5 - 0.5 * np.cos(2 * np.pi * np.arange(SPEC_N) / (SPEC_N - 1))
+    edges = SPEC_LO * SPEC_RATIO ** (np.arange(SPEC_BANDS + 1) / SPEC_BANDS) / sample_rate * SPEC_N
+    lows = np.maximum(np.floor(edges[:-1]).astype(int), 1)
+    highs = np.maximum(np.ceil(edges[1:]).astype(int), lows + 1)
+    ends = np.minimum(((np.arange(count) + 1) * sample_rate / float(fps)).astype(int), len(mono))
+    windows = np.lib.stride_tricks.sliding_window_view(
+        np.concatenate([np.zeros(SPEC_N), mono]), SPEC_N)
+    now = np.zeros((count, SPEC_BANDS))
+    for a in range(0, count, size):
+        mag = np.abs(np.fft.rfft(windows[ends[a:a + size]] * window, axis=1)) / (SPEC_N / 4)
+        for b in range(SPEC_BANDS):
+            part = mag[:, lows[b]:min(highs[b], SPEC_N // 2)]
+            if part.shape[1]:
+                now[a:a + size, b] = part.max(axis=1)
+    now = np.clip((20.0 * np.log10(np.maximum(now, 1e-9)) + 60.0) / 60.0, 0.0, 1.0)
+    value, hold = np.zeros(SPEC_BANDS), np.zeros(SPEC_BANDS)
+    held = np.zeros_like(now)
+    for f in range(count):
+        value = now[f] = np.maximum(now[f], value - dt * 1.4)
+        hold = held[f] = np.maximum(value, hold - dt * 0.35)
+    return {"valore": now.ravel(), "picco": held.ravel()}
+
+
+def scope_frames(audio, sample_rate, fps, count):
+    """The stereo image: ``({"correlazione", "larghezza"}, {"x", "y"}, dots)``. The first has a
+    number for each frame, the second ``dots`` points a frame, from -1 to 1: ``x`` is left
+    minus right, ``y`` left plus right, made larger when it is quiet."""
+    audio, count, dt = _stereo(audio), int(count), 1.0 / float(fps)
+    dots = int(min(max(SCOPE_ROWS // max(count, 1), 32), SCOPE_DOTS))
+    pick = np.linspace(0, SCOPE_N - 1, dots).astype(int)
+    padded = np.concatenate([np.zeros((SCOPE_N, 2)), audio])
+    corr = width = 0.0
+    rows = {"correlazione": np.zeros(count), "larghezza": np.zeros(count)}
+    xs, ys = np.zeros((count, dots)), np.zeros((count, dots))
+    for f in range(count):
+        end = min(int((f + 1) * sample_rate / float(fps)), len(audio))
+        left, right = padded[end:end + SCOPE_N].T
+        side, mid = (left - right) * math.sqrt(0.5), (left + right) * math.sqrt(0.5)
+        ll, rr = float(left @ left), float(right @ right)
+        mm, ss = float(mid @ mid), float(side @ side)
+        now = float(left @ right) / math.sqrt(ll * rr) if ll > 1e-9 and rr > 1e-9 else 1.0
+        wide = math.sqrt(ss / mm) if mm > 1e-9 else 0.0
+        corr += (now - corr) * min(1.0, dt * 8.0)
+        width += (wide - width) * min(1.0, dt * 8.0)
+        scale = max(0.25, 1.05 * max(np.abs(side).max(), np.abs(mid).max()))
+        xs[f], ys[f] = side[pick] / scale, mid[pick] / scale
+        rows["correlazione"][f], rows["larghezza"][f] = corr, width
+    return rows, {"x": xs.ravel(), "y": ys.ravel()}, dots

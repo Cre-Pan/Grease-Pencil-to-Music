@@ -89,8 +89,13 @@ async function close({ app, browser }) {
   console.log("- it plays");
   await page.evaluate(() => { togglePlay(); });
   const plays = await page.waitForFunction(() => ui.playing && live && live.state === "running" && live.currentTime > 0.3, null, { timeout: 15000 }).then(() => true, () => false);
-  console.log(JSON.stringify(await page.evaluate(() => ({ playing: ui.playing, state: live && live.state, rate: live && live.sampleRate, base: live && live.baseLatency }))));
+  console.log(JSON.stringify(await page.evaluate(() => ({ playing: ui.playing, state: live && live.state, rate: live && live.sampleRate, base: live && live.baseLatency, out: live && live.outputLatency, hint: lowLatency(), broken: live && live.playbackStats && live.playbackStats.underrunEvents }))));
   assert(plays, "no sound");
+  console.log("blocks of the system's mixer, ms:", JSON.stringify(await page.evaluate(async () => {
+    const out = {};
+    for (const h of ["interactive", 0]) { const c = new AudioContext({ latencyHint: h }); await c.resume(); await new Promise(r => setTimeout(r, 400)); out[h] = [c.baseLatency, c.outputLatency].map(v => +(v * 1000).toFixed(2)); await c.close(); }
+    return out;
+  })));
   await page.evaluate(() => { togglePlay(); });
 
   console.log("- exports are saved, also over an older one");
@@ -118,6 +123,7 @@ async function close({ app, browser }) {
   activate(run.app.pid);
   await until("the lights again", follows, 10000);
 
+  {
   console.log("- the Blender add-on takes the lights when it is in front, and gives them back to Doodle.exe");
   const blender = spawn("python", [path.join(__dirname, "blender_lights.py")], { env, stdio: "inherit" });
   const gone = new Promise(ok => blender.on("exit", ok)), changes = () => fs.readFileSync(told, "utf8").split("\n").filter(x => x.startsWith("cb")).length;
@@ -142,6 +148,25 @@ async function close({ app, browser }) {
   await until("its own lights, or Doodle.exe's", () => itsOwn() || notes(), 10000);
   activate(run.app.pid);
   await until("the lights again", () => follows() && notes(), 10000);
+  }
+
+  {
+  console.log("- it finds Blender on this computer");
+  const blender = http.createServer(), said = [], sockets = [];  // (only the handshake of grease_pencil_to_music/live_server.py)
+  blender.on("upgrade", (req, socket) => {
+    said.push(req.headers.origin); sockets.push(socket);
+    socket.on("error", () => {});
+    socket.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "
+      + crypto.createHash("sha1").update(req.headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64") + "\r\n\r\n");
+  });
+  await new Promise(ok => blender.listen(47821, "127.0.0.1", ok));
+  await page.evaluate(() => setLive(true));
+  await until("the link with Blender", () => page.evaluate(() => blOpenNow()), 15000);
+  assert.strictEqual(said[0], new URL(SITE).origin);
+  await page.evaluate(() => setLive(false));
+  for (const s of sockets) s.destroy();
+  blender.close();
+  }
 
   await page.screenshot({ path: path.join(dir, "page.png") });
   look("screen.png");

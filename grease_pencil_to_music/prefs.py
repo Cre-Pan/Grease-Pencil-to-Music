@@ -148,6 +148,11 @@ def _controller_changed(_self, _context):
     midi_control.sync()
 
 
+def _live_changed(_self, _context):
+    from . import live
+    live.follow_prefs()
+
+
 def _port_changed(_self, _context):
     from . import midi_control
     if midi_control.connected():  # reopen on the new port
@@ -212,6 +217,11 @@ class GP2M_Preferences(bpy.types.AddonPreferences):
                              description="Qualità dei file MP3 esportati: più alta, file più "
                              "grandi")
 
+    auto_update: BoolProperty(
+        name="Aggiorna da solo", default=True,
+        description="Scarica in sottofondo le versioni nuove dell'add-on e le installa quando "
+        "riapri Blender")
+
     # Defaults for new compositions (each composition keeps its own copy).
     new_bpm: FloatProperty(name="BPM", default=120.0, min=20.0, max=300.0,
                            description="BPM delle nuove composizioni")
@@ -259,6 +269,15 @@ class GP2M_Preferences(bpy.types.AddonPreferences):
                                     max=1.0, subtype="FACTOR",
                                     description="Spessore dei tratti registrati con la "
                                     "tastiera, rispetto all'altezza della riga")
+    record_free: BoolProperty(name="Registra senza aggancio", default=True,
+                              description="Le note registrate restano dove le suoni, anche nei "
+                              "livelli agganciati alla griglia (Aggancio Libero dell'app)")
+    count_in: BoolProperty(name="Conta prima di registrare", default=True,
+                           description="Una battuta di metronomo prima che parta la "
+                           "registrazione, e il metronomo mentre registri")
+    metronome: BoolProperty(name="Metronomo", default=False,
+                            description="Nella modalità 'Suona con la tastiera' batte il tempo "
+                            "mentre il brano suona (M)")
     use_midi_input: BoolProperty(name="Usa una tastiera MIDI", default=True,
                                  description="Nella modalità 'Suona con la tastiera' ascolta "
                                  "anche una tastiera MIDI collegata")
@@ -280,6 +299,10 @@ class GP2M_Preferences(bpy.types.AddonPreferences):
         description="Le note continuano anche dopo aver lasciato il tasto, come col pedale "
         "premuto: per suonare senza pedale. Spento, le note che suonano si fermano")
     midi_bindings: CollectionProperty(type=GP2M_MidiBinding)
+    live_link: BoolProperty(
+        name="Doodle dal vivo", default=False, update=_live_changed,
+        description="Quello che cambi in Doodle su questo computer si aggiorna subito in "
+        "Blender, e viceversa. Blender ascolta solo questo computer, mai la rete")
 
     key_lights: BoolProperty(
         name="Illumina le scorciatoie", default=True,
@@ -297,6 +320,10 @@ class GP2M_Preferences(bpy.types.AddonPreferences):
         layout = self.layout
         layout.use_property_split = True
         layout.use_property_decorate = False
+
+        from . import updater
+        if updater.enabled():
+            updater.draw_preferences(self._section(layout, "Aggiornamenti", "FILE_REFRESH"), self)
 
         col = self._section(layout, "Tavola e riproduzione", "SEQ_PREVIEW")
         col.prop(self, "note_naming")
@@ -342,6 +369,9 @@ class GP2M_Preferences(bpy.types.AddonPreferences):
         sub.prop(self, "midi_port")
         col.prop(self, "sustain_latch")
         col.prop(self, "record_thickness", slider=True)
+        col.prop(self, "record_free")
+        col.prop(self, "count_in")
+        col.prop(self, "metronome")
 
         col = self._section(layout, "Controller MIDI", "EVENT_M")
         col.use_property_split = False
@@ -351,6 +381,9 @@ class GP2M_Preferences(bpy.types.AddonPreferences):
         from . import key_lights
         if key_lights.there():
             key_lights.draw(self._section(layout, "Luci della tastiera", "LIGHT"), self)
+
+        col = self._section(layout, "Doodle dal vivo", "LINKED")
+        col.prop(self, "live_link")
 
         col = self._section(layout, "Avanzate", "PREFERENCES")
         col.prop(self, "debounce")
@@ -392,6 +425,7 @@ class _Defaults:
     debounce = 0.35
     background_render = True
     mp3_bitrate = 192
+    auto_update = True
     new_bpm = 120.0
     new_length = 8.0
     new_follow_scene = True
@@ -407,6 +441,9 @@ class _Defaults:
     new_instruments = "ONE"
     new_sample_rate = "44100"
     record_thickness = 0.25
+    record_free = True
+    count_in = True
+    metronome = False
     use_midi_input = True
     midi_port = ""
     use_midi_controller = False

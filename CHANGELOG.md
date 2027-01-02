@@ -4,6 +4,52 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Oltre cento suoni nuovi, molti registrati dal vero.** Batterie jazz, rock e funk, con due colpi diversi che si alternano e,
+  dove serve, una registrazione forte e una leggera; lo-fi, 808 e 909. Piano Rhodes, basso elettrico, contrabbasso jazz, sax
+  soprano, violoncello solo, erhu, steel drum, bicchieri di vetro, organo pieno. Per il rock: chitarra distorta, stoppata, solista e
+  power chord, basso distorto, organo. Per il cinema: braam, drone, pad e synth analogici, e i **Colpi da cinema** (taiko, impatti,
+  accenti d'orchestra, whoosh, piatti al contrario, fruscii, battito del cuore, orologio). Gli stessi suoni sono nell'add-on.
+- **Beat: Batteria e ritmi per genere.** Nei Modificatori del Beat, *Batteria* cambia tutto il kit e lascia il ritmo com'è. Fra
+  i Template ci sono jazz (anche con le spazzole), bebop, blues, rock, hard rock, metal, punk, funk, disco, pop, reggae, lo-fi,
+  boom bap, 808, techno, drum and bass, synthwave e tre ritmi da cinema: ognuno arriva con la sua batteria e una chiusura
+  alla quarta battuta. Nell'add-on gli stessi sono in *Ritmi pronti* e *Batteria*, nella Composizione Ritmica.
+- **Generatore: Motore, Fruscio e Accento.** Motore fa il rombo di V8, auto sportiva, moto, camion, aereo a elica e
+  astronave: Giri e Gas si animano o si collegano a una curva. Fruscio è stoffa o foglie che si muovono, Accento un colpo da cinema.
+- **Corretto:** un Beat con percussioni aggiunte (bonghi, batteria acustica…) arrivava in Blender senza quelle tracce.
+- **Meno ritardo fra il tasto e il suono.** Su Windows l'app chiede alla scheda audio i blocchi più piccoli che sa fare invece
+  dei 10 ms fissi; se così il suono si rompe, torna da sola a quelli di prima. Tasti, pad e anteprime non passano più dal
+  compressore, che tratteneva ogni suono 6 ms, e partono senza margini.
+- **Mentre registri, una nota non aspetta più la precedente:** il loop si ricalcola a piccoli pezzi, e solo per quello che è
+  cambiato. Nei progetti lunghi prima la pagina si fermava dopo ogni nota, e il tasto seguente suonava tardi.
+- **Le note registrate vanno dove le hai sentite:** REC (tastiera, MIDI, pad, disegno dal vivo) toglie il ritardo dell'uscita
+  audio, anche quello grande delle cuffie Bluetooth. Il cursore del tempo sta su quello che si sente, il metronomo cade
+  insieme al loop, e una modifica mentre suona non fa più slittare il loop di qualche millesimo.
+- **Molti tasti insieme non gracchiano:** il volume si abbassa da solo invece di tagliare il suono.
+- **Quattro stili nuovi in Trama:** Sfumature (pieghe di colore a grana grossa che salgono con bassi, medi e alti), Linee (un
+  campo di righe dove ogni suono passa come un'onda), Scacchi (una scacchiera che si stringe e si colora a tempo) e Ritagli
+  (forme di carta: una a ogni attacco, grande per i bassi e piccola per gli alti). Hanno la Dimensione, che si anima come gli altri
+  valori, e i colori e le texture si scelgono o si collegano come prima. Passando da Blender lo stile resta nel file.
+- **In video esce ogni immagine della Scrivania:** il Video di Nebbia, Fluido e Tastiera, e l'uscita di Dithering, Pixel, Rumore,
+  Sfocatura a grana, Mix, Texture e Gradiente, si collega a Esporta come già Sabbia, Trama, Spettro, Fase e Livello.
+- **Nebbia, Fluido e Tastiera sentono i cavi:** con un cavo collegato reagivano appena. Ora si muovono come con lo Speaker.
+- **Blender dal vivo** (Doodle.exe e il browser del computer): modifichi in Doodle e Blender, aperto sullo stesso computer,
+  si aggiorna subito, senza passare da un file; quello che cambi in Blender torna qui, con il suo Annulla. Vale per tratti,
+  tracce, volumi, Beat, nodi e cavi, effetti, automazioni, BPM, registrazioni e tracce audio. Si accende in File ›
+  **Blender dal vivo…**, e **Porta questo progetto in Blender** lo apre di là; sotto ci sono le composizioni di Blender da
+  aprire qui. Cambiando la stessa composizione da tutte e due le parti restano entrambe le modifiche, anche se uno dei due
+  era chiuso. Sull'iPad non c'è: una pagina web non può raggiungere il computer.
+- **Corretto: una traccia muta per colpa di un Teletrasporto.** Con più cavi nello stesso Teletrasporto, se uno non
+  usciva da nessuna parte potevano tacere anche gli altri.
+- **Niente si perde riaprendo un progetto:** tutti gli appunti a penna della Scrivania (oltre 600 tratti gli ultimi
+  sparivano, e un tratto molto lungo si accorciava), i Beat dopo il sedicesimo, gli Appunti molto lunghi e le automazioni
+  dei nodi, che tornavano schiacciate fra -1 e 1,5 (il ritardo di Trasla, le note di Filtro note, la velocità di un Oscillatore).
+- **Le fascette tengono ogni cavo:** anche quelli di note, valori, immagini e strumenti ci passano dentro, e restano lì
+  riaprendo. Il coltello su questi cavi li toglie interi.
+- **Annulla mentre scrivi un nome** (Cornice): il nome resta come passo a sé. Prima si perdeva, con tutti i passi da rifare.
+- **Chiusure animate:** finestre, menu, avvisi, libreria e aiuto svaniscono invece di sparire di colpo; un nodo nuovo
+  cresce al suo posto e uno eliminato sfuma. Con Riduci movimento tutto resta immediato.
+- **Passare da una sezione all'altra è più fluido**, soprattutto con molti nodi: la tastiera che sale non ridisegna più
+  tutta la Scrivania a ogni fotogramma.
 - **Doodle Music per Windows 11:** un solo file, `Doodle.exe`: aprendolo si mette al suo posto, con l'icona sul desktop e nel
   menu Start, senza domande (si toglie da Impostazioni › App, i progetti restano). Si apre dal computer, anche senza
   rete, con tutti gli strumenti dentro. Ogni progetto è un file .doodle in Documenti › Doodle Music (o nella
@@ -20,6 +66,17 @@ Allineata all'add-on 0.2.0.
 - **Nodo Tastiera** (Scrivania › Aggiungi › Uscite): quello che ci arriva, o tutto se non ha cavi, muove le luci della
   tastiera in ogni sezione di Doodle.exe. Cinque effetti (Pulsazione, Spettro, Onde, Note, Scintille), con i colori delle
   tracce o quelli scelti; il nodo ne mostra l'anteprima ovunque e il suo Video va dove vanno le immagini.
+- **REC registra nel beat anche dalla Griglia**, mentre suoni i pad dal tastierino numerico: prima funzionava solo nella pagina
+  Pad. Ogni colpo va nella battuta in cui lo suoni, anche se il beat è più corto del loop, e si vede subito. Un colpo appena
+  prima della fine del conteggio vale come il primo.
+- **Beat e traccia insieme:** selezionandoli entrambi (Maiusc+clic, anche in Tracce) il tastierino numerico suona i pad e le
+  lettere le note, con le luci di tutti e due; sullo schermo c'è l'ultimo scelto. REC li registra insieme.
+- **Tasto Q: tastiera musicale accesa o spenta** (Scrivania, Tracce, Modifica MIDI), come il pulsante con la nota.
+- **La tastiera suona quello che hai scelto.** Selezionando una Traccia o uno Strumento sulla Scrivania, una traccia o una
+  clip in Tracce, o aprendo Modifica MIDI, i tasti suonano e registrano con quello strumento. Collegando uno Strumento a
+  una Traccia suonata con la tastiera, le sue note passano a quello: prima restavano al suono generico.
+- **Il beat scelto si suona ovunque:** selezionato sulla Scrivania o in Tracce, al posto dei tasti ci sono i suoi pad, anche sul
+  tastierino numerico (e su A S D F G H J K con la tastiera del computer accesa). REC li scrive nel pattern.
 - **REC segue i BPM:** il tasto R lampeggia a ogni battito finché aspetta e pulsa mentre registri; anche il pulsante.
 - **Maiusc+Spazio tiene il Sostenuto**, di nuovo lo lascia (Modifica MIDI, Tracce, Scrivania).
 - **Esporta:** l'onda resta dentro la sua cornice anche quando il mix è forte, e dentro l'isola rimpicciolendo la finestra.
@@ -1121,6 +1178,34 @@ Allineata all'add-on 0.2.0.
   non si possono usare restano spenti. Tenendo Ctrl, Shift o Alt si vedono le loro. Con G, R o S **X è rosso, Y verde
   e Z blu**, e con *Suona con la tastiera* si accendono le note. Colori e interruttore in Preferences › *Luci della
   tastiera*. Con Doodle.exe aperto le luci sono del programma in primo piano; negli altri tornano le tue.
+- **Doodle dal vivo.** La composizione aperta in Doodle (Doodle.exe o il browser, sullo stesso computer) si aggiorna in
+  Blender mentre la modifichi, e quello che cambi in Blender va in Doodle. Cambia solo ciò che è diverso: il resto
+  resta com'è, compreso quello che solo Blender ha (materiali, modificatori, nodi suoi). Si accende con **Doodle dal vivo**
+  nel pannello Doodle Music o nelle Preferenze dell'add-on; è spento finché non lo chiedi, e ascolta soltanto la pagina di
+  Doodle su questo computer. In Edit Mode aspetta che tu ne esca. In una Composizione Ritmica i tratti vanno solo da Blender a Doodle.
+- **L'add-on si aggiorna da solo.** Quando una versione nuova è pubblicata su GitHub la scarica in sottofondo, la
+  controlla e la installa quando riapri Blender: preferenze e file aperto restano come sono. Nel pannello *Musica*
+  *Aggiorna ora* la mette subito. Blender deve avere il permesso di usare Internet: se manca, il pannello ha il pulsante
+  *Consenti aggiornamenti*. Si spegne in *Preferences → Add-ons → Doodle Music → Aggiornamenti*.
+- **Le Fascette passano da Blender:** un .doodle aperto in Blender e riportato nell'app ritrova le sue Fascette su ogni
+  cavo (suono, note, valori, immagini, strumenti), anche quelle sul bordo di una Cornice e i cavi tagliati a metà. Prima
+  sparivano. Spostando i nodi in Blender le Fascette li seguono; un cavo tolto in Blender lascia la sua. Sulla
+  Scrivania di Blender non si vedono.
+- **La Scrivania di Blender ha i nodi dell'app** (Aggiungi, divisi come nell'app), e un .doodle li porta avanti e indietro:
+  - **Generatore:** onda, woosh, salita, pale, ronzio e vento, con lo stesso suono dell'app, numeri guidabili ed effetti;
+  - **Traccia audio:** le registrazioni e i file dell'app, con le loro clip, volume e pan. Prima sparivano aprendo il
+    progetto in Blender. Un nodo **File audio** di Blender diventa una traccia audio nell'app, e torna com'era;
+  - **Teletrasporto:** ogni cavo esce dalla sua uscita. Prima i cavi dello stesso canale si mescolavano;
+  - **Modificatore:** si aggiunge e si regola sul cavo. Prima, tornando nell'app, il suo effetto valeva due volte;
+  - **Visualizzatore, Spettro e Fase:** disegnati nella scena in Geometry Nodes, da mettere in un render;
+  - i movimenti registrati nell'app sui numeri dei nodi si sentono anche in Blender.
+- **Suona con la tastiera, come nell'app:** suonano anche à, + e ù (e ò sulla tastiera italiana di Windows), i numeri da
+  1 a 7 scelgono l'ottava e sulla tavola ritmica il **tastierino numerico** suona le corsie. **R** conta una battuta
+  prima di registrare, **M** accende il metronomo, e le note registrate restano dove le hai suonate. Conteggio e
+  aggancio si cambiano nelle Preferences.
+- Restano solo nell'app i nodi di immagini, colori, texture, Sfondo, Nebbia, Fluido, Tastiera e Ingresso MIDI: in
+  Blender ci sono materiali e compositor. Aprendo un progetto restano al loro posto e tornano nell'app.
+
 - **Blender ↔ .doodle, il passaggio completo:** nel file passano anche le **sezioni da keyframe**, **tutti i
   disegni** di un livello (senza sezioni quelli che non suonano viaggiano nascosti e tornano ai loro fotogrammi) e
   gli **effetti con keyframe**, dei livelli e degli strumenti. Una ripetizione cambiata nell'app torna in Blender

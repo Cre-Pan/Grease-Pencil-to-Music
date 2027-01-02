@@ -6,6 +6,7 @@ import os
 import tempfile
 
 import bpy
+import numpy as np
 from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty, StringProperty
 from mathutils import Euler, Vector
 
@@ -767,6 +768,110 @@ class GP2M_OT_lane_drum(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class GP2M_OT_beat_kit(bpy.types.Operator):
+    """Cambia batteria: il ritmo resta, ogni corsia passa allo strumento corrispondente"""
+
+    bl_idname = "gp2m.beat_kit"
+    bl_label = "Cambia batteria"
+    bl_options = {"REGISTER", "UNDO"}
+
+    kit: EnumProperty(name="Batteria", items=[(k, name, "") for k, (name, _p) in
+                                              beat.KITS.items()])
+
+    @classmethod
+    def poll(cls, context):
+        comp = active_composition(context)
+        return comp is not None and beat.is_beat(comp.gp2m)
+
+    def execute(self, context):
+        s = active_composition(context).gp2m
+        props.ensure_lanes(s)
+        props.set_lanes(s, beat.kit_lanes(beat.lane_drums(s), self.kit))
+        return {"FINISHED"}
+
+
+class GP2M_OT_beat_groove(bpy.types.Operator):
+    """Disegna un ritmo già pronto, con la sua batteria, su un livello suo: i tuoi tratti
+    restano. Un altro ritmo prende il posto del precedente"""
+
+    bl_idname = "gp2m.beat_groove"
+    bl_label = "Ritmo pronto"
+    bl_options = {"REGISTER", "UNDO"}
+
+    groove: EnumProperty(name="Ritmo", items=[(k, g["name"], "") for k, g in
+                                              beat.GROOVES.items()])
+
+    @classmethod
+    def poll(cls, context):
+        comp = active_composition(context)
+        return comp is not None and beat.is_beat(comp.gp2m)
+
+    def _lanes(self, comp, drums):
+        """ident -> lane: the lanes that have it, then the free ones, then new ones on top."""
+        s = comp.gp2m
+        props.ensure_lanes(s)
+        have = beat.lane_drums(s)
+        free = [i for i, d in enumerate(have) if beat.is_empty(d)]
+        missing = [d for d in drums if d not in have]
+        extra = len(missing) - len(free)
+        if extra > 0:
+            if beat.lane_count(s) + extra > beat.MAX_LANES:
+                return None
+            first = beat.lane_count(s)
+            board.shift_keys(comp, "TOP", extra)
+            props.ensure_lanes(s)
+            free += range(first, first + extra)
+        have = beat.lane_drums(s)
+        for ident, lane in zip(missing, free):
+            have[lane] = ident
+        props.set_lanes(s, have)
+        return {d: i for i, d in reversed(list(enumerate(have)))}
+
+    def execute(self, context):
+        from . import web_io, web_project
+        comp = active_composition(context)
+        s, gp = comp.gp2m, comp.data
+        props.ensure_lanes(s)
+        old = [layer for layer in board.user_layers(gp)
+               if getattr(props.find_layer_settings(gp, layer.name), "groove", "")]
+        alone = not any(len(f.drawing.strokes) for layer in board.user_layers(gp)
+                        if layer not in old for f in layer.frames)
+        if alone:  # only a ready rhythm on the board: its lanes make room for the new one
+            props.set_lanes(s, [beat.EMPTY if d in beat.PART_OF else d
+                                for d in beat.lane_drums(s)])
+        lanes = self._lanes(comp, beat.groove_drums(self.groove))
+        if lanes is None:
+            self.report({"WARNING"}, f"Servono corsie libere: il massimo è {beat.MAX_LANES}")
+            return {"CANCELLED"}
+        for layer in old:
+            gp.layers.remove(layer)
+        name = beat.GROOVES[self.groove]["name"]
+        layer = gp.layers.new(web_io._unique_layer(gp, name))
+        layer.use_lights = False
+        spb, h = 60.0 / s.bpm, beat.lane_height(s)
+        strokes = []
+        for pos, ident, accent in beat.groove_hits(self.groove, s.length / spb):
+            x0 = pos * spb * s.seconds_width
+            x = np.array([x0, x0 + 0.05 * spb * s.seconds_width])
+            strokes.append(web_project.Stroke(
+                x=x, z=np.full(2, (lanes[ident] + 0.5) * h),
+                radius=np.full(2, (0.8 if accent else 0.665) * s.row_height / 2),
+                opacity=1.0 if accent else 0.5))
+        frame = min(1, context.scene.frame_start)
+        slot = max(comp.active_material_index, 0)
+        web_io._add_strokes(layer.frames.new(frame).drawing, strokes, [slot] * len(strokes),
+                            board.local_offset(s))
+        gp.layers.active = layer
+        board.ensure_order(gp)
+        props.ensure_layer_settings(gp)
+        settings = props.find_layer_settings(gp, layer.name)
+        if settings is not None:
+            settings.groove = self.groove
+            settings.mode = "OPTICAL"  # the swing stays where it is
+        props._board_changed(s, context)
+        return {"FINISHED"}
+
+
 class GP2M_OT_preview_lane(bpy.types.Operator):
     """Ascolta la percussione della corsia (senza disegnare)"""
 
@@ -996,6 +1101,27 @@ class GP2M_OT_add_layer(bpy.types.Operator):
         return {"FINISHED"}
 
 
+def delete_layer(comp, name):
+    """Take a layer away with its strokes, its settings and its instruments."""
+    gp = comp.data
+    with object_mode(comp):
+        gp.layers.remove(gp.layers.get(name))
+        for index, item in enumerate(gp.gp2m_layers):
+            if item.name == name:
+                gp.gp2m_layers.remove(index)
+                break
+        # Its instruments go too, unless strokes of other layers still use them.
+        used = {stroke.material_index for other in board.user_layers(gp)
+                for frame in other.frames if frame.drawing is not None
+                for stroke in frame.drawing.strokes}
+        for index, material in sorted(board.layer_instruments(comp, name),
+                                      reverse=True):
+            if index in used:
+                material.gp2m_layer = ""
+            else:
+                remove_material_slot(comp, index)
+
+
 class GP2M_OT_remove_layer(bpy.types.Operator):
     """Elimina il livello attivo con i suoi tratti e i suoi strumenti"""
 
@@ -1019,22 +1145,7 @@ class GP2M_OT_remove_layer(bpy.types.Operator):
         name = layer.name
         layers = board.user_layers(gp)
         position = [l.name for l in layers].index(name)
-        with object_mode(comp):
-            gp.layers.remove(gp.layers.get(name))
-            for index, item in enumerate(gp.gp2m_layers):
-                if item.name == name:
-                    gp.gp2m_layers.remove(index)
-                    break
-            # Its instruments go too, unless strokes of other layers still use them.
-            used = {stroke.material_index for other in board.user_layers(gp)
-                    for frame in other.frames if frame.drawing is not None
-                    for stroke in frame.drawing.strokes}
-            for index, material in sorted(board.layer_instruments(comp, name),
-                                          reverse=True):
-                if index in used:
-                    material.gp2m_layer = ""
-                else:
-                    remove_material_slot(comp, index)
+        delete_layer(comp, name)
         props.apply_solo(gp)  # the layer in Solo is gone: the others light up again
         layers = board.user_layers(gp)
         use_instrument(comp, layers[max(0, position - 1)].name)
@@ -1627,6 +1738,8 @@ classes = (
     GP2M_OT_export,
     GP2M_OT_add_instrument,
     GP2M_OT_lane_drum,
+    GP2M_OT_beat_kit,
+    GP2M_OT_beat_groove,
     GP2M_OT_preview_lane,
     GP2M_OT_set_instrument,
     GP2M_OT_use_instrument,

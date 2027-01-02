@@ -33,7 +33,7 @@ progetti dell'add-on. Sotto: la tavola in Blender.*
 
 Serve **Blender 5.3** o più recente.
 
-1. Dalla pagina [Releases](https://github.com/Cre-Pan/Grease-Pencil-to-Music/releases/latest)
+1. Dalla pagina [Add-on per Blender](https://github.com/Cre-Pan/Grease-Pencil-to-Music/releases/tag/blender-addon)
    scarica lo zip del tuo sistema:
 
    | Sistema | File |
@@ -45,11 +45,16 @@ Serve **Blender 5.3** o più recente.
 
 2. In Blender: *Edit → Preferences → Get Extensions → ▾ (in alto a destra) → Install from Disk…*
    (oppure trascina lo zip nella finestra di Blender).
-3. Scegli lo zip. L'add-on si attiva da solo (un aggiornamento sostituisce la versione precedente).
+3. Scegli lo zip. L'add-on si attiva da solo.
+
+Serve una volta sola: poi l'add-on **si aggiorna da solo**. Scarica in sottofondo la versione nuova e la installa quando
+riapri Blender, con le tue preferenze e il file aperto come prima. Nel pannello *Musica* compare *Aggiorna ora* per
+averla subito. Serve *Allow Online Access* acceso in Blender (il pannello ha il pulsante *Consenti aggiornamenti*); si spegne in
+*Preferences → Add-ons → Doodle Music → Aggiornamenti*.
 
 Ogni zip contiene già tutto: gli strumenti registrati e le due librerie Python che servono per
 le tastiere MIDI (`rtmidi2`) e per la Voce (`wasmtime`). Non serve installare altro e l'add-on
-non usa internet.
+usa internet solo per aggiornarsi.
 
 ## Uso
 
@@ -139,9 +144,11 @@ Lo stesso disegno passa dall'iPad a Blender e viceversa con il progetto `.json` 
 
 ### Suonare con la tastiera
 
-*Suona con la tastiera* (pannello N o Dati oggetto): **A W S E D F T G Y H U J K** sono le
-note (come i tasti di un pianoforte), **Z / X** cambiano ottava, **R** registra (e fa partire
-il play): ogni tasto tenuto diventa un tratto sul livello attivo. **Esc** esce.
+*Suona con la tastiera* (pannello N o Dati oggetto): **A W S E D F T G Y H U J K O L P ò à + ù**
+sono le note (come i tasti di un pianoforte), **Z / X** cambiano ottava e **1-7** la scelgono, **R**
+registra (conta una battuta, poi parte il play): ogni tasto tenuto diventa un tratto sul livello
+attivo, dove l'hai suonato. **M** accende il metronomo, **Esc** esce. Sulla tavola ritmica le corsie
+sono anche sul tastierino numerico: 1 è la prima. Conteggio e aggancio sono nelle Preferences.
 
 Una **tastiera MIDI** collegata suona insieme alla tastiera del PC (velocity = volume, pedale
 di sustain); la porta si sceglie nelle Preferences (vuoto = la prima trovata). Con le
@@ -296,7 +303,8 @@ delle percussioni della tavola ritmica divide ogni colonna in gruppi con una lin
 minimale a due toni nello stile di Blender, la stessa nella lista dei livelli, nei menu e nel menu
 *Strumento* della scheda Materiale.
 
-**Registrati** (gli stessi file della web app, dentro lo zip dell'add-on, tutti CC0): dal VS
+**Registrati** (gli stessi file della web app, dentro lo zip dell'add-on, tutti CC0 tranne il piano
+Rhodes, CC BY 4.0): dal VS
 Chamber Orchestra Community Edition, dalla Versilian Community Sample Library, da Big Rusty
 Drums, Shinyguitar ed Emilyguitar di Karoryfer, da Cithara Barbarica e da ganjo. Tastiere
 (Pianoforte, Pianoforte a coda, Clavicembalo, Organo a canne), percussioni intonate (Marimba,
@@ -390,6 +398,20 @@ loro materiale.
 Lo spessore è un volume **assoluto**, uguale alla web app: un tratto largo 0,8 righe suona al
 massimo, uno più sottile più piano. Non dipende dagli altri tratti: un tratto spesso in un
 livello non abbassa gli altri strumenti.
+
+## Doodle dal vivo
+
+Con Blender e Doodle (`Doodle.exe` o la pagina nel browser) aperti sullo stesso computer, la stessa composizione
+resta uguale nei due programmi mentre la modifichi, in un verso e nell'altro.
+
+1. In Blender, pannello **Doodle Music**: accendi **Doodle dal vivo**.
+2. In Doodle: File › **Blender dal vivo…**, accendi l'interruttore, poi **Porta questo progetto in Blender**. Per il
+   verso contrario, lì sotto trovi le composizioni aperte in Blender.
+
+Un browser la prima volta può chiedere il permesso di raggiungere questo computer. Il collegamento resta nel .blend:
+se modifichi da una parte sola con l'altra chiusa, le modifiche si uniscono quando si ritrovano. Dall'iPad non si può.
+Nel codice: `live_merge.py` (che cosa è cambiato), `live_apply.py` (lo scrive sulla composizione), `live_server.py` (la
+porta, solo 127.0.0.1 e solo per la pagina di Doodle) e `live.py`; nella pagina, «Blender dal vivo» in `web/app.html`.
 
 ## Web app per iPad (senza App Store)
 
@@ -605,6 +627,15 @@ con le impostazioni di fabbrica in una cartella temporanea): così si provano le
 
 Vedi [DESIGN.md](DESIGN.md) per decisioni e roadmap, [RESEARCH.md](RESEARCH.md) per le fonti, [CHANGELOG.md](CHANGELOG.md) per le versioni.
 
+### Aggiornamenti dell'add-on
+
+A ogni modifica dell'add-on su `main` il workflow *Blender add-on* prova i test e pubblica i quattro zip, con
+`addon.json`, nella release
+[blender-addon](https://github.com/Cre-Pan/Grease-Pencil-to-Music/releases/tag/blender-addon). Gli add-on
+installati la controllano all'apertura di Blender e ogni 6 ore, scaricano in sottofondo la versione più recente e la
+installano alla riapertura (`grease_pencil_to_music/updater.py`). Vale la data del commit, non `version`. Gli zip per
+extensions.blender.org si fanno con `--store`, senza aggiornamento automatico: lì ci pensa il sito.
+
 ### Pubblicare una versione
 
 1. Aggiorna `version` in `grease_pencil_to_music/blender_manifest.toml` e il [CHANGELOG](CHANGELOG.md).
@@ -649,3 +680,11 @@ strumenti aggiunti nella 0.3.0 vengono dalle stesse due librerie Versilian e da
 [Cithara Barbarica](https://github.com/sfzinstruments/cithara-barbarica) (lira medievale) e
 [ganjo](https://github.com/sfzinstruments/ganjo) di itsclipping (banjo), tutte in pubblico
 dominio (CC0 1.0); le converte `tools/build_more_samples.py`, che accorda anche ogni nota.
+Le batterie jazz, rock, funk e lo-fi e gli altri strumenti di gennaio 2027 li fa
+`tools/build_kits.py` da [Virtuosity Drums](https://github.com/sfzinstruments/virtuosity_drums),
+Swirly Drums, Gogodze Phu Vol II e altre librerie di Karoryfer Samples e di Versilian Studios
+(CC0 1.0); i suoni 808 e 909, i synth e gli effetti da cinema sono sintetizzati dallo stesso
+script. Il piano Rhodes viene da
+[jRhodes3](https://github.com/sfzinstruments/jlearman.jRhodes3d) di Jeff Learman
+([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), accorciato e livellato. L'elenco
+completo è in `docs/app/samples/LICENSE.txt`.

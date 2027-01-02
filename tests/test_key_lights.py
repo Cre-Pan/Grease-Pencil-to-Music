@@ -234,3 +234,17 @@ def test_families_and_modal_axes():
     assert k.key_maps(None, None, "OBJECT") == ("Screen", "Window")
     assert k.frame({"X": k.AXES["X"], "G": "MOVE", "F19": "MOVE"}, {"X": "KeyX", "G": "KeyG"}) == \
         {"KeyX": (255, 0, 0), "KeyG": (255, 84, 0)}
+
+
+def test_play_keys_are_where_they_write():
+    pytest.importorskip("bpy")
+    from grease_pencil_to_music import key_lights as k
+    pink = (255, 0, 128)
+    italian = {"SEMI_COLON": "BracketLeft", "ACCENT_GRAVE": "Semicolon", "A": "KeyA", "W": "KeyW",
+               "ONE": "Digit1", "M": "KeyM"}
+    lit = k.frame(k.play_keys(pink, False, True, False), italian)
+    assert lit["KeyA"] == lit["Semicolon"] == lit["Quote"] == pink and "BracketLeft" not in lit
+    assert lit["KeyW"] == lit["BracketRight"] == k.dim(pink) and lit["KeyM"] == k.WHITE
+    assert "Digit1" in lit
+    lit = k.frame(k.play_keys(pink, False, False, True), italian)
+    assert lit["Numpad1"] == lit["NumpadAdd"] == pink and "Digit1" not in lit

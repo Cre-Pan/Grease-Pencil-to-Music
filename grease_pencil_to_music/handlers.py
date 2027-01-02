@@ -69,7 +69,12 @@ def mark_dirty(obj, strokes_only=False):
     """Regenerate ``obj`` after the pause. ``strokes_only``: only strokes changed
     (drawing, Edit or Sculpt Mode), so 'Solo livello attivo' may render only the
     active layer; any other change renders every layer."""
-    if obj is None or not obj.gp2m.is_composition or not obj.gp2m.auto_update:
+    if obj is None or not obj.gp2m.is_composition:
+        return
+    if not engine.preparing():
+        from . import live
+        live.touch(obj)  # Doodle hears of it
+    if not obj.gp2m.auto_update:
         return
     if strokes_only and engine.preparing():
         return

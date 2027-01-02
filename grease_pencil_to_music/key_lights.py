@@ -273,15 +273,23 @@ def dim(color, amount=0.2):
     return tuple(round(c * amount) for c in color)
 
 
-def play_keys(color, sustain, rhythm):
+# The keys after L, where they are: "Suona con la tastiera" reads what they write, and their
+# names change with the layout (keyboard.key_of).
+AFTER_L = {"SEMI_COLON": "Semicolon", "QUOTE": "Quote", "RIGHT_BRACKET": "BracketRight",
+           "BACK_SLASH": "Backslash"}
+
+
+def play_keys(color, sustain, metronome, rhythm):
     """The computer keyboard as an instrument: as on a piano, the black keys low."""
     out = {"SPACE": "TIME", "ESC": "OTHER", "TAB": WHITE if sustain else "OTHER",
-           "R": "DELETE", "Z": "SELECT", "X": "SELECT"}
+           "M": WHITE if metronome else "OTHER", "R": "DELETE", "Z": "SELECT", "X": "SELECT"}
     if rhythm:
-        out.update((key, color) for key in keyboard.LANE_KEYS)
+        notes = dict.fromkeys((*keyboard.LANE_KEYS, *keyboard.LANE_PAD), color)
     else:
-        out.update((key, dim(color) if note % 12 in (1, 3, 6, 8, 10) else color)
-                   for key, note in keyboard.KEYMAP.items())
+        out.update(dict.fromkeys(keyboard.OCTAVES, "SELECT"))
+        notes = {key: dim(color) if note % 12 in (1, 3, 6, 8, 10) else color
+                 for key, note in keyboard.KEYMAP.items()}
+    out.update((AFTER_L.get(key, key), what) for key, what in notes.items())
     return out
 
 
@@ -359,8 +367,9 @@ def _play_keys_now(context):
     from . import beat
     from .operators import active_composition
     comp = active_composition(context)
-    return play_keys(color_of("MUSIC"), bool(getattr(prefs.get_prefs(), "sustain_latch", False)),
-                     comp is not None and beat.is_beat(comp.gp2m))
+    p = prefs.get_prefs()
+    return play_keys(color_of("MUSIC"), bool(getattr(p, "sustain_latch", False)),
+                     bool(getattr(p, "metronome", False)), comp is not None and beat.is_beat(comp.gp2m))
 
 
 def color_of(name):
@@ -374,7 +383,7 @@ def frame(keys, layout):
     """{place on the keyboard: (r, g, b)} for :meth:`legion_keyboard.Lights.show`."""
     out, colors = {}, {}
     for key, what in keys.items():
-        place = PLACES.get(key) or layout.get(key)
+        place = key if key in legion_keyboard.CODES else PLACES.get(key) or layout.get(key)
         if place is None:
             continue
         if isinstance(what, str):

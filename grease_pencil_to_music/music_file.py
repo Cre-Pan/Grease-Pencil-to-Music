@@ -56,7 +56,6 @@ def remember(key, make):
 
 def decode(sound, rate, keep=KEEP):
     """``(stereo audio, notes)`` of a sound at ``rate``, or None when it cannot be read."""
-    import aud
     try:
         path = _path(sound)
         key = (path, os.path.getmtime(path), int(rate))
@@ -65,6 +64,39 @@ def decode(sound, rate, keep=KEEP):
     if key in _decoded:
         _decoded[key] = _decoded.pop(key)  # the last one used goes last
         return _decoded[key]
+    audio = _stereo(path, rate)
+    if audio is None:
+        return None
+    notes = sound_data.hits(audio, rate) + sound_data.tones(audio, rate)
+    _decoded[key] = (audio, notes)
+    while len(_decoded) > max(keep, KEEP):
+        del _decoded[next(iter(_decoded))]
+    return _decoded[key]
+
+
+_samples = {}  # (path, mtime, rate) -> audio, of the audio tracks
+
+
+def samples_of(sound, rate):
+    """``(stereo audio, key)`` of the sound of an audio track (silence when it cannot be read)."""
+    try:
+        path = _path(sound)
+        key = (path, os.path.getmtime(path), int(rate))
+    except (OSError, TypeError):
+        return np.zeros((1, 2), np.float32), None
+    if key not in _samples:
+        audio = _stereo(path, rate)
+        if audio is None:
+            return np.zeros((1, 2), np.float32), None
+        _samples[key] = audio
+        while len(_samples) > 2 * KEEP:
+            del _samples[next(iter(_samples))]
+    return _samples[key], key
+
+
+def _stereo(path, rate):
+    """The sound of a file at ``rate``, ``(n, 2)``, or None."""
+    import aud
     try:
         audio = aud.Sound(path).rechannel(2).resample(float(rate), True).data()
     except Exception as error:  # noqa: BLE001 - aud raises plain exceptions
@@ -74,11 +106,7 @@ def decode(sound, rate, keep=KEEP):
     audio = audio.reshape(len(audio), -1)
     if audio.shape[1] == 1:
         audio = np.repeat(audio, 2, axis=1)
-    notes = sound_data.hits(audio, rate) + sound_data.tones(audio, rate)
-    _decoded[key] = (audio, notes)
-    while len(_decoded) > max(keep, KEEP):
-        del _decoded[next(iter(_decoded))]
-    return _decoded[key]
+    return audio
 
 
 def _path(sound):
@@ -102,7 +130,8 @@ def sources(obj, result, tree):
     layers together, on one channel) and ``key``: what tells apart the sound of some layers,
     for :func:`remember`."""
     from . import node_tree, reader
-    names = dict(node_tree.track_ids(obj.data))
+    extra = node_tree.source_names(obj.data)  # Generatori and audio tracks, as tracks
+    names = {**dict(node_tree.track_ids(obj.data)), **extra}
     tracks = [(t, "layer") for t in names]
     made = getattr(result, "layers", ()) or ()
     sounds = {sound.name: sound.audio for sound in made}
@@ -113,6 +142,7 @@ def sources(obj, result, tree):
     keys = {sound.name: sound.key for sound in made if sound.key and not sound.errors}
     notes = list(result.notes)
     desk = node_tree.to_desk(tree)
+    desk["seen"] = [*(desk.get("seen") or []), *extra]
     rate = result.sample_rate
     wired = {link.from_node for link in tree.links}
     files = [node for node in nodes_of(tree)

@@ -1692,7 +1692,7 @@ def test_reverb_impulse_is_computed_once():
 def test_every_web_instrument_has_its_own_addon_instrument():
     from grease_pencil_to_music import web_instruments
     available = set(synth.INSTRUMENT_BY_ID)
-    assert len(web_instruments.INSTRUMENTS) == 168  # 89 + the drum kit of 0.0.58 + 41 + Voce + 5 (0.3.0) + 14 synths of the add-on
+    assert len(web_instruments.INSTRUMENTS) == 276  # 108 of January 2027 + 89 + the drum kit of 0.0.58 + 41 + Voce + 5 (0.3.0) + 14 synths of the add-on
     for row in web_instruments.INSTRUMENTS:
         ident = web_project.addon_instrument(row["id"], available)
         if row["zones"]:  # recorded: the same recordings, not a synth stand-in
@@ -1780,7 +1780,7 @@ def test_new_synths_sound_and_hold_their_pitch():
 def test_midi_programs_pick_the_recorded_instrument():
     assert synth.instrument_for_program(42) == "S_CELLO"
     assert synth.instrument_for_program(0) == "S_PIANO"
-    assert synth.instrument_for_program(38) == "BASS"  # nothing recorded: the synth
+    assert synth.instrument_for_program(38) == "S_ABASS"
     assert synth.instrument_for_program(-1, 36) == "KICK"
     assert synth.instrument_for_program(-1, 63) == "S_CONGA"
 
@@ -1953,15 +1953,13 @@ def test_web_modifier_nodes_on_the_wire_reach_the_addon():
                       {"id": "w3", "from": "b", "out": "o", "to": "mixer"},
                       {"id": "w4", "from": "mixer", "out": "o", "to": "q2"},
                       {"id": "w5", "from": "q2", "out": "o", "to": "speaker"}]}
-    state = {"desk": desk}
-    assert [m["type"] for m in web_project.desk_mods(state, "a")] == ["array", "fade"]
-    assert [m["type"] for m in web_project.desk_mods(state, "b")] == ["fade"]  # after the Mixer: every track
-    assert web_project.desk_mods({"desk": {}}, "a") == []
     layers = [{"id": "a", "name": "A", "mode": "QUANTIZED"}, {"id": "b", "name": "B", "mode": "QUANTIZED"}]
     project = web_project.parse(_web(layers=layers, desk=desk), set(synth.INSTRUMENT_BY_ID))
-    a, b = project.layers
-    assert a.mods["use_array"] and a.mods["array_count"] == 5 and a.mods["use_fade"]
-    assert "use_array" not in b.mods and b.mods["use_fade"]
+    ways = desk_graph.routes(project.desk, [("a", "layer"), ("b", "layer")])
+    mods = {t: ways[t]["ways"][0]["mods"] for t in "ab"}
+    assert mods == {"a": ["q1", "q2"], "b": ["q2"]}  # after the Mixer: every track
+    # They are nodes of the Scrivania: not written in the layers too.
+    assert not any("use_array" in layer.mods or "use_fade" in layer.mods for layer in project.layers)
 
 
 def test_every_instrument_is_in_one_family_with_an_icon():
@@ -3564,3 +3562,134 @@ def test_a_project_of_the_app_keeps_its_own_synths():
     project = web_project.parse(_web(), set(synth.INSTRUMENT_BY_ID))
     assert not project.blender_synths
     assert "synth" not in json.loads(web_project.dump(project))["state"]
+
+
+# --- Sounds of the desk nobody draws, and the slots of the Teletrasporto ------------------
+
+from grease_pencil_to_music import desk_sounds, vis_data as vis  # noqa: E402
+
+
+def _tele_desk():
+    return {"extra": [{"id": "s", "kind": "speaker"}, {"id": "m", "kind": "mixer"},
+                      {"id": "t1", "kind": "tele", "ch": 3}, {"id": "t2", "kind": "tele", "ch": 3}],
+            "links": [{"id": "1", "from": "a", "out": "o", "to": "t1", "port": "t1"},
+                      {"id": "2", "from": "b", "out": "o", "to": "t1", "port": "t2"},
+                      {"id": "3", "from": "t2", "out": "t2", "to": "m", "vol": 0.5},
+                      {"id": "4", "from": "m", "out": "o", "to": "s"}]}
+
+
+def test_what_enters_a_slot_of_a_teletrasporto_comes_out_of_that_slot():
+    desk = _tele_desk()
+    tracks = [("a", "layer"), ("b", "layer")]
+    found = desk_graph.routes({**desk, "seen": ["a", "b"]}, tracks)
+    assert set(found) == {"b"} and found["b"]["vol"] == pytest.approx(0.5)  # nobody takes "a" out
+    real = {(w["from"], w["to"]) for w in desk_graph.through(desk) if w["to"] == "m"}
+    assert real == {("b", "m")}
+    # An older project, with no slots: each wire gets one of its own.
+    for link in desk["links"]:
+        link.pop("port", None)
+    assert [w.get("port") for w in desk_graph.slotted(desk)][:2] == ["t1", "t2"]
+
+
+def test_generators_loop_and_follow_their_curves():
+    for kind, _name, _text in desk_sounds.GEN_TYPES:
+        audio = desk_sounds.Generator("g", {"type": kind}).render(2.0, 120.0, 22050)
+        assert audio.shape == (44100, 2) and np.isfinite(audio).all()
+        assert 0.005 < np.abs(audio).max() <= 1.5, kind
+        if kind in ("wave", "hum"):  # no click where the loop starts again
+            steps = np.abs(np.diff(audio[:, 0])).max()
+            assert abs(audio[0, 0] - audio[-1, 0]) <= steps * 1.5 + 1e-3, kind
+    quiet = desk_sounds.Generator("g", {"type": "wave"}, {"level": np.linspace(0.0, 1.0, 64)})
+    audio = quiet.render(2.0, 120.0, 22050)
+    assert np.abs(audio[:2000]).max() < 0.2 * np.abs(audio[-4000:]).max()
+    assert repr(quiet) != repr(desk_sounds.Generator("g", {"type": "wave"}))
+
+
+def test_clips_of_an_audio_track_fall_on_their_beats():
+    sound = np.ones((1000, 2), np.float32)
+    clips = desk_sounds.read_clips([{"id": "c", "at": 1, "off": 0.5, "len": 9},
+                                    {"at": 0, "len": 1}, {"at": 0, "off": 0, "len": -1}, None])
+    assert len(clips) == 1
+    out = desk_sounds.Clips(sound, clips, "k").render(4.0, 60.0, 1000)
+    assert np.flatnonzero(out[:, 0]).min() >= 1000 and np.flatnonzero(out[:, 0]).max() < 1500
+    assert out[1250, 1] == 1.0
+
+
+def test_audio_tracks_of_the_app_are_read_and_written():
+    import base64
+    pcm = base64.b64encode((np.sin(np.arange(500) * 0.1) * 9000).astype("<i2").tobytes()).decode()
+    data = json.loads(_web())
+    data["state"]["audio"] = [{"id": "AUD:1", "name": "Voce", "muted": True, "volume": 1.4, "pan": -2,
+                               "color": "pink", "clips": [{"id": "c", "at": 1, "off": 0, "len": 2}]},
+                              {"id": "no"}]
+    data["audio"] = {"AUD:1": [pcm, pcm]}
+    project = web_project.parse(json.dumps(data), set(synth.INSTRUMENT_BY_ID))
+    track, = project.audio
+    assert (track.volume, track.pan, track.muted) == (1.4, -1.0, True) and track.data.shape == (500, 2)
+    again = json.loads(web_project.dump(project))
+    assert again["audio"]["AUD:1"] == [pcm, pcm]
+    assert again["state"]["audio"][0]["clips"] == [{"id": "c", "at": 1.0, "off": 0.0, "len": 2.0}]
+
+
+def test_meter_spectrum_and_phase_read_what_sounds():
+    rate, t = 44100, np.arange(44100) / 44100
+    tone = np.sin(2 * np.pi * 1000 * t)
+    both = np.column_stack([tone, 0.1 * tone])
+    rows, peak = vis.meter_frames(both, rate, 24, 48)
+    assert peak == pytest.approx(1.0, abs=1e-3)
+    assert rows["sinistra"][12] == pytest.approx(24.0, abs=0.05)  # 0 dB
+    assert rows["destra"][12] == pytest.approx(14.0, abs=0.05)  # -20 dB
+    assert rows["sinistra"][12] > rows["sinistra"][36] > rows["sinistra"][47]  # comes down
+    bands = vis.spectrum_frames(tone, rate, 24, 48)["valore"].reshape(48, vis.SPEC_BANDS)
+    assert abs(int(np.argmax(bands[12])) - int(28 * np.log(25) / np.log(400))) <= 1
+    assert bands[40].max() < bands[12].max()
+    for side, corr in ((tone, 1.0), (-tone, -1.0)):
+        rows, dots, count = vis.scope_frames(np.column_stack([tone, side]), rate, 24, 24)
+        assert rows["correlazione"][-1] == pytest.approx(corr, abs=0.01)
+        assert len(dots["x"]) == 24 * count
+        flat = dots["x"] if corr > 0 else dots["y"]
+        assert np.abs(flat).max() < 1e-9  # mono: a vertical line; out of phase: it lies flat
+    assert vis.scope_frames(tone, rate, 24, 24)[0]["correlazione"][-1] == pytest.approx(1.0, abs=0.01)
+
+
+# --- January 2027: drum kits, rhythms by genre ---------------------------------------------
+
+def test_kits_and_rhythms_use_percussions_the_addon_has():
+    from grease_pencil_to_music import beat, web_instruments
+    drums = {r["id"] for r in web_instruments.INSTRUMENTS if r["drum"]}
+    for kit in web_instruments.KITS:
+        assert set(kit["parts"].values()) <= drums, kit["id"]
+        assert set(kit["parts"]) <= set(beat.PART_ORDER)
+    for name, groove in beat.GROOVES.items():
+        parts = beat.KITS[groove["kit"]][1]
+        for rows in (groove["rows"], groove["first"], groove["fill"]):
+            assert set(rows) <= set(groove["rows"]) and set(rows) <= set(parts), name
+            assert all(set(row) <= set("xX.") for row in rows.values())
+        assert all(len(r) in (16, 32) for r in groove["rows"].values())
+        assert len(beat.groove_drums(name)) <= 8 and beat.groove_hits(name, 16)
+    # the rhythm starts again after four bars
+    rock = beat.groove_hits("ROCK", 32)
+    assert [(p + 16, *h) for p, *h in rock[:len(rock) // 2]] == rock[len(rock) // 2:]
+
+
+def test_a_kit_moves_every_part_and_leaves_the_rest():
+    from grease_pencil_to_music import beat
+    lanes = ["S_RK_KICK", "S_RK_CHINA", "S_BONGO", "NONE", "S_RK_CRASH"]
+    assert beat.kit_lanes(lanes, "E909") == ["S_E9_KICK", "S_RK_CHINA", "S_BONGO", "NONE",
+                                             "S_E9_CRASH"]
+
+
+def test_percussions_have_more_takes_strong_and_soft():
+    zones = [0, 1, 2, 3]
+    takes = [synth.pick_hit(zones, k / 16) for k in range(8)]
+    assert takes == [0, 1, 1, 0, 1, 0, 0, 1]  # as hitZone of the web app
+    assert [synth.pick_hit(zones, k / 16, 0.4) for k in range(4)] == [2, 3, 3, 2]
+    assert synth.pick_hit([0, 1], 1 / 16, 0.4) == 1 and synth.pick_hit([0], 3.0) == 0
+
+
+def test_web_beat_brings_the_percussions_added_to_it():
+    beat = {"on": True, "steps": 16, "volume": 1, "order": ["RK_SNARE", "BONGO"],
+            "tracks": {"RK_SNARE": {"p": [1] + [0] * 7 + [2] + [0] * 7},
+                       "BONGO": {"p": [0, 0, 0, 0, 1] + [0] * 11}, "KICK": {"p": [1] * 16}}}
+    assert web_project.beat_hits(beat, 1) == [(0.0, "RK_SNARE", 0.7), (1.0, "BONGO", 0.7),
+                                              (2.0, "RK_SNARE", 1.0)]

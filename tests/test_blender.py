@@ -2066,7 +2066,7 @@ def test_installed_addon_plays_the_web_app_recordings(comp):
     sounds = samples.sounds_dir()
     assert sounds.endswith("sounds") and os.path.isfile(os.path.join(sounds, "rooms", "church.mp3"))
     assert len([d for d in os.listdir(os.path.join(sounds, "samples"))
-                if os.path.isdir(os.path.join(sounds, "samples", d))]) == 69 + 18 + 41
+                if os.path.isdir(os.path.join(sounds, "samples", d))]) == 69 + 18 + 41 + 108
     # Recordings shared by two instruments are in the zip once (sounds/samples/aliases.txt),
     # and every note is decoded only when it first plays.
     assert not os.path.exists(os.path.join(sounds, "samples", "STRINGS", "53.mp3"))
@@ -2082,7 +2082,8 @@ def test_installed_addon_plays_the_web_app_recordings(comp):
            "COWBELL", "RIM", "SHAKER", "SAMPLE", "LIBRARY")  # the 0.0.10 list, in its order
     assert [values[ident] for ident in old] == list(range(len(old)))
     assert len(values) == len(synth.INSTRUMENTS) == (96 + 18 + len(synth.AMBIENT_INSTRUMENTS) + 1
-                                                     + 41 + 5)  # 0.3.0
+                                                     + 41 + 5  # 0.3.0
+                                                     + 108)  # January 2027
     assert values["VOICE"] == synth.VOICE_ENUM_BASE  # a number of its own (0.0.54)
     material = sub("board").instrument_material(synth.get_instrument("S_HARP"))
     assert material.gp2m_instrument == "S_HARP" and material.name.startswith("Arpa")
@@ -4408,6 +4409,34 @@ def test_bit_lane_chooses_the_drum_whatever_the_height(bit):
     assert beat.lane_drums(s)[0] == "CLAP"
 
 
+def test_bit_kits_and_ready_rhythms(bit):
+    beat, engine = sub("beat"), sub("engine")
+    s = bit.gp2m
+    # On an empty board a kit fills the lanes, kick on the floor; another one swaps the parts.
+    assert bpy.ops.gp2m.beat_kit(kit="ROCK") == {"FINISHED"}
+    assert beat.lane_drums(s)[:2] == ["S_RK_KICK", "S_RK_SNARE"]
+    s.lane_drums[7].drum = "S_BONGO"
+    assert bpy.ops.gp2m.beat_kit(kit="JAZZ") == {"FINISHED"}
+    assert beat.lane_drums(s)[:2] == ["S_JZ_KICK", "S_JZ_SNARE"]
+    assert beat.lane_drums(s)[7] == "S_BONGO" and beat.kit_of(beat.lane_drums(s)) == "JAZZ"
+    # Every rhythm plays all its hits with its own kit, and takes the place of the one before.
+    add_stroke(bit, 0, [(0.5 * s.seconds_width, _lane_z(bit, 7)),
+                        (0.6 * s.seconds_width, _lane_z(bit, 7))])
+    assert bpy.ops.gp2m.beat_groove(groove="JAZZ") == {"FINISHED"}
+    for groove in ("EPIC", "ROCK"):
+        s.lane_drums[7].drum = "S_BONGO"
+        assert bpy.ops.gp2m.beat_kit(kit=beat.GROOVES[groove]["kit"]) == {"FINISHED"}
+        assert bpy.ops.gp2m.beat_groove(groove=groove) == {"FINISHED"}
+        notes = [n for n in engine.regenerate(bit).notes if n.instrument != "S_BONGO"]
+        expected = beat.groove_hits(groove, s.length * s.bpm / 60)
+        assert sorted(n.instrument for n in notes) == sorted(h[1] for h in expected)
+        starts = sorted(n.start for n in notes)
+        assert np.allclose(starts, sorted(h[0] * 60 / s.bpm for h in expected), atol=0.01)
+    names = [layer.name for layer in bit.data.layers]
+    assert "Rock" in names and "Cinema epico" not in names
+    assert [i.groove for i in bit.data.gp2m_layers if i.groove] == ["ROCK"]
+
+
 def test_bit_empty_lanes_are_silent_and_added_percussions_fill_them(bit):
     engine, beat, board = sub("engine"), sub("beat"), sub("board")
     s = bit.gp2m
@@ -4443,8 +4472,8 @@ def test_rhythm_window_groups_the_percussions_and_plays_them_before_drawing(bit)
     beat, families, keyboard = sub("beat"), sub("families"), sub("keyboard")
     s = bit.gp2m
     titles = [f.title for f in families.RHYTHM]
-    assert titles[:4] == ["Batteria acustica", "Batteria jazz (spazzole)",
-                          "Batteria elettronica", "Percussioni intonate"]
+    assert titles[:3] == ["Batteria acustica", "Batteria jazz", "Batteria jazz (spazzole)"]
+    assert titles[titles.index("Colpi da cinema") + 1] == "Percussioni intonate"
     # The lane menu: "Vuota", then one heading per group with its instruments.
     items = s.lane_drums[0].bl_rna.properties["drum"].enum_items
     names = [i.identifier for i in items]
@@ -6068,6 +6097,10 @@ def test_scrivania_sabbia_e_trama_in_geometry_nodes(comp):
     assert x["set"]["shake"] == 0.5 and x["set"]["bg"] == "black"
     y = next(e for e in desk["extra"] if e["kind"] == "weave")
     assert y["set"]["style"] == "fog"
+    weave.load_set({"style": "cuts"})  # a look only the app has: drawn as before, kept for the app
+    assert weave.style == "fog" and weave.web_set()["style"] == "cuts"
+    weave.style = "ribbon"
+    assert weave.web_set()["style"] == "ribbon"
     assert {(link["from"], link["to"]) for link in desk["links"]} >= {
         (track.web_id, sand.web_id), (track.web_id, weave.web_id)}
 
@@ -7033,3 +7066,621 @@ def test_a_new_layer_keeps_an_effect_whose_amount_starts_at_zero(comp):
     item.use_echo, item.delay_mix = True, 0.0
     props.ensure_layer_settings(comp.data)
     assert item.use_echo and board.user_layers(comp.data)
+
+
+# --- The same nodes as the app: Generatore, Traccia audio, Teletrasporto, Modificatore ---------
+
+def _same_nodes_json(seconds=1.0):
+    """Two tracks of the app with one note each, a Generatore, an audio track, a Teletrasporto
+    with a slot for each track and a Modificatore on the first."""
+    import base64
+    import json
+
+    def note(ident, layer, z, x):
+        return {"id": ident, "layer": layer, "inst": "SINE", "brush": "round", "size": 0.5,
+                "opacity": 1, "pts": [[x, z, 0.5, 0], [x + 0.9, z, 0.5, 100]]}
+    t = np.arange(int(44100 * seconds)) / 44100
+    sides = [(a * 20000 * np.sin(2 * np.pi * f * t)).astype("<i2") for a, f in
+             ((1.0, 330), (0.25, 330))]
+    extra = [{"id": "m", "kind": "mixer"}, {"id": "s", "kind": "speaker"},
+             {"id": "t1", "kind": "tele", "ch": 2}, {"id": "t2", "kind": "tele", "ch": 2},
+             {"id": "q", "kind": "mod", "m": {"id": "mq", "type": "array", "on": True, "count": 3,
+                                              "beats": 1, "pitch": 0, "unit": "semi"}},
+             {"id": "g", "kind": "gen", "name": "Basso", "set": {"type": "wave", "note": 40}},
+             {"id": "f", "kind": "fx", "effect": "filter", "set": {"cutoff": 0.5}}]
+    links = [{"id": "w1", "from": "a", "out": "o", "to": "q"},
+             {"id": "w2", "from": "q", "out": "o", "to": "t1", "port": "t1"},
+             {"id": "w3", "from": "b", "out": "o", "to": "t1", "port": "t2"},
+             {"id": "w4", "from": "t2", "out": "t1", "to": "m"},
+             {"id": "w5", "from": "t2", "out": "t2", "to": "m", "vol": 0.5},
+             {"id": "w6", "from": "m", "out": "o", "to": "s"},
+             {"id": "w7", "from": "g", "out": "o", "to": "f"},
+             {"id": "w8", "from": "f", "out": "o", "to": "s"},
+             {"id": "w9", "from": "AUD:x", "out": "o", "to": "m", "vol": 0.8}]
+    state = {"name": "Uguale", "bpm": 120, "bars": 2, "low": 48, "octaves": 3, "grid": 0.25,
+             "layers": [{"id": "a", "name": "A", "mode": "QUANTIZED", "visible": True, "volume": 0.8},
+                        {"id": "b", "name": "B", "mode": "QUANTIZED", "visible": True, "volume": 0.8}],
+             "strokes": [note("n1", "a", 60.5, 0), note("n2", "b", 67.5, 4)],
+             "audio": [{"id": "AUD:x", "name": "La mia voce", "muted": False, "volume": 0.9,
+                        "pan": 0.25, "color": "pink",
+                        "clips": [{"id": "c1", "at": 2, "off": 0.25, "len": 0.5},
+                                  {"id": "c2", "at": 5, "off": 0, "len": 0.25}]}],
+             "desk": {"nodes": {"AUD:x": {"x": 10, "y": 20}}, "extra": extra, "links": links,
+                      "seen": ["a", "b", "AUD:x"]}}
+    return json.dumps({"app": "grease-pencil-to-music-web", "version": 3, "state": state,
+                       "sounds": {}, "audio": {"AUD:x": [
+                           base64.b64encode(x.tobytes()).decode() for x in sides]}})
+
+
+@pytest.fixture
+def same(addon, tmp_path):
+    path = tmp_path / "uguale.json"
+    path.write_text(_same_nodes_json(), encoding="utf-8")
+    assert bpy.ops.gp2m.import_web(filepath=str(path)) == {"FINISHED"}
+    obj = bpy.context.view_layer.objects.active
+    yield obj
+    sub("engine")._state.pop(obj.name, None)
+
+
+def _by_id(tree):
+    return {n.web_id: n for n in tree.nodes if getattr(n, "web_id", "")}
+
+
+def _web_out(path):
+    import json
+    assert bpy.ops.gp2m.export_web(filepath=str(path)) == {"FINISHED"}
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_the_nodes_of_the_app_are_real_nodes(same):
+    node_tree, props = sub("node_tree"), sub("props")
+    tree = node_tree.tree_of(same.data)
+    nodes = _by_id(tree)
+    assert {i: nodes[i].bl_idname for i in ("g", "t1", "t2", "q", "AUD:x")} == {
+        "g": "DoodleGenNode", "t1": "DoodleTeleNode", "t2": "DoodleTeleNode",
+        "q": "DoodleModNode", "AUD:x": "DoodleAudioNode"}
+    assert nodes["q"].kind == "array" and nodes["q"].mod.array_count == 3
+    assert nodes["g"].kind == "wave" and nodes["g"].note == 40 and nodes["g"].label == "Basso"
+    audio = nodes["AUD:x"]
+    assert len(audio.clips()) == 2 and audio.pan == pytest.approx(0.25) and audio.ready()
+    # The slots of the Teletrasporto stay apart: each track has the volume of its own wire.
+    assert node_tree.route_gain(same.data, "A") == pytest.approx((1.0, 0.0))
+    assert node_tree.route_gain(same.data, "B") == pytest.approx((0.5, 0.0))
+    # The Modificatore is on the wire of A only, and not in the layer too.
+    item = props.find_layer_settings(same.data, "A")
+    assert not item.use_array
+    assert len(node_tree.route_mods(same.data, "A")) == 1 and not node_tree.route_mods(same.data, "B")
+
+
+def test_generator_audio_track_and_modifier_sound(same):
+    engine, node_tree = sub("engine"), sub("node_tree")
+    scene = bpy.context.scene
+    result = engine.render_composition(same, scene, stems=True)[0]
+    sounds = {x.name: x.audio for x in result.layers}
+    assert set(sounds) == {"A", "B", "Basso", "La mia voce"}
+    rate = result.sample_rate
+    starts = sorted({round(n.start, 2) for n in result.notes if n.layer == "A"})
+    assert starts == [0.0, 0.5, 1.0]  # three times, a beat apart
+    voice = sounds["La mia voce"]
+    level = np.sqrt((voice[int(1.1 * rate):int(1.4 * rate)] ** 2).mean(axis=0))
+    assert level[0] > level[1] > 0.0  # its left channel is the louder one
+    assert np.abs(voice[int(1.6 * rate):int(2.4 * rate)]).max() < 1e-4  # between the clips
+    hum = sounds["Basso"]
+    assert np.sqrt((hum[rate:2 * rate] ** 2).mean()) > 0.005
+    # Its volume, and the node muted.
+    tree = node_tree.tree_of(same.data)
+    nodes = _by_id(tree)
+    nodes["AUD:x"].volume = 0.45
+    half = {x.name: x.audio for x in engine.render_composition(same, scene, stems=True)[0].layers}
+    at = slice(int(1.1 * rate), int(1.4 * rate))
+    assert np.abs(half["La mia voce"][at]).max() == pytest.approx(
+        np.abs(voice[at]).max() / 2, rel=0.02)
+    nodes["g"].mute = True
+    nodes["q"].mute = True
+    less = engine.render_composition(same, scene, stems=True)[0]
+    assert "Basso" not in {x.name for x in less.layers}
+    assert sorted({round(n.start, 2) for n in less.notes if n.layer == "A"}) == [0.0]
+
+
+def test_the_nodes_of_the_app_go_back_as_they_came(same, tmp_path):
+    import json
+    source = json.loads(_same_nodes_json())
+    out = _web_out(tmp_path / "out.json")
+    state, desk = out["state"], out["state"]["desk"]
+    assert state["audio"] == source["state"]["audio"]
+    for a, b in zip(out["audio"]["AUD:x"], source["audio"]["AUD:x"]):
+        import base64
+        a, b = (np.frombuffer(base64.b64decode(x), "<i2").astype(int) for x in (a, b))
+        assert len(a) == len(b) and np.abs(a - b).max() <= 2
+    extra = {x["id"]: x for x in desk["extra"]}
+    assert "AUD:x" not in extra  # a track, not a node of the desk
+    assert desk["nodes"]["AUD:x"] == {"x": 10, "y": 20}
+    assert extra["t1"]["ch"] == extra["t2"]["ch"] == 2
+    assert extra["q"]["m"]["count"] == 3 and extra["q"]["m"]["on"]
+    assert not any(x.get("mods") for x in state["layers"])  # not twice
+    assert extra["g"]["set"]["type"] == "wave" and extra["g"]["set"]["note"] == 40
+    want = {(w["from"], w["out"], w["to"], w.get("port"), w.get("vol"))
+            for w in source["state"]["desk"]["links"]}
+    have = {(w["from"], w["out"], w["to"], w.get("port"), w.get("vol"))
+            for w in desk["links"] if w["out"] != "i"}
+    assert have == want
+
+
+def test_file_audio_goes_to_the_app_and_comes_back(comp, tmp_path):
+    import json
+    import wave
+    node_tree, music_file = sub("node_tree"), sub("music_file")
+    add_stroke(comp, 0, line(comp, 0.5, 1.5, 60))
+    song = tmp_path / "canzone.wav"
+    with wave.open(str(song), "wb") as handle:
+        handle.setnchannels(1)
+        handle.setsampwidth(2)
+        handle.setframerate(44100)
+        tone = np.sin(np.arange(44100) * 0.05) * 12000
+        handle.writeframes(tone.astype("<i2").tobytes())
+    tree = node_tree.ensure_tree(comp)
+    node = music_file.add_node(tree, bpy.data.sounds.load(str(song)))
+    node.start, node.volume = 0.5, 1.2
+    ident = node.web_id
+    out = _web_out(tmp_path / "file.json")
+    track = out["state"]["audio"][0]
+    assert track["volume"] == 1.2 and len(track["clips"]) == 1
+    assert track["clips"][0]["at"] == pytest.approx(0.5 * comp.gp2m.bpm / 60, abs=1e-5)
+    desk = out["state"]["desk"]
+    speaker = next(x["id"] for x in desk["extra"] if x["kind"] == "speaker")
+    assert [w["to"] for w in desk["links"] if w["from"] == track["id"]] == [speaker]
+    assert track["id"] in desk["seen"] and not any(x["kind"] == "musicfile" for x in desk["extra"])
+    # Back: the same File audio node; cut in the app, a Traccia audio with its clips.
+    assert bpy.ops.gp2m.import_web(filepath=str(tmp_path / "file.json")) == {"FINISHED"}
+    again = bpy.context.view_layer.objects.active
+    back = next(n for n in node_tree.tree_of(again.data).nodes if n.bl_idname == node_tree.FILE)
+    assert back.start == pytest.approx(0.5) and back.volume == pytest.approx(1.2)
+    assert back.sound is not None and back.outputs[0].is_linked and ident
+    track["clips"][0]["len"] = 0.25
+    (tmp_path / "cut.json").write_text(json.dumps(out), encoding="utf-8")
+    assert bpy.ops.gp2m.import_web(filepath=str(tmp_path / "cut.json")) == {"FINISHED"}
+    cut = bpy.context.view_layer.objects.active
+    found = [n for n in node_tree.tree_of(cut.data).nodes if n.bl_idname == node_tree.CLIPS]
+    assert len(found) == 1 and found[0].clips()[0]["len"] == 0.25 and found[0].ready()
+
+
+def test_every_node_of_the_app_is_in_the_add_menu(comp):
+    node_tree = sub("node_tree")
+    tree = node_tree.ensure_tree(comp)
+    made = {}
+    for idname, kinds in ((node_tree.GEN, [k for k, *_ in sub("desk_sounds").GEN_TYPES]),
+                          (node_tree.MOD, list(node_tree.MOD_NAMES)),
+                          (node_tree.VIS, list(node_tree.VIS_KINDS))):
+        for kind in kinds:
+            node = tree.nodes.new(idname)
+            node.kind = kind
+            made[node.web_id] = (idname, kind)
+    a, b = tree.nodes.new(node_tree.TELE), tree.nodes.new(node_tree.TELE)
+    track = next(n for n in tree.nodes if n.bl_idname == node_tree.TRACK)
+    tree.links.new(track.outputs[0], a.inputs[0])
+    node_tree.sync_teles(tree)
+    assert len(a.inputs) == 2 and not a.inputs[1].is_linked  # always a free one
+    assert len(b.outputs) == 1 and b.outputs[0].slot == a.inputs[0].slot
+    desk = node_tree.to_desk(tree)
+    extra = {x["id"]: x for x in desk["extra"]}
+    for ident, (idname, kind) in made.items():
+        x = extra[ident]
+        assert kind == (x["m"]["type"] if idname == node_tree.MOD else x["set"]["type"]
+                        if idname == node_tree.GEN else x["kind"])
+
+
+def test_meter_spectrum_and_phase_are_drawn_in_the_scene(same):
+    node_tree, engine = sub("node_tree"), sub("engine")
+    tree = node_tree.tree_of(same.data)
+    nodes = _by_id(tree)
+    made = {}
+    for kind in ("meter", "spectrum", "scope"):
+        node = tree.nodes.new(node_tree.VIS)
+        node.kind = kind
+        tree.links.new(nodes["AUD:x"].outputs[0], node.inputs[0])
+        made[kind] = node
+    engine.regenerate(same, force=True)
+    scene = bpy.context.scene
+    scene.frame_set(engine.composition_start_frame(same, scene)
+                    + int(1.2 * scene.render.fps / scene.render.fps_base))
+    graph = bpy.context.evaluated_depsgraph_get()
+    ticks = sub("vis_data").METER_TICKS
+
+    def weights(node):
+        mesh = node.target.evaluated_get(graph).data
+        assert all(abs(v) <= s / 2 + 1e-3 for i, s in enumerate(node.target["gp2m_plate"])
+                   for v in (p.co[i] for p in mesh.vertices))  # all on its plate
+        return np.array([x.value for x in mesh.attributes["gp2m_peso"].data]), mesh
+    for kind, name in (("meter", "Visualizzatore"), ("spectrum", "Spettro"), ("scope", "Fase")):
+        assert made[kind].target.name.startswith(name)
+        assert made[kind].target.modifiers[name].node_group.name == f"Doodle Music · {name}"
+    peso, _mesh = weights(made["meter"])
+    lit = (peso[4:4 + 8 * ticks:4] > 0.9).reshape(2, ticks).sum(axis=1)  # (after the plate)
+    assert lit[0] > lit[1] > 0  # the left side is louder
+    assert 0.1 < made["meter"].target["gp2m_picco"] < 1.0
+    data = bpy.data.objects[made["spectrum"].target["gp2m_dati"].split(",")[1]].data
+    values = np.array([x.value for x in data.attributes["valore"].data]).reshape(-1, 28)
+    row = values[int(1.2 * scene.render.fps)]
+    assert abs(int(np.argmax(row)) - int(28 * np.log(330 / 40) / np.log(400))) <= 1  # its 330 Hz
+    _peso, mesh = weights(made["scope"])
+    assert len(mesh.polygons) > 256
+    # Their colours are those of the app, and one changed here goes back.
+    made["scope"].hot = (0.0, 0.0, 1.0)
+    extra = {x["kind"]: x for x in node_tree.to_desk(tree)["extra"]}
+    assert extra["scope"]["set"]["col_hot"] == "#0000ff"
+    assert not any(k.startswith("col_") for k in extra["spectrum"]["set"])
+
+
+def test_the_computer_keyboard_plays_as_in_the_app(comp, monkeypatch):
+    from types import SimpleNamespace
+    keyboard, reader, board = sub("keyboard"), sub("reader"), sub("board")
+    heard = []
+    monkeypatch.setattr(keyboard, "note_on", lambda ident, pitch, *a: heard.append((ident, pitch)))
+    monkeypatch.setattr(keyboard, "device", lambda: None)
+    scene, p = bpy.context.scene, bpy.context.preferences.addons[MODULE].preferences
+    methods = keyboard.GP2M_OT_play_keyboard.__dict__
+    Fake = type("Fake", (), {k: v for k, v in methods.items()
+                             if k.startswith("_") and callable(v) and not k.startswith("__")
+                             or k == "modal"})
+    op = Fake()
+    op.held, op.sustained, op.sustain, op.recording, op.midi = {}, {}, False, False, None
+    op.comp_name, op.base, op.counting, op.metronome = comp.name, 60, None, keyboard.Metronome()
+    op.area_pointer = 0
+    context = SimpleNamespace(scene=scene, screen=SimpleNamespace(is_animation_playing=False,
+                                                                 areas=[]), workspace=None)
+
+    def key(kind, text="", value="PRESS"):
+        return op.modal(context, SimpleNamespace(type=kind, unicode=text, value=value,
+                                                 is_repeat=False))
+
+    def tap(kind, text=""):
+        heard.clear()
+        out = key(kind, text)
+        key(kind, "", "RELEASE")
+        assert not op.held
+        return [pitch for _ident, pitch in heard], out
+    # An Italian keyboard on Windows, then an American one: the same notes.
+    for kind, text, note in (("A", "a", 60), ("ACCENT_GRAVE", "ò", 76), ("QUOTE", "à", 77),
+                             ("PLUS", "+", 78), ("SLASH", "ù", 79), ("SEMI_COLON", ";", 76),
+                             ("QUOTE", "'", 77), ("RIGHT_BRACKET", "]", 78),
+                             ("BACK_SLASH", "\\", 79)):
+        assert tap(kind, text) == ([note], {"RUNNING_MODAL"}), (kind, text)
+    assert tap("SEMI_COLON", "è") == ([], {"PASS_THROUGH"})
+    assert tap("NUMPAD_PLUS", "+") == ([], {"PASS_THROUGH"})
+    tap("THREE", "3")
+    assert op.base == 48 and tap("A", "a")[0] == [48]
+    tap("M", "m")
+    assert p.metronome
+    tap("M", "m")
+    assert not p.metronome
+    # Recorded notes stay where they were played (Aggancio Libero), unless told otherwise.
+    for free in (True, False):
+        p.record_free = free
+        assert keyboard.record_stroke(comp, scene, 64, 1.03, 1.4, 0) == 1
+    p.record_free = True
+    layer = board.user_layers(comp.data)[-1] if comp.data.layers.active is None \
+        or board.is_board_layer(comp.data.layers.active) else comp.data.layers.active
+    marks = reader.drawing_at(layer, scene.frame_start).attributes[reader.FREE].data
+    assert [x.value for x in marks] == [1, 0]
+    # R: a bar of count-in, then the recording starts.
+    op._record(context, comp, 10.0)
+    assert op.counting == [10.0, 4] and not op.recording
+    op._tick(context, comp, 10.0 + 60.0 / comp.gp2m.bpm * 1.5)
+    assert op.counting[1] == 3 and not op.recording
+    op._record(context, comp, 12.0)
+    assert op.counting is None and not op.recording
+    bar = keyboard.clicks(120.0)
+    assert len(bar) == 88200 and np.abs(bar[:2000]).max() > np.abs(bar[22050:24050]).max() > 0.1
+
+
+def test_the_numeric_keypad_plays_the_lanes(addon, monkeypatch):
+    from types import SimpleNamespace
+    keyboard, beat = sub("keyboard"), sub("beat")
+    assert bpy.ops.gp2m.add_composition(kind="BEAT") == {"FINISHED"}
+    comp = bpy.context.view_layer.objects.active
+    key = lambda kind, text="": SimpleNamespace(type=kind, unicode=text)
+    assert beat.is_beat(comp.gp2m)
+    assert keyboard.LANE_PAD[0] == "NUMPAD_1" and keyboard.LANE_PAD[9] == "NUMPAD_0"
+    assert keyboard.key_of(key("NUMPAD_1", "1")) is None
+    pressed = []
+    op = type("Fake", (), {"modal": keyboard.GP2M_OT_play_keyboard.__dict__["modal"],
+                           "_press": lambda self, _c, _o, k, pitch: pressed.append((k, pitch))})()
+    op.comp_name, op.held, op.sustained = comp.name, {}, {}
+    for kind, text in (("NUMPAD_1", "1"), ("A", "a"), ("NUMPAD_2", ""), ("S", "s")):
+        op.modal(bpy.context, SimpleNamespace(type=kind, unicode=text, value="PRESS",
+                                              is_repeat=False))
+    lanes = [pitch for _key, pitch in pressed]
+    assert lanes[0] == lanes[1] == -beat.lane_count(comp.gp2m) and lanes[2] == lanes[3] == lanes[0] + 1
+
+
+def test_nodes_kept_by_an_older_version_become_real(comp):
+    import json
+    node_tree = sub("node_tree")
+    tree = node_tree.ensure_tree(comp)
+    made = {}
+    for kind, data in (("gen", {"set": {"type": "wind"}}), ("tele", {"ch": 4}), ("lfo2", {}),
+                       ("mod", {"m": {"type": "fade", "on": True, "dir": "out"}})):
+        node = tree.nodes.new(node_tree.WEB)
+        node.kind, node.data_json = kind, json.dumps(data)
+        made[kind] = node.web_id
+    nodes = _by_id(node_tree.ensure_tree(comp))
+    assert nodes[made["gen"]].bl_idname == node_tree.GEN and nodes[made["gen"]].kind == "wind"
+    assert nodes[made["tele"]].channel == 4
+    assert nodes[made["lfo2"]].bl_idname == node_tree.WEB  # from a newer app: kept as it is
+    mod = nodes[made["mod"]]  # off: that version wrote it in the layers
+    assert mod.bl_idname == node_tree.MOD and mod.mute and mod.mod.fade_direction == "OUT"
+
+
+# --- Doodle dal vivo (live.py) -----------------------------------------------------------------
+
+class _Door:
+    """The server's place: what the page says and what it hears."""
+
+    def __init__(self):
+        self.inbox, self.out = [(1, True)], []
+
+    def received(self):
+        got, self.inbox = self.inbox, []
+        return got
+
+    def send(self, _client, text):
+        import json
+        self.out.append(text if isinstance(text, dict) else json.loads(text))
+
+    def stop(self):
+        pass
+
+
+def _live_state():
+    def note(ident, layer, beat, pitch):
+        return {"id": ident, "layer": layer, "inst": "EPIANO", "w": 1, "vel": 0.6,
+                "pts": [[beat, pitch + 0.5, 0.5, 0], [beat + 1, pitch + 0.5, 0.5, 0]]}
+    return {"name": "Dal vivo", "bpm": 120, "bars": 2, "beats": [], "samples": [],
+            "layers": [{"id": "a", "name": "Uno", "volume": 0.5, "pan": 0, "color": "#ff5577"},
+                       {"id": "b", "name": "Due", "volume": 0.5, "pan": 0, "color": "#55aaff"}],
+            "strokes": [note("s1", "a", 0, 60), note("s2", "a", 2, 64), note("s3", "b", 1, 67)]}
+
+
+@pytest.fixture
+def doodle(addon):
+    import copy
+    live = sub("live")
+    live.stop()
+    live._now.links.clear()
+    door = live._now.server = _Door()
+
+    def tell(state, rev, **more):
+        door.inbox.append((1, {"t": "state", "id": "p1", "rev": rev,
+                               "state": copy.deepcopy(state), **more}))
+        live.step()
+        return [m for m in door.out if m["t"] == "ok"][-1:]
+
+    state = _live_state()
+    assert tell(state, 1, link=True)
+    comp = next(c for c in sub("handlers").compositions() if c.get(live.LIVE_ID) == "p1")
+    door.comp, door.tell, door.state = comp, tell, state
+    yield door
+    live._now.server = None
+    live._now.clients.clear()
+    live._now.links.clear()
+    left = bpy.data.objects.get(door.comp.name)
+    if left is not None:
+        bpy.data.objects.remove(left)
+
+
+def _live_look(door):
+    """What Blender tells after the user changed something."""
+    live = sub("live")
+    door.out.clear()
+    live.touch(door.comp)
+    live._now.links["p1"].touched = 1e-9  # the pause after the last edit is over
+    live.step()
+    return [m for m in door.out if m["t"] == "state"]
+
+
+def _live_layer(comp, name):
+    return next(v for v in sub("board").user_layers(comp.data) if v.name == name)
+
+
+def test_live_changes_of_the_app_are_made_in_place(doodle):
+    comp, state = doodle.comp, doodle.state
+    layer = _live_layer(comp, "Uno")
+    strokes = layer.frames[0].drawing.strokes
+    assert len(strokes) == 2 and abs(layer.opacity - 0.5) < 1e-6
+    other = [tuple(p.position) for p in strokes[1].points]
+    state["layers"][0]["volume"] = 0.8
+    state["strokes"][0]["pts"][0][1] = state["strokes"][0]["pts"][1][1] = 62.5
+    low = strokes[0].points[0].position[2]
+    assert doodle.tell(state, 2)[0]["rev"] == 2
+    layer = _live_layer(comp, "Uno")
+    strokes = layer.frames[0].drawing.strokes
+    assert abs(layer.opacity - 0.8) < 1e-6
+    assert len(strokes) == 2 and strokes[0].points[0].position[2] > low
+    assert [tuple(p.position) for p in strokes[1].points] == other
+    assert _live_look(doodle) == []  # what came is not sent back
+
+
+def test_live_changes_of_blender_go_to_the_app(doodle):
+    comp = doodle.comp
+    _live_layer(comp, "Due").opacity = 0.25
+    _live_layer(comp, "Uno").frames[0].drawing.remove_strokes(indices=[0])
+    said, = _live_look(doodle)
+    assert said["base"] == 1
+    assert [s["id"] for s in said["state"]["strokes"]] == ["s2", "s3"]
+    assert abs(said["state"]["layers"][1]["volume"] - 0.25) < 1e-6
+    assert said["state"]["layers"][0] == {**said["state"]["layers"][0], **doodle.state["layers"][0]}
+    doodle.tell(said["state"], 2, echo=said["rev"])
+    assert _live_look(doodle) == []
+
+
+def test_live_both_at_once(doodle):
+    comp, state = doodle.comp, doodle.state
+    _live_layer(comp, "Due").opacity = 0.25
+    state["layers"][0]["volume"] = 0.8
+    doodle.tell(state, 2)
+    said = [m for m in doodle.out if m["t"] == "state"][-1]["state"]
+    assert [round(v["volume"], 3) for v in said["layers"]] == [0.8, 0.25]
+    assert abs(_live_layer(comp, "Due").opacity - 0.25) < 1e-6
+    assert abs(_live_layer(comp, "Uno").opacity - 0.8) < 1e-6
+
+
+def test_live_waits_for_edit_mode(doodle):
+    comp, state = doodle.comp, doodle.state
+    bpy.context.view_layer.objects.active = comp
+    bpy.ops.object.mode_set(mode="EDIT")
+    state["layers"][0]["volume"] = 0.8
+    doodle.tell(state, 2)
+    assert doodle.out[-1] == {"t": "wait", "id": "p1", "edit": True}
+    assert abs(_live_layer(comp, "Uno").opacity - 0.5) < 1e-6
+    bpy.ops.object.mode_set(mode="OBJECT")
+    sub("live").step()
+    assert abs(_live_layer(comp, "Uno").opacity - 0.8) < 1e-6
+
+
+def test_live_meets_again_after_reopening(doodle, tmp_path):
+    live = sub("live")
+    path = str(tmp_path / "vivo.blend")
+    bpy.ops.wm.save_as_mainfile(filepath=path)
+    _live_layer(doodle.comp, "Due").opacity = 0.25  # Doodle is closed
+    live._now.clients.clear()
+    bpy.ops.wm.save_as_mainfile(filepath=path)
+    bpy.ops.wm.open_mainfile(filepath=path)
+    assert not live._now.links
+    doodle.comp = comp = next(c for c in sub("handlers").compositions() if c.get(live.LIVE_ID) == "p1")
+    doodle.state["bpm"] = 90
+    doodle.inbox.append((1, True))
+    doodle.tell(doodle.state, 7)
+    assert comp.gp2m.bpm == 90 and abs(_live_layer(comp, "Due").opacity - 0.25) < 1e-6
+    said = [m for m in doodle.out if m["t"] == "state"] or _live_look(doodle)
+    assert said[-1]["state"]["bpm"] == 90 and abs(said[-1]["state"]["layers"][1]["volume"] - 0.25) < 1e-6
+
+
+def test_live_is_off_until_asked(addon):
+    live = sub("live")
+    preferences = bpy.context.preferences.addons[MODULE].preferences
+    assert not preferences.live_link and not live.running()
+    assert bpy.ops.gp2m.live_link() == {"FINISHED"}
+    assert preferences.live_link and live.running()
+    assert bpy.ops.gp2m.live_link() == {"FINISHED"}
+    assert not preferences.live_link and not live.running()
+
+
+def _tied_json():
+    """:func:`_same_nodes_json` with a cable tie on a wire of every kind."""
+    import json
+    data = json.loads(_same_nodes_json())
+    state = data["state"]
+    desk = state["desk"]
+    state["layers"][0]["levels"] = [{"id": "lv1", "inst": "SINE"}]
+    desk["extra"] += [{"id": "lf", "kind": "lfo", "set": {}},
+                      {"id": "st", "kind": "inst", "inst": "SINE"},
+                      {"id": "ch", "kind": "chord", "set": {"chord": "maj"}},
+                      {"id": "gr", "kind": "ramp"}, {"id": "sp", "kind": "spectrum"},
+                      {"id": "ex", "kind": "export", "what": "video"},
+                      {"id": "fr", "kind": "frame", "w": 400, "h": 200}]
+    desk["links"] += [
+        {"id": "v1", "from": "lf", "out": "o", "to": "f", "param": "f:f:cutoff"},
+        {"id": "i1", "from": "st", "out": "i", "to": "a", "port": "lv1"},
+        {"id": "n1", "from": "b", "out": "n", "to": "ch"},
+        {"id": "c1", "from": "gr", "out": "c", "to": "sp", "port": "c"},
+        {"id": "p1", "from": "sp", "out": "v", "to": "ex"},
+        {"id": "e1", "from": "s", "out": "o", "to": "ex"}]
+    via = {"w1": ["k1"], "w2": ["k2"], "w3": ["k2"], "w4": ["k3"], "w5": ["k3", "k4"],
+           "w6": ["k5"], "w7": ["k6"], "w8": ["k6"], "w9": ["k4"], "v1": ["k7"], "i1": ["k8"],
+           "n1": ["k9"], "c1": ["k10"], "p1": ["k11"], "e1": ["k11"]}
+    for link in desk["links"]:
+        if link["id"] in via:
+            link["via"] = via[link["id"]]
+    desk["ties"] = [f"k{i}" for i in range(1, 13)]
+    desk["loose"] = [{"id": "z1", "from": "AUD:x", "out": "o", "via": ["k12"]}]
+    for i, x in enumerate([{"id": "a"}, {"id": "b"}, *desk["extra"]]):
+        desk["nodes"][x["id"]] = {"x": 300 * i, "y": 40 * i}
+    for i, tie in enumerate(desk["ties"]):
+        desk["nodes"][tie] = {"x": 111 * i, "y": 7 * i}
+    desk["nodes"]["k9"]["at"] = ["fr", "r"]
+    return json.dumps(data), via
+
+
+def test_cable_ties_survive_a_trip_through_blender(addon, tmp_path):
+    import json
+    node_tree = sub("node_tree")
+    text, via = _tied_json()
+    path = tmp_path / "fascette.json"
+    path.write_text(text, encoding="utf-8")
+    was = json.loads(text)["state"]["desk"]
+
+    def ends(desk):
+        return sorted((w["from"], w.get("out") or "o", w["to"], w["via"])
+                      for w in desk["links"] if w.get("via"))
+    for _trip in range(2):
+        assert bpy.ops.gp2m.import_web(filepath=str(path)) == {"FINISHED"}
+        obj = bpy.context.view_layer.objects.active
+        desk = _web_out(path)["state"]["desk"]
+        assert ends(desk) == ends(was) and len(ends(desk)) == len(via)
+        assert sorted(desk["ties"]) == sorted(was["ties"]) and desk["loose"] == was["loose"]
+        assert {t: desk["nodes"][t] for t in was["ties"]} == {
+            t: was["nodes"][t] for t in was["ties"]}
+        assert "held" not in desk
+
+    # The nodes move in Blender: a tie comes along, half way with one end, whole with both.
+    tree = node_tree.tree_of(obj.data)
+    nodes = _by_id(tree)
+    nodes["lf"].location.x += 100  # k7, from the LFO to the filter
+    nodes["st"].location.y -= 60  # k8, both ends
+    nodes["a"].location.y -= 60
+    frame = next(n for n in tree.nodes if n.get("gp2m_web") == "fr")
+    frame.location.x += 30  # k9, on its right edge
+    frame.width += 20
+    desk = node_tree.to_desk(tree)
+
+    def shift(tie):
+        now, old = desk["nodes"][tie], was["nodes"][tie]
+        return now["x"] - old["x"], now["y"] - old["y"]
+    assert shift("k7") == (50, 0) and shift("k8") == (0, 60) and shift("k9") == (50, 0)
+    assert shift("k5") == (0, 0)
+    assert desk == node_tree.to_desk(tree)  # read again: not moved twice
+
+    # A wire cut in Blender leaves its ties, and one that is left empty goes.
+    for link in list(nodes["f"].inputs[0].links) + list(nodes["f"].outputs[0].links):
+        tree.links.remove(link)
+    other = next(link for link in tree.links if link.to_node == nodes["m"]
+                 and link.from_node == nodes["AUD:x"])
+    tree.links.remove(other)
+    desk = node_tree.to_desk(tree)
+    assert "k6" not in desk["ties"] and "k6" not in desk["nodes"]
+    assert "k4" in desk["ties"] and ["k3", "k4"] in [w.get("via") for w in desk["links"]]
+    # A new wire in their place has no tie of theirs.
+    tree.links.new(nodes["AUD:x"].outputs[0], nodes["s"].inputs[0])
+    new = next(w for w in node_tree.to_desk(tree)["links"]
+               if w["from"] == "AUD:x" and w["to"] == "s")
+    assert "via" not in new
+    sub("engine")._state.pop(obj.name, None)
+
+
+def test_live_keeps_the_cable_ties(doodle):
+    """A node and a tie moved in the app stay where the app has them (no second shift)."""
+    import copy
+    state = doodle.state
+    state["desk"] = {
+        "extra": [{"id": "fx", "kind": "fx", "effect": "filter", "set": {}},
+                  {"id": "mix", "kind": "mixer"}],
+        "links": [{"id": "w1", "from": "a", "out": "o", "to": "fx", "via": ["k"]},
+                  {"id": "w2", "from": "fx", "out": "o", "to": "mix"}],
+        "ties": ["k"],
+        "nodes": {"a": {"x": 0, "y": 0}, "b": {"x": 0, "y": 300}, "fx": {"x": 400, "y": 0},
+                  "mix": {"x": 800, "y": 0}, "k": {"x": 200, "y": 20}}}
+    doodle.tell(state, 2)
+    moved = copy.deepcopy(state)
+    moved["desk"]["nodes"]["fx"]["x"] = 500
+    moved["desk"]["nodes"]["k"]["y"] = 90
+    doodle.tell(moved, 3)
+    desk = sub("node_tree").to_desk(sub("node_tree").tree_of(doodle.comp.data))
+    assert desk["nodes"]["k"] == {"x": 200, "y": 90} and desk["nodes"]["fx"]["x"] == 500
+    assert [w.get("via") for w in desk["links"] if (w["from"], w["to"]) == ("a", "fx")] == [["k"]]
+    moved["desk"]["links"].pop(0)
+    moved["desk"]["ties"] = []
+    del moved["desk"]["nodes"]["k"]
+    doodle.tell(moved, 4)
+    desk = sub("node_tree").to_desk(sub("node_tree").tree_of(doodle.comp.data))
+    assert not [w for w in desk["links"] if (w["from"], w["to"]) == ("a", "fx")]
+    assert _live_look(doodle) == []

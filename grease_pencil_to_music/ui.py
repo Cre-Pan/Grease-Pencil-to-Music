@@ -10,8 +10,8 @@
 
 import bpy
 
-from . import (beat, board, compat, engine, families, help, music, operators, prefs, props,
-               reader, voice)
+from . import (beat, board, compat, engine, families, help, live, music, operators, prefs, props,
+               reader, updater, voice)
 from .icons import composition_icon, family_icon, icon, icon_kwargs, instrument_icon
 from .operators import active_composition
 
@@ -118,7 +118,7 @@ def _draw_sections(layout, context, change):
                                    kwargs=icon_kwargs(*family_icon(family)))
 
 
-RHYTHM_COLUMNS = 4  # families side by side in the window of the percussions
+RHYTHM_COLUMNS = 5  # families side by side in the window of the percussions
 
 
 def _draw_rhythm_window(layout, context):
@@ -575,6 +575,11 @@ def draw_lane_instruments(layout, comp, settings):
         sub.enabled = not empty
         sub.operator("gp2m.preview_lane", text="", icon="PLAY_SOUND").lane = lane
         sub.operator("gp2m.lane_drum", text="", icon="X", emboss=False).lane = lane
+    ready = layout.row(align=False)
+    kit = beat.kit_of(beat.lane_drums(s))
+    ready.operator_menu_enum("gp2m.beat_kit", "kit", icon="FILE_REFRESH",
+                             text=beat.KITS[kit][0] if kit else "Batteria")
+    ready.operator_menu_enum("gp2m.beat_groove", "groove", text="Ritmi pronti", icon="PRESET")
     add = layout.row(align=False)
     if settings is not None:
         add.context_pointer_set("gp2m_layer", settings)
@@ -1770,6 +1775,7 @@ class GP2M_PT_main(_Panel, bpy.types.Panel):
 
     def draw(self, context):
         layout = self.layout
+        updater.draw_notice(layout)
         comp = active_composition(context)
         if comp is None:
             layout.label(text="Nessuna composizione selezionata", icon="INFO")
@@ -1777,10 +1783,12 @@ class GP2M_PT_main(_Panel, bpy.types.Panel):
             col.operator("gp2m.add_composition", icon="ADD")
             col.operator("gp2m.import_midi", text="Importa MIDI…", icon="IMPORT")
             col.operator("gp2m.import_web", text="Apri progetto Doodle Music…", icon="URL")
+            live.draw(layout.column(), context)
             return
         draw_actions(layout, comp)
         draw_status(layout, comp)
         layout.row().prop(context.scene.gp2m_play, "mode", expand=True)
+        live.draw(layout.column(), context)
 
 
 class GP2M_PT_layers(_CompositionPanel, bpy.types.Panel):

@@ -15,10 +15,11 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 
-from . import web_sections
+from . import desk_sounds, web_instruments, web_sections
 
 APP_ID = "grease-pencil-to-music-web"
 VERSION = 3
+AUDIO_SECONDS = 180  # the longest audio track of the app (AUDIO_MAX_SEC)
 SAMPLE_RATE = 44100  # rate of the web app's recorded sounds (mono int16)
 
 # Web instrument → add-on instrument. Missing add-on instruments fall back to the
@@ -183,7 +184,57 @@ RECORDED = ('PIANO', 'GRAND', 'HARPSI', 'PIPEORGAN', 'MARIMBA', 'VIBES', 'XYLO',
             'DANTRANH_TREM', 'GUITAR_AC', 'GUITAR_EL', 'GUITAR_JAZZ', 'LYRE', 'BANJO',
             'HANDCHIMES', 'BALAFON', 'MBIRA', 'TIMPANI', 'CLAPS', 'WOODBLOCK', 'SLAPSTICK',
             'VIBRASLAP', 'FLEXATONE', 'FINGERCYMB', 'MARKTREE', 'COWBELL_AC', 'ROPESNARE',
-            'OCEAN')
+            'OCEAN',
+            # January 2027
+            'JZ_KICK', 'JZ_SNARE', 'JZ_STICK', 'JZ_HAT', 'JZ_OHAT', 'JZ_PEDAL', 'JZ_RIDE',
+            'JZ_BELL', 'JZ_CRASH', 'JZ_TOM_HI', 'JZ_TOM_LO', 'RK_KICK', 'RK_SNARE', 'RK_RIM',
+            'RK_HAT', 'RK_OHAT', 'RK_RIDE', 'RK_CRASH', 'RK_CHINA', 'RK_TOM_HI', 'RK_TOM_MID',
+            'RK_TOM_LO', 'FK_KICK', 'FK_SNARE', 'FK_STICK', 'FK_HAT', 'FK_OHAT', 'FK_RIDE',
+            'FK_CRASH', 'FK_TOM_HI', 'FK_TOM_LO', 'FK_BELL', 'LF_KICK', 'LF_SNARE',
+            'LF_STICK', 'LF_HAT', 'LF_OHAT', 'LF_RIDE', 'LF_TOM', 'E8_KICK', 'E8_SNARE',
+            'E8_CLAP', 'E8_HAT', 'E8_OHAT', 'E8_CRASH', 'E8_BELL', 'E8_TOM_HI', 'E8_TOM_LO',
+            'E8_RIM', 'E8_SHAKER', 'E9_KICK', 'E9_SNARE', 'E9_CLAP', 'E9_RIM', 'E9_TOM_HI',
+            'E9_TOM_LO', 'E9_HAT', 'E9_OHAT', 'E9_RIDE', 'E9_CRASH', 'CN_TAIKO', 'CN_KICK',
+            'CN_TOMS', 'CN_STICKS', 'CN_METAL', 'CN_IMPACT', 'CN_HIT', 'CN_SUB', 'CN_WHOOSH',
+            'CN_REVERSE', 'CN_SWELL', 'CN_HEART', 'CN_TICK', 'CN_PULSE', 'CN_RUSTLE',
+            'CN_SWISH', 'CN_ACCENT', 'CN_STING', 'CN_GLITCH', 'RHODES', 'STEELDRUM', 'EBASS',
+            'JBASS', 'ERHU', 'CELLO_SOLO', 'SAX_SOP', 'ORGAN_FULL', 'SCARYPIANO', 'GLASSES',
+            'VIBES_BOW', 'TIMPANI_ROLL', 'GUITAR_DIST', 'GUITAR_MUTE', 'GUITAR_POWER',
+            'GUITAR_LEAD', 'BASS_DIST', 'ORGAN_ROCK', 'BRAAM', 'CINEPAD', 'DRONE', 'CSBRASS',
+            'SOLINA', 'ABASS', 'SUBBASS', 'CRYSTAL', 'SYNPLUCK', 'LEAD', 'ETHER')
+# Their synth stand-ins (``fb`` and ``kind`` of the web app), for files opened without the
+# recordings.
+_STAND_INS = {
+    "JZ_KICK": "KICK", "JZ_SNARE": "SNARE", "JZ_STICK": "RIM", "JZ_HAT": "HAT",
+    "JZ_OHAT": "OHAT", "JZ_PEDAL": "HAT", "JZ_RIDE": "CRASH", "JZ_BELL": "COWBELL",
+    "JZ_CRASH": "CRASH", "JZ_TOM_HI": "TOM", "JZ_TOM_LO": "TOM", "RK_KICK": "KICK",
+    "RK_SNARE": "SNARE", "RK_RIM": "RIM", "RK_HAT": "HAT", "RK_OHAT": "OHAT",
+    "RK_RIDE": "CRASH", "RK_CRASH": "CRASH", "RK_CHINA": "CRASH", "RK_TOM_HI": "TOM",
+    "RK_TOM_MID": "TOM", "RK_TOM_LO": "TOM", "FK_KICK": "KICK", "FK_SNARE": "SNARE",
+    "FK_STICK": "RIM", "FK_HAT": "HAT", "FK_OHAT": "OHAT", "FK_RIDE": "CRASH",
+    "FK_CRASH": "CRASH", "FK_TOM_HI": "TOM", "FK_TOM_LO": "TOM", "FK_BELL": "COWBELL",
+    "LF_KICK": "KICK", "LF_SNARE": "SNARE", "LF_STICK": "RIM", "LF_HAT": "HAT",
+    "LF_OHAT": "OHAT", "LF_RIDE": "CRASH", "LF_TOM": "TOM", "E8_KICK": "BOOM",
+    "E8_SNARE": "SNARE", "E8_CLAP": "CLAP", "E8_HAT": "HAT", "E8_OHAT": "OHAT",
+    "E8_CRASH": "CRASH", "E8_BELL": "COWBELL", "E8_TOM_HI": "TOM", "E8_TOM_LO": "TOM",
+    "E8_RIM": "RIM", "E8_SHAKER": "SHAKER", "E9_KICK": "KICK", "E9_SNARE": "SNARE",
+    "E9_CLAP": "CLAP", "E9_RIM": "RIM", "E9_TOM_HI": "TOM", "E9_TOM_LO": "TOM",
+    "E9_HAT": "HAT", "E9_OHAT": "OHAT", "E9_RIDE": "CRASH", "E9_CRASH": "CRASH",
+    "CN_TAIKO": "TOM", "CN_KICK": "BOOM", "CN_TOMS": "TOM", "CN_STICKS": "RIM",
+    "CN_METAL": "COWBELL", "CN_IMPACT": "BOOM", "CN_HIT": "SNARE", "CN_SUB": "BOOM",
+    "CN_WHOOSH": "SHAKER", "CN_REVERSE": "SHAKER", "CN_SWELL": "CRASH", "CN_HEART": "KICK",
+    "CN_TICK": "RIM", "CN_PULSE": "KICK", "CN_RUSTLE": "SHAKER", "CN_SWISH": "SHAKER",
+    "CN_ACCENT": "CRASH", "CN_STING": "CRASH", "CN_GLITCH": "RIM",
+}
+WEB_TO_ADDON.update({i: WEB_TO_ADDON[f] for i, f in _STAND_INS.items()})
+_KIND_STAND_INS = {"epiano": "EPIANO", "piano": "EPIANO", "marimba": "MARIMBA", "bass": "BASS",
+                   "strings": "STRINGS", "sax": "SAW", "organ": "ORGAN", "sine": "SINE",
+                   "saw": "SAW", "pluck": "PLUCK", "brass": "BRASS", "pad": "PAD", "bell": "BELL",
+                   "choir": "CHOIR"}
+WEB_TO_ADDON.update({row["id"]: (_KIND_STAND_INS[row["kind"]],)
+                     for row in web_instruments.INSTRUMENTS
+                     if row["id"] in RECORDED and row["id"] not in WEB_TO_ADDON
+                     and row["kind"] in _KIND_STAND_INS})
 for _web in RECORDED:
     WEB_TO_ADDON[_web] = ("S_" + _web,) + WEB_TO_ADDON.get(_web, ())
 ADDON_TO_WEB = {
@@ -204,6 +255,11 @@ ROOMS = {"hall": "HALL", "room": "ROOM", "concert": "CONCERT", "church": "CHURCH
 WEB_DRUMS = ("KICK", "SNARE", "CLAP", "HAT", "OHAT", "TOM", "RIM", "SHAKER")
 WEB_DRUM_NOTES = {"KICK": 36, "SNARE": 38, "CLAP": 39, "HAT": 42, "OHAT": 46, "TOM": 45,
                   "RIM": 37, "SHAKER": 70}
+WEB_DRUM_NOTES.update({row["id"]: row["drum"] for row in web_instruments.INSTRUMENTS
+                       if row["drum"] and row["id"] not in WEB_DRUM_NOTES})
+# The percussions recorded strong and soft: a light step is drawn with a light stroke.
+WEB_SOFT_DRUMS = {row["id"] for row in web_instruments.INSTRUMENTS
+                  if row["drum"] and len(row["zones"]) >= 4}
 WEB_MODES = ("QUANTIZED", "LEGATO", "OPTICAL", "OPTICAL_LEGATO", "GESTURE")
 _CHORDS = {"CHORD_MAJOR": "CHORD_MAJOR", "CHORD_MINOR": "CHORD_MINOR", "CHORD_7": "CHORD_7"}
 SCALE_TO_ADDON = {"CHROMATIC": "CHROMATIC", "MAJOR": "MAJOR", "MINOR": "MINOR",
@@ -278,6 +334,7 @@ class Layer:
     visible: bool = True
     muted: bool = False
     volume: float = 0.85
+    beat: bool = False  # a Beat section of the app (its Modificatore nodes leave it alone)
     pan: float = 0.0  # written to the web file only (an import has it on the Mixer's wire)
     reverb: float = 0.0
     harmony: str = "OFF"
@@ -299,6 +356,7 @@ class Layer:
     # "library", "preset"}].
     blender: dict = field(default_factory=dict)
     materials: list = field(default_factory=list)
+    material_names: list = field(default_factory=list)  # in Blender, of ``materials`` (live.py)
     clip: dict = None  # the volume and pan of its clip in the Sequencer (see _own_clip)
     # The reverb is the one its instruments had in common, not the layer's own.
     instrument_reverb: bool = False
@@ -343,6 +401,7 @@ class Project:
     sections: web_sections.Sections = None  # each drawing a section (board.length: all of them)
     # The app plays its synths as the add-on's; False for a project born in the app.
     blender_synths: bool = True
+    audio: list = field(default_factory=list)  # [AudioTrack] of the app
     left_out: int = 0  # silent drawings too heavy for the file
 
     def automation(self, ident):
@@ -372,6 +431,33 @@ class Project:
         self.desk.pop("auto", None)
         if auto:
             self.desk["auto"] = auto
+
+
+@dataclass
+class AudioTrack:
+    """An audio track of the app: a recording or a file, cut in clips."""
+
+    ident: str
+    name: str
+    clips: list  # desk_sounds.read_clips
+    muted: bool = False
+    volume: float = 0.9
+    pan: float = 0.0
+    color: str = ""
+    data: np.ndarray = None  # (n, 2) float32 at SAMPLE_RATE
+    file: dict = None  # the File audio node it is in Blender (web_io.restore_file)
+
+
+def _decode_stereo(pair):
+    """The two channels of a recording (base64, 16 bit) as ``(n, 2)`` floats, or None."""
+    try:
+        sides = [_decode_sound(text) for text in (pair[0], pair[-1])]
+    except (TypeError, IndexError, KeyError):
+        return None
+    if any(side is None for side in sides):
+        return None
+    n = min(len(side) for side in sides)
+    return np.stack([side[:n] for side in sides], axis=1) if n else None
 
 
 def _levels(raw):
@@ -636,7 +722,12 @@ def _stroke_from_web(st, board, instrument):
 
 
 def beat_hits(beat, bars):
-    """``[(beat position, web drum id, velocity 0..1)]`` of the web Beat section.
+    """``[(beat position, web drum id, velocity 0..1)]`` of :func:`_beat_steps`."""
+    return [(pos, ident, vel) for pos, ident, vel, _soft in _beat_steps(beat, bars)]
+
+
+def _beat_steps(beat, bars):
+    """``[(beat position, web drum id, velocity 0..1, soft)]`` of the web Beat section.
 
     ``steps`` is the loop's length: 16 or 32 in older projects (with patterns A and B in a
     chain), any number of bars since the long grid, where each track may have its own swing.
@@ -648,13 +739,15 @@ def beat_hits(beat, bars):
     swing = _clamp(_num(beat.get("swing"), 0.0), 0.0, 1.0)
     ab = bool(beat.get("ab"))
     chain = _list(beat.get("chain"))
+    order = [i for i in _list(beat.get("order")) if isinstance(i, str) and i in WEB_DRUM_NOTES] \
+        or WEB_DRUMS  # with the percussions added to the eight of a new beat
     hits = []
     for s in range(int(bars) * 16):
         i = s % steps
         which = (chain[(s // steps) % 32] if (s // steps) % 32 < len(chain) else "A") if ab else "A"
         if which == "-":
             continue
-        for ident in WEB_DRUMS:
+        for ident in order:
             tr = tracks.get(ident)
             if not isinstance(tr, dict) or tr.get("mute"):
                 continue
@@ -665,7 +758,7 @@ def beat_hits(beat, bars):
             own = _clamp(_num(tr.get("swing"), swing), 0.0, 1.0)
             pos = s * 0.25 + (own * 0.125 if s % 2 else 0.0)
             vel = (1.0 if v == 2 else 0.7) * _clamp(_num(tr.get("vol"), 1.0), 0.0, 1.0)
-            hits.append((pos, ident, vel))
+            hits.append((pos, ident, vel, v == 1))
     return hits
 
 
@@ -678,7 +771,7 @@ def _beats(state):
 
 
 def _beat_layer(beat, board, available, name):
-    hits = beat_hits(beat, round(board.length / board.seconds_per_beat / 4))
+    hits = _beat_steps(beat, round(board.length / board.seconds_per_beat / 4))
     if not hits:
         return None
     volume = _clamp(_num(beat.get("volume"), 0.8), 0.0, 1.0)
@@ -686,7 +779,7 @@ def _beat_layer(beat, board, available, name):
     layer = Layer(name=name, mode="OPTICAL", volume=volume,
                   reverb=BEAT_REVERB)  # as the web app sends it
     spb, h = board.seconds_per_beat, board.row_height
-    for pos, ident, vel in hits:
+    for pos, ident, vel, soft in hits:
         inst = addon_instrument(ident, available)
         if inst is None:
             continue
@@ -696,7 +789,8 @@ def _beat_layer(beat, board, available, name):
         x = np.array([x0, x0 + 0.05 * spb * board.seconds_width])
         z = np.full(2, (pitch - board.low_note + 0.5) * h)
         radius = np.full(2, (0.35 + 0.45 * vel) * h / 2)
-        layer.strokes.append(Stroke(x=x, z=z, radius=radius, instrument=inst))
+        layer.strokes.append(Stroke(x=x, z=z, radius=radius, instrument=inst,
+                                    opacity=0.5 if soft and ident in WEB_SOFT_DRUMS else 1.0))
     return layer
 
 
@@ -786,7 +880,6 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
             voice=read_voice(raw.get("voice")),
             repeat=read_repeat(raw.get("repeat")),
             mods=mods_to_settings((raw.get("mods") if isinstance(raw.get("mods"), list) else [])
-                                  + desk_mods(state, raw.get("id"))
                                   + (state.get("mods") if isinstance(state.get("mods"), list)
                                      else []), board.low_note, board.octaves),
         )
@@ -873,6 +966,7 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
         layer = _beat_layer(b, board, available, label)
         if layer is not None:
             layer.ident = str(_ident(b.get("id")) or "")
+            layer.beat = True
             project.layers.append(layer)
     if found is not None:  # one drawing for each section
         project.sections, takes = web_sections.roll(
@@ -882,6 +976,22 @@ def parse(text, available, row_height=0.12, seconds_width=1.0, beat_layer_name="
             layer.takes, layer.strokes = mine, mine[0][1]
     if isinstance(state.get("desk"), dict):
         project.desk = state["desk"]
+    recordings = data.get("audio") if isinstance(data.get("audio"), dict) else {}
+    files = state["blender"].get("files") if isinstance(state.get("blender"), dict) else None
+    for raw in _list(state.get("audio")):
+        if not isinstance(raw, dict) or not str(raw.get("id", "")).startswith("AUD:"):
+            continue
+        ident = raw["id"]
+        track = AudioTrack(
+            ident=ident, name=str(raw.get("name") or "Audio")[:60], muted=bool(raw.get("muted")),
+            volume=_clamp(_num(raw.get("volume"), 0.9), 0.0, 1.5),
+            pan=_clamp(_num(raw.get("pan"), 0.0), -1.0, 1.0),
+            color=raw.get("color") if isinstance(raw.get("color"), str) else "",
+            clips=desk_sounds.read_clips(raw.get("clips")),
+            data=_decode_stereo(recordings.get(ident)),
+            file=files.get(ident) if isinstance(files, dict)
+            and isinstance(files.get(ident), dict) else None)
+        project.audio.append(track)
     return project
 
 
@@ -1089,49 +1199,6 @@ def write_repeat(values):
             "fade": round(_clamp(_num(values.get("note_repeat_fade"), 0.0), 0.0, 1.0), 3)}
 
 
-def desk_mods(state, layer_id):
-    """The modifiers of the Modificatore nodes on the wire of a track, on the web app's desk.
-
-    The way is the one the sound takes: from the track along its wires (a Mixer passes each
-    input to the out of its row) to a Speaker, else to an Esporta; the modifier nodes met on
-    the way, in order."""
-    desk = state.get("desk") if isinstance(state, dict) else None
-    if not isinstance(desk, dict) or not isinstance(layer_id, str):
-        return []
-    extra = {x["id"]: x for x in _list(desk.get("extra"))
-             if isinstance(x, dict) and isinstance(x.get("id"), str)}
-    if not any(x.get("kind") == "mod" for x in extra.values()):
-        return []
-    links = [l for l in _list(desk.get("links")) if isinstance(l, dict) and isinstance(l.get("id"), str)
-             and not l.get("param") and l.get("out", "o") != "n" and not l.get("mute")]
-    muted = {k for k, p in (desk.get("nodes") or {}).items() if isinstance(p, dict) and p.get("m")}
-
-    def walk(node, came, sink, path, seen):
-        kind = extra.get(node, {}).get("kind")
-        for link in links:
-            out = link.get("out", "o")
-            if link.get("from") != node or link["id"] in seen:
-                continue
-            if not (out == "o" or (kind == "mixer" and came and out == "o:" + came["id"])):
-                continue
-            to = link.get("to")
-            to_kind = extra.get(to, {}).get("kind")
-            if to in muted or to_kind is None:
-                continue
-            here = path + [to] if to_kind == "mod" else path
-            if to_kind == sink:
-                return here
-            found = walk(to, link, sink, here, seen | {link["id"]})
-            if found is not None:
-                return found
-        return None
-
-    ids = walk(layer_id, None, "speaker", [], frozenset())
-    if ids is None:
-        ids = walk(layer_id, None, "export", [], frozenset()) or []
-    return [extra[i]["m"] for i in ids if isinstance(extra[i].get("m"), dict)]
-
-
 def mods_to_settings(mods, low_note=48, octaves=3):
     """Layer settings (``use_array``, ``array_count``...) of a list of web modifiers.
 
@@ -1299,8 +1366,9 @@ def _silent(takes, layer, board, sound_ids, room):
     return out, left
 
 
-def dump(project):
-    """A web project (.json text) from a :class:`Project`."""
+def dump(project, sounds_too=True):
+    """A web project (.json text) from a :class:`Project`. ``sounds_too``: False leaves the
+    recordings out (only their names stay)."""
     board = project.board
     bars = whole_bars(board.length, board.seconds_per_beat)
     layers, strokes, samples, sounds = [], [], [], {}
@@ -1313,6 +1381,8 @@ def dump(project):
         samples.append({"id": ident, "name": sound.name, "root": int(_clamp(sound.root, 0, 127))})
         if sound.loop:
             samples[-1]["loop"] = [round(float(v), 6) for v in sound.loop]
+        if not sounds_too:
+            continue
         pcm = (np.clip(np.asarray(sound.data, dtype=np.float32), -1, 1) * 32767).astype("<i2")
         sounds[ident] = base64.b64encode(pcm.tobytes()).decode("ascii")
     stroke_index = 0
@@ -1427,8 +1497,24 @@ def dump(project):
         state["keysOn"] = bool(project.use_key_changes)
     if isinstance(project.desk, dict):
         state["desk"] = project.desk
+    recordings, files = {}, {}
+    for track in project.audio:
+        state.setdefault("audio", []).append({
+            "id": track.ident, "name": track.name, "muted": track.muted,
+            "volume": round(_clamp(track.volume, 0.0, 1.5), 4),
+            "pan": round(_clamp(track.pan, -1.0, 1.0), 4), "color": track.color or "teal",
+            "clips": track.clips})
+        if sounds_too and track.data is not None and len(track.data):
+            recordings[track.ident] = [base64.b64encode(
+                (np.clip(track.data[:, c], -1, 1) * 32767).astype("<i2").tobytes()).decode("ascii")
+                for c in (0, 1)]
+        if track.file:
+            files[track.ident] = track.file
+    if files:
+        state["blender"]["files"] = files
     room = next((web for web, ident in ROOMS.items() if ident == project.room), "hall")
     if room != "hall":  # the web app leaves out its default room
         state["room"] = room
-    return json.dumps({"app": APP_ID, "version": VERSION, "state": state, "sounds": sounds},
+    return json.dumps({"app": APP_ID, "version": VERSION, "state": state, "sounds": sounds,
+                       **({"audio": recordings} if recordings else {})},
                       ensure_ascii=False, separators=(",", ":"))

@@ -1,0 +1,67 @@
+# The Blender add-on: tested on Linux and, for the update over the running version, on Windows.
+# On main the zips are published in the "blender-addon" release, from which the installed add-ons
+# update themselves (grease_pencil_to_music/updater.py): only what passed the tests gets there.
+name: Blender add-on
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - "grease_pencil_to_music/**"
+      - "wheels/**"
+      - "docs/app/samples/**"
+      - "docs/app/rooms/**"
+      - "tools/build_zip.py"
+      - "tests/*.py"
+      - ".github/workflows/blender-addon.yml"
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blender-addon-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # the round trips through .doodle render a lot: on their own, or all would wait for them
+          - { os: ubuntu-latest, tests: tests/test_blender.py -k doodle }
+          - { os: ubuntu-latest, tests: 'tests/test_blender.py -k "not doodle"' }
+          - { os: ubuntu-latest, tests: tests/test_pure.py tests/test_live.py tests/test_color.py tests/test_voice.py tests/test_release.py tests/test_updater.py tests/test_key_lights.py }
+          - { os: windows-latest, tests: tests/test_updater.py }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install bpy==5.3.0 pytest wasmtime
+      - run: python -m pytest ${{ matrix.tests }} -q --durations=5
+
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python tools/build_zip.py --feed --out dist
+      - run: |
+          gh release view blender-addon >/dev/null 2>&1 || gh release create blender-addon --title "Add-on per Blender" --notes "L'ultima build dell'add-on Doodle Music per Blender 5.2 o più recente. Scarica lo zip del tuo sistema e in Blender: Edit → Preferences → Get Extensions → ▾ → Install from Disk. Poi si aggiorna da solo." --latest=false
+          # addon.json goes last: the add-ons look for it, and check the zip against it
+          gh release upload blender-addon dist/*.zip --clobber
+          gh release upload blender-addon dist/addon.json --clobber
