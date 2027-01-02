@@ -7363,6 +7363,11 @@ def test_the_computer_keyboard_plays_as_in_the_app(comp, monkeypatch):
                              ("BACK_SLASH", "\\", 79)):
         assert tap(kind, text) == ([note], {"RUNNING_MODAL"}), (kind, text)
     assert tap("SEMI_COLON", "è") == ([], {"PASS_THROUGH"})
+    for name in ("shift", "ctrl", "alt", "oskey"):  # Shift+A adds a node: a shortcut plays nothing
+        heard.clear()
+        assert op.modal(context, SimpleNamespace(type="A", unicode="A", value="PRESS", is_repeat=False,
+                                                 **{name: True})) == {"PASS_THROUGH"}
+        assert not heard and not op.held
     assert tap("NUMPAD_PLUS", "+") == ([], {"PASS_THROUGH"})
     tap("THREE", "3")
     assert op.base == 48 and tap("A", "a")[0] == [48]
