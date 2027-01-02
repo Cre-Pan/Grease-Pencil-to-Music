@@ -13,6 +13,12 @@ Allineata all'add-on 0.2.0.
   audio, anche quello grande delle cuffie Bluetooth. Il cursore del tempo sta su quello che si sente, il metronomo cade
   insieme al loop, e una modifica mentre suona non fa più slittare il loop di qualche millesimo.
 - **Molti tasti insieme non gracchiano:** il volume si abbassa da solo invece di tagliare il suono.
+- **Blender dal vivo** (Doodle.exe e il browser del computer): modifichi in Doodle e Blender, aperto sullo stesso computer,
+  si aggiorna subito, senza passare da un file; quello che cambi in Blender torna qui, con il suo Annulla. Vale per tratti,
+  tracce, volumi, Beat, nodi e cavi, effetti, automazioni, BPM, registrazioni e tracce audio. Si accende in File ›
+  **Blender dal vivo…**, e **Porta questo progetto in Blender** lo apre di là; sotto ci sono le composizioni di Blender da
+  aprire qui. Cambiando la stessa composizione da tutte e due le parti restano entrambe le modifiche, anche se uno dei due
+  era chiuso. Sull'iPad non c'è: una pagina web non può raggiungere il computer.
 - **Corretto: una traccia muta per colpa di un Teletrasporto.** Con più cavi nello stesso Teletrasporto, se uno non
   usciva da nessuna parte potevano tacere anche gli altri.
 - **Niente si perde riaprendo un progetto:** tutti gli appunti a penna della Scrivania (oltre 600 tratti gli ultimi
@@ -1146,6 +1152,11 @@ Allineata all'add-on 0.2.0.
 
 ## Non ancora rilasciato
 
+- **Doodle dal vivo.** La composizione aperta in Doodle (Doodle.exe o il browser, sullo stesso computer) si aggiorna in
+  Blender mentre la modifichi, e quello che cambi in Blender va in Doodle. Cambia solo ciò che è diverso: il resto
+  resta com'è, compreso quello che solo Blender ha (materiali, modificatori, nodi suoi). Si accende con **Doodle dal vivo**
+  nel pannello Doodle Music o nelle Preferenze dell'add-on; è spento finché non lo chiedi, e ascolta soltanto la pagina di
+  Doodle su questo computer. In Edit Mode aspetta che tu ne esca. In una Composizione Ritmica i tratti vanno solo da Blender a Doodle.
 - **L'add-on si aggiorna da solo.** Quando una versione nuova è pubblicata su GitHub la scarica in sottofondo, la
   controlla e la installa quando riapri Blender: preferenze e file aperto restano come sono. Nel pannello *Musica*
   *Aggiorna ora* la mette subito. Blender deve avere il permesso di usare Internet: se manca, il pannello ha il pulsante

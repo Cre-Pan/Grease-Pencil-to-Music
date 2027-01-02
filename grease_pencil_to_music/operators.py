@@ -996,6 +996,27 @@ class GP2M_OT_add_layer(bpy.types.Operator):
         return {"FINISHED"}
 
 
+def delete_layer(comp, name):
+    """Take a layer away with its strokes, its settings and its instruments."""
+    gp = comp.data
+    with object_mode(comp):
+        gp.layers.remove(gp.layers.get(name))
+        for index, item in enumerate(gp.gp2m_layers):
+            if item.name == name:
+                gp.gp2m_layers.remove(index)
+                break
+        # Its instruments go too, unless strokes of other layers still use them.
+        used = {stroke.material_index for other in board.user_layers(gp)
+                for frame in other.frames if frame.drawing is not None
+                for stroke in frame.drawing.strokes}
+        for index, material in sorted(board.layer_instruments(comp, name),
+                                      reverse=True):
+            if index in used:
+                material.gp2m_layer = ""
+            else:
+                remove_material_slot(comp, index)
+
+
 class GP2M_OT_remove_layer(bpy.types.Operator):
     """Elimina il livello attivo con i suoi tratti e i suoi strumenti"""
 
@@ -1019,22 +1040,7 @@ class GP2M_OT_remove_layer(bpy.types.Operator):
         name = layer.name
         layers = board.user_layers(gp)
         position = [l.name for l in layers].index(name)
-        with object_mode(comp):
-            gp.layers.remove(gp.layers.get(name))
-            for index, item in enumerate(gp.gp2m_layers):
-                if item.name == name:
-                    gp.gp2m_layers.remove(index)
-                    break
-            # Its instruments go too, unless strokes of other layers still use them.
-            used = {stroke.material_index for other in board.user_layers(gp)
-                    for frame in other.frames if frame.drawing is not None
-                    for stroke in frame.drawing.strokes}
-            for index, material in sorted(board.layer_instruments(comp, name),
-                                          reverse=True):
-                if index in used:
-                    material.gp2m_layer = ""
-                else:
-                    remove_material_slot(comp, index)
+        delete_layer(comp, name)
         props.apply_solo(gp)  # the layer in Solo is gone: the others light up again
         layers = board.user_layers(gp)
         use_instrument(comp, layers[max(0, position - 1)].name)

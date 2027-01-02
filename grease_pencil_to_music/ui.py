@@ -10,7 +10,7 @@
 
 import bpy
 
-from . import (beat, board, compat, engine, families, help, music, operators, prefs, props,
+from . import (beat, board, compat, engine, families, help, live, music, operators, prefs, props,
                reader, updater, voice)
 from .icons import composition_icon, family_icon, icon, icon_kwargs, instrument_icon
 from .operators import active_composition
@@ -1778,10 +1778,12 @@ class GP2M_PT_main(_Panel, bpy.types.Panel):
             col.operator("gp2m.add_composition", icon="ADD")
             col.operator("gp2m.import_midi", text="Importa MIDI…", icon="IMPORT")
             col.operator("gp2m.import_web", text="Apri progetto Doodle Music…", icon="URL")
+            live.draw(layout.column(), context)
             return
         draw_actions(layout, comp)
         draw_status(layout, comp)
         layout.row().prop(context.scene.gp2m_play, "mode", expand=True)
+        live.draw(layout.column(), context)
 
 
 class GP2M_PT_layers(_CompositionPanel, bpy.types.Panel):

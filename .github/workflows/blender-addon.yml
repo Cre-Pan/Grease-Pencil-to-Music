@@ -34,7 +34,7 @@ jobs:
           # the round trips through .doodle render a lot: on their own, or all would wait for them
           - { os: ubuntu-latest, tests: tests/test_blender.py -k doodle }
           - { os: ubuntu-latest, tests: 'tests/test_blender.py -k "not doodle"' }
-          - { os: ubuntu-latest, tests: tests/test_pure.py tests/test_color.py tests/test_voice.py tests/test_release.py tests/test_updater.py }
+          - { os: ubuntu-latest, tests: tests/test_pure.py tests/test_live.py tests/test_color.py tests/test_voice.py tests/test_release.py tests/test_updater.py }
           - { os: windows-latest, tests: tests/test_updater.py }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30

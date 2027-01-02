@@ -1838,5 +1838,18 @@
  "Tastiera del computer accesa: le lettere suonano, Spazio è il sustain (Maiusc+Spazio lo tiene), i numeri scelgono l'ottava": "Clavier de l'ordinateur activé : les lettres jouent, Espace est le sustain (Maj+Espace le maintient), les chiffres choisissent l'octave",
  "Pulsazione": "Pulsation",
  "Scintille": "Étincelles",
- "le luci della tastiera a ritmo di musica": "les lumières du clavier au rythme de la musique"
+ "le luci della tastiera a ritmo di musica": "les lumières du clavier au rythme de la musique",
+ "Blender dal vivo…": "Blender en direct…",
+ "Blender dal vivo": "Blender en direct",
+ "Collega a Blender": "Relier à Blender",
+ "Porta questo progetto in Blender": "Ouvrir ce projet dans Blender",
+ "Apri da Blender": "Ouvrir depuis Blender",
+ "Quello che cambi qui si aggiorna subito in Blender, e viceversa, senza passare dal file. In Blender: pannello Doodle Music, Doodle dal vivo.": "Ce que vous changez ici se met à jour aussitôt dans Blender, et inversement, sans passer par un fichier. Dans Blender : panneau Doodle Music, Doodle dal vivo.",
+ "Collegato a Blender: {0}": "Relié à Blender : {0}",
+ "Una Composizione Ritmica si disegna in Blender: i tratti cambiati qui non ci arrivano.": "Une Composizione Ritmica se dessine dans Blender : les traits modifiés ici n'y arrivent pas.",
+ "Cerco Blender…": "Recherche de Blender…",
+ "Blender è aperto": "Blender est ouvert",
+ "In Blender esci da Edit Mode: poi si aggiorna": "Quittez l'Edit Mode dans Blender : la mise à jour suivra",
+ "Blender è occupato…": "Blender est occupé…",
+ "Collegato": "Relié"
 }
