@@ -627,6 +627,8 @@ class GP2M_OT_play_keyboard(bpy.types.Operator):
         if event.value == "RELEASE" and event.type in self.held:  # (it writes nothing now)
             self._release(context, comp, event.type)
             return {"RUNNING_MODAL"}
+        if any(getattr(event, name, False) for name in ("shift", "ctrl", "alt", "oskey")):
+            return {"PASS_THROUGH"}  # a shortcut, not a note: Shift+A adds a node, and so on
         key, pitch = key_of(event), None
         if _rhythm(comp):
             places = LANE_PAD if event.type in LANE_PAD else LANE_KEYS

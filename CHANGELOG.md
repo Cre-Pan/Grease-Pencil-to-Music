@@ -12,6 +12,9 @@ Allineata all'add-on 0.2.0.
   video (Sabbia compresa). Se il computer non ce la fa, i pixel calano da soli.
 - **Ogni Trama è un visualizzatore a sé:** Nuvole (prima Nebbia), Nastro, Tessuto, Sfumature, Linee, Scacchi e Ritagli sono sette voci di *Immagini
   dalla musica*, senza il menu Stile. I progetti salvati ritrovano la loro. Nell'add-on lo stesso con Nuvole, Nastro e Tessuto.
+- **Maiusc+A e scrivi:** il menu Aggiungi ha la ricerca, come in Blender. Le lettere cercano fra i nodi di tutte le sezioni,
+  Frecce e Invio scelgono, Esc chiude. Vale anche aprendolo dal pulsante +, col tasto destro o da un cavo. Nell'add-on
+  Maiusc+A funziona anche mentre suoni con la tastiera del computer: prima suonava una nota.
 - **Un tasto tenuto suona finché lo tieni premuto:** archi, tremolo, fiati, organi, pad e ambienti si fermavano dopo 10 secondi
   (4 nell'add-on). Ora girano senza stacchi e senza ondate di volume, finché lasci il tasto o il Sostenuto. Lo stesso per
   l'anteprima lunga di uno strumento e per Ripeti nota. Piano, corde pizzicate e percussioni si spengono da soli come prima.
@@ -1185,13 +1188,6 @@ Allineata all'add-on 0.2.0.
 
 - **Un tasto tenuto suona finché lo tieni premuto** (tastiera del computer, MIDI, disegno dal vivo): archi, fiati, organi, pad e
   ambienti si fermavano dopo 4 secondi. Ora girano senza stacchi, come nell'app.
-- **La tastiera del portatile mostra le scorciatoie** (Windows, Lenovo Legion con le luci tasto per tasto): si
-  accendono i tasti che fanno qualcosa nell'editor sotto il mouse e nella modalità in cui sei, ognuno del colore di
-  ciò che fa (sposta, seleziona, aggiungi, elimina, tempo, vista, modalità, Doodle Music). Le scorciatoie sono lette da
-  Blender: anche quelle degli altri add-on e quelle che hai cambiato o aggiunto tu; i comandi che in quel momento
-  non si possono usare restano spenti. Tenendo Ctrl, Shift o Alt si vedono le loro. Con G, R o S **X è rosso, Y verde
-  e Z blu**, e con *Suona con la tastiera* si accendono le note. Colori e interruttore in Preferences › *Luci della
-  tastiera*. Con Doodle.exe aperto le luci sono del programma in primo piano; negli altri tornano le tue.
 - **Doodle dal vivo.** La composizione aperta in Doodle (Doodle.exe o il browser, sullo stesso computer) si aggiorna in
   Blender mentre la modifichi, e quello che cambi in Blender va in Doodle. Cambia solo ciò che è diverso: il resto
   resta com'è, compreso quello che solo Blender ha (materiali, modificatori, nodi suoi). Si accende con **Doodle dal vivo**
