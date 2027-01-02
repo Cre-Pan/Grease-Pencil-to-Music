@@ -15,7 +15,7 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 
-from . import desk_sounds, web_sections
+from . import desk_sounds, web_instruments, web_sections
 
 APP_ID = "grease-pencil-to-music-web"
 VERSION = 3
@@ -184,7 +184,57 @@ RECORDED = ('PIANO', 'GRAND', 'HARPSI', 'PIPEORGAN', 'MARIMBA', 'VIBES', 'XYLO',
             'DANTRANH_TREM', 'GUITAR_AC', 'GUITAR_EL', 'GUITAR_JAZZ', 'LYRE', 'BANJO',
             'HANDCHIMES', 'BALAFON', 'MBIRA', 'TIMPANI', 'CLAPS', 'WOODBLOCK', 'SLAPSTICK',
             'VIBRASLAP', 'FLEXATONE', 'FINGERCYMB', 'MARKTREE', 'COWBELL_AC', 'ROPESNARE',
-            'OCEAN')
+            'OCEAN',
+            # January 2027
+            'JZ_KICK', 'JZ_SNARE', 'JZ_STICK', 'JZ_HAT', 'JZ_OHAT', 'JZ_PEDAL', 'JZ_RIDE',
+            'JZ_BELL', 'JZ_CRASH', 'JZ_TOM_HI', 'JZ_TOM_LO', 'RK_KICK', 'RK_SNARE', 'RK_RIM',
+            'RK_HAT', 'RK_OHAT', 'RK_RIDE', 'RK_CRASH', 'RK_CHINA', 'RK_TOM_HI', 'RK_TOM_MID',
+            'RK_TOM_LO', 'FK_KICK', 'FK_SNARE', 'FK_STICK', 'FK_HAT', 'FK_OHAT', 'FK_RIDE',
+            'FK_CRASH', 'FK_TOM_HI', 'FK_TOM_LO', 'FK_BELL', 'LF_KICK', 'LF_SNARE',
+            'LF_STICK', 'LF_HAT', 'LF_OHAT', 'LF_RIDE', 'LF_TOM', 'E8_KICK', 'E8_SNARE',
+            'E8_CLAP', 'E8_HAT', 'E8_OHAT', 'E8_CRASH', 'E8_BELL', 'E8_TOM_HI', 'E8_TOM_LO',
+            'E8_RIM', 'E8_SHAKER', 'E9_KICK', 'E9_SNARE', 'E9_CLAP', 'E9_RIM', 'E9_TOM_HI',
+            'E9_TOM_LO', 'E9_HAT', 'E9_OHAT', 'E9_RIDE', 'E9_CRASH', 'CN_TAIKO', 'CN_KICK',
+            'CN_TOMS', 'CN_STICKS', 'CN_METAL', 'CN_IMPACT', 'CN_HIT', 'CN_SUB', 'CN_WHOOSH',
+            'CN_REVERSE', 'CN_SWELL', 'CN_HEART', 'CN_TICK', 'CN_PULSE', 'CN_RUSTLE',
+            'CN_SWISH', 'CN_ACCENT', 'CN_STING', 'CN_GLITCH', 'RHODES', 'STEELDRUM', 'EBASS',
+            'JBASS', 'ERHU', 'CELLO_SOLO', 'SAX_SOP', 'ORGAN_FULL', 'SCARYPIANO', 'GLASSES',
+            'VIBES_BOW', 'TIMPANI_ROLL', 'GUITAR_DIST', 'GUITAR_MUTE', 'GUITAR_POWER',
+            'GUITAR_LEAD', 'BASS_DIST', 'ORGAN_ROCK', 'BRAAM', 'CINEPAD', 'DRONE', 'CSBRASS',
+            'SOLINA', 'ABASS', 'SUBBASS', 'CRYSTAL', 'SYNPLUCK', 'LEAD', 'ETHER')
+# Their synth stand-ins (``fb`` and ``kind`` of the web app), for files opened without the
+# recordings.
+_STAND_INS = {
+    "JZ_KICK": "KICK", "JZ_SNARE": "SNARE", "JZ_STICK": "RIM", "JZ_HAT": "HAT",
+    "JZ_OHAT": "OHAT", "JZ_PEDAL": "HAT", "JZ_RIDE": "CRASH", "JZ_BELL": "COWBELL",
+    "JZ_CRASH": "CRASH", "JZ_TOM_HI": "TOM", "JZ_TOM_LO": "TOM", "RK_KICK": "KICK",
+    "RK_SNARE": "SNARE", "RK_RIM": "RIM", "RK_HAT": "HAT", "RK_OHAT": "OHAT",
+    "RK_RIDE": "CRASH", "RK_CRASH": "CRASH", "RK_CHINA": "CRASH", "RK_TOM_HI": "TOM",
+    "RK_TOM_MID": "TOM", "RK_TOM_LO": "TOM", "FK_KICK": "KICK", "FK_SNARE": "SNARE",
+    "FK_STICK": "RIM", "FK_HAT": "HAT", "FK_OHAT": "OHAT", "FK_RIDE": "CRASH",
+    "FK_CRASH": "CRASH", "FK_TOM_HI": "TOM", "FK_TOM_LO": "TOM", "FK_BELL": "COWBELL",
+    "LF_KICK": "KICK", "LF_SNARE": "SNARE", "LF_STICK": "RIM", "LF_HAT": "HAT",
+    "LF_OHAT": "OHAT", "LF_RIDE": "CRASH", "LF_TOM": "TOM", "E8_KICK": "BOOM",
+    "E8_SNARE": "SNARE", "E8_CLAP": "CLAP", "E8_HAT": "HAT", "E8_OHAT": "OHAT",
+    "E8_CRASH": "CRASH", "E8_BELL": "COWBELL", "E8_TOM_HI": "TOM", "E8_TOM_LO": "TOM",
+    "E8_RIM": "RIM", "E8_SHAKER": "SHAKER", "E9_KICK": "KICK", "E9_SNARE": "SNARE",
+    "E9_CLAP": "CLAP", "E9_RIM": "RIM", "E9_TOM_HI": "TOM", "E9_TOM_LO": "TOM",
+    "E9_HAT": "HAT", "E9_OHAT": "OHAT", "E9_RIDE": "CRASH", "E9_CRASH": "CRASH",
+    "CN_TAIKO": "TOM", "CN_KICK": "BOOM", "CN_TOMS": "TOM", "CN_STICKS": "RIM",
+    "CN_METAL": "COWBELL", "CN_IMPACT": "BOOM", "CN_HIT": "SNARE", "CN_SUB": "BOOM",
+    "CN_WHOOSH": "SHAKER", "CN_REVERSE": "SHAKER", "CN_SWELL": "CRASH", "CN_HEART": "KICK",
+    "CN_TICK": "RIM", "CN_PULSE": "KICK", "CN_RUSTLE": "SHAKER", "CN_SWISH": "SHAKER",
+    "CN_ACCENT": "CRASH", "CN_STING": "CRASH", "CN_GLITCH": "RIM",
+}
+WEB_TO_ADDON.update({i: WEB_TO_ADDON[f] for i, f in _STAND_INS.items()})
+_KIND_STAND_INS = {"epiano": "EPIANO", "piano": "EPIANO", "marimba": "MARIMBA", "bass": "BASS",
+                   "strings": "STRINGS", "sax": "SAW", "organ": "ORGAN", "sine": "SINE",
+                   "saw": "SAW", "pluck": "PLUCK", "brass": "BRASS", "pad": "PAD", "bell": "BELL",
+                   "choir": "CHOIR"}
+WEB_TO_ADDON.update({row["id"]: (_KIND_STAND_INS[row["kind"]],)
+                     for row in web_instruments.INSTRUMENTS
+                     if row["id"] in RECORDED and row["id"] not in WEB_TO_ADDON
+                     and row["kind"] in _KIND_STAND_INS})
 for _web in RECORDED:
     WEB_TO_ADDON[_web] = ("S_" + _web,) + WEB_TO_ADDON.get(_web, ())
 ADDON_TO_WEB = {
@@ -205,6 +255,11 @@ ROOMS = {"hall": "HALL", "room": "ROOM", "concert": "CONCERT", "church": "CHURCH
 WEB_DRUMS = ("KICK", "SNARE", "CLAP", "HAT", "OHAT", "TOM", "RIM", "SHAKER")
 WEB_DRUM_NOTES = {"KICK": 36, "SNARE": 38, "CLAP": 39, "HAT": 42, "OHAT": 46, "TOM": 45,
                   "RIM": 37, "SHAKER": 70}
+WEB_DRUM_NOTES.update({row["id"]: row["drum"] for row in web_instruments.INSTRUMENTS
+                       if row["drum"] and row["id"] not in WEB_DRUM_NOTES})
+# The percussions recorded strong and soft: a light step is drawn with a light stroke.
+WEB_SOFT_DRUMS = {row["id"] for row in web_instruments.INSTRUMENTS
+                  if row["drum"] and len(row["zones"]) >= 4}
 WEB_MODES = ("QUANTIZED", "LEGATO", "OPTICAL", "OPTICAL_LEGATO", "GESTURE")
 _CHORDS = {"CHORD_MAJOR": "CHORD_MAJOR", "CHORD_MINOR": "CHORD_MINOR", "CHORD_7": "CHORD_7"}
 SCALE_TO_ADDON = {"CHROMATIC": "CHROMATIC", "MAJOR": "MAJOR", "MINOR": "MINOR",
@@ -667,7 +722,12 @@ def _stroke_from_web(st, board, instrument):
 
 
 def beat_hits(beat, bars):
-    """``[(beat position, web drum id, velocity 0..1)]`` of the web Beat section.
+    """``[(beat position, web drum id, velocity 0..1)]`` of :func:`_beat_steps`."""
+    return [(pos, ident, vel) for pos, ident, vel, _soft in _beat_steps(beat, bars)]
+
+
+def _beat_steps(beat, bars):
+    """``[(beat position, web drum id, velocity 0..1, soft)]`` of the web Beat section.
 
     ``steps`` is the loop's length: 16 or 32 in older projects (with patterns A and B in a
     chain), any number of bars since the long grid, where each track may have its own swing.
@@ -679,13 +739,15 @@ def beat_hits(beat, bars):
     swing = _clamp(_num(beat.get("swing"), 0.0), 0.0, 1.0)
     ab = bool(beat.get("ab"))
     chain = _list(beat.get("chain"))
+    order = [i for i in _list(beat.get("order")) if isinstance(i, str) and i in WEB_DRUM_NOTES] \
+        or WEB_DRUMS  # with the percussions added to the eight of a new beat
     hits = []
     for s in range(int(bars) * 16):
         i = s % steps
         which = (chain[(s // steps) % 32] if (s // steps) % 32 < len(chain) else "A") if ab else "A"
         if which == "-":
             continue
-        for ident in WEB_DRUMS:
+        for ident in order:
             tr = tracks.get(ident)
             if not isinstance(tr, dict) or tr.get("mute"):
                 continue
@@ -696,7 +758,7 @@ def beat_hits(beat, bars):
             own = _clamp(_num(tr.get("swing"), swing), 0.0, 1.0)
             pos = s * 0.25 + (own * 0.125 if s % 2 else 0.0)
             vel = (1.0 if v == 2 else 0.7) * _clamp(_num(tr.get("vol"), 1.0), 0.0, 1.0)
-            hits.append((pos, ident, vel))
+            hits.append((pos, ident, vel, v == 1))
     return hits
 
 
@@ -709,7 +771,7 @@ def _beats(state):
 
 
 def _beat_layer(beat, board, available, name):
-    hits = beat_hits(beat, round(board.length / board.seconds_per_beat / 4))
+    hits = _beat_steps(beat, round(board.length / board.seconds_per_beat / 4))
     if not hits:
         return None
     volume = _clamp(_num(beat.get("volume"), 0.8), 0.0, 1.0)
@@ -717,7 +779,7 @@ def _beat_layer(beat, board, available, name):
     layer = Layer(name=name, mode="OPTICAL", volume=volume,
                   reverb=BEAT_REVERB)  # as the web app sends it
     spb, h = board.seconds_per_beat, board.row_height
-    for pos, ident, vel in hits:
+    for pos, ident, vel, soft in hits:
         inst = addon_instrument(ident, available)
         if inst is None:
             continue
@@ -727,7 +789,8 @@ def _beat_layer(beat, board, available, name):
         x = np.array([x0, x0 + 0.05 * spb * board.seconds_width])
         z = np.full(2, (pitch - board.low_note + 0.5) * h)
         radius = np.full(2, (0.35 + 0.45 * vel) * h / 2)
-        layer.strokes.append(Stroke(x=x, z=z, radius=radius, instrument=inst))
+        layer.strokes.append(Stroke(x=x, z=z, radius=radius, instrument=inst,
+                                    opacity=0.5 if soft and ident in WEB_SOFT_DRUMS else 1.0))
     return layer
 
 

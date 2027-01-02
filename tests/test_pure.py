@@ -1692,7 +1692,7 @@ def test_reverb_impulse_is_computed_once():
 def test_every_web_instrument_has_its_own_addon_instrument():
     from grease_pencil_to_music import web_instruments
     available = set(synth.INSTRUMENT_BY_ID)
-    assert len(web_instruments.INSTRUMENTS) == 168  # 89 + the drum kit of 0.0.58 + 41 + Voce + 5 (0.3.0) + 14 synths of the add-on
+    assert len(web_instruments.INSTRUMENTS) == 276  # 108 of January 2027 + 89 + the drum kit of 0.0.58 + 41 + Voce + 5 (0.3.0) + 14 synths of the add-on
     for row in web_instruments.INSTRUMENTS:
         ident = web_project.addon_instrument(row["id"], available)
         if row["zones"]:  # recorded: the same recordings, not a synth stand-in
@@ -1780,7 +1780,7 @@ def test_new_synths_sound_and_hold_their_pitch():
 def test_midi_programs_pick_the_recorded_instrument():
     assert synth.instrument_for_program(42) == "S_CELLO"
     assert synth.instrument_for_program(0) == "S_PIANO"
-    assert synth.instrument_for_program(38) == "BASS"  # nothing recorded: the synth
+    assert synth.instrument_for_program(38) == "S_ABASS"
     assert synth.instrument_for_program(-1, 36) == "KICK"
     assert synth.instrument_for_program(-1, 63) == "S_CONGA"
 
@@ -3650,3 +3650,46 @@ def test_meter_spectrum_and_phase_read_what_sounds():
         flat = dots["x"] if corr > 0 else dots["y"]
         assert np.abs(flat).max() < 1e-9  # mono: a vertical line; out of phase: it lies flat
     assert vis.scope_frames(tone, rate, 24, 24)[0]["correlazione"][-1] == pytest.approx(1.0, abs=0.01)
+
+
+# --- January 2027: drum kits, rhythms by genre ---------------------------------------------
+
+def test_kits_and_rhythms_use_percussions_the_addon_has():
+    from grease_pencil_to_music import beat, web_instruments
+    drums = {r["id"] for r in web_instruments.INSTRUMENTS if r["drum"]}
+    for kit in web_instruments.KITS:
+        assert set(kit["parts"].values()) <= drums, kit["id"]
+        assert set(kit["parts"]) <= set(beat.PART_ORDER)
+    for name, groove in beat.GROOVES.items():
+        parts = beat.KITS[groove["kit"]][1]
+        for rows in (groove["rows"], groove["first"], groove["fill"]):
+            assert set(rows) <= set(groove["rows"]) and set(rows) <= set(parts), name
+            assert all(set(row) <= set("xX.") for row in rows.values())
+        assert all(len(r) in (16, 32) for r in groove["rows"].values())
+        assert len(beat.groove_drums(name)) <= 8 and beat.groove_hits(name, 16)
+    # the rhythm starts again after four bars
+    rock = beat.groove_hits("ROCK", 32)
+    assert [(p + 16, *h) for p, *h in rock[:len(rock) // 2]] == rock[len(rock) // 2:]
+
+
+def test_a_kit_moves_every_part_and_leaves_the_rest():
+    from grease_pencil_to_music import beat
+    lanes = ["S_RK_KICK", "S_RK_CHINA", "S_BONGO", "NONE", "S_RK_CRASH"]
+    assert beat.kit_lanes(lanes, "E909") == ["S_E9_KICK", "S_RK_CHINA", "S_BONGO", "NONE",
+                                             "S_E9_CRASH"]
+
+
+def test_percussions_have_more_takes_strong_and_soft():
+    zones = [0, 1, 2, 3]
+    takes = [synth.pick_hit(zones, k / 16) for k in range(8)]
+    assert takes == [0, 1, 1, 0, 1, 0, 0, 1]  # as hitZone of the web app
+    assert [synth.pick_hit(zones, k / 16, 0.4) for k in range(4)] == [2, 3, 3, 2]
+    assert synth.pick_hit([0, 1], 1 / 16, 0.4) == 1 and synth.pick_hit([0], 3.0) == 0
+
+
+def test_web_beat_brings_the_percussions_added_to_it():
+    beat = {"on": True, "steps": 16, "volume": 1, "order": ["RK_SNARE", "BONGO"],
+            "tracks": {"RK_SNARE": {"p": [1] + [0] * 7 + [2] + [0] * 7},
+                       "BONGO": {"p": [0, 0, 0, 0, 1] + [0] * 11}, "KICK": {"p": [1] * 16}}}
+    assert web_project.beat_hits(beat, 1) == [(0.0, "RK_SNARE", 0.7), (1.0, "BONGO", 0.7),
+                                              (2.0, "RK_SNARE", 1.0)]

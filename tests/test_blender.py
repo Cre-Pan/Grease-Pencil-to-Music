@@ -2066,7 +2066,7 @@ def test_installed_addon_plays_the_web_app_recordings(comp):
     sounds = samples.sounds_dir()
     assert sounds.endswith("sounds") and os.path.isfile(os.path.join(sounds, "rooms", "church.mp3"))
     assert len([d for d in os.listdir(os.path.join(sounds, "samples"))
-                if os.path.isdir(os.path.join(sounds, "samples", d))]) == 69 + 18 + 41
+                if os.path.isdir(os.path.join(sounds, "samples", d))]) == 69 + 18 + 41 + 108
     # Recordings shared by two instruments are in the zip once (sounds/samples/aliases.txt),
     # and every note is decoded only when it first plays.
     assert not os.path.exists(os.path.join(sounds, "samples", "STRINGS", "53.mp3"))
@@ -2082,7 +2082,8 @@ def test_installed_addon_plays_the_web_app_recordings(comp):
            "COWBELL", "RIM", "SHAKER", "SAMPLE", "LIBRARY")  # the 0.0.10 list, in its order
     assert [values[ident] for ident in old] == list(range(len(old)))
     assert len(values) == len(synth.INSTRUMENTS) == (96 + 18 + len(synth.AMBIENT_INSTRUMENTS) + 1
-                                                     + 41 + 5)  # 0.3.0
+                                                     + 41 + 5  # 0.3.0
+                                                     + 108)  # January 2027
     assert values["VOICE"] == synth.VOICE_ENUM_BASE  # a number of its own (0.0.54)
     material = sub("board").instrument_material(synth.get_instrument("S_HARP"))
     assert material.gp2m_instrument == "S_HARP" and material.name.startswith("Arpa")
@@ -4408,6 +4409,34 @@ def test_bit_lane_chooses_the_drum_whatever_the_height(bit):
     assert beat.lane_drums(s)[0] == "CLAP"
 
 
+def test_bit_kits_and_ready_rhythms(bit):
+    beat, engine = sub("beat"), sub("engine")
+    s = bit.gp2m
+    # On an empty board a kit fills the lanes, kick on the floor; another one swaps the parts.
+    assert bpy.ops.gp2m.beat_kit(kit="ROCK") == {"FINISHED"}
+    assert beat.lane_drums(s)[:2] == ["S_RK_KICK", "S_RK_SNARE"]
+    s.lane_drums[7].drum = "S_BONGO"
+    assert bpy.ops.gp2m.beat_kit(kit="JAZZ") == {"FINISHED"}
+    assert beat.lane_drums(s)[:2] == ["S_JZ_KICK", "S_JZ_SNARE"]
+    assert beat.lane_drums(s)[7] == "S_BONGO" and beat.kit_of(beat.lane_drums(s)) == "JAZZ"
+    # Every rhythm plays all its hits with its own kit, and takes the place of the one before.
+    add_stroke(bit, 0, [(0.5 * s.seconds_width, _lane_z(bit, 7)),
+                        (0.6 * s.seconds_width, _lane_z(bit, 7))])
+    assert bpy.ops.gp2m.beat_groove(groove="JAZZ") == {"FINISHED"}
+    for groove in ("EPIC", "ROCK"):
+        s.lane_drums[7].drum = "S_BONGO"
+        assert bpy.ops.gp2m.beat_kit(kit=beat.GROOVES[groove]["kit"]) == {"FINISHED"}
+        assert bpy.ops.gp2m.beat_groove(groove=groove) == {"FINISHED"}
+        notes = [n for n in engine.regenerate(bit).notes if n.instrument != "S_BONGO"]
+        expected = beat.groove_hits(groove, s.length * s.bpm / 60)
+        assert sorted(n.instrument for n in notes) == sorted(h[1] for h in expected)
+        starts = sorted(n.start for n in notes)
+        assert np.allclose(starts, sorted(h[0] * 60 / s.bpm for h in expected), atol=0.01)
+    names = [layer.name for layer in bit.data.layers]
+    assert "Rock" in names and "Cinema epico" not in names
+    assert [i.groove for i in bit.data.gp2m_layers if i.groove] == ["ROCK"]
+
+
 def test_bit_empty_lanes_are_silent_and_added_percussions_fill_them(bit):
     engine, beat, board = sub("engine"), sub("beat"), sub("board")
     s = bit.gp2m
@@ -4443,8 +4472,8 @@ def test_rhythm_window_groups_the_percussions_and_plays_them_before_drawing(bit)
     beat, families, keyboard = sub("beat"), sub("families"), sub("keyboard")
     s = bit.gp2m
     titles = [f.title for f in families.RHYTHM]
-    assert titles[:4] == ["Batteria acustica", "Batteria jazz (spazzole)",
-                          "Batteria elettronica", "Percussioni intonate"]
+    assert titles[:3] == ["Batteria acustica", "Batteria jazz", "Batteria jazz (spazzole)"]
+    assert titles[titles.index("Colpi da cinema") + 1] == "Percussioni intonate"
     # The lane menu: "Vuota", then one heading per group with its instruments.
     items = s.lane_drums[0].bl_rna.properties["drum"].enum_items
     names = [i.identifier for i in items]
