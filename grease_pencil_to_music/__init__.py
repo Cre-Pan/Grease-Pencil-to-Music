@@ -11,12 +11,12 @@ import bpy
 from . import (better_splash, copy_select, dj_pad, draw_sound, fonttext, handlers, help, icons,  # noqa: F401
                keyboard, midi_control, midi_import, midi_input, music_file, node_tree, operators, perform, pilot, prefs, props, rig, samples,
                seqsync, table,
-               theme, timeline, ui, voice, web_io)
+               theme, timeline, ui, updater, voice, web_io)
 
 _classes = (props.classes + prefs.classes + help.classes + operators.classes + midi_import.classes
             + keyboard.classes + timeline.classes + rig.classes + table.classes + ui.classes
             + web_io.classes + perform.classes + dj_pad.classes + midi_control.classes
-            + node_tree.classes + pilot.classes + music_file.classes)
+            + node_tree.classes + pilot.classes + music_file.classes + updater.classes)
 
 
 def register():
@@ -41,9 +41,11 @@ def register():
     midi_control.register()
     fonttext.schedule_warm_up()  # the playhead gizmo draws digits: lay them out now
     better_splash.register()  # the welcome splash of Frame By Plane and the Better add-ons
+    updater.register()
 
 
 def unregister():
+    updater.unregister()
     better_splash.unregister()
     voice.shutdown()
     midi_control.unregister()

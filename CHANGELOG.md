@@ -1137,6 +1137,10 @@ Allineata all'add-on 0.2.0.
 
 ## Non ancora rilasciato
 
+- **L'add-on si aggiorna da solo.** Quando una versione nuova è pubblicata su GitHub la scarica in sottofondo, la
+  controlla e la installa quando riapri Blender: preferenze e file aperto restano come sono. Nel pannello *Musica*
+  *Aggiorna ora* la mette subito. Blender deve avere il permesso di usare Internet: se manca, il pannello ha il pulsante
+  *Consenti aggiornamenti*. Si spegne in *Preferences → Add-ons → Doodle Music → Aggiornamenti*.
 - **Le Fascette passano da Blender:** un .doodle aperto in Blender e riportato nell'app ritrova le sue Fascette su ogni
   cavo (suono, note, valori, immagini, strumenti), anche quelle sul bordo di una Cornice e i cavi tagliati a metà. Prima
   sparivano. Spostando i nodi in Blender le Fascette li seguono; un cavo tolto in Blender lascia la sua. Sulla
