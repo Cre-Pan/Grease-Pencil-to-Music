@@ -4,6 +4,10 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Un tasto tenuto suona finché lo tieni premuto:** archi, tremolo, fiati, organi, pad e ambienti si fermavano dopo 10 secondi
+  (4 nell'add-on). Ora girano senza stacchi e senza ondate di volume, finché lasci il tasto o il Sostenuto. Lo stesso per
+  l'anteprima lunga di uno strumento e per Ripeti nota. Piano, corde pizzicate e percussioni si spengono da soli come prima.
+- **Una sola anteprima alla volta:** passando al suono seguente, quello di prima tace subito, anche se è un gong o un ride.
 - **Oltre cento suoni nuovi, molti registrati dal vero.** Batterie jazz, rock e funk, con due colpi diversi che si alternano e,
   dove serve, una registrazione forte e una leggera; lo-fi, 808 e 909. Piano Rhodes, basso elettrico, contrabbasso jazz, sax
   soprano, violoncello solo, erhu, steel drum, bicchieri di vetro, organo pieno. Per il rock: chitarra distorta, stoppata, solista e
@@ -1171,6 +1175,8 @@ Allineata all'add-on 0.2.0.
 
 ## Non ancora rilasciato
 
+- **Un tasto tenuto suona finché lo tieni premuto** (tastiera del computer, MIDI, disegno dal vivo): archi, fiati, organi, pad e
+  ambienti si fermavano dopo 4 secondi. Ora girano senza stacchi, come nell'app.
 - **La tastiera del portatile mostra le scorciatoie** (Windows, Lenovo Legion con le luci tasto per tasto): si
   accendono i tasti che fanno qualcosa nell'editor sotto il mouse e nella modalità in cui sei, ognuno del colore di
   ciò che fa (sposta, seleziona, aggiungi, elimina, tempo, vista, modalità, Doodle Music). Le scorciatoie sono lette da

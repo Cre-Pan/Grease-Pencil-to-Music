@@ -44,7 +44,7 @@ LANE_KEY_NAMES = "A S D F G H J K L ò W E T Y U O"
 LANE_PAD = tuple(f"NUMPAD_{n}" for n in "1234567890") + (
     "NUMPAD_PLUS", "NUMPAD_MINUS", "NUMPAD_ASTERIX", "NUMPAD_SLASH", "NUMPAD_PERIOD")
 MIDI_FIRST_LANE = 36  # a MIDI keyboard on the rhythm board: C2 plays Corsia 1, C#2 the next...
-NOTE_SECONDS = 4.0  # held notes longer than this fade out
+NOTE_SECONDS = 4.0  # of a note: one that is held goes round its middle from here on (held_parts)
 
 _device = [None]
 _sounds = OrderedDict()
@@ -73,15 +73,15 @@ def device():
     return _device[0] or None
 
 
-def note_buffer(instrument, pitch, sample_rate=44100):
-    """Stereo float32 buffer of one held note (cached)."""
-    key = (instrument, int(pitch), sample_rate)
+def note_buffer(instrument, pitch, sample_rate=44100, seconds=NOTE_SECONDS):
+    """Stereo float32 buffer of one note (cached)."""
+    key = (instrument, int(pitch), sample_rate, seconds)
     if key in _sounds:
         _sounds.move_to_end(key)
         return _sounds[key]
-    count = int(NOTE_SECONDS * interpret.CONTROL_RATE) + 1
+    count = int(seconds * interpret.CONTROL_RATE) + 1
     voice = interpret.Voice(
-        start=0.0, duration=NOTE_SECONDS, pitch=np.full(count, float(pitch)),
+        start=0.0, duration=seconds, pitch=np.full(count, float(pitch)),
         amp=np.full(count, 0.8), vibrato=np.zeros(count),
         brightness=np.full(count, interpret.DEFAULT_BRIGHTNESS), pan=np.zeros(count),
         attack=0.005, instrument=instrument)
@@ -96,12 +96,80 @@ def note_buffer(instrument, pitch, sample_rate=44100):
     return buffer
 
 
-def note_on(instrument, pitch, sample_rate=44100, volume=1.0):
+DECAYING = {"PLUCK", "BELL", "MARIMBA", "AMB_RISER"}  # synths that end by themselves
+
+
+def endless(instrument):
+    """Whether an instrument sounds for as long as it is held (a bow, a breath, a synth)
+    instead of dying away by itself (strings that are plucked or struck, percussions)."""
+    inst = synth.get_instrument(instrument)
+    if inst.percussive or instrument in DECAYING:
+        return False
+    recording = synth.RECORDINGS.get(inst.ident)
+    if recording is not None:
+        return recording.sustained
+    if inst.ident in ("SAMPLE", "LIBRARY"):
+        zones = synth.SAMPLES.get(instrument)
+        return bool(zones) and all(zone.loop for zone in zones)
+    return True
+
+
+HELD_FROM, HELD_FADE = 1.5, 0.25  # seconds: where the loop of a held note starts, its crossfade
+
+
+def held_parts(instrument, pitch, sample_rate=44100):
+    """``(start, loop)``: the buffers of a note held for as long as one likes. The loop goes
+    round with no joint: its end turns into what comes before its start, where the two waves
+    agree best (as in the web app, heldLoop). Cached."""
+    key = (instrument, int(pitch), sample_rate, "held")
+    if key in _sounds:
+        _sounds.move_to_end(key)
+        return _sounds[key]
+    seconds = 12.0 if instrument.startswith("AMB_") else NOTE_SECONDS  # waves and gusts are slow
+    note = note_buffer(instrument, pitch, sample_rate, seconds)
+    end, fade = int((seconds - 0.05) * sample_rate), int(HELD_FADE * sample_rate)
+    if len(note) <= end:
+        return note, None  # not played (see note_buffer)
+    first = int(HELD_FROM * sample_rate)
+    mono = note.mean(axis=1)
+    # a few players stopped early (the low trombone): the end is where the note is still there
+    blocks = mono[:end // fade * fade].reshape(-1, fade)
+    loud = np.sum(blocks.astype(np.float64) ** 2, axis=1)
+    last = int(np.flatnonzero(loud >= 0.06 * loud.max())[-1]) + 1
+    if last < len(loud) and seconds == NOTE_SECONDS:
+        end = max(last * fade - int(0.1 * sample_rate), first + 3 * fade)
+    tail = mono[end - fade:end]
+    around = mono[first - fade:first + int(0.03 * sample_rate)]
+    power = np.cumsum(np.concatenate(([0.0], around.astype(np.float64) ** 2)))
+    norm = np.sqrt((power[fade:] - power[:-fade]) * float(np.sum(tail.astype(np.float64) ** 2)))
+    size = 1 << int(np.ceil(np.log2(len(around) + fade)))
+    match = np.fft.irfft(np.fft.rfft(around, size) * np.conj(np.fft.rfft(tail, size)), size)
+    match = match[:len(norm)] / np.maximum(norm, 1e-9)
+    best = int(np.argmax(match))
+    begin, alike = first + best, float(np.clip(match[best], 0.0, 1.0))
+    up = (np.arange(fade) / fade)[:, None]
+    down = 1.0 - up
+    start = note[:end].copy()
+    start[end - fade:] = ((note[end - fade:end] * down + note[begin - fade:begin] * up)
+                          / np.sqrt(up ** 2 + down ** 2 + 2.0 * alike * up * down))
+    _sounds[key] = (start, start[begin:end].copy())
+    return _sounds[key]
+
+
+def note_on(instrument, pitch, sample_rate=44100, volume=1.0, held=False):
+    """Play a note; ``held``: it sounds until :func:`note_off` (the others end by themselves)."""
     out = device()
     if out is None:
         return None
     import aud
-    sound = aud.Sound.buffer(note_buffer(instrument, pitch, sample_rate), float(sample_rate))
+    loop = None
+    if held and endless(instrument):
+        note, loop = held_parts(instrument, pitch, sample_rate)
+    else:
+        note = note_buffer(instrument, pitch, sample_rate)
+    sound = aud.Sound.buffer(note, float(sample_rate))
+    if loop is not None:
+        sound = sound.join(aud.Sound.buffer(loop, float(sample_rate)).loop(-1))
     if volume != 1.0:
         sound = sound.volume(float(volume))
     return out.play(sound)
@@ -442,7 +510,7 @@ class GP2M_OT_play_keyboard(bpy.types.Operator):
             self.held[key] = (handle, pitch, start)
             return
         instrument, _index = instrument_of(comp)
-        handle = note_on(instrument, pitch, int(comp.gp2m.sample_rate), volume)
+        handle = note_on(instrument, pitch, int(comp.gp2m.sample_rate), volume, held=True)
         start = composition_seconds(comp, scene, scene.frame_current)
         self.held[key] = (handle, pitch, start)
 

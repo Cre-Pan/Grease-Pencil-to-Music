@@ -5409,7 +5409,7 @@ function scheduleVoice(ctx, dest, v, when, track) {
     case "epiano": {
       env.gain.setValueAtTime(0, s); env.gain.linearRampToValueAtTime(0.34, s + 0.004);
       env.gain.setTargetAtTime(0.11, s + 0.004, 0.7); env.gain.setTargetAtTime(0, e, inst.rel / 4);
-      stopAt = Math.min(e + inst.rel * 1.6, s + 12) + 0.05;
+      stopAt = e + inst.rel * 1.6 + 0.05;
       const car = osc("sine"), mod = osc("sine"), tine = osc("sine", m => hz(m) * 14);
       const idx = gain(0); idx.gain.setValueAtTime(f0 * (0.9 + 1.4 * bright), s); idx.gain.setTargetAtTime(f0 * 0.12, s, 0.3);
       const ti = gain(0); ti.gain.setValueAtTime(f0 * 0.5 * bright, s); ti.gain.setTargetAtTime(0, s, 0.025);
@@ -5429,7 +5429,7 @@ function scheduleVoice(ctx, dest, v, when, track) {
       break;
     }
     case "bell": {
-      const ring = Math.max(v.dur, 0.3) + inst.rel;
+      const ring = Math.max(v.held ? 10 : v.dur, 0.3) + inst.rel;  // (a held key says nothing of how long: it dies away by itself)
       env.gain.setValueAtTime(0.3, s); env.gain.exponentialRampToValueAtTime(0.001, s + ring);
       stopAt = s + ring + 0.05;
       const car = osc("sine"), mod = osc("sine", m => hz(m) * 3.5), idx = gain(0);
@@ -5832,6 +5832,24 @@ function zonePlay(ctx, dest, v, s, e, inst, zb, bright, own) {
   const avail = (buf.duration - off) / r0;            // seconds of recording at this pitch
   const want = e - s + rel * 1.6 + 0.05;
   const rp = repeatOf(v), every = rp && repPeriod(rp);
+  if (rp && v.held) {  // a key held: nobody knows for how long, the plucks are written a little at a time
+    const n = Math.max(1, Math.ceil(10 / every)), sent = own.length;
+    let t = s, k = 0;
+    const more = () => {
+      if (v.held.over || ctx.state === "closed") return;
+      for (; t < ctx.currentTime + 2.5; t += every, k++) {
+        const fade = 1 - rp.fade * Math.min(k / n, 1);  // Sfuma: toward silence in 10 s
+        if (fade <= 0.001) return;
+        if (t < ctx.currentTime - 0.01) continue;
+        play(t, off, Math.min(every + REP_DAMP, avail), 0, Math.min(REP_DAMP, avail / 2), (k % 2 ? REP_UP : 1) * fade);
+        if (v.held.cents) own[own.length - 1].detune.value = v.held.cents;  // bent meanwhile (drawing in Ottica)
+      }
+      if (v.held.nodes) v.held.nodes.push(...own.splice(sent));  // the first ones go with the voice
+      setTimeout(more, 500);
+    };
+    more(); v.held.nodes = v.held.track;
+    return e;
+  }
   if (rp && e - s > REP_MIN * every) {  // a held note is plucked again, in time (only if its track asks for it)
     let t = s, k = 0, end = s;
     const n = Math.max(1, Math.ceil((e - 0.05 - s) / every));
@@ -5849,6 +5867,12 @@ function zonePlay(ctx, dest, v, s, e, inst, zb, bright, own) {
     play(s, off, len, 0, 0);
     return s + len + 0.05;
   }
+  const ring = v.held && heldLoop(zb.get(z));
+  if (ring) {  // a key held: one source that goes round for as long as it is down
+    const src = ctx.createBufferSource(); src.buffer = ring.buf; src.loop = true; src.loopStart = ring.a; src.loopEnd = ring.b;
+    setFreq(src.playbackRate, v, s, map); src.connect(lp); src.start(s, off); own.push(src);
+    return e + rel * 1.6 + 0.05;
+  }
   const xf = 0.25, a = off + (buf.duration - off) * 0.35, b = buf.duration - 0.45;
   const seg = Math.max(0.6, (b - a) / r0);
   const first = avail - 0.45 / r0;
@@ -5856,6 +5880,39 @@ function zonePlay(ctx, dest, v, s, e, inst, zb, bright, own) {
   let t = s + first - xf;
   while (t < s + want) { play(t, a, seg, xf, xf); t += seg - xf; }
   return t + xf + 0.05;
+}
+/* A sustained recording that goes round with no joint, for a key held for as long as one likes
+   (the loop of the composition knows how long its notes are, and zonePlay writes their passes one by
+   one). Its middle, from 35% to a little before the end: the last quarter of a second turns into what
+   comes before the start, where the two waves agree best, and the level stays the same all along
+   (a bow that gets softer would swell again at every round). Made once for each recorded note. */
+function heldLoop(z) {
+  if (z.held !== undefined) return z.held;
+  const R = z.buf.sampleRate, off = Math.round(z.off * R), F = Math.round(0.25 * R), x = z.buf.getChannelData(0);
+  const loud = [];  // a few players stopped early (the low trombone): the end is where the note is still there
+  for (let i = off; i + F <= x.length; i += F) { let e = 0; for (let k = i; k < i + F; k++) e += x[k] * x[k]; loud.push(e); }
+  const top = Math.max(0, ...loud), N = Math.min(x.length, off + (loud.findLastIndex(e => e > top * 0.06) + 1) * F + Math.round(0.35 * R)), B = N - Math.round(0.45 * R);
+  const A0 = Math.max(off + F, Math.round(off + (N - off) * 0.35)), span = Math.min(Math.round(0.03 * R), B - A0 - F);
+  if (span < 1) return z.held = null;  // too short to go round: it plays once
+  const match = (A, step) => {
+    let c = 0, p = 1e-12, q = 1e-12;
+    for (let i = 0; i < F; i += step) { const u = x[B - F + i], w = x[A - F + i]; c += u * w; p += u * u; q += w * w; }
+    return { A, r: c / Math.sqrt(p * q), k: Math.sqrt(q / p) };
+  };
+  let best = match(A0, 8);
+  for (let A = A0; A < A0 + span; A += 8) { const m = match(A, 8); if (m.r > best.r) best = m; }
+  const near = best.A; best = match(near, 2);
+  for (let A = Math.max(A0, near - 8); A <= near + 8; A++) { const m = match(A, 2); if (m.r > best.r) best = m; }
+  const { A } = best, rho = clamp(best.r, 0, 1), up = Math.log(clamp(best.k, 0.4, 2.5)) / (B - A);
+  const buf = new AudioBuffer({ length: B + 1, numberOfChannels: z.buf.numberOfChannels, sampleRate: R });
+  for (let ch = 0; ch < z.buf.numberOfChannels; ch++) {
+    const from = z.buf.getChannelData(ch), d = buf.getChannelData(ch);
+    d.set(from.subarray(0, B + 1));
+    for (let i = A; i < B; i++) d[i] *= Math.exp(up * (i - A));
+    for (let i = 0; i < F; i++) { const t = i / F, o = 1 - t; d[B - F + i] = (d[B - F + i] * o + from[A - F + i] * t) / Math.sqrt(o * o + t * t + 2 * rho * o * t); }
+    d[B] = d[A];
+  }
+  return z.held = { buf, a: A / R, b: B / R };
 }
 /* Re-plucked instruments (guitars, banjo, lyre...): a note longer than REP_MIN pulses is
    plucked again on every eighth note, down strong and up a little softer, the string
@@ -5938,6 +5995,7 @@ function slowRandom(sec, hz, floor = 0) {
 }
 /* The texture of a stroke, "sec" seconds of it into "to": the row says how bright it is. */
 function texture(ctx, to, v, s, sec, nodes) {
+  if (v.held) sec = Math.min(sec, 300);  // a key: its slow movements are drawn for 5 minutes, the noise goes on
   const row = v.curve ? Float32Array.from(v.curve).sort()[v.curve.length >> 1] : v.midi, f0 = hz(row);
   const cut = clamp(12 * f0, 250, 0.45 * SR), steps = clamp(Math.ceil(sec * 24), 2, 20000);
   const curve = fn => Float32Array.from({ length: steps }, (_, i) => fn(sec * i / (steps - 1)));
@@ -5981,7 +6039,7 @@ function texture(ctx, to, v, s, sec, nodes) {
     }
     case "AMB_VINYL": colour(0.4, cut * 2, 0.25); events(eventsBuf("dust", 18, crackleEvent(0.001)), 0.7); colour(2, 60, 0.2, curve(t => Math.SQRT2 * Math.sin(2 * Math.PI * 0.55 * t))); break;
     case "AMB_RISER": {  // five octaves up over the stroke
-      const rise = t => clamp(t / Math.max(v.dur, 1e-3), 0, 1);
+      const rise = t => clamp(t / Math.max(v.held ? 10 : v.dur, 1e-3), 0, 1);
       band(t => Math.max(f0, 40) * 2 ** (5 * rise(t)), 1.6, 1, curve(t => 0.2 + 0.8 * rise(t) ** 1.5));
       break;
     }
@@ -9075,18 +9133,32 @@ let lastPreview = { key: null, time: 0 }, previewSerial = 0;
    the recordings (at most 2.5 s, then the stand-in), and only the latest tap plays. While
    drawing, previewNote plays at once as before. */
 function previewPick(inst, midi, amp, bright) {
+  const play = () => { const g = previewNote(inst, midi, amp, bright); if (g) previewSolo(g); };
   const serial = ++previewSerial;
   if (INST[inst] && INST[inst].smp && !zoneBufs.has(inst) && SAMPLE_ZONES[inst]) {
     audio();
     const p = wantZone(inst);
     if (p) {
       Promise.race([p.catch(() => {}), new Promise(ok => setTimeout(ok, 2500))])
-        .then(() => { if (serial === previewSerial) previewNote(inst, midi, amp, bright); });
+        .then(() => { if (serial === previewSerial) play(); });
       return;
     }
   }
-  previewNote(inst, midi, amp, bright);
+  play();
 }
+/* One preview at a time: the next one takes the place of the one still sounding (a gong, a ride
+   cymbal, a long sample rang on under all those heard after it). Going over another sound of a
+   list silences it at once, before its own pause is over. Notes drawn or played are not previews. */
+let previewBus = null;
+function hushPreview() {
+  previewSerial++;  // and one still waiting for its recordings does not start
+  const g = previewBus; previewBus = null;
+  if (!g) return;
+  const t = g.context.currentTime;
+  g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.setTargetAtTime(0, t, 0.02);
+  setTimeout(() => { try { g.disconnect(); } catch (e) { /* gone */ } }, 200);
+}
+function previewSolo(g) { if (previewBus !== g) { hushPreview(); previewBus = g; } }
 function previewNote(inst, midi, amp, bright) {
   const ctx = audio(), now = ctx.currentTime;
   const key = inst + midi;
@@ -9095,21 +9167,24 @@ function previewNote(inst, midi, amp, bright) {
   const dur = isDrum(inst) ? 0.1 : 0.26;
   const g = liveBus(ctx, dur + (INST[inst].rel || 0.2) * 2 + (isDrum(inst) ? 12 : 3));  // drums: a ringing gong or cymbal
   scheduleVoice(ctx, g, { inst, start: 0, dur, midi, amp: Float32Array.of(amp * 0.85, amp * 0.85), bright }, now + 0.004);
+  return g;
 }
 
 /* A sound played now: with no margin, and its recording from the very start of the sound (rendered
    loops keep the 4 ms before it). */
 let nowSkip = 0;
 function atOnce(fn) { nowSkip = 0.0035; try { return fn(); } finally { nowSkip = 0; } }
+const HELD = 3600;  // seconds of a note with no end of its own (v.held): a key down, until it is let go
 function liveNote(inst, midi, vel) { return atOnce(() => liveNote0(inst, midi, vel)); }
 function liveNote0(inst, midi, vel) {
   const ctx = audio(), now = ctx.currentTime;  // at once: the attack ramps already avoid a click
   const nodes = [];
   if (isDrum(inst)) { scheduleDrum(ctx, liveBus(ctx, 12), inst, now, vel, null, 0, 0, ui.opacity < SOFT_INK); return { stop() {} }; }
-  const g = liveBus(ctx, 14);  // a key held past its 10 s note: unplugged a little after it ends anyway
-  scheduleVoice(ctx, g, { inst, start: 0, dur: 10, midi, amp: Float32Array.of(vel * 0.9, vel * 0.9), bright: ui.opacity }, now, nodes);
+  const g = liveBus(ctx), held = { track: nodes };  // it sounds until the key is let go, and is unplugged then
+  scheduleVoice(ctx, g, { inst, start: 0, dur: HELD, held, midi, amp: Float32Array.of(vel * 0.9, vel * 0.9), bright: ui.opacity }, now, nodes);
   return {
     stop() {
+      held.over = true;
       const t = ctx.currentTime, rel = INST[inst].rel || 0.15;
       g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.setTargetAtTime(0, t, rel / 3.5);
       for (const n of nodes) { try { n.stop(t + rel * 2 + 0.1); } catch (e) { /* stopped */ } }
@@ -9118,29 +9193,33 @@ function liveNote0(inst, midi, vel) {
   };
 }
 
+/* Does it sound for as long as it is held (a bow, a breath, a synth), or die away by itself? */
+const endless = id => (INST[id].smp && zoneBufs.has(id) ? !!INST[id].sus : INST[id].kind === "sample" ? !!INST[id].loop : INST[id].kind === "epiano" || !GLIDE_KINDS.has(INST[id].kind));
 let theremin = null;  // continuous voice while drawing in Ottica
 /* The instrument itself (its recordings or its own synth), held and bent as the line moves:
    before, a plain oscillator stood in for every instrument while drawing in Ottica. */
 function thereminStart(inst, midi, amp) {
   thereminStop();
-  const ctx = audio(), now = ctx.currentTime, nodes = [], base = Math.round(midi);
+  const ctx = audio(), now = ctx.currentTime, nodes = [], held = { track: nodes }, base = Math.round(midi);
   const g = ctx.createGain(); g.connect(liveOut); g.connect(liveSend);
   g.gain.setValueAtTime(amp, now);
-  scheduleVoice(ctx, g, { inst, start: 0, dur: 10, midi: base, amp: Float32Array.of(0.85, 0.85), bright: ui.opacity }, now, nodes);
+  scheduleVoice(ctx, g, { inst, start: 0, dur: HELD, held, midi: base, amp: Float32Array.of(0.85, 0.85), bright: ui.opacity }, now, nodes);
   for (const n of nodes) if (n.detune) n.d0 = n.detune.value;
-  theremin = { g, nodes, base, inst, t0: now };
+  theremin = { g, nodes, base, inst, held, t0: now, endless: endless(inst) };
   thereminMove(midi, amp);
 }
 function thereminMove(midi, amp) {
   if (!theremin) return;
   const now = live.currentTime, cents = (midi - theremin.base) * 100;
-  if (now - theremin.t0 > 9) { thereminStart(theremin.inst, midi, amp); return; }  // a long line: the held note starts again
+  if (now - theremin.t0 > 9 && !theremin.endless) { thereminStart(theremin.inst, midi, amp); return; }  // a long line: a sound that dies away starts again
+  theremin.held.cents = cents;
   for (const n of theremin.nodes) if (n.detune) n.detune.setTargetAtTime((n.d0 || 0) + cents, now, 0.012);
   theremin.g.gain.setTargetAtTime(amp, now, 0.02);
 }
 function thereminStop() {
   if (!theremin) return;
-  const now = live.currentTime, { g, nodes, inst } = theremin, rel = Math.min(0.4, INST[inst].rel || 0.15);
+  const now = live.currentTime, { g, nodes, inst, held } = theremin, rel = Math.min(0.4, INST[inst].rel || 0.15);
+  held.over = true;
   g.gain.cancelScheduledValues(now); g.gain.setValueAtTime(g.gain.value, now); g.gain.setTargetAtTime(0, now, rel / 3.5);
   for (const n of nodes) { try { n.stop(now + rel * 2 + 0.1); } catch (e) { /* stopped */ } }
   unplugLater(g, rel * 2 + 0.2);
@@ -12045,7 +12124,7 @@ beatStage().addEventListener("wheel", e => {
    on its way (that sounded like another instrument): it waits for it (2.5 s at most). */
 function previewDrum(id, vel = 0.9) {
   const tr = ensureBeat().tracks[id] || {}, ctx = audio(), serial = ++previewSerial;
-  const go = () => { const g = liveBus(ctx, 12); scheduleDrum(ctx, g, id, ctx.currentTime + 0.004, vel * (tr.vol ?? 1), null, tr.tune || 0, 0, vel <= 0.85); };
+  const go = () => { const g = liveBus(ctx, 12); scheduleDrum(ctx, g, id, ctx.currentTime + 0.004, vel * (tr.vol ?? 1), null, tr.tune || 0, 0, vel <= 0.85); previewSolo(g); };
   if (INST[id].smp && !zoneBufs.has(id) && SAMPLE_ZONES[id]) {
     const p = wantZone(id);
     if (p) { Promise.race([p.catch(() => {}), new Promise(ok => setTimeout(ok, 2500))]).then(() => { if (serial === previewSerial) go(); }); return; }
@@ -13688,7 +13767,8 @@ keysBox.addEventListener("pointermove", e => {
   const k = el && el.closest && el.closest("#keys .key");
   if (k && +k.dataset.m !== held.midi) noteOn(src, +k.dataset.m, held.vel);  // glissando across the keys
 });
-for (const t of ["pointerup", "pointercancel"]) keysBox.addEventListener(t, e => releaseKey("p" + e.pointerId));
+// on the window: a key let go after the keyboard was folded or hidden under the finger would sound for ever
+for (const t of ["pointerup", "pointercancel"]) addEventListener(t, e => releaseKey("p" + e.pointerId), true);
 /* The bar on the left (thickness and opacity): its middle drags it up or down; ui.sideY is
    where its centre sits, as a share of the board's height (0 = the default, in the middle). */
 function applySideY(h = $("#viewDraw").clientHeight, half = $("#sidebar").offsetHeight / 2) {
@@ -19427,7 +19507,7 @@ function deskInstBody(n, idx) {
   const x = n.x, out = [], mine = idx.ilinks.filter(l => l.from === n.id);
   const port = deskPort(t("Strumento"), "out"); port.append(deskSockEl("out:i", wireTint("inst"), "r")); out.push(port);
   const row = document.createElement("div"); row.className = "dn-inst-row";
-  const sel = instSelect(x.inst, v => { remember(); x.inst = v; instNodeApply(x); playNode(x); changed({ ink: true }); renderDesk(); previewNote(v, 60, 0.7, 1); });
+  const sel = instSelect(x.inst, v => { remember(); x.inst = v; instNodeApply(x); playNode(x); changed({ ink: true }); renderDesk(); previewPick(v, 60, 0.7, 1); });
   const sw = document.createElement("button"); sw.className = "dn-swatch"; sw.style.background = instWireColor(x); sw.title = t("Colore"); sw.setAttribute("aria-label", sw.title);
   sw.onpointerdown = e => e.stopPropagation();
   sw.onclick = e => { e.stopPropagation(); colorPicker(sw, () => x.color || null, v => { remember(); if (v) x.color = v; else delete x.color; instNodeApply(x); changed({ ink: true }); renderDesk(); }); };
@@ -25698,15 +25778,19 @@ function pressable(el, onTap, onLong) {
   el.addEventListener("contextmenu", e => { e.preventDefault(); e.stopPropagation(); clearTimeout(timer); fired = false; onLong(); });
 }
 /* Hover to hear: the mouse or an Apple Pencil held just above the screen, resting on a sound,
-   plays it after a short pause (passing over a list stays quiet). */
+   plays it after a short pause (passing over a list stays quiet), in place of the one before. */
+let heardPress = null;  // where the last press was: a list rebuilt by it brings another button under the same pointer
 function hoverHear(el, play, wait = 420) {
   let timer = 0;
   el.addEventListener("pointerenter", e => {
     clearTimeout(timer);
     if ((e.pointerType !== "mouse" && e.pointerType !== "pen") || e.buttons) return;
+    if (heardPress && Math.hypot(e.clientX - heardPress[0], e.clientY - heardPress[1]) < 4) return;
+    heardPress = null; hushPreview();
     timer = setTimeout(() => { if (el.isConnected) play(); }, wait);
   });
   for (const t of ["pointerleave", "pointerdown", "pointercancel"]) el.addEventListener(t, () => clearTimeout(timer));
+  el.addEventListener("pointerdown", e => { heardPress = [e.clientX, e.clientY]; });
 }
 
 /* Touch and hold anything with options (a layer, a sound, a wave): a small menu right by the finger. */
@@ -27062,12 +27146,12 @@ function renderWaves(box) {
     const sw = document.createElement("span"); sw.className = "swatch sample"; sw.style.background = colorOf(w.id); sw.innerHTML = ICON_SINE;
     const nm = document.createElement("span"); nm.dataset.notr = ""; nm.textContent = w.name;
     b.append(sw, nm);
-    pressable(b, () => { if (forSelection()) { selToInst(w.id); return; } ui.inst = w.id; setTool("brush"); renderInstruments(); syncChrome(); syncMidiChip(); saveSoon(); previewNote(w.id, 60, 0.8, 1); },
+    pressable(b, () => { if (forSelection()) { selToInst(w.id); return; } ui.inst = w.id; setTool("brush"); renderInstruments(); syncChrome(); syncMidiChip(); saveSoon(); previewPick(w.id, 60, 0.8, 1); },
       () => contextMenu(b, w.name, [
         { label: "Modifica", note: "disegna l'onda", fn: () => openWaveSheet(w.id) },
         { label: "Elimina", danger: true, fn: () => deleteWave(w.id) },
       ]));
-    hoverHear(b, () => previewNote(w.id, 60, 0.7, 1));
+    hoverHear(b, () => previewPick(w.id, 60, 0.7, 1));
     box.append(b);
   }
   const add = document.createElement("button");
@@ -27083,11 +27167,13 @@ function instButton(inst) {
   const nm = document.createElement("span"); nm.textContent = inst.name;
   b.append(sw, nm);
   let timer = 0, held = null;
-  const stop = () => { clearTimeout(timer); if (held) { held(); held = null; b.classList.remove("playing"); } };
-  b.addEventListener("pointerdown", e => { stop(); if (inst.smp) zoneFor(inst.id); if (e.button > 0) return; timer = setTimeout(() => { held = longPreview(inst.id); b.classList.add("playing"); }, 320); });
+  const stop = () => { clearTimeout(timer); if (held) { held(); held = null; b.classList.remove("playing"); for (const t of ENDS) removeEventListener(t, stop, true); } };
+  const ENDS = ["pointerup", "pointercancel", "blur"];  // also when the list was rebuilt under the finger: the last note has no end of its own
+  const hold = () => { held = longPreview(inst.id); b.classList.add("playing"); };
+  b.addEventListener("pointerdown", e => { stop(); if (inst.smp) zoneFor(inst.id); if (e.button > 0) return; timer = setTimeout(() => { hold(); for (const t of ENDS) addEventListener(t, stop, true); }, 320); });
   for (const t of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(t, e => { if (!(t === "pointerup" && e.button > 0)) stop(); });
   // the right button: the long preview, as a touch and hold (it stops when the pointer leaves or after a while)
-  b.addEventListener("contextmenu", e => { e.preventDefault(); stop(); held = longPreview(inst.id); b.classList.add("playing"); timer = setTimeout(stop, 2600); });
+  b.addEventListener("contextmenu", e => { e.preventDefault(); stop(); hold(); timer = setTimeout(stop, 2600); });
   hoverHear(b, () => { if (!held) { if (inst.smp) zoneFor(inst.id); previewPick(inst.id, 67, 0.6, ui.opacity); } });
   b.onclick = () => {
     const wasHeld = b.classList.contains("playing") || held;
@@ -27101,18 +27187,20 @@ function instButton(inst) {
 /* Held preview: a melodic instrument climbs a chord and keeps its last note; a percussion
    plays a little pattern. Lifting the finger stops it. */
 function longPreview(id) {
-  const ctx = audio(), t0 = ctx.currentTime + 0.01, out = liveBus(ctx, 20);
-  const nodes = [];
+  const ctx = audio(), t0 = ctx.currentTime + 0.01, out = liveBus(ctx), nodes = [], held = { track: nodes };
+  previewSolo(out);
   if (isDrum(id)) {
     const hold = INST[id].hold;
     for (let i = 0; i < (hold ? 1 : 8); i++) scheduleDrum(ctx, out, id, t0 + i * 0.3, i % 4 === 0 ? 0.9 : 0.6, nodes, 0, hold ? 6 : 0, i % 4 !== 0);
   } else {
     const lo = SAMPLE_ZONES[id] ? SAMPLE_ZONES[id][0] : 0, hi = SAMPLE_ZONES[id] ? SAMPLE_ZONES[id].at(-1) : 127;
     const root = clamp(60, lo, Math.max(lo, hi - 12));
-    [0, 4, 7, 12].forEach((d, i) => scheduleVoice(ctx, out, { inst: id, start: i * 0.24, dur: i === 3 ? 8 : 0.22, midi: root + d,
+    [0, 4, 7, 12].forEach((d, i) => scheduleVoice(ctx, out, { inst: id, start: i * 0.24, dur: i === 3 ? HELD : 0.22, held: i === 3 ? held : null, midi: root + d,
       amp: Float32Array.of(0.7, 0.7), bright: ui.opacity }, t0, nodes));
   }
   return () => {
+    held.over = true;
+    if (previewBus === out) previewBus = null;
     const t = ctx.currentTime;
     out.gain.cancelScheduledValues(t); out.gain.setValueAtTime(out.gain.value, t); out.gain.setTargetAtTime(0, t, 0.08);
     for (const n of nodes) { try { n.stop(t + 0.5); } catch (e) { /* not started or stopped */ } }
@@ -27131,14 +27219,14 @@ function renderSamples(box) {
     const nm = document.createElement("span"); nm.dataset.notr = ""; nm.textContent = m.name;
     b.append(sw, nm);
     pressable(b, () => {
-      if (forSelection()) { selToInst(m.id); previewNote(m.id, m.root, 0.8, 1); return; }
+      if (forSelection()) { selToInst(m.id); previewPick(m.id, m.root, 0.8, 1); return; }
       ui.inst = m.id; setTool("brush"); renderInstruments(); syncChrome(); syncMidiChip(); saveSoon();
-      previewNote(m.id, m.root, 0.8, 1);
+      previewPick(m.id, m.root, 0.8, 1);
     }, () => contextMenu(b, m.name, [
       { label: "Modifica", note: "nome, nota base", fn: () => editSample(m.id) },
       { label: "Elimina", danger: true, fn: () => deleteSample(m.id) },
     ]));
-    hoverHear(b, () => previewNote(m.id, m.root, 0.7, 1));
+    hoverHear(b, () => previewPick(m.id, m.root, 0.7, 1));
     box.append(b);
   }
   const rec = document.createElement("button");
@@ -27492,7 +27580,7 @@ const endWaveDraw = e => {
   remember();
   currentWave().strokes.push(st);
   waveChanged();
-  previewNote(ui.wave, 60, 0.8, 1);
+  previewPick(ui.wave, 60, 0.8, 1);
 };
 fingerTaps(waveCv, n => { if (n === 2) undo(); else if (n === 3) redo(); });
 waveCv.addEventListener("pointerup", endWaveDraw);
@@ -27530,12 +27618,12 @@ for (const b of document.querySelectorAll("[data-shape]")) b.onclick = () => {
     w.strokes = [{ pts }]; w.sym = true; w.mode = "line";  // a single edge, mirrored: the same wave in both ears
   }
   waveChanged(); renderWaveView();
-  previewNote(w.id, 60, 0.8, 1);
+  previewPick(w.id, 60, 0.8, 1);
 };
 $("#waveListen").onclick = () => {
   const w = currentWave(); if (!w) return;
   const ctx = audio(), now = ctx.currentTime + 0.02;
-  const g = liveBus(ctx, 6);
+  const g = liveBus(ctx, 6); previewSolo(g);
   [60, 64, 67, 72, 67, 64, 60].forEach((m, i) => scheduleVoice(ctx, g, { inst: w.id, start: i * 0.2, dur: i === 6 ? 0.8 : 0.18, midi: m, amp: Float32Array.of(0.75, 0.75), bright: 1 }, now));
 };
 $("#waveUse").onclick = () => {
@@ -28192,7 +28280,7 @@ document.addEventListener("keyup", e => { if (e.code in KEYMAP) releaseKey("k" +
 /* Leaving the page with a key held (⌘Tab, the app switcher): the keyup never comes, the note
    would ring on. Let go of the computer keys and of a key of the board. */
 addEventListener("blur", () => {
-  for (const k of [...heldNotes.keys()]) if (k[0] === "k") noteOff(k);
+  for (const k of [...heldNotes.keys()]) if (k[0] === "k" || k[0] === "p") noteOff(k);
   pcPedalUp();
   if (keyPress) keyPressEnd();
   if (ctrl) ctrlUp();
