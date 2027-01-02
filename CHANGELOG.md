@@ -4,6 +4,9 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Maiusc+A e scrivi:** il menu Aggiungi ha la ricerca, come in Blender. Le lettere cercano fra i nodi di tutte le sezioni,
+  Frecce e Invio scelgono, Esc chiude. Vale anche aprendolo dal pulsante +, col tasto destro o da un cavo. Nell'add-on
+  Maiusc+A funziona anche mentre suoni con la tastiera del computer: prima suonava una nota.
 - **Un tasto tenuto suona finché lo tieni premuto:** archi, tremolo, fiati, organi, pad e ambienti si fermavano dopo 10 secondi
   (4 nell'add-on). Ora girano senza stacchi e senza ondate di volume, finché lasci il tasto o il Sostenuto. Lo stesso per
   l'anteprima lunga di uno strumento e per Ripeti nota. Piano, corde pizzicate e percussioni si spengono da soli come prima.

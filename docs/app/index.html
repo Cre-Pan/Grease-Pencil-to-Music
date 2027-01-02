@@ -946,6 +946,14 @@ input[type="range"]:active::-webkit-slider-thumb {
 .ctx-group + .menu-item { border-top: 0; }
 .ctx-title { padding: 6px 12px 4px; font-size: 12px; font-weight: 650; color: var(--fg-2); text-transform: uppercase; letter-spacing: 0.04em; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
 .ctx-menu { touch-action: pan-y; }
+.ctx-find { display: flex; align-items: center; gap: 8px; margin: 2px 4px 6px; padding: 0 10px; height: 36px; border-radius: 11px; background: var(--fill); color: var(--fg-2); cursor: text; }
+.ctx-find svg { width: 16px; height: 16px; flex: none; }
+.ctx-find input { flex: 1; width: 0; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--fg); font: inherit; font-size: 16px; user-select: text; -webkit-user-select: text; }
+.ctx-menu.finding > :not(.ctx-title, .ctx-find, .ctx-found) { display: none; }
+.ctx-found { min-width: 0; }
+.ctx-found .menu-item { width: 100%; }
+.ctx-found .menu-item.on { background: var(--fill-2); }
+.ctx-none { padding: 10px 12px; font-size: 14px; color: var(--fg-2); }
 .ctx-menu.dragging, .ctx-menu.dragging .ctx-title { cursor: grabbing; }
 .mute, .lbtn { touch-action: none; }
 .layer-menu { margin: 4px 6px 8px; padding: 4px; border-radius: 16px; background: var(--fill); display: grid; animation: pop-in 0.28s var(--spring) both; }
@@ -10746,7 +10754,7 @@ $("#selDel").onclick = () => {
 /* A new version is ready (reloading opens it). The popup waits for the library, so it never covers a
    composition, and for a moment when nothing else is open there. Later: asked again after some
    hours; closing and reopening the app opens the new version anyway. */
-const APP_VERSION = "1.18";  // written by tools/build_web.py (web/version.json)
+const APP_VERSION = "1.19";  // written by tools/build_web.py (web/version.json)
 const UPDATE_LATER = 4 * 3600e3;
 let updateWaiting = false, updateAt = 0, updateTimer = 0, fingerDown = false;
 addEventListener("pointerdown", () => { fingerDown = true; }, true);
@@ -21307,7 +21315,7 @@ function lookAddMenu(anchor, at, wire) {
   items.push(...IMG_FX.map((k, i) => ({ ...(i === 0 ? { sep: true } : {}), icon: k, label: DESK_KIND[k], fn: add(k) })));
   items.push(...VIS_KINDS.map((k, i) => ({ ...(i === 0 ? { sep: true } : {}), icon: k, label: DESK_KIND[k], fn: add(k) })),
     { sep: true, icon: "tex", label: "Texture", fn: add("tex") }, { icon: "ramp", label: "Gradiente", fn: add("ramp") });
-  contextMenu(anchor, t("Aggiungi"), items);
+  contextMenu(anchor, t("Aggiungi"), items, {});
 }
 /* For other nodes (the desk background, image effects): what arrives at an input of node id.
    null when nothing is wired; else { kind, color [r,g,b,a], paint(c, W, H, f) } and, by kind,
@@ -24055,9 +24063,10 @@ let deskAddAt = null;  // where an imported audio track goes (the file picker an
 /* Aggiungi (Maiusc+A), in sections as Add in Blender's node editors: each section opens beside
    it. From a free wire end, only what can take that wire. */
 const DESK_MODS = ["fade", "array", "mirror"];  // Trasponi and Umanizza are nodes of the Note section
-function deskAddMenu(anchor, at, wire) {
+function deskAddMenu(anchor, at, wire, typed) {
+  const find = { focus: !!typed };  // from Maiusc+A the letters go straight to the search
   const add = k => () => deskAdd(k, at, wire), dir = wire && wire.dir, src = !wire || dir === "in", sink = !wire || dir === "out";
-  if (wire && wire.param) { contextMenu(anchor, t("Valori"), [{ label: "Oscillatore", note: "fa oscillare un numero", fn: add("lfo") }, { label: "Numero", note: "un valore per tanti numeri", fn: add("num") }, { label: "Passi", note: "una fila di valori, uno dopo l'altro", fn: add("steps") }, { label: "Casuale", note: "un valore a caso a ogni passo", fn: add("rand") }, { label: "Inverti", note: "capovolge un valore", fn: add("inv") }, { label: "Trasla", note: "lo stesso valore più tardi", fn: add("shift") }, { label: "Mappa", fn: add("map") }, { label: "Liscia", fn: add("smooth") }]); return; }
+  if (wire && wire.param) { contextMenu(anchor, t("Valori"), [{ label: "Oscillatore", note: "fa oscillare un numero", fn: add("lfo") }, { label: "Numero", note: "un valore per tanti numeri", fn: add("num") }, { label: "Passi", note: "una fila di valori, uno dopo l'altro", fn: add("steps") }, { label: "Casuale", note: "un valore a caso a ogni passo", fn: add("rand") }, { label: "Inverti", note: "capovolge un valore", fn: add("inv") }, { label: "Trasla", note: "lo stesso valore più tardi", fn: add("shift") }, { label: "Mappa", fn: add("map") }, { label: "Liscia", fn: add("smooth") }], find); return; }
   /* Ingressi and Uscite first; then the families of nodes, each with the icon its nodes wear;
      then Teletrasporto and Appunti, on their own. A separator where the subject changes. */
   const I = k => DESK_ICONS[k] || ICONS[k];
@@ -24126,7 +24135,7 @@ function deskAddMenu(anchor, at, wire) {
   if (items.length && items[0].sep) items[0] = { ...items[0], sep: false };
   items.push({ sep: true, icon: "tele", label: "Teletrasporto", fn: add("tele") });  // names only, as the families above
   if (!wire) items.push({ icon: "text", label: "Appunti", fn: add("text") });
-  contextMenu(anchor, t("Aggiungi"), items);
+  contextMenu(anchor, t("Aggiungi"), items, find);
 }
 /* The kinds whose name is theirs to choose (a Filtro or an Oscillatore is called what it does). */
 const DESK_NAMED = ["layer", "beat", "audio", "mixer", "speaker", "export", "tele", "frame", "text", "image", "video", "midiin"];
@@ -25264,7 +25273,7 @@ function deskKey(e) {
   if (e.code === "NumpadDecimal") return take(() => deskFit(sel.length ? sel.map(deskNode) : deskNodes));
   if (e.key === "Enter" && !mod) return take(togglePlay);
   if (e.key === "F2") return take(() => deskRename(deskActiveId || sel[0]));
-  if (e.shiftKey && !mod && k === "a") return take(() => { const at = deskMouse ? deskToWorld(...deskMouse) : null; atPoint(...(deskMouse || [innerWidth / 2, innerHeight / 2]), a => deskAddMenu(a, at)); });
+  if (e.shiftKey && !mod && k === "a") return take(() => { const at = deskMouse ? deskToWorld(...deskMouse) : null; atPoint(...(deskMouse || [innerWidth / 2, innerHeight / 2]), a => deskAddMenu(a, at, null, true)); });
   if (e.shiftKey && !mod && k === "d") return take(() => { if (deskDuplicate(sel).length) deskGrabStart(); });
   if (e.altKey && k === "a") return take(() => deskSelect([]));
   if (mod && k === "i") return take(() => deskSelect(deskNodes.map(n => n.id).filter(id => !deskSel.has(id))));
@@ -25817,17 +25826,80 @@ function hoverHear(el, play, wait = 420) {
 
 /* Touch and hold anything with options (a layer, a sound, a wave): a small menu right by the finger. */
 let ctxMenu = null, ctxSub = null;
-function contextMenu(anchor, title, items) {
+function contextMenu(anchor, title, items, find) {
   closeContextMenu(true);
   for (const old of document.querySelectorAll(".ctx-menu.gone")) old.remove();  // one still fading: its fields have the same names
   const m = document.createElement("div"); m.className = "ctx-menu glass";
   if (title) { const h = document.createElement("div"); h.className = "ctx-title"; h.dataset.notr = ""; h.textContent = title; m.append(h); }
+  if (find) menuFind(m, items);
   fillMenu(m, items);
   $("#app").append(m);
   placeMenu(m, anchor);
   menuDraggable(m);
   ctxMenu = m;
+  if (find && find.focus) m.findInput.focus({ preventScroll: true });
 }
+/* A menu you can search by typing, as Add in Blender: the names of every section in one list, the
+   best first (name begins with it, a word of it does, it is inside, it is in the description).
+   Up and Down choose, Enter adds, Esc closes. */
+const findText = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+function findRank(it, words, sec) {
+  let sum = 0;
+  const names = [t(it.label), it.label].map(findText), rest = [t(sec), t(it.note), it.note].map(findText).join(" ");
+  for (const w of words) {
+    const k = Math.min(...names.map(n => n.startsWith(w) ? 0 : n.split(/[^\p{L}\p{N}]+/u).some(x => x.startsWith(w)) ? 1 : n.includes(w) ? 2 : 9));
+    const v = k < 9 ? k : w.length > 2 && rest.split(/[^\p{L}\p{N}]+/u).some(x => x.startsWith(w)) ? 3 : 9;
+    if (v === 9) return 9;
+    sum = Math.max(sum, v);
+  }
+  return sum;
+}
+function menuFind(m, items) {
+  const row = document.createElement("label"), list = document.createElement("div"), all = [];
+  row.className = "ctx-find"; list.className = "ctx-found"; list.hidden = true;
+  row.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l4.5 4.5"/></svg><input type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">';
+  const inp = m.findInput = row.lastChild; inp.placeholder = t("Cerca"); inp.setAttribute("aria-label", t("Cerca"));
+  for (const it of items) for (const x of it.sub || [it]) if (x.fn) all.push([x, it.sub ? it.label : "", x.icon || it.icon]);
+  let at = 0;
+  const pick = i => { const b = [...list.children]; at = clamp(i, 0, Math.max(0, b.length - 1)); b.forEach((x, k) => x.classList.toggle("on", k === at)); b[at]?.scrollIntoView({ block: "nearest" }); };
+  const show = () => {
+    const words = findText(inp.value).split(/\s+/).filter(Boolean);
+    closeSubMenus();
+    if (words.length && !m.classList.contains("finding")) m.style.width = m.offsetWidth + "px";  // the list keeps the width of the menu
+    m.classList.toggle("finding", !!words.length); list.hidden = !words.length; list.textContent = "";
+    if (!words.length) { m.style.width = ""; return; }
+    const found = all.map(([it, sec, icon]) => ({ it, sec, icon, k: findRank(it, words, sec) })).filter(f => f.k < 9).sort((a, b) => a.k - b.k).slice(0, 10);
+    fillMenu(list, found.map(f => ({ icon: f.icon, label: f.it.label, fn: f.it.fn })));
+    [...list.children].forEach((b, i) => {
+      if (found[i].sec) { const s = document.createElement("small"); s.textContent = found[i].sec; b.append(s); }
+      b.addEventListener("pointermove", () => { if (at !== i) pick(i); });
+    });
+    if (!found.length) { const no = document.createElement("div"); no.className = "ctx-none"; no.textContent = "Nessun risultato"; list.append(no); }
+    pick(0);
+    const room = $("#app").clientHeight - 12 - m.offsetHeight;
+    if (m.offsetTop > room) m.style.top = Math.max(12, room) + "px";
+  };
+  inp.addEventListener("input", show);
+  inp.addEventListener("keydown", e => {
+    e.stopPropagation();  // not the shortcuts of the desk, not the notes of the keyboard
+    if (e.isComposing) return;
+    if (e.repeat && !inp.value) { e.preventDefault(); return; }  // the A of Maiusc+A, still down
+    if (e.key === "Escape") { e.preventDefault(); closeContextMenu(); }
+    else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (!list.hidden) pick(at + (e.key === "ArrowDown" ? 1 : -1)); }
+    else if (e.key === "Enter") { e.preventDefault(); if (!list.hidden && list.children[at]?.onclick) list.children[at].click(); }
+    else if (e.key === "Tab") e.preventDefault();
+  });
+  m.append(row, list);
+}
+/* Opened from a button or the right click: the first letter typed goes to the search too. */
+window.addEventListener("keydown", e => {
+  const inp = ctxMenu && ctxMenu.findInput;
+  if (!inp || e.target === inp || e.ctrlKey || e.metaKey || e.altKey || (e.target.closest && e.target.closest("input, select, textarea"))) return;
+  if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); closeContextMenu(); return; }
+  if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); e.stopImmediatePropagation(); return; }  // not the selected nodes
+  if (e.key.length !== 1 || e.key === " ") return;
+  e.stopImmediatePropagation(); inp.focus({ preventScroll: true });
+}, true);
 /* Ale: a menu says what things are, not what they do. A note stays only when it is a key
    (X, Maiusc+D, F2), a count or a value; a sentence is a description and goes. */
 const menuNote = n => (n == null || n === "" ? "" : (n = String(n), n.length <= 10 || !/\s/.test(n) ? n : ""));
