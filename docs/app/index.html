@@ -10311,7 +10311,7 @@ $("#selDel").onclick = () => {
 /* A new version is ready (reloading opens it). The popup waits for the library, so it never covers a
    composition, and for a moment when nothing else is open there. Later: asked again after some
    hours; closing and reopening the app opens the new version anyway. */
-const APP_VERSION = "1.14";  // written by tools/build_web.py (web/version.json)
+const APP_VERSION = "1.15";  // written by tools/build_web.py (web/version.json)
 const UPDATE_LATER = 4 * 3600e3;
 let updateWaiting = false, updateAt = 0, updateTimer = 0, fingerDown = false;
 addEventListener("pointerdown", () => { fingerDown = true; }, true);
