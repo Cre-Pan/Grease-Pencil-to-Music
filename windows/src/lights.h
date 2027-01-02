@@ -7,9 +7,6 @@
 // A keyboard shows what a program sends only while its profile holds the "follow the program" effect.
 // So the profile in use is read and put aside in the registry first, and written back when the window
 // is no longer in front, when the app closes or, had it been killed, at the next launch.
-// The Doodle Music add-on for Blender lights the same keyboard (legion_keyboard.py, the same messages and
-// the same place in the registry). One at a time: who drives the lights holds the mutex, who is in front
-// and finds it taken sets the event, and the other, no longer in front, lets go.
 // Everything here is done by one thread: a keyboard that does not answer never holds the window.
 #pragma once
 #include "common.h"
@@ -127,7 +124,6 @@ public:
 
 private:
     static constexpr auto TICK = std::chrono::seconds(2), AWAY = std::chrono::seconds(3), RETRY = std::chrono::seconds(20);
-    static constexpr auto SOON = std::chrono::milliseconds(100);
     static constexpr BYTE REPORT = 7, FOLLOW = 13 /* the effect */, ALL_KEYS = 0x65;
 
     template <class F> void change(F f) {
@@ -139,43 +135,21 @@ private:
         std::unique_lock<std::mutex> hold(lock_);
         for (;;) {
             const auto now = Clock::now();
-            if (front_) yielded_ = false;
-            const bool front = front_, over = over_, again = std::exchange(again_, false);
-            bool want = !over_ && !frame_.empty() && !yielded_ && (front_ || now < since_ + AWAY);
+            const bool want = !over_ && !frame_.empty() && (front_ || now < since_ + AWAY), over = over_, again = std::exchange(again_, false);
             const std::wstring frame = frame_;
             std::vector<std::function<void(bool)>> asks;
             asks.swap(asks_);
             hold.unlock();
-            if (!asks.empty()) for (int i = 0; i < 50 && !own(true); i++) Sleep(100);  // (Blender lets go in a moment)
             for (auto& a : asks) a(find());
             if (again) { on_ = 0; keyboard_.reset(); looked_ = false; }
-            if (want && !front && WaitForSingleObject(wanted_.h, 0) == WAIT_OBJECT_0) {  // Blender is in front: it goes on from here
-                on_ = 0; shown_.clear(); yielded_ = true; want = false;
-            }
-            else if (want) { if (own(true)) light(frame, now); }
-            else if ((over || !yielded_) && (on_ || kept()) && own(false)) giveBack();
-            const bool waiting = want && !mine_;
-            if (!want) letGo();
+            if (want) light(frame, now); else if (on_ || kept()) giveBack();
             hold.lock();
             if (over) return;
             const auto news = [&] { return over_ || again_ || !asks_.empty() || frame_ != frame || (front_ && !want && !frame_.empty()); };
-            if (waiting || (want && !front_)) wake_.wait_for(hold, SOON, news);
-            else if (want) wake_.wait_until(hold, now + TICK, [&] { return news() || !front_; });
+            if (want) wake_.wait_until(hold, front_ ? now + TICK : since_ + AWAY, [&] { return news() || (!front_ && Clock::now() >= since_ + AWAY); });
             else wake_.wait(hold, news);
         }
     }
-
-    // ---------- one program at a time ----------
-
-    bool own(bool ask) {
-        if (mine_) return true;
-        const DWORD got = WaitForSingleObject(turn_.h, 0);
-        mine_ = got == WAIT_OBJECT_0 || got == WAIT_ABANDONED;
-        if (mine_) shown_.clear();
-        if (ask) { if (mine_) ResetEvent(wanted_.h); else SetEvent(wanted_.h); }
-        return mine_;
-    }
-    void letGo() { if (mine_) { ReleaseMutex(turn_.h); mine_ = false; } }
 
     // ---------- the packets ----------
 
@@ -375,6 +349,4 @@ private:
     Clock::time_point check_{};
     BYTE on_ = 0;  // the profile that follows the app
     bool looked_ = false, there_ = false;
-    FileHandle turn_{CreateMutexW(nullptr, FALSE, L"Local\\DoodleMusicKeyboardLights")}, wanted_{CreateEventW(nullptr, FALSE, FALSE, L"Local\\DoodleMusicKeyboardLightsWanted")};
-    bool mine_ = false, yielded_ = false;
 };

@@ -2,8 +2,8 @@
 """Add-on preferences: how each Grease Pencil attribute becomes sound."""
 
 import bpy
-from bpy.props import (BoolProperty, CollectionProperty, EnumProperty, FloatProperty,
-                       FloatVectorProperty, IntProperty, StringProperty)
+from bpy.props import (BoolProperty, CollectionProperty, EnumProperty, FloatProperty, IntProperty,
+                       StringProperty)
 
 from . import music
 from .board import KEY_LABEL_ITEMS
@@ -68,21 +68,6 @@ NAMING_ITEMS = (
     ("EN", "C D E F G A B", "Nomi inglesi (C4 = Do centrale)"),
     ("IT", "Do Re Mi Fa Sol La Si", "Nomi italiani (Do4 = Do centrale)"),
 )
-
-# The colours of the lit shortcuts (key_lights.py): few and far apart, they are read from
-# light-emitting keys. (ident, name, default)
-LIGHT_FAMILIES = (
-    ("MOVE", "Sposta, ruota, scala", (1.0, 0.33, 0.0)),
-    ("SELECT", "Seleziona", (0.0, 0.8, 1.0)),
-    ("ADD", "Aggiungi, duplica, estrudi", (0.0, 1.0, 0.1)),
-    ("DELETE", "Elimina", (1.0, 0.0, 0.0)),
-    ("TIME", "Play, frame e keyframe", (1.0, 0.75, 0.0)),
-    ("VIEW", "Vista e nascondi", (0.0, 0.25, 1.0)),
-    ("MODE", "Modalità e strumenti", (0.55, 0.0, 1.0)),
-    ("MUSIC", "Doodle Music", (1.0, 0.0, 0.5)),
-    ("OTHER", "Tutto il resto", (0.45, 0.45, 0.45)),
-)
-
 
 def _changed(_self, _context):
     from . import handlers
@@ -304,17 +289,6 @@ class GP2M_Preferences(bpy.types.AddonPreferences):
         description="Quello che cambi in Doodle su questo computer si aggiorna subito in "
         "Blender, e viceversa. Blender ascolta solo questo computer, mai la rete")
 
-    key_lights: BoolProperty(
-        name="Illumina le scorciatoie", default=True,
-        description="I tasti che fanno qualcosa nell'editor sotto il mouse si accendono del "
-        "colore di ciò che fanno, con le scorciatoie di Blender, degli add-on e le tue. Con "
-        "Ctrl, Shift o Alt premuti si vedono le loro. Mentre sposti, ruoti o scali X è rosso, Y "
-        "verde e Z blu")
-    key_lights_rest: EnumProperty(
-        name="Altri tasti", default="OFF",
-        items=(("OFF", "Spenti", ""), ("LOW", "Appena accesi", "")),
-        description="Le luci dei tasti che ora non fanno niente")
-
     def draw(self, _context):
         # The same layout as the panels: labels on the left, values on the right.
         layout = self.layout
@@ -378,10 +352,6 @@ class GP2M_Preferences(bpy.types.AddonPreferences):
         from . import midi_control
         midi_control.draw_controller(col)
 
-        from . import key_lights
-        if key_lights.there():
-            key_lights.draw(self._section(layout, "Luci della tastiera", "LIGHT"), self)
-
         col = self._section(layout, "Doodle dal vivo", "LINKED")
         col.prop(self, "live_link")
 
@@ -400,13 +370,6 @@ class GP2M_Preferences(bpy.types.AddonPreferences):
 def _midi_ports():
     from . import midi_input
     return midi_input.port_names()
-
-
-GP2M_Preferences.__annotations__.update({
-    "light_" + _ident.lower(): FloatVectorProperty(
-        name=_label, subtype="COLOR_GAMMA", size=3, min=0.0, max=1.0, default=_color,
-        description="Colore dei tasti di questo tipo")
-    for _ident, _label, _color in LIGHT_FAMILIES})
 
 
 class _Defaults:
@@ -450,8 +413,6 @@ class _Defaults:
     midi_controller_notes = True
     sustain_latch = False
     midi_bindings = ()
-    key_lights = True
-    key_lights_rest = "OFF"
 
 
 def new_instrument_idents():
