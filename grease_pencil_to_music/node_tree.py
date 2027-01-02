@@ -1981,6 +1981,12 @@ class DoodlePilotNode(DoodleNode, bpy.types.Node):
 
 
 
+def _style_changed(self, context):
+    """A look chosen here takes the place of the one of the app that Blender cannot draw."""
+    self.app_style = ""
+    _vis_changed(self, context)
+
+
 def _vis_changed(self, _context):
     """A setting of Sabbia or Trama: on its object at once, without a new render."""
     from . import visuals
@@ -2028,7 +2034,8 @@ class DoodleVisualNode(DoodleNode, bpy.types.Node):
     sand_bg: EnumProperty(name="Sfondo", update=_vis_changed, items=[
         ("black", "Nero", ""), ("night", "Notte", ""), ("white", "Bianco", ""),
         ("paper", "Carta", ""), ("sand", "Sabbia", "")])
-    style: EnumProperty(name="Stile", update=_vis_changed, items=[
+    app_style: StringProperty(options={"HIDDEN"})  # a look only the app draws (Linee, Scacchi...)
+    style: EnumProperty(name="Stile", update=_style_changed, items=[
         ("fog", "Nebbia", "Nuvole di colore, una per registro, e la linea del volume"),
         ("ribbon", "Nastro", "Un nastro che gira con la musica, nei colori dei registri"),
         ("weave", "Tessuto", "Un intreccio: una striscia per passo del loop, una trama per "
@@ -2071,6 +2078,8 @@ class DoodleVisualNode(DoodleNode, bpy.types.Node):
                              icon="ERROR" if peak > 1.0 else "NONE")
         else:
             layout.prop(self, "style", text="")
+            if self.app_style:
+                layout.label(text="Nell'app ha uno stile che qui non c'è", icon="INFO")
             row = layout.row(align=True)  # one control: its choices stay together
             row.prop(self, "weave_bg", expand=True)
             layout.prop(self, "grain", slider=True)
@@ -2121,7 +2130,7 @@ class DoodleVisualNode(DoodleNode, bpy.types.Node):
             return {"shake": round(self.shake, 4), "zoom": round(self.zoom, 4),
                     "grains": round(self.grains, 4), "glow": round(self.glow, 4),
                     "bg": self.sand_bg, "blender_size": round(self.size, 4)}
-        return {"style": self.style, "bg": self.weave_bg, "grain": round(self.grain, 4),
+        return {"style": self.app_style or self.style, "bg": self.weave_bg, "grain": round(self.grain, 4),
                 "blender_size": round(self.size, 4)}
 
     def load_set(self, values):
@@ -2146,6 +2155,8 @@ class DoodleVisualNode(DoodleNode, bpy.types.Node):
                 self.weave_bg = values["bg"]
             if values.get("style") in ("fog", "ribbon", "weave"):
                 self.style = values["style"]
+            elif isinstance(values.get("style"), str):
+                self.app_style = values["style"][:20]  # kept: the app finds it again
 
 
 

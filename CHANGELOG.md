@@ -13,6 +13,13 @@ Allineata all'add-on 0.2.0.
   audio, anche quello grande delle cuffie Bluetooth. Il cursore del tempo sta su quello che si sente, il metronomo cade
   insieme al loop, e una modifica mentre suona non fa più slittare il loop di qualche millesimo.
 - **Molti tasti insieme non gracchiano:** il volume si abbassa da solo invece di tagliare il suono.
+- **Quattro stili nuovi in Trama:** Sfumature (pieghe di colore a grana grossa che salgono con bassi, medi e alti), Linee (un
+  campo di righe dove ogni suono passa come un'onda), Scacchi (una scacchiera che si stringe e si colora a tempo) e Ritagli
+  (forme di carta: una a ogni attacco, grande per i bassi e piccola per gli alti). Hanno la Dimensione, che si anima come gli altri
+  valori, e i colori e le texture si scelgono o si collegano come prima. Passando da Blender lo stile resta nel file.
+- **In video esce ogni immagine della Scrivania:** il Video di Nebbia, Fluido e Tastiera, e l'uscita di Dithering, Pixel, Rumore,
+  Sfocatura a grana, Mix, Texture e Gradiente, si collega a Esporta come già Sabbia, Trama, Spettro, Fase e Livello.
+- **Nebbia, Fluido e Tastiera sentono i cavi:** con un cavo collegato reagivano appena. Ora si muovono come con lo Speaker.
 - **Blender dal vivo** (Doodle.exe e il browser del computer): modifichi in Doodle e Blender, aperto sullo stesso computer,
   si aggiorna subito, senza passare da un file; quello che cambi in Blender torna qui, con il suo Annulla. Vale per tratti,
   tracce, volumi, Beat, nodi e cavi, effetti, automazioni, BPM, registrazioni e tracce audio. Si accende in File ›
