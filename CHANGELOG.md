@@ -4,6 +4,15 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Meno ritardo fra il tasto e il suono.** Su Windows l'app chiede alla scheda audio i blocchi più piccoli che sa fare invece
+  dei 10 ms fissi; se così il suono si rompe, torna da sola a quelli di prima. Tasti, pad e anteprime non passano più dal
+  compressore, che tratteneva ogni suono 6 ms, e partono senza margini.
+- **Mentre registri, una nota non aspetta più la precedente:** il loop si ricalcola a piccoli pezzi, e solo per quello che è
+  cambiato. Nei progetti lunghi prima la pagina si fermava dopo ogni nota, e il tasto seguente suonava tardi.
+- **Le note registrate vanno dove le hai sentite:** REC (tastiera, MIDI, pad, disegno dal vivo) toglie il ritardo dell'uscita
+  audio, anche quello grande delle cuffie Bluetooth. Il cursore del tempo sta su quello che si sente, il metronomo cade
+  insieme al loop, e una modifica mentre suona non fa più slittare il loop di qualche millesimo.
+- **Molti tasti insieme non gracchiano:** il volume si abbassa da solo invece di tagliare il suono.
 - **Quattro stili nuovi in Trama:** Sfumature (pieghe di colore a grana grossa che salgono con bassi, medi e alti), Linee (un
   campo di righe dove ogni suono passa come un'onda), Scacchi (una scacchiera che si stringe e si colora a tempo) e Ritagli
   (forme di carta: una a ogni attacco, grande per i bassi e piccola per gli alti). Hanno la Dimensione, che si anima come gli altri
