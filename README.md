@@ -303,7 +303,8 @@ delle percussioni della tavola ritmica divide ogni colonna in gruppi con una lin
 minimale a due toni nello stile di Blender, la stessa nella lista dei livelli, nei menu e nel menu
 *Strumento* della scheda Materiale.
 
-**Registrati** (gli stessi file della web app, dentro lo zip dell'add-on, tutti CC0): dal VS
+**Registrati** (gli stessi file della web app, dentro lo zip dell'add-on, tutti CC0 tranne il piano
+Rhodes, CC BY 4.0): dal VS
 Chamber Orchestra Community Edition, dalla Versilian Community Sample Library, da Big Rusty
 Drums, Shinyguitar ed Emilyguitar di Karoryfer, da Cithara Barbarica e da ganjo. Tastiere
 (Pianoforte, Pianoforte a coda, Clavicembalo, Organo a canne), percussioni intonate (Marimba,
@@ -678,3 +679,11 @@ strumenti aggiunti nella 0.3.0 vengono dalle stesse due librerie Versilian e da
 [Cithara Barbarica](https://github.com/sfzinstruments/cithara-barbarica) (lira medievale) e
 [ganjo](https://github.com/sfzinstruments/ganjo) di itsclipping (banjo), tutte in pubblico
 dominio (CC0 1.0); le converte `tools/build_more_samples.py`, che accorda anche ogni nota.
+Le batterie jazz, rock, funk e lo-fi e gli altri strumenti di gennaio 2027 li fa
+`tools/build_kits.py` da [Virtuosity Drums](https://github.com/sfzinstruments/virtuosity_drums),
+Swirly Drums, Gogodze Phu Vol II e altre librerie di Karoryfer Samples e di Versilian Studios
+(CC0 1.0); i suoni 808 e 909, i synth e gli effetti da cinema sono sintetizzati dallo stesso
+script. Il piano Rhodes viene da
+[jRhodes3](https://github.com/sfzinstruments/jlearman.jRhodes3d) di Jeff Learman
+([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), accorciato e livellato. L'elenco
+completo è in `docs/app/samples/LICENSE.txt`.

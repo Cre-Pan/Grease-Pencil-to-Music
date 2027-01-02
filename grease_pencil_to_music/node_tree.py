@@ -2226,13 +2226,23 @@ class _SourceNode(DoodleNode):
 
 
 def _gen_changed(self, context):
+    """Another type: the numbers nobody changed take the values that suit it."""
+    usual = {k: v for kind in desk_sounds.GEN_TYPE_DEFAULT.values() for k, v in kind.items()}
+    mine = desk_sounds.GEN_TYPE_DEFAULT.get(self.kind, {})
+    for k in usual:
+        name = self.PROPS.get(k, k)
+        known = {desk_sounds.GEN_DEFAULT[k]} | {
+            kind[k] for kind in desk_sounds.GEN_TYPE_DEFAULT.values() if k in kind}
+        want = mine.get(k, desk_sounds.GEN_DEFAULT[k])
+        if getattr(self, name) in known and getattr(self, name) != want:
+            setattr(self, name, want)
     self.value_sockets()
     _changed(self, context)
 
 
 class DoodleGenNode(_SourceNode, bpy.types.Node):
     """Un suono che nessuno suona, fatto qui e in loop con il brano: onda, woosh, salita, pale,
-    ronzio, vento. Come il Generatore dell'app, con lo stesso suono"""
+    ronzio, vento, motore, fruscio, accento. Come il Generatore dell'app, con lo stesso suono"""
 
     bl_idname = GEN
     bl_label = "Generatore"
@@ -2242,6 +2252,12 @@ class DoodleGenNode(_SourceNode, bpy.types.Node):
     kind: EnumProperty(name="Tipo", items=list(desk_sounds.GEN_TYPES), update=_gen_changed)
     shape: EnumProperty(name="Forma", items=[(k, v, "") for k, v in desk_sounds.GEN_SHAPES],
                         update=_changed)
+    engine: EnumProperty(name="Motore", items=[(k, v[0], "") for k, v in
+                                               desk_sounds.GEN_ENGINES.items()], update=_changed)
+    rpm: FloatProperty(name="Giri", default=1800.0, min=300.0, max=9000.0, step=10000, precision=0,
+                       update=_changed, description="Giri al minuto: falli salire per accelerare")
+    load: FloatProperty(name="Gas", default=0.5, min=0.0, max=1.0, subtype="FACTOR",
+                        update=_changed, description="Quanto spinge il motore")
     note: bpy.props.IntProperty(name="Nota", default=45, min=12, max=96, update=_changed,
                                 description="L'altezza, come nota MIDI (60 = Do centrale)")
     rate: FloatProperty(name="Velocità", default=12.0, min=0.5, max=40.0, update=_changed,
@@ -2271,12 +2287,14 @@ class DoodleGenNode(_SourceNode, bpy.types.Node):
         layout.prop(self, "kind", text="")
         if self.kind == "wave":
             layout.prop(self, "shape", text="")
+        elif self.kind == "engine":
+            layout.prop(self, "engine", text="")
 
     def draw_label(self):
         return self.label or next(name for k, name, _d in desk_sounds.GEN_TYPES if k == self.kind)
 
     def web_set(self):
-        out = {"type": self.kind, "shape": self.shape}
+        out = {"type": self.kind, "shape": self.shape, "engine": self.engine}
         for k in desk_sounds.GEN_NUMS:
             v = getattr(self, self.PROPS.get(k, k))
             out[k] = round(v, 4) if isinstance(v, float) else v
@@ -2288,8 +2306,8 @@ class DoodleGenNode(_SourceNode, bpy.types.Node):
             self.kind = values["type"]
         if values.get("shape") in dict(desk_sounds.GEN_SHAPES):
             self.shape = values["shape"]
-        if self.kind == "hum":
-            self.note = desk_sounds.HUM_NOTE
+        if values.get("engine") in desk_sounds.GEN_ENGINES:
+            self.engine = values["engine"]
         for k in desk_sounds.GEN_NUMS:
             v = values.get(k)
             if isinstance(v, (int, float)) and not isinstance(v, bool):

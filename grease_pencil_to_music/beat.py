@@ -11,7 +11,7 @@ from dataclasses import replace
 
 import numpy as np
 
-from . import synth
+from . import synth, web_instruments, web_project
 
 NOTES, BEAT = "NOTES", "BEAT"
 KIND_ITEMS = (
@@ -154,3 +154,87 @@ def read_strokes(settings, strokes):
         z = np.full(len(stroke.z), (lane_pitch(ident) + 0.5) * h)
         out.append(replace(stroke, z=z, instrument=ident, filled=False, cyclic=False))
     return out
+
+
+# --- drum kits and rhythms by genre (KITS and GROOVES of the web app) --------------------
+
+def _idents(parts):
+    return {part: web_project.WEB_TO_ADDON[web][0] for part, web in parts.items()}
+
+
+KITS = {k["id"]: (k["name"], _idents(k["parts"])) for k in web_instruments.KITS}
+GROOVES = {g["id"]: g for g in web_instruments.GROOVES}
+GROOVE_BEATS = 16  # a rhythm is four bars long, then it starts again
+PART_OF = {ident: part for _name, parts in KITS.values() for part, ident in parts.items()}
+# A part the new kit does not have goes to the nearest one still free (PART_NEAR of the app).
+PART_NEAR = {"clap": ("rim",), "rim": ("clap", "bell"), "pedal": ("hat",), "ride": ("hat", "ohat"),
+             "bell": ("ride", "rim"), "china": ("crash",), "crash": ("ride",),
+             "tomHi": ("tomMid", "tomLo"), "tomMid": ("tomHi", "tomLo"),
+             "tomLo": ("tomMid", "tomHi"), "stir": ("shaker", "hat"), "shaker": ("stir",),
+             "heart": ("kick",), "swell": ("crash",), "reverse": ("crash",),
+             "accent": ("crash",), "ohat": ("ride",)}
+# The lanes from the floor up.
+PART_ORDER = ("kick", "heart", "snare", "stir", "clap", "rim", "tomLo", "tomMid", "tomHi",
+              "shaker", "pedal", "hat", "ohat", "ride", "bell", "china", "crash", "accent",
+              "reverse", "swell")
+
+
+def kit_of(drums):
+    """The kit most of these percussions belong to ('' = none)."""
+    best, most = "", 0
+    for kit, (_name, parts) in KITS.items():
+        count = sum(ident in parts.values() for ident in drums)
+        if count > most:
+            best, most = kit, count
+    return best
+
+
+def kit_lanes(drums, kit):
+    """The percussions of the lanes with another kit: each part is played by the new kit;
+    what no kit knows (a bongo) stays. Empty lanes of an empty board take the whole kit."""
+    parts = KITS[kit][1]
+    out = list(drums)
+    if all(is_empty(d) for d in drums):
+        whole = [parts[p] for p in PART_ORDER if p in parts]
+        return (whole + out)[:len(out)]
+    used = {d for d in drums if not is_empty(d) and d not in PART_OF}
+    left = []
+    for i, ident in enumerate(drums):
+        target = parts.get(PART_OF.get(ident))
+        if target and target not in used:
+            out[i] = target
+            used.add(target)
+        elif ident in PART_OF:
+            left.append(i)
+    for i in left:
+        near = (parts.get(p) for p in PART_NEAR.get(PART_OF[drums[i]], ()))
+        out[i] = next((p for p in near if p and p not in used), out[i])
+        used.add(out[i])
+    return out
+
+
+def groove_hits(groove, beats):
+    """``[(beat position, add-on ident, accent)]`` of a rhythm along ``beats`` beats."""
+    g = GROOVES[groove]
+    parts = KITS[g["kit"]][1]
+    hits = []
+    for part, row in g["rows"].items():
+        steps = list((row * 64)[:64])
+        first = g["first"].get(part, "")
+        steps[:len(first)] = first
+        fill = g["fill"].get(part, "")
+        if fill:
+            steps[64 - len(fill):] = fill
+        for s in range(int(beats * 4 + 1e-6)):
+            ch = steps[s % 64]
+            if ch in "xX":
+                hits.append((s * 0.25 + (g["swing"] * 0.125 if s % 2 else 0.0), parts[part],
+                             ch == "X"))
+    return sorted(hits)
+
+
+def groove_drums(groove):
+    """Its percussions, from the lowest lane up."""
+    g = GROOVES[groove]
+    parts = KITS[g["kit"]][1]
+    return [parts[p] for p in sorted(g["rows"], key=PART_ORDER.index)]

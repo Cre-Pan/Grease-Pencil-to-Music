@@ -110,14 +110,25 @@ class Recording:
 SOURCES = {"AC_": "Big Rusty Drums, Karoryfer", "BR_": "Big Rusty Drums, Karoryfer",
            "GUITAR_AC": "Shinyguitar, Karoryfer", "GUITAR_EL": "Shinyguitar, Karoryfer",
            "GUITAR_JAZZ": "Emilyguitar, Karoryfer", "LYRE": "Cithara Barbarica",
-           "BANJO": "ganjo, itsclipping"}
+           "BANJO": "ganjo, itsclipping",
+           # January 2027 (tools/build_kits.py)
+           "JZ_": "Virtuosity Drums", "RK_": "Swirly Drums, Karoryfer",
+           "FK_": "Gogodze Phu Vol II, Karoryfer", "LF_": "batterie Karoryfer",
+           "E8_": "sintesi", "E9_": "sintesi", "CN_": "registrazioni e sintesi",
+           "RHODES": "jRhodes3c, Jeff Learman, CC BY 4.0",
+           **dict.fromkeys(("BRAAM", "CINEPAD", "DRONE", "CSBRASS", "SOLINA", "ABASS", "SUBBASS",
+                            "CRYSTAL", "SYNPLUCK", "LEAD", "ETHER"), "sintesi"),
+           **dict.fromkeys(("STEELDRUM", "EBASS", "JBASS", "ERHU", "CELLO_SOLO", "SAX_SOP",
+                            "ORGAN_FULL", "SCARYPIANO", "GLASSES", "VIBES_BOW", "TIMPANI_ROLL",
+                            "GUITAR_DIST", "GUITAR_MUTE", "GUITAR_POWER", "GUITAR_LEAD",
+                            "BASS_DIST", "ORGAN_ROCK"), "librerie libere, CC0")}
 
 
 def _source(web_id):
     for key, source in SOURCES.items():
         if web_id == key or (key.endswith("_") and web_id.startswith(key)):
             return source
-    return "VSCO 2 CE / VCSL"
+    return "VSCO 2 CE / VCSL, CC0"
 
 
 RECORDINGS = {}
@@ -129,12 +140,12 @@ def _recorded_instruments():
         if not row["zones"]:
             continue
         ident = SAMPLED_PREFIX + row["id"]
-        hit = list(row["zones"]) == [0]
+        hit = bool(row["drum"])
         RECORDINGS[ident] = Recording(row["id"], tuple(row["zones"]), row["sus"], row["hold"],
                                       row["kind"], bool(row.get("rep")))
         what = "colpo registrato" if hit else "strumento registrato"
         out.append(Instrument(
-            ident, row["name"], f"{row['name']}: {what} ({_source(row['id'])}, CC0)",
+            ident, row["name"], f"{row['name']}: {what} ({_source(row['id'])})",
             tuple(row["color"]), -1 if hit else int(row["gm"]),
             0.0 if hit else float(row["rel"]), SAMPLED_DRUM_GAIN if hit else SAMPLED_GAIN,
             hit, float(row["length"]) if hit else 0.0, int(row["drum"]) if hit else 0))
@@ -201,6 +212,25 @@ LATER = (
     "S_TIMPANI", "S_CLAPS", "S_WOODBLOCK", "S_SLAPSTICK", "S_VIBRASLAP",
     "S_FLEXATONE", "S_FINGERCYMB", "S_MARKTREE", "S_COWBELL_AC", "S_ROPESNARE",
     "S_OCEAN", "GHIRONDA", "CORNAMUSA", "BOMBARDA", "BOOM", "SNAP",
+    # January 2027: drum kits, film hits, rock, electronic
+    "S_JZ_KICK", "S_JZ_SNARE", "S_JZ_STICK", "S_JZ_HAT", "S_JZ_OHAT", "S_JZ_PEDAL",
+    "S_JZ_RIDE", "S_JZ_BELL", "S_JZ_CRASH", "S_JZ_TOM_HI", "S_JZ_TOM_LO", "S_RK_KICK",
+    "S_RK_SNARE", "S_RK_RIM", "S_RK_HAT", "S_RK_OHAT", "S_RK_RIDE", "S_RK_CRASH",
+    "S_RK_CHINA", "S_RK_TOM_HI", "S_RK_TOM_MID", "S_RK_TOM_LO", "S_FK_KICK", "S_FK_SNARE",
+    "S_FK_STICK", "S_FK_HAT", "S_FK_OHAT", "S_FK_RIDE", "S_FK_CRASH", "S_FK_TOM_HI",
+    "S_FK_TOM_LO", "S_FK_BELL", "S_LF_KICK", "S_LF_SNARE", "S_LF_STICK", "S_LF_HAT",
+    "S_LF_OHAT", "S_LF_RIDE", "S_LF_TOM", "S_E8_KICK", "S_E8_SNARE", "S_E8_CLAP", "S_E8_HAT",
+    "S_E8_OHAT", "S_E8_CRASH", "S_E8_BELL", "S_E8_TOM_HI", "S_E8_TOM_LO", "S_E8_RIM",
+    "S_E8_SHAKER", "S_E9_KICK", "S_E9_SNARE", "S_E9_CLAP", "S_E9_RIM", "S_E9_TOM_HI",
+    "S_E9_TOM_LO", "S_E9_HAT", "S_E9_OHAT", "S_E9_RIDE", "S_E9_CRASH", "S_CN_TAIKO",
+    "S_CN_KICK", "S_CN_TOMS", "S_CN_STICKS", "S_CN_METAL", "S_CN_IMPACT", "S_CN_HIT",
+    "S_CN_SUB", "S_CN_WHOOSH", "S_CN_REVERSE", "S_CN_SWELL", "S_CN_HEART", "S_CN_TICK",
+    "S_CN_PULSE", "S_CN_RUSTLE", "S_CN_SWISH", "S_CN_ACCENT", "S_CN_STING", "S_CN_GLITCH",
+    "S_RHODES", "S_STEELDRUM", "S_EBASS", "S_JBASS", "S_ERHU", "S_CELLO_SOLO", "S_SAX_SOP",
+    "S_ORGAN_FULL", "S_SCARYPIANO", "S_GLASSES", "S_VIBES_BOW", "S_TIMPANI_ROLL",
+    "S_GUITAR_DIST", "S_GUITAR_MUTE", "S_GUITAR_POWER", "S_GUITAR_LEAD", "S_BASS_DIST",
+    "S_ORGAN_ROCK", "S_BRAAM", "S_CINEPAD", "S_DRONE", "S_CSBRASS", "S_SOLINA", "S_ABASS",
+    "S_SUBBASS", "S_CRYSTAL", "S_SYNPLUCK", "S_LEAD", "S_ETHER",
 )
 
 
@@ -334,6 +364,20 @@ def pick_zone(zones, pitch):
     inside = [z for z in zones if z.lo <= pitch <= z.hi]
     pool = inside or zones
     return min(pool, key=lambda z: abs(z.root - pitch))
+
+
+SOFT_INK = 0.6  # a stroke lighter than this plays the soft recording
+
+
+def pick_hit(zones, start, brightness=1.0):
+    """Which recording of a percussion plays (``hitZone`` of the web app): one, two takes, or
+    two strong and two soft ones. The take follows the place in the song (the Thue-Morse
+    sequence on the sixteenths of a second): it changes from hit to hit, and a loop always
+    sounds the same, here and in the app."""
+    take = bin(int(max(float(start), 0.0) * 16 + 0.25)).count("1") % 2
+    if len(zones) >= 4:
+        return zones[take + (2 if brightness < SOFT_INK else 0)]
+    return zones[take] if len(zones) >= 2 else zones[0]
 
 
 def get_instrument(ident):
@@ -639,7 +683,7 @@ def _recorded_zone(voice, inst):
     if not zones:
         return None
     if inst.percussive:
-        return zone_ready(zones[0])
+        return zone_ready(pick_hit(zones, voice.start, float(np.mean(voice.brightness))))
     return zone_ready(pick_zone(zones, float(voice.pitch[0])))
 
 
@@ -693,7 +737,7 @@ def _recorded(voice, inst, freq, ts, sample_rate, brightness, lead=0.0, pulse=No
     if not zones:
         return np.zeros(len(ts))
     if inst.percussive:
-        zone = zone_ready(zones[0])
+        zone = zone_ready(pick_hit(zones, voice.start, float(np.mean(brightness))))
         if len(zone.data) < 2:
             return np.zeros(len(ts))
         position = zone.offset + np.arange(len(ts)) * (zone.rate / sample_rate)
