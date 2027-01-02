@@ -6068,6 +6068,10 @@ def test_scrivania_sabbia_e_trama_in_geometry_nodes(comp):
     assert x["set"]["shake"] == 0.5 and x["set"]["bg"] == "black"
     y = next(e for e in desk["extra"] if e["kind"] == "weave")
     assert y["set"]["style"] == "fog"
+    weave.load_set({"style": "cuts"})  # a look only the app has: drawn as before, kept for the app
+    assert weave.style == "fog" and weave.web_set()["style"] == "cuts"
+    weave.style = "ribbon"
+    assert weave.web_set()["style"] == "ribbon"
     assert {(link["from"], link["to"]) for link in desk["links"]} >= {
         (track.web_id, sand.web_id), (track.web_id, weave.web_id)}
 
