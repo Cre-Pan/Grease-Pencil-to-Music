@@ -1184,6 +1184,8 @@ Allineata all'add-on 0.2.0.
   non si possono usare restano spenti. Tenendo Ctrl, Shift o Alt si vedono le loro. Con G, R o S **X è rosso, Y verde
   e Z blu**, e con *Suona con la tastiera* si accendono le note. Colori e interruttore in Preferences › *Luci della
   tastiera*. Con Doodle.exe aperto le luci sono del programma in primo piano; negli altri tornano le tue.
+  La sezione c'è su ogni computer Windows e dice se la tastiera è stata trovata e cosa non va, con *Cerca di nuovo* e
+  *Copia i dettagli*.
 - **Doodle dal vivo.** La composizione aperta in Doodle (Doodle.exe o il browser, sullo stesso computer) si aggiorna in
   Blender mentre la modifichi, e quello che cambi in Blender va in Doodle. Cambia solo ciò che è diverso: il resto
   resta com'è, compreso quello che solo Blender ha (materiali, modificatori, nodi suoi). Si accende con **Doodle dal vivo**
