@@ -2017,5 +2017,6 @@
  "Astronave": "Spaceship",
  "Giri": "Revs",
  "Gas": "Throttle",
- "giri/min": "rpm"
+ "giri/min": "rpm",
+ "Ingrandimento": "Scale"
 }

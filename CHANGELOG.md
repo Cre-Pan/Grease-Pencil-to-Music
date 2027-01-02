@@ -4,6 +4,14 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Visualizzatori: Scala.** Ogni visualizzatore ha *Scala*, da ×0,20 a ×3, che si può anche guidare con un cavo o registrare. Sotto 1
+  l'immagine si guarda da più lontano, più piccola e con più cose dentro: più linee, più ritagli, altre nuvole, la figura della
+  Sabbia che continua ai lati. Prende il posto di *Zoom* e *Dimensione*, che restano nei progetti che li usano già.
+- **Visualizzatori nitidi sugli schermi 4K.** Uno *Sfondo* ridisegna il visualizzatore grande come lo schermo e con la sua forma,
+  invece di ingrandire l'immagine del nodo: niente sgranature, e non è più tagliato. Lo stesso nei nodi guardati da vicino e nei
+  video (Sabbia compresa). Se il computer non ce la fa, i pixel calano da soli.
+- **Ogni Trama è un visualizzatore a sé:** Nuvole (prima Nebbia), Nastro, Tessuto, Sfumature, Linee, Scacchi e Ritagli sono sette voci di *Immagini
+  dalla musica*, senza il menu Stile. I progetti salvati ritrovano la loro. Nell'add-on lo stesso con Nuvole, Nastro e Tessuto.
 - **Un tasto tenuto suona finché lo tieni premuto:** archi, tremolo, fiati, organi, pad e ambienti si fermavano dopo 10 secondi
   (4 nell'add-on). Ora girano senza stacchi e senza ondate di volume, finché lasci il tasto o il Sostenuto. Lo stesso per
   l'anteprima lunga di uno strumento e per Ripeti nota. Piano, corde pizzicate e percussioni si spengono da soli come prima.
