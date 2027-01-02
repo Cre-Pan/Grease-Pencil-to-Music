@@ -248,3 +248,36 @@ def test_play_keys_are_where_they_write():
     assert "Digit1" in lit
     lit = k.frame(k.play_keys(pink, False, False, True), italian)
     assert lit["Numpad1"] == lit["NumpadAdd"] == pink and "Digit1" not in lit
+
+
+def test_it_says_what_is_wrong(desk):
+    now, computer, paper, program = desk
+    system, lights = program()
+    system.profile = ""
+    lights.show({})
+    system.in_front = True
+    computer.holder = "Doodle.exe"
+    lights.step()
+    assert lights.status == "TURN"
+    computer.holder = None
+    good, paper.profile = paper.profile, bytearray(b"\xff" * legion.SIZE)
+    paper.profile[0] = 7
+    lights.step()
+    assert lights.status == "UNKNOWN" and system.profile
+    paper.profile = good
+    now[0] += legion.Lights.RETRY + 1
+    lights.step()
+    assert lights.status == "OK"
+
+
+def test_it_looks_for_the_keyboard_more_than_once(desk):
+    _now, _computer, paper, program = desk
+    system, lights = program()
+    lights.SEARCHES = (0.0, 0.01, 0.01)
+    answers = [None, None, paper]
+    system.open = lambda: answers.pop(0)
+    lights._search()
+    assert lights.there and lights.status == "IDLE"
+    system.open = lambda: None
+    lights._search()
+    assert lights.there is False and lights.status == "MISSING"

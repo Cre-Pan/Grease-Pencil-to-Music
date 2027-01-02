@@ -379,7 +379,7 @@ class GP2M_Preferences(bpy.types.AddonPreferences):
         midi_control.draw_controller(col)
 
         from . import key_lights
-        if key_lights.there():
+        if key_lights.possible():
             key_lights.draw(self._section(layout, "Luci della tastiera", "LIGHT"), self)
 
         col = self._section(layout, "Doodle dal vivo", "LINKED")

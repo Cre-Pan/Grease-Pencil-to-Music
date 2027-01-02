@@ -9,6 +9,7 @@ or S move something, the keys are those of the transform: X red, Y green, Z blue
 """
 
 import re
+import sys
 
 import bpy
 
@@ -400,9 +401,46 @@ _lights = [None]
 _last = {"key": None, "time": 0.0, "error": None}
 
 
-def there():
-    """Is there a keyboard whose lights can be told?"""
-    return bool(_lights[0] is not None and _lights[0].there)
+def possible():
+    """Has this computer keyboards that the add-on could light?"""
+    return sys.platform == "win32"
+
+
+STATUS = {
+    "SEARCH": ("Cerco la tastiera…", "TIME"),
+    "MISSING": ("Nessuna tastiera Lenovo Legion con una luce per tasto", "ERROR"),
+    "IDLE": ("Tastiera trovata", "CHECKMARK"),
+    "OK": ("Tastiera trovata, luci accese", "CHECKMARK"),
+    "TURN": ("Le luci le sta usando Doodle.exe", "ERROR"),
+    "SILENT": ("La tastiera non risponde: riprovo tra poco", "ERROR"),
+    "OFF": ("Le luci della tastiera sono spente: accendile con Fn + Spazio", "ERROR"),
+    "UNKNOWN": ("Il profilo di luci in uso non è riconosciuto: cambialo con Fn + Spazio", "ERROR"),
+    "SAVE": ("Windows non lascia salvare il profilo di luci di adesso", "ERROR"),
+}
+
+
+def status():
+    """(what is happening, icon), for the Preferences."""
+    if _last["error"]:
+        return "Qualcosa non ha funzionato: copia i dettagli", "ERROR"
+    return STATUS[_lights[0].status if _lights[0] is not None else "SEARCH"]
+
+
+def details():
+    """What to send to find out why the keyboard stays as it is."""
+    import platform
+    lights = _lights[0]
+    lines = [f"Doodle Music, luci della tastiera: {status()[0]}",
+             f"Blender {bpy.app.version_string}, {platform.platform()}",
+             f"errore: {_last['error']}"]
+    if lights is not None:
+        system = lights.system
+        lines += [f"stato: {lights.status}, trovata: {lights.there}, profilo: {lights._on}, "
+                  f"tasti: {len(lights._keys)}, in primo piano: {system.front()}",
+                  *(system.found or ["nessun controller 048D:C9xx"])]
+        if system.profile:
+            lines.append(f"profilo letto: {system.profile}")
+    return "\n".join(lines)
 
 
 def _look(lights):
@@ -437,7 +475,9 @@ def _tick():
     if lights.there is None:
         return SLOW
     try:
-        return _look(lights)
+        wait = _look(lights)
+        _last["error"] = None
+        return wait
     except Exception as error:  # noqa: BLE001 - never stop the timer, say it once
         if repr(error) != _last["error"]:
             _last["error"] = repr(error)
@@ -446,12 +486,19 @@ def _tick():
 
 
 def register():
-    import sys
-    if sys.platform != "win32" or bpy.app.background:
+    bpy.utils.register_class(GP2M_OT_key_lights_search)
+    bpy.utils.register_class(GP2M_OT_key_lights_details)
+    _start()
+
+
+def _start():
+    if not possible() or bpy.app.background:
         return
+    _last.update(key=None, error=None)
     try:
         lights = legion_keyboard.Lights(legion_keyboard.Windows())
     except Exception as error:  # noqa: BLE001 - the add-on works without
+        _last["error"] = repr(error)
         print(f"[Doodle Music] key lights: {error!r}")
         return
     _lights[0] = lights
@@ -460,6 +507,12 @@ def register():
 
 
 def unregister():
+    _stop()
+    bpy.utils.unregister_class(GP2M_OT_key_lights_details)
+    bpy.utils.unregister_class(GP2M_OT_key_lights_search)
+
+
+def _stop():
     if bpy.app.timers.is_registered(_tick):
         bpy.app.timers.unregister(_tick)
     lights, _lights[0] = _lights[0], None
@@ -467,8 +520,39 @@ def unregister():
         lights.finish()  # the keyboard gets its own lights back
 
 
+class GP2M_OT_key_lights_search(bpy.types.Operator):
+    """Cerca di nuovo la tastiera e ricomincia ad accenderla"""
+
+    bl_idname = "gp2m.key_lights_search"
+    bl_label = "Cerca di nuovo"
+    bl_options = {"INTERNAL"}
+
+    def execute(self, _context):
+        _stop()
+        _start()
+        return {"FINISHED"}
+
+
+class GP2M_OT_key_lights_details(bpy.types.Operator):
+    """Copia negli appunti che cosa vede l'add-on della tastiera, da mandare a chi ti aiuta"""
+
+    bl_idname = "gp2m.key_lights_details"
+    bl_label = "Copia i dettagli"
+    bl_options = {"INTERNAL"}
+
+    def execute(self, context):
+        context.window_manager.clipboard = details()
+        self.report({"INFO"}, "Dettagli copiati")
+        return {"FINISHED"}
+
+
 def draw(layout, p):
     """The section of the Preferences: the colours are the legend too."""
+    text, icon = status()
+    layout.label(text=text, icon=icon)
+    row = layout.row()
+    row.operator("gp2m.key_lights_search", icon="FILE_REFRESH")
+    row.operator("gp2m.key_lights_details", icon="COPYDOWN")
     layout.prop(p, "key_lights")
     col = layout.column()
     col.active = p.key_lights

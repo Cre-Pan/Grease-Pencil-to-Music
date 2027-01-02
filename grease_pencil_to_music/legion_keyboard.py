@@ -105,10 +105,16 @@ class Lights:
     """Shows the last colours given to :meth:`show` while Blender is in front."""
 
     TICK, AWAY, RETRY, POLL = 2.0, 3.0, 20.0, 0.1
+    SEARCHES = (0.0, 2.0, 10.0, 30.0)  # seconds before each look for the keyboard: at the start of
+    # the computer, or while another program is talking to it, it may not open at once
 
     def __init__(self, system, clock=time.monotonic):
         self.system, self.clock = system, clock
         self.there = None  # is there such a keyboard? None: not known yet
+        # what is happening, for the Preferences: SEARCH, MISSING, IDLE, OK, TURN (Doodle.exe has
+        # the lights), SILENT (it does not answer), OFF (its lights are off), UNKNOWN (its
+        # profile is not as expected), SAVE (the registry does not take the profile)
+        self.status = "SEARCH"
         self._wake = threading.Condition()
         self._frame, self._over = None, False
         # of the thread
@@ -140,11 +146,7 @@ class Lights:
             self._thread.join(timeout)
 
     def _run(self):
-        try:
-            self._keyboard = self.system.open()
-        except Exception as error:  # noqa: BLE001 - whatever happens here Blender goes on
-            print(f"[Doodle Music] keyboard lights: {error!r}")
-        self.there = self._keyboard is not None
+        self._search()
         while self.there:
             try:
                 self.step()
@@ -160,6 +162,22 @@ class Lights:
             self._release()
             self._keyboard.close()
             self._keyboard = None
+
+    def _search(self):
+        for wait in self.SEARCHES:
+            with self._wake:
+                if self._over or (wait and self._wake.wait_for(lambda: self._over, wait)):
+                    break
+            try:
+                self._keyboard = self.system.open()
+            except Exception as error:  # noqa: BLE001 - whatever happens here Blender goes on
+                self.system.found = [repr(error)]
+                print(f"[Doodle Music] keyboard lights: {error!r}")
+            if self._keyboard is not None:
+                self.status = "IDLE"
+                break
+            self.status = "MISSING"  # said at once: it goes on looking
+        self.there = self._keyboard is not None
 
     def step(self):
         """One look at the situation (the thread; the tests call it themselves)."""
@@ -183,6 +201,8 @@ class Lights:
         elif want:
             if self._own(True):
                 self._light(frame, now)
+            else:
+                self.status = "TURN"
         elif (self._on or not self._yielded or over) and (self._on or self.system.load()):
             if self._own(False):
                 self._yielded = not self._give_back()  # not now: when Blender is back, or closes
@@ -231,11 +251,13 @@ class Lights:
         return bool(self._keys)
 
     def _take(self):
+        self.status = "SILENT"  # until it answers
         if not self._hello():
             return False
         p = self._read(packet(0xCA))
         profile = p[4] if p else 0
         if not 1 <= profile <= 6:
+            self.status = "OFF" if p else "SILENT"
             return False  # its lights are off: they stay off
         old = self.system.load()
         if old and old[4] != profile and not self._give_back():
@@ -245,14 +267,18 @@ class Lights:
             return False
         p[4] = profile
         if not length(p):
+            self.status, self.system.profile = "UNKNOWN", bytes(p[:64]).hex()
             return False  # not as expected: better not to touch it
         if not ours(p):
-            if not self.system.store(bytes(p)) or not self._tell(following(profile)):
+            if not self.system.store(bytes(p)):
+                self.status = "SAVE"
+                return False
+            if not self._tell(following(profile)):
                 return False
             time.sleep(0.03)
         if not self._tell(packet(0xD0, 1, profile)):
             return False
-        self._on = profile
+        self._on, self.status = profile, "OK"
         return True
 
     def _give_back(self):
@@ -314,7 +340,7 @@ class Lights:
         if self._keyboard is not None:
             self._keyboard.close()
         self._keyboard = None
-        self._on, self._shown, self._check = 0, None, now + self.RETRY
+        self._on, self._shown, self._check, self.status = 0, None, now + self.RETRY, "SILENT"
 
 
 # --- Windows -------------------------------------------------------------------------------
@@ -382,6 +408,8 @@ class Windows:
         self.mutex = k.CreateMutexW(None, False, MUTEX)
         self.event = k.CreateEventW(None, False, False, WANTED)
         self._layout = (None, {})
+        self.found = []  # what open() saw: a line for each part of a light controller
+        self.profile = ""  # the start of a profile that is not as expected
 
     # The window, the mouse, the keys held (from Blender's thread)
 
@@ -508,12 +536,16 @@ class Windows:
         return found
 
     def open(self):
+        self.found = found = []
         for path in self.paths():
             handle = self.kernel.CreateFileW(path, 0xC0000000, 3, None, 3, 0, None)
             if handle in (None, self.w.HANDLE(-1).value):
+                found.append(f"{path} error {self.ct.get_last_error()}")
                 continue
             keyboard = HidKeyboard(self, handle)
-            if keyboard.fits():
+            sizes = keyboard.sizes()
+            found.append(f"{path} sizes {sizes}")
+            if sizes and sizes[4] == SIZE:
                 return keyboard
             keyboard.close()
         return None
@@ -533,15 +565,16 @@ class HidKeyboard:
         self.hid.HidP_GetCaps.argtypes = (w.LPVOID, w.LPVOID)
         self.hid.HidP_GetCaps.restype = ct.c_ulong
 
-    def fits(self):
-        """Is this the part of the controller that takes the 960-byte messages?"""
+    def sizes(self):
+        """(usage, usage page, input, output, feature report length), or None. The part of the
+        controller that takes the lights has feature reports of SIZE bytes."""
         about = self.ct.c_void_p()
         if not self.hid.HidD_GetPreparsedData(self.handle, self.ct.byref(about)):
-            return False
-        caps = (self.ct.c_ushort * 32)()  # HIDP_CAPS; [4] is FeatureReportByteLength
-        good = self.hid.HidP_GetCaps(about, caps) == 0x110000 and caps[4] == SIZE
+            return None
+        caps = (self.ct.c_ushort * 32)()  # HIDP_CAPS
+        good = self.hid.HidP_GetCaps(about, caps) == 0x110000
         self.hid.HidD_FreePreparsedData(about)
-        return good
+        return tuple(caps[:5]) if good else None
 
     def set(self, p):
         return bool(self.hid.HidD_SetFeature(self.handle, bytes(p), SIZE))
