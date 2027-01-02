@@ -592,6 +592,8 @@ class GP2M_LayerSettings(bpy.types.PropertyGroup):
     web_plugs: StringProperty(options={"HIDDEN"},
                               description="Gli Strumenti collegati alla traccia nella web app "
                               "(livelli e strumenti staccati), riscritti uguali nel .doodle")
+    groove: StringProperty(options={"HIDDEN"},
+                           description="Il ritmo pronto disegnato su questo livello")
     is_group: BoolProperty(default=False, options={"HIDDEN"},
                            description="Impostazioni di un gruppo di livelli")
     mute: BoolProperty(name="Muto", default=False, update=_mute_changed,
@@ -1193,11 +1195,26 @@ def ensure_lanes(settings):
         items.add().drum = beat.default_drum(len(items), used)
 
 
+_quiet_lanes = False  # several lanes change together (set_lanes): none is heard
+
+
+def set_lanes(settings, drums):
+    """Give every lane its percussion, without playing them one by one."""
+    global _quiet_lanes
+    _quiet_lanes = True
+    try:
+        for item, drum in zip(settings.lane_drums, drums):
+            if item.drum != drum:
+                item.drum = drum
+    finally:
+        _quiet_lanes = False
+
+
 def _lane_drum_changed(self, context):
     """A percussion chosen for a lane is heard at once (as in the instrument menus)."""
     _board_changed(self, context)
     from . import beat
-    if bpy.app.background or beat.is_empty(self.drum):
+    if _quiet_lanes or bpy.app.background or beat.is_empty(self.drum):
         return
     try:
         from . import keyboard

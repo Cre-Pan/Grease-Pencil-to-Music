@@ -111,14 +111,19 @@ def junk(s):
         return False
     plain = re.fullmatch(r"[a-z0-9 ]+", s)
     return not plain or "-" in s or s.startswith("s ")  # plain lowercase words may be text ("1 battito")
-found = [s for s in found if s not in DROP and not junk(s) and not s.startswith(("il lo la i gli", "degli delle al", "nei negli nelle", "ne me te ce"))]
+def pattern(s):
+    """The steps of a rhythm (GROOVES) and the ids of the kits."""
+    return re.fullmatch(r"[xX.]+|E[89]_[A-Z_]+|[A-Z]+808", s) is not None
+
+
+found = [s for s in found if s not in DROP and not pattern(s) and not junk(s) and not s.startswith(("il lo la i gli", "degli delle al", "nei negli nelle", "ne me te ce"))]
 # keep the strings added by hand earlier (labels built in code the scan cannot see)
 prev = json.loads(out.read_text(encoding="utf-8")) if out.exists() else []
 for s in ADD:
     if s not in found:
         found.append(s)
 for s in prev:
-    if s not in found and s not in DROP and not junk(s) and not s.startswith(("il lo la i gli", "degli delle al", "nei negli nelle", "ne me te ce")):
+    if s not in found and s not in DROP and not pattern(s) and not junk(s) and not s.startswith(("il lo la i gli", "degli delle al", "nei negli nelle", "ne me te ce")):
         found.append(s)
 out.write_text(json.dumps(found, ensure_ascii=False, indent=1), encoding="utf-8")
 print(len(found), "after curation")

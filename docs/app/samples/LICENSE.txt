@@ -7,3 +7,14 @@ the medieval lyre from Cithara Barbarica (https://github.com/sfzinstruments/cith
 and the guitar banjo from ganjo by itsclipping (https://github.com/sfzinstruments/ganjo).
 All released under CC0 1.0 Universal (public domain). Converted to mono MP3 by
 tools/build_samples.py and tools/build_more_samples.py.
+
+Drum kits and later instruments (tools/build_kits.py), CC0 1.0 unless noted, from
+https://github.com/sfzinstruments:
+Virtuosity Drums (Versilian Studios and Karoryfer Samples, played by Austin McMahon), jazz and
+lo-fi kits and the 909's cymbals; Swirly Drums (Karoryfer), rock kit; Gogodze Phu Vol II (Karoryfer), funk kit;
+Growlybass, Sneakybass, Black And Green Guitars, Scarypiano (Karoryfer); the cello of Karoryfer
+and Bigcat; the erhu of aliexpress-erhu. Steel drum: Jeff Learman (jlearman.SteelDrum, Unlicense).
+Electric piano: samples based on jRhodes3c / jRhodes3d by Jeff Learman
+(https://github.com/sfzinstruments/jlearman.jRhodes3d), CC BY 4.0, shortened and levelled.
+The 808 and 909 style drums, the synths and the film effects are synthesized by
+tools/build_kits.py.

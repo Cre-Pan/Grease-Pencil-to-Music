@@ -3,7 +3,8 @@
 tracks of the app.
 
 * :class:`Generator` is ``genSynth`` of the web app, sample by sample (same noise, same
-  filters, same numbers): Onda, Woosh, Salita, Pale, Ronzio, Vento, looped with the song.
+  filters, same numbers): Onda, Woosh, Salita, Pale, Ronzio, Vento, Motore,
+  Fruscio, Accento, looped with the song.
 * :class:`Clips` is ``audioTrackBuffer``: a recording cut in clips, laid on the loop.
 
 Both are the ``source`` of a :class:`mixer.LayerInput`: :func:`mixer.render_layers` asks them
@@ -24,15 +25,44 @@ GEN_TYPES = (("wave", "Onda", "Un'onda continua, all'infinito"),
              ("riser", "Salita", "Rumore e tono che salgono"),
              ("rotor", "Pale", "Pale che girano: ventilatore, elicottero"),
              ("hum", "Ronzio", "Corrente, trasformatore, neon"),
-             ("wind", "Vento", "Raffiche d'aria"))
+             ("wind", "Vento", "Raffiche d'aria"),
+             ("engine", "Motore", "Scoppi, scarico e aria: muovi i Giri per accelerare"),
+             ("swish", "Fruscio", "Stoffa, foglie, carta che si muovono"),
+             ("hit", "Accento", "Un colpo da cinema: botta profonda, aria e metallo"))
 GEN_SHAPES = (("sine", "Sinusoide"), ("tri", "Triangolo"), ("saw", "Dente di sega"),
               ("square", "Quadra"))
-GEN_DEFAULT = {"type": "wave", "shape": "sine", "note": 45, "rate": 12.0, "len": 2.0,
+# Motore (GEN_ENGINES of the web app): cylinders (when each fires in the cycle, how strong,
+# which side), how long a burst lasts (ms), two resonances of the exhaust (Hz, Q, gain), how
+# rough, propeller.
+GEN_ENGINES = {
+    "v8": ("V8", ((0, 1, -1), (0.125, 0.7, 1), (0.25, 0.95, -1), (0.375, 0.75, -1), (0.5, 1, 1),
+                  (0.625, 0.72, -1), (0.75, 0.9, 1), (0.875, 0.78, 1)),
+           5, (85, 1.6, 1), (420, 2.2, 0.7), 0.35, False),
+    "sport": ("Auto sportiva", ((0, 1, -0.3), (0.25, 0.92, 0.3), (0.5, 0.97, 0.3), (0.75, 0.9, -0.3)),
+              2.2, (170, 2, 1), (950, 2.5, 0.8), 0.3, False),
+    "moto": ("Moto", ((0, 1, -0.5), (0.4375, 0.9, 0.5)),
+             7, (70, 2, 1), (310, 2.5, 0.8), 0.5, False),
+    "diesel": ("Camion", ((0, 1, -0.2), (1 / 6, 0.88, 0.2), (2 / 6, 0.95, -0.2), (0.5, 0.9, 0.2),
+                          (4 / 6, 1, -0.2), (5 / 6, 0.86, 0.2)),
+               6, (60, 1.5, 1), (1500, 1.2, 0.5), 1.2, False),
+    "prop": ("Aereo a elica", tuple((k / 9, 0.85 if k % 2 else 1, 0.6 if k % 2 else -0.6)
+                                    for k in range(9)),
+             4, (110, 2, 1), (600, 1.5, 0.6), 0.5, True),
+    "ship": ("Astronave", ((0, 1, -0.8), (0.5, 0.8, 0.8)),
+             14, (55, 3, 1), (240, 4, 1), 3, False),
+}
+GEN_DEFAULT = {"type": "wave", "shape": "sine", "engine": "v8", "rpm": 1800.0, "load": 0.5,
+               "note": 45, "rate": 12.0, "len": 2.0,
                "every": 4.0, "tone": 0.5, "width": 0.5, "level": 0.7}
-HUM_NOTE = 31  # the note of a Ronzio nobody changed
+# What a number nobody changed is worth in some types (GEN_TYPE_DEFAULT of the web app).
+GEN_TYPE_DEFAULT = {"hum": {"note": 31}, "swish": {"rate": 28.0, "len": 1.0, "every": 2.0},
+                    "hit": {"note": 31, "len": 4.0}}
 # The numbers of a Generatore (GEN_NUMS of the web app): limits and the types that use them.
-GEN_NUMS = {"note": (12, 96, ("wave", "hum", "riser")), "rate": (0.5, 40.0, ("rotor", "wind")),
-            "len": (0.25, 16.0, ("whoosh", "riser")), "every": (0.5, 32.0, ("whoosh", "riser")),
+GEN_NUMS = {"note": (12, 96, ("wave", "hum", "riser", "hit")),
+            "rpm": (300.0, 9000.0, ("engine",)), "load": (0.0, 1.0, ("engine",)),
+            "rate": (0.5, 40.0, ("rotor", "wind", "swish")),
+            "len": (0.25, 16.0, ("whoosh", "riser", "swish", "hit")),
+            "every": (0.5, 32.0, ("whoosh", "riser", "swish", "hit")),
             "tone": (0.0, 1.0, None), "width": (0.0, 1.0, None), "level": (0.0, 1.0, None)}
 GEN_VOLUME = 0.85  # of its part in the mix (collectParts of the web app)
 GEN_REVERB = 0.12
@@ -133,6 +163,20 @@ def _cosine_6(phase):
     return (0.5 + 0.5 * np.cos(2 * np.pi * phase)) ** 6
 
 
+def _dice(n):
+    """A number 0..1 that depends only on ``n`` (``dice`` of the web app)."""
+    v = np.sin(np.asarray(n, dtype=np.float64) * 12.9898) * 43758.5453
+    return v - np.floor(v)
+
+
+def _grain(sec, rate):
+    g = sec * np.clip(rate, 0.5, 60)
+    i = np.floor(g)
+    u = g - i
+    v = _dice(i) + (_dice(i + 1) - _dice(i)) * u * u * (3 - 2 * u)
+    return v * v
+
+
 # --- Generatore ---------------------------------------------------------------------------
 
 class Generator:
@@ -141,7 +185,8 @@ class Generator:
 
     def __init__(self, ident, values, curves=None):
         self.ident = ident
-        self.values = {**GEN_DEFAULT, **(values or {})}
+        values = values or {}
+        self.values = {**GEN_DEFAULT, **GEN_TYPE_DEFAULT.get(values.get("type"), {}), **values}
         self.curves = {k: np.asarray(v, dtype=np.float64) for k, v in (curves or {}).items()}
         self.digest = _digest(ident, json.dumps(self.values, sort_keys=True),
                               [(k, v.tobytes()) for k, v in sorted(self.curves.items())])
@@ -295,6 +340,67 @@ class Generator:
         a = svf(n1, cut, 1.2, rate)[0] * 1.4 + svf(n1, 80.0, 0.7, rate)[0] * 0.6
         b = svf(n2, cut * 1.07, 1.2, rate)[0] * 1.4 + svf(n2, 80.0, 0.7, rate)[0] * 0.6
         return a * (0.25 + gusts), b * (0.25 + gusts)
+
+
+    def _engine(self, p, sec, _seconds, _beat, rate):
+        _name, cylinders, burst, pipe, ring, rough, propeller = GEN_ENGINES.get(
+            self.values["engine"], GEN_ENGINES["v8"])
+        load, width = (np.clip(p[k], 0, 1)[:, None] for k in ("load", "width"))
+        f = (np.clip(p["rpm"], 100, 12000) / 120)[:, None]
+        tau = np.minimum(burst / 1000, 0.12 / f)
+        turn = np.cumsum(np.repeat(f[:, 0] / rate, BLOCK)).reshape(sec.shape)
+        a = b = 0.0
+        for c, (at, amp, side) in enumerate(cylinders):
+            q = turn - at
+            k = np.floor(q)
+            z = (q - k) / f / tau
+            v = amp * z * np.exp(1 - z) * (1 - (0.45 - 0.3 * load) * _dice(k * 16 + c))
+            a = a + v * (1 - side * width * 0.5)
+            b = b + v * (1 + side * width * 0.5)
+        n1, n2 = (v.reshape(sec.shape) for v in self._noises(sec.size))
+        n2 = n2 * width + n1 * (1 - width)
+        air, push = rough * (0.4 + 0.6 * load), 1 + 3 * load
+        chop = 0.35 + 0.65 * (0.5 + 0.5 * np.cos(2 * np.pi * 3 * turn)) ** 3 if propeller else 1.0
+        cut = 500.0 * 2.0 ** (np.clip(p["tone"], 0, 1) * 4) * (0.6 + 0.8 * load[:, 0])
+        sides = []
+        for x, n, low, high in ((a, n1, 1.0, 1.0), (b, n2, 1.03, 1.05)):
+            y = (svf(x, pipe[0] * low, pipe[1], rate)[1] * pipe[2]
+                 + svf(x + n * x * air, ring[0] * high, ring[1], rate)[1] * ring[2])
+            sides.append(svf(np.tanh(y * push) * chop, cut, 0.7, rate)[0])
+        return sides
+
+    def _swish(self, p, sec, _seconds, beat, rate):
+        every = np.clip(p["every"], 0.25, 64) * beat
+        length = np.minimum(np.clip(p["len"], 0.125, 64) * beat, every)
+        u = np.mod(sec, every[:, None]) / length[:, None]
+        width = np.clip(p["width"], 0, 1)[:, None]
+        n1, n2 = (v.reshape(sec.shape) for v in self._noises(sec.size))
+        cut = (900.0 * 2.0 ** (np.clip(p["tone"], 0, 1) * 3)
+               * (0.7 + 0.6 * _grain(sec[:, 0], p["rate"])))
+        a = svf(n1, cut, 0.9, rate)[1]
+        b = svf(n2 * width + n1 * (1 - width), cut * 1.06, 0.9, rate)[1]
+        e = np.where(u < 1, np.sin(np.pi * np.minimum(u, 1)) ** 2 * 9
+                     * (0.15 + _grain(sec, p["rate"][:, None])), 0.0)
+        angle = ((u * 2 - 1) * width * 0.6 + 1) * np.pi / 4
+        return np.tanh(a * e) * np.cos(angle), np.tanh(b * e) * np.sin(angle)
+
+    def _hit(self, p, sec, _seconds, beat, rate):
+        every = (np.clip(p["every"], 0.25, 64) * beat)[:, None]
+        length = (np.clip(p["len"], 0.125, 64) * beat)[:, None]
+        s = np.mod(sec, every)
+        f0 = _hz(p["note"])[:, None]
+        tone, width = (np.clip(p[k], 0, 1)[:, None] for k in ("tone", "width"))
+        boom = (np.sin(2 * np.pi * f0 * (s + 0.072 * (1 - np.exp(-s / 0.045))))
+                * np.exp(-s / (0.35 * length)) * np.minimum(1, s / 0.002))
+        ring = sum(np.sin(2 * np.pi * f0 * m * s) * np.exp(-s * k / (0.5 * length))
+                   for k, m in ((1, 5.4), (2, 8.9), (3, 13.34)))
+        n1, n2 = (v.reshape(sec.shape) for v in self._noises(sec.size))
+        n2 = n2 * width + n1 * (1 - width)
+        air, crack = 1.2 * np.exp(-s / (0.3 * length)), 0.5 * tone * np.exp(-s / 0.006)
+        edge = np.minimum(1, (every - s) / 0.01)
+        cut = ((300.0 + 6000.0 * tone) * np.exp(-s[:, :1] / (0.25 * length)) + 120.0)[:, 0]
+        return [np.tanh(1.6 * (boom + svf(n, cut, 0.7, rate)[0] * air + n * crack
+                               + ring * tone * 0.12)) * edge for n in (n1, n2)]
 
 
 # --- Audio tracks ---------------------------------------------------------------------------

@@ -2716,6 +2716,7 @@ select, input[type="text"], #popInst .inst { --sq: 17px; }
       <label class="mini-range" for="inBeatVol"><span>Volume</span><input id="inBeatVol" type="range" min="0" max="1" step="0.01"><span id="valBeatVol"></span></label>
       <label class="mini-range" for="inSwing"><span>Swing</span><input id="inSwing" type="range" min="0" max="1" step="0.01"><span id="valSwing"></span></label>
     </div>
+    <div class="group" style="margin-top:10px"><div class="item"><label for="inKit">Batteria</label><select id="inKit" aria-label="Batteria"></select></div></div>
     <div class="label beat-label">Template</div>
     <div class="layer-menu" id="presets" style="margin:0"></div>
     <div class="group" style="margin-top:10px"><button class="item item-btn danger" id="beatClear"><span>Cancella tutti i colpi</span></button></div>
@@ -3241,33 +3242,150 @@ const INSTRUMENTS = [
   { id: "AMB_FIRE", name: "Fuoco", c: "orange", kind: "ambient", gm: 122, rel: 0.35 },
   { id: "AMB_VINYL", name: "Vinile", c: "graphite", kind: "ambient", gm: 122, rel: 0.35 },
   { id: "AMB_RISER", name: "Riser", c: "yellow", kind: "ambient", gm: 122, rel: 0.35 },
+  { id: "JZ_KICK", name: "Cassa (jazz)", c: "graphite", drum: 36, smp: true, fb: "KICK" },
+  { id: "JZ_SNARE", name: "Rullante (jazz)", c: "sienna", drum: 38, smp: true, fb: "SNARE" },
+  { id: "JZ_STICK", name: "Cross-stick (jazz)", c: "bronze", drum: 37, smp: true, fb: "RIM" },
+  { id: "JZ_HAT", name: "Hi-hat chiuso (jazz)", c: "gold", drum: 42, smp: true, fb: "HAT" },
+  { id: "JZ_OHAT", name: "Hi-hat aperto (jazz)", c: "yellow", drum: 46, smp: true, fb: "OHAT" },
+  { id: "JZ_PEDAL", name: "Hi-hat a pedale (jazz)", c: "olive", drum: 44, smp: true, fb: "HAT" },
+  { id: "JZ_RIDE", name: "Ride (jazz)", c: "gold", drum: 51, smp: true, fb: "CRASH" },
+  { id: "JZ_BELL", name: "Campana del ride (jazz)", c: "bronze", drum: 53, smp: true, fb: "COWBELL" },
+  { id: "JZ_CRASH", name: "Crash (jazz)", c: "yellow", drum: 49, smp: true, fb: "CRASH" },
+  { id: "JZ_TOM_HI", name: "Tom acuto (jazz)", c: "orange", drum: 48, smp: true, fb: "TOM" },
+  { id: "JZ_TOM_LO", name: "Timpano (jazz)", c: "brown", drum: 43, smp: true, fb: "TOM" },
+  { id: "RK_KICK", name: "Cassa (rock)", c: "crimson", drum: 36, smp: true, fb: "KICK" },
+  { id: "RK_SNARE", name: "Rullante (rock)", c: "red", drum: 38, smp: true, fb: "SNARE" },
+  { id: "RK_RIM", name: "Rimshot (rock)", c: "coral", drum: 37, smp: true, fb: "RIM" },
+  { id: "RK_HAT", name: "Hi-hat chiuso (rock)", c: "steel", drum: 42, smp: true, fb: "HAT" },
+  { id: "RK_OHAT", name: "Hi-hat aperto (rock)", c: "slate", drum: 46, smp: true, fb: "OHAT" },
+  { id: "RK_RIDE", name: "Ride (rock)", c: "gray", drum: 51, smp: true, fb: "CRASH" },
+  { id: "RK_CRASH", name: "Crash (rock)", c: "gold", drum: 49, smp: true, fb: "CRASH" },
+  { id: "RK_CHINA", name: "China (rock)", c: "bronze", drum: 52, smp: true, fb: "CRASH" },
+  { id: "RK_TOM_HI", name: "Tom acuto (rock)", c: "orange", drum: 50, smp: true, fb: "TOM" },
+  { id: "RK_TOM_MID", name: "Tom medio (rock)", c: "sienna", drum: 47, smp: true, fb: "TOM" },
+  { id: "RK_TOM_LO", name: "Timpano (rock)", c: "brown", drum: 43, smp: true, fb: "TOM" },
+  { id: "FK_KICK", name: "Cassa (funk)", c: "plum", drum: 36, smp: true, fb: "KICK" },
+  { id: "FK_SNARE", name: "Rullante (funk)", c: "purple", drum: 38, smp: true, fb: "SNARE" },
+  { id: "FK_STICK", name: "Cross-stick (funk)", c: "lilac", drum: 37, smp: true, fb: "RIM" },
+  { id: "FK_HAT", name: "Hi-hat chiuso (funk)", c: "lime", drum: 42, smp: true, fb: "HAT" },
+  { id: "FK_OHAT", name: "Hi-hat aperto (funk)", c: "green", drum: 46, smp: true, fb: "OHAT" },
+  { id: "FK_RIDE", name: "Ride (funk)", c: "gold", drum: 51, smp: true, fb: "CRASH" },
+  { id: "FK_CRASH", name: "Splash (funk)", c: "yellow", drum: 55, smp: true, fb: "CRASH" },
+  { id: "FK_TOM_HI", name: "Tom acuto (funk)", c: "orange", drum: 48, smp: true, fb: "TOM" },
+  { id: "FK_TOM_LO", name: "Timpano (funk)", c: "sienna", drum: 43, smp: true, fb: "TOM" },
+  { id: "FK_BELL", name: "Campanaccio (funk)", c: "bronze", drum: 56, smp: true, fb: "COWBELL" },
+  { id: "LF_KICK", name: "Cassa (lo-fi)", c: "brown", drum: 36, smp: true, fb: "KICK" },
+  { id: "LF_SNARE", name: "Rullante (lo-fi)", c: "bronze", drum: 38, smp: true, fb: "SNARE" },
+  { id: "LF_STICK", name: "Cross-stick (lo-fi)", c: "sienna", drum: 37, smp: true, fb: "RIM" },
+  { id: "LF_HAT", name: "Hi-hat chiuso (lo-fi)", c: "olive", drum: 42, smp: true, fb: "HAT" },
+  { id: "LF_OHAT", name: "Hi-hat aperto (lo-fi)", c: "gold", drum: 46, smp: true, fb: "OHAT" },
+  { id: "LF_RIDE", name: "Ride (lo-fi)", c: "slate", drum: 51, smp: true, fb: "CRASH" },
+  { id: "LF_TOM", name: "Tom (lo-fi)", c: "wine", drum: 45, smp: true, fb: "TOM" },
+  { id: "E8_KICK", name: "Cassa (808)", c: "red", drum: 36, smp: true, fb: "BOOM" },
+  { id: "E8_SNARE", name: "Rullante (808)", c: "orange", drum: 38, smp: true, fb: "SNARE" },
+  { id: "E8_CLAP", name: "Battimani (808)", c: "coral", drum: 39, smp: true, fb: "CLAP" },
+  { id: "E8_HAT", name: "Hi-hat chiuso (808)", c: "yellow", drum: 42, smp: true, fb: "HAT" },
+  { id: "E8_OHAT", name: "Hi-hat aperto (808)", c: "gold", drum: 46, smp: true, fb: "OHAT" },
+  { id: "E8_CRASH", name: "Piatto (808)", c: "bronze", drum: 49, smp: true, fb: "CRASH" },
+  { id: "E8_BELL", name: "Campanaccio (808)", c: "lime", drum: 56, smp: true, fb: "COWBELL" },
+  { id: "E8_TOM_HI", name: "Tom acuto (808)", c: "pink", drum: 50, smp: true, fb: "TOM" },
+  { id: "E8_TOM_LO", name: "Tom grave (808)", c: "crimson", drum: 45, smp: true, fb: "TOM" },
+  { id: "E8_RIM", name: "Rimshot (808)", c: "rose", drum: 37, smp: true, fb: "RIM" },
+  { id: "E8_SHAKER", name: "Shaker (808)", c: "olive", drum: 70, smp: true, fb: "SHAKER" },
+  { id: "E9_KICK", name: "Cassa (909)", c: "indigo", drum: 36, smp: true, fb: "KICK" },
+  { id: "E9_SNARE", name: "Rullante (909)", c: "blue", drum: 38, smp: true, fb: "SNARE" },
+  { id: "E9_CLAP", name: "Battimani (909)", c: "sky", drum: 39, smp: true, fb: "CLAP" },
+  { id: "E9_RIM", name: "Rimshot (909)", c: "cyan", drum: 37, smp: true, fb: "RIM" },
+  { id: "E9_TOM_HI", name: "Tom acuto (909)", c: "teal", drum: 50, smp: true, fb: "TOM" },
+  { id: "E9_TOM_LO", name: "Tom grave (909)", c: "navy", drum: 45, smp: true, fb: "TOM" },
+  { id: "E9_HAT", name: "Hi-hat chiuso (909)", c: "mint", drum: 42, smp: true, fb: "HAT" },
+  { id: "E9_OHAT", name: "Hi-hat aperto (909)", c: "green", drum: 46, smp: true, fb: "OHAT" },
+  { id: "E9_RIDE", name: "Ride (909)", c: "steel", drum: 51, smp: true, fb: "CRASH" },
+  { id: "E9_CRASH", name: "Crash (909)", c: "lilac", drum: 49, smp: true, fb: "CRASH" },
+  { id: "CN_TAIKO", name: "Taiko da cinema", c: "crimson", drum: 41, smp: true, fb: "TOM" },
+  { id: "CN_KICK", name: "Gran colpo", c: "graphite", drum: 35, smp: true, fb: "BOOM" },
+  { id: "CN_TOMS", name: "Tamburi epici", c: "brown", drum: 45, smp: true, fb: "TOM" },
+  { id: "CN_STICKS", name: "Bacchette", c: "bronze", drum: 37, smp: true, fb: "RIM" },
+  { id: "CN_METAL", name: "Colpo di metallo", c: "steel", drum: 56, smp: true, fb: "COWBELL" },
+  { id: "CN_IMPACT", name: "Impatto", c: "slate", drum: 49, smp: true, fb: "BOOM" },
+  { id: "CN_HIT", name: "Colpo da trailer", c: "red", drum: 38, smp: true, fb: "SNARE" },
+  { id: "CN_SUB", name: "Caduta sub", c: "navy", drum: 35, smp: true, fb: "BOOM" },
+  { id: "CN_WHOOSH", name: "Whoosh", c: "sky", drum: 70, smp: true, fb: "SHAKER" },
+  { id: "CN_REVERSE", name: "Piatto al contrario", c: "lilac", drum: 57, smp: true, fb: "SHAKER" },
+  { id: "CN_SWELL", name: "Crescendo di piatto", c: "gold", drum: 57, smp: true, fb: "CRASH" },
+  { id: "CN_HEART", name: "Battito del cuore", c: "wine", drum: 36, smp: true, fb: "KICK" },
+  { id: "CN_TICK", name: "Orologio", c: "olive", drum: 76, smp: true, fb: "RIM" },
+  { id: "CN_PULSE", name: "Pulsazione", c: "indigo", drum: 36, smp: true, fb: "KICK" },
+  { id: "CN_RUSTLE", name: "Fruscio di stoffa", c: "sienna", drum: 70, smp: true, fb: "SHAKER" },
+  { id: "CN_SWISH", name: "Fendente", c: "cyan", drum: 70, smp: true, fb: "SHAKER" },
+  { id: "CN_ACCENT", name: "Accento d'orchestra", c: "plum", drum: 49, smp: true, fb: "CRASH" },
+  { id: "CN_STING", name: "Stridore", c: "purple", drum: 57, smp: true, fb: "CRASH" },
+  { id: "CN_GLITCH", name: "Glitch", c: "lime", drum: 76, smp: true, fb: "RIM" },
+  { id: "RHODES", name: "Piano Rhodes", c: "blue", kind: "epiano", gm: 4, rel: 0.3, smp: true },
+  { id: "STEELDRUM", name: "Steel drum", c: "cyan", kind: "marimba", gm: 114, rel: 0.4, smp: true },
+  { id: "EBASS", name: "Basso elettrico", c: "navy", kind: "bass", gm: 33, rel: 0.12, smp: true },
+  { id: "JBASS", name: "Contrabbasso jazz", c: "brown", kind: "bass", gm: 32, rel: 0.15, smp: true },
+  { id: "ERHU", name: "Erhu", c: "wine", kind: "strings", gm: 110, rel: 0.2, smp: true, sus: true },
+  { id: "CELLO_SOLO", name: "Violoncello solo", c: "sienna", kind: "strings", gm: 42, rel: 0.25, smp: true, sus: true },
+  { id: "SAX_SOP", name: "Sax soprano", c: "gold", kind: "sax", gm: 64, rel: 0.1, smp: true, sus: true },
+  { id: "ORGAN_FULL", name: "Organo pieno", c: "plum", kind: "organ", gm: 19, rel: 0.35, smp: true, sus: true },
+  { id: "SCARYPIANO", name: "Pianoforte inquietante", c: "slate", kind: "piano", gm: 0, rel: 0.4, smp: true },
+  { id: "GLASSES", name: "Bicchieri di vetro", c: "sky", kind: "sine", gm: 92, rel: 0.4, smp: true, sus: true },
+  { id: "VIBES_BOW", name: "Vibrafono con l'archetto", c: "lilac", kind: "sine", gm: 92, rel: 0.6, smp: true, sus: true },
+  { id: "TIMPANI_ROLL", name: "Rullo di timpani", c: "bronze", kind: "strings", gm: 47, rel: 0.4, smp: true, sus: true },
+  { id: "GUITAR_DIST", name: "Chitarra distorta", c: "red", kind: "saw", gm: 30, rel: 0.1, smp: true },
+  { id: "GUITAR_MUTE", name: "Chitarra stoppata", c: "crimson", kind: "pluck", gm: 28, rel: 0.06, smp: true },
+  { id: "GUITAR_POWER", name: "Power chord", c: "coral", kind: "saw", gm: 30, rel: 0.1, smp: true },
+  { id: "GUITAR_LEAD", name: "Chitarra solista", c: "orange", kind: "saw", gm: 30, rel: 0.12, smp: true, sus: true },
+  { id: "BASS_DIST", name: "Basso distorto", c: "wine", kind: "bass", gm: 34, rel: 0.1, smp: true },
+  { id: "ORGAN_ROCK", name: "Organo rock", c: "purple", kind: "organ", gm: 18, rel: 0.08, smp: true, sus: true },
+  { id: "BRAAM", name: "Braam", c: "crimson", kind: "brass", gm: 61, rel: 0.5, smp: true },
+  { id: "CINEPAD", name: "Pad da cinema", c: "indigo", kind: "pad", gm: 89, rel: 0.8, smp: true, sus: true },
+  { id: "DRONE", name: "Drone", c: "graphite", kind: "pad", gm: 95, rel: 0.8, smp: true, sus: true },
+  { id: "CSBRASS", name: "Ottoni analogici", c: "orange", kind: "brass", gm: 62, rel: 0.35, smp: true, sus: true },
+  { id: "SOLINA", name: "Archi analogici", c: "rose", kind: "strings", gm: 50, rel: 0.4, smp: true, sus: true },
+  { id: "ABASS", name: "Basso analogico", c: "green", kind: "bass", gm: 38, rel: 0.1, smp: true },
+  { id: "SUBBASS", name: "Sub basso", c: "navy", kind: "sine", gm: 39, rel: 0.1, smp: true, sus: true },
+  { id: "CRYSTAL", name: "Cristallo", c: "cyan", kind: "bell", gm: 98, rel: 0.5, smp: true },
+  { id: "SYNPLUCK", name: "Synth pizzicato", c: "lime", kind: "pluck", gm: 99, rel: 0.2, smp: true },
+  { id: "LEAD", name: "Synth solista", c: "yellow", kind: "saw", gm: 81, rel: 0.1, smp: true, sus: true },
+  { id: "ETHER", name: "Voce eterea", c: "lilac", kind: "choir", gm: 91, rel: 0.6, smp: true, sus: true },
 ];
 const INST = Object.fromEntries(INSTRUMENTS.map(i => [i.id, i]));
 /* Sampled instruments (VS Chamber Orchestra CE and Versilian Community Sample Library, CC0): the notes recorded for each one, from
    tools/build_samples.py. Until its files arrive (or where they cannot, as in the artifact)
    the instrument's synth plays instead. */
 // SAMPLES:BEGIN
-const SAMPLE_ZONES = {"PIANO":[21,25,29,33,37,41,45,49,53,57,61,65,69,73,77,81,85,89,93,97,101,105,108],"FLUTE":[60,64,69,72,76,81,84,88,93,96],"CLARINET":[50,53,58,62,65,70,74,77,82,86,90],"OBOE":[58,62,65,70,74,77,82,86,89],"BASSOON":[34,37,41,45,46,48,55,60,63,68,69,72,75],"TRUMPET":[53,57,60,63,67,70,74,77,81,84],"HORN":[33,36,39,43,46,50,53,57,60,74,77],"TROMBONE":[34,37,39,41,46,50,53,60,61,63,65],"TUBA":[29,34,39,41,46,50,53,58,62],"VIOLIN":[55,57,60,64,67,69,72,76,79,81,84,88,91,93,96],"CELLO":[36,40,43,47,50,53,57,60,64,67,71,74,77],"HARP":[28,31,35,38,41,45,48,52,55,59,62,65,69,72,76,79,83,86,89,93,95,98,101],"GLOCK":[79,84,91,96,103,108],"VIOLIN_STAC":[55,57,60,64,67,69,72,76,79,81,84,88,91,93,96],"VIOLIN_PIZZ":[55,57,60,64,67,69,72,76,79,81,88,93],"CELLO_STAC":[36,40,43,47,50,53,57,60,64,67,71,74,77],"CELLO_PIZZ":[36,40,43,47,50,53,57,60,64,67,71,74,77],"STRINGS":[36,40,43,47,50,53,55,59,62,65,69,72,76,79,83,86],"STRINGS_PIZZ":[36,40,43,47,50,53,55,59,62,65,69,72,76,79,83,86],"STRINGS_TREM":[36,40,43,47,50,53,55,57,59,62,66,69,72,76,79,83,86],"GRANCASSA":[0],"SNARE_ORCH":[0],"BONGO":[0],"TUMBA":[0],"FRAME":[0],"TAIKO":[0],"GONG":[0],"SUSCYMB":[0],"CLASH":[0],"TRIANGLE":[0],"NEPAL":[0],"SLEIGH":[0],"AGOGO":[0],"ANVIL":[0],"BRAKE":[0],"BELLTREE":[0],"CLAVES":[0],"TEMPLE":[0],"LOGDRUM":[0],"TAMB":[0],"MARACAS":[0],"CABASA":[0],"GUIRO":[0],"RATCHET":[0],"TAMBROLL":[0],"RUB":[0],"BOW":[0],"GONGSCRAPE":[0],"SPOONS":[0],"METAL":[0],"CHAIN":[0],"BRICK":[0],"BUBBLES":[0],"GLASS":[0],"GRAND":[22,26,30,34,38,42,46,50,54,58,62,66,70,74,78,82,86,90,94,98,102],"HARPSI":[30,32,34,36,38,40,42,44,46,48,50,52,54,56,58,60,62,64,66,68,70,72,74,76,78,80,82,84],"PIPEORGAN":[36,39,42,45,48,51,54,57,60,63,66,69,72,75,78,81,84,87,90,93,96],"MARIMBA":[41,48,55,59,65,72,79,83,89,96],"VIBES":[53,57,60,64,67,71,74,77,81,84,88],"XYLO":[67,72,79,84,91,96,103,108],"TUBULAR":[60,62,64,65,67,69,71,72,74,76,77],"KALIMBA":[43,44,47,49,51,55,58,61,63,65,67,70,73,74,75,77,79,82,83,85,88,90,92,97],"OCARINA":[69,72,73,75,76,78,80,81,82,84],"RECORDER":[65,68,70,72,74,76,78,80,82,84,86,88],"HARMONICA":[60,64,72,76,79,84,88,91,96],"SAX":[46,48,50,52,54,58,60,62,64,66,70,72,74,76,79,80,82,84,86],"CONGA":[0],"CAJON":[0],"DARBUKA":[0],"BR_SNARE":[0],"BR_STIR":[0],"BR_HAT":[0],"BR_OHAT":[0],"BR_RIDE":[0],"BR_TOM":[0],"AC_KICK":[0],"AC_SNARE":[0],"AC_RIM":[0],"AC_STICK":[0],"AC_HAT":[0],"AC_OHAT":[0],"AC_PEDAL":[0],"AC_TOM_HI":[0],"AC_TOM_LO":[0],"AC_RIDE":[0],"AC_BELL":[0],"AC_CRASH":[0],"VIOLINS":[55,59,62,66,69,72,76,79,83,86],"VIOLIN_TREM":[55,60,64,67,72,76,79,84,88,91,96],"VIOLA":[48,52,55,59,62,65,69,72,76,79,83,86],"VIOLA_STAC":[48,52,55,59,62,65,69,72,76,79,83,86],"VIOLA_PIZZ":[48,52,55,59,62,65,69,72,76,79,83,86],"CONTRABASS":[30,34,38,42,45,49,52,56,59],"CONTRABASS_PIZZ":[28,31,34,38,42,45,49,52,56,59],"TRUMPET_MUTE":[58,62,67,70,74,77,81],"TRUMPET_STAC":[53,57,60,63,67,70,74,77,81,84],"HORN_MUTE":[46,51,60,63,68,74,77],"TROMBONE_STAC":[34,41,46,53,58,62,65],"PSALTERY":[70,72,74,76,78,80,82,84,86,88,90],"PSALTERY_BOW":[70,72,74,76,78,80,82,84,86,88,90],"RENORGAN":[36,40,44,48,52,56,60,64,68,72,76,80,84,88],"RECORDER_SOP":[72,74,76,78,80,82,84,86,88,90,94,96],"RECORDER_TEN":[60,62,64,66,68,70,72,74,76,78,80,84],"RECORDER_BASS":[54,56,58,60,62,64,66,68,70,72,74,76],"FOLKHARP":[36,40,44,48,52,56,60,64,68,72,76,80,84,88,92],"DULCIMER":[50,54,57,61,64,67,71,74,78,81],"DANTRANH":[47,51,54,59,63,66,71,75,78,83],"DANTRANH_TREM":[47,51,54,59,63,66,71,75,78,83],"GUITAR_AC":[37,42,48,54,60,66,72,78,84],"GUITAR_EL":[37,42,48,54,60,66,72,78,84],"GUITAR_JAZZ":[37,42,48,54,60,66,72,78,84],"LYRE":[64,66,68,71,73,75,78,80],"BANJO":[39,42,45,49,52,55,58,61,67,70],"HANDCHIMES":[60,64,68,72,76,80,84,88,92,96],"BALAFON":[61,65,72,77,84,89],"MBIRA":[51,54,56,59,61,63,66,68,71,73,75,78,80,83,85],"TIMPANI":[41,43,46,48,50,52,57,59,62,64],"BRASS_ENS":[36,39,42,45,48,51,54,57,60,63,66,69,72,75,78,81,84],"CLAPS":[0],"WOODBLOCK":[0],"SLAPSTICK":[0],"VIBRASLAP":[0],"FLEXATONE":[0],"FINGERCYMB":[0],"MARKTREE":[0],"COWBELL_AC":[0],"ROPESNARE":[0],"OCEAN":[0]};
+const SAMPLE_ZONES = {"PIANO":[21,25,29,33,37,41,45,49,53,57,61,65,69,73,77,81,85,89,93,97,101,105,108],"FLUTE":[60,64,69,72,76,81,84,88,93,96],"CLARINET":[50,53,58,62,65,70,74,77,82,86,90],"OBOE":[58,62,65,70,74,77,82,86,89],"BASSOON":[34,37,41,45,46,48,55,60,63,68,69,72,75],"TRUMPET":[53,57,60,63,67,70,74,77,81,84],"HORN":[33,36,39,43,46,50,53,57,60,74,77],"TROMBONE":[34,37,39,41,46,50,53,60,61,63,65],"TUBA":[29,34,39,41,46,50,53,58,62],"VIOLIN":[55,57,60,64,67,69,72,76,79,81,84,88,91,93,96],"CELLO":[36,40,43,47,50,53,57,60,64,67,71,74,77],"HARP":[28,31,35,38,41,45,48,52,55,59,62,65,69,72,76,79,83,86,89,93,95,98,101],"GLOCK":[79,84,91,96,103,108],"VIOLIN_STAC":[55,57,60,64,67,69,72,76,79,81,84,88,91,93,96],"VIOLIN_PIZZ":[55,57,60,64,67,69,72,76,79,81,88,93],"CELLO_STAC":[36,40,43,47,50,53,57,60,64,67,71,74,77],"CELLO_PIZZ":[36,40,43,47,50,53,57,60,64,67,71,74,77],"STRINGS":[36,40,43,47,50,53,55,59,62,65,69,72,76,79,83,86],"STRINGS_PIZZ":[36,40,43,47,50,53,55,59,62,65,69,72,76,79,83,86],"STRINGS_TREM":[36,40,43,47,50,53,55,57,59,62,66,69,72,76,79,83,86],"GRANCASSA":[0],"SNARE_ORCH":[0],"BONGO":[0],"TUMBA":[0],"FRAME":[0],"TAIKO":[0],"GONG":[0],"SUSCYMB":[0],"CLASH":[0],"TRIANGLE":[0],"NEPAL":[0],"SLEIGH":[0],"AGOGO":[0],"ANVIL":[0],"BRAKE":[0],"BELLTREE":[0],"CLAVES":[0],"TEMPLE":[0],"LOGDRUM":[0],"TAMB":[0],"MARACAS":[0],"CABASA":[0],"GUIRO":[0],"RATCHET":[0],"TAMBROLL":[0],"RUB":[0],"BOW":[0],"GONGSCRAPE":[0],"SPOONS":[0],"METAL":[0],"CHAIN":[0],"BRICK":[0],"BUBBLES":[0],"GLASS":[0],"GRAND":[22,26,30,34,38,42,46,50,54,58,62,66,70,74,78,82,86,90,94,98,102],"HARPSI":[30,32,34,36,38,40,42,44,46,48,50,52,54,56,58,60,62,64,66,68,70,72,74,76,78,80,82,84],"PIPEORGAN":[36,39,42,45,48,51,54,57,60,63,66,69,72,75,78,81,84,87,90,93,96],"MARIMBA":[41,48,55,59,65,72,79,83,89,96],"VIBES":[53,57,60,64,67,71,74,77,81,84,88],"XYLO":[67,72,79,84,91,96,103,108],"TUBULAR":[60,62,64,65,67,69,71,72,74,76,77],"KALIMBA":[43,44,47,49,51,55,58,61,63,65,67,70,73,74,75,77,79,82,83,85,88,90,92,97],"OCARINA":[69,72,73,75,76,78,80,81,82,84],"RECORDER":[65,68,70,72,74,76,78,80,82,84,86,88],"HARMONICA":[60,64,72,76,79,84,88,91,96],"SAX":[46,48,50,52,54,58,60,62,64,66,70,72,74,76,79,80,82,84,86],"CONGA":[0],"CAJON":[0],"DARBUKA":[0],"BR_SNARE":[0],"BR_STIR":[0],"BR_HAT":[0],"BR_OHAT":[0],"BR_RIDE":[0],"BR_TOM":[0],"AC_KICK":[0],"AC_SNARE":[0],"AC_RIM":[0],"AC_STICK":[0],"AC_HAT":[0],"AC_OHAT":[0],"AC_PEDAL":[0],"AC_TOM_HI":[0],"AC_TOM_LO":[0],"AC_RIDE":[0],"AC_BELL":[0],"AC_CRASH":[0],"VIOLINS":[55,59,62,66,69,72,76,79,83,86],"VIOLIN_TREM":[55,60,64,67,72,76,79,84,88,91,96],"VIOLA":[48,52,55,59,62,65,69,72,76,79,83,86],"VIOLA_STAC":[48,52,55,59,62,65,69,72,76,79,83,86],"VIOLA_PIZZ":[48,52,55,59,62,65,69,72,76,79,83,86],"CONTRABASS":[30,34,38,42,45,49,52,56,59],"CONTRABASS_PIZZ":[28,31,34,38,42,45,49,52,56,59],"TRUMPET_MUTE":[58,62,67,70,74,77,81],"TRUMPET_STAC":[53,57,60,63,67,70,74,77,81,84],"HORN_MUTE":[46,51,60,63,68,74,77],"TROMBONE_STAC":[34,41,46,53,58,62,65],"PSALTERY":[70,72,74,76,78,80,82,84,86,88,90],"PSALTERY_BOW":[70,72,74,76,78,80,82,84,86,88,90],"RENORGAN":[36,40,44,48,52,56,60,64,68,72,76,80,84,88],"RECORDER_SOP":[72,74,76,78,80,82,84,86,88,90,94,96],"RECORDER_TEN":[60,62,64,66,68,70,72,74,76,78,80,84],"RECORDER_BASS":[54,56,58,60,62,64,66,68,70,72,74,76],"FOLKHARP":[36,40,44,48,52,56,60,64,68,72,76,80,84,88,92],"DULCIMER":[50,54,57,61,64,67,71,74,78,81],"DANTRANH":[47,51,54,59,63,66,71,75,78,83],"DANTRANH_TREM":[47,51,54,59,63,66,71,75,78,83],"GUITAR_AC":[37,42,48,54,60,66,72,78,84],"GUITAR_EL":[37,42,48,54,60,66,72,78,84],"GUITAR_JAZZ":[37,42,48,54,60,66,72,78,84],"LYRE":[64,66,68,71,73,75,78,80],"BANJO":[39,42,45,49,52,55,58,61,67,70],"HANDCHIMES":[60,64,68,72,76,80,84,88,92,96],"BALAFON":[61,65,72,77,84,89],"MBIRA":[51,54,56,59,61,63,66,68,71,73,75,78,80,83,85],"TIMPANI":[41,43,46,48,50,52,57,59,62,64],"BRASS_ENS":[36,39,42,45,48,51,54,57,60,63,66,69,72,75,78,81,84],"CLAPS":[0],"WOODBLOCK":[0],"SLAPSTICK":[0],"VIBRASLAP":[0],"FLEXATONE":[0],"FINGERCYMB":[0],"MARKTREE":[0],"COWBELL_AC":[0],"ROPESNARE":[0],"OCEAN":[0],"JZ_KICK":[0,1,2,3],"JZ_SNARE":[0,1,2,3],"JZ_STICK":[0,1,2,3],"JZ_HAT":[0,1,2,3],"JZ_OHAT":[0,1],"JZ_PEDAL":[0,1],"JZ_RIDE":[0,1,2,3],"JZ_BELL":[0,1],"JZ_CRASH":[0],"JZ_TOM_HI":[0,1,2,3],"JZ_TOM_LO":[0,1,2,3],"RK_KICK":[0,1,2,3],"RK_SNARE":[0,1,2,3],"RK_RIM":[0,1],"RK_HAT":[0,1,2,3],"RK_OHAT":[0,1],"RK_RIDE":[0,1,2,3],"RK_CRASH":[0,1],"RK_CHINA":[0],"RK_TOM_HI":[0,1],"RK_TOM_MID":[0,1],"RK_TOM_LO":[0,1],"FK_KICK":[0,1,2,3],"FK_SNARE":[0,1,2,3],"FK_STICK":[0,1],"FK_HAT":[0,1,2,3],"FK_OHAT":[0,1],"FK_RIDE":[0,1],"FK_CRASH":[0,1],"FK_TOM_HI":[0,1],"FK_TOM_LO":[0,1],"FK_BELL":[0,1],"LF_KICK":[0,1],"LF_SNARE":[0,1],"LF_STICK":[0,1],"LF_HAT":[0,1],"LF_OHAT":[0],"LF_RIDE":[0,1],"LF_TOM":[0],"E9_HAT":[0],"E9_OHAT":[0],"E9_RIDE":[0],"E9_CRASH":[0],"E8_KICK":[0],"E8_SNARE":[0],"E8_CLAP":[0],"E8_HAT":[0],"E8_OHAT":[0],"E8_CRASH":[0],"E8_BELL":[0],"E8_TOM_HI":[0],"E8_TOM_LO":[0],"E8_RIM":[0],"E8_SHAKER":[0],"E9_KICK":[0],"E9_SNARE":[0],"E9_CLAP":[0],"E9_RIM":[0],"E9_TOM_HI":[0],"E9_TOM_LO":[0],"CN_TAIKO":[0,1,2,3],"CN_KICK":[0,1],"CN_TOMS":[0,1,2,3],"CN_STICKS":[0,1],"CN_METAL":[0],"CN_IMPACT":[0],"CN_HIT":[0],"CN_SUB":[0],"CN_WHOOSH":[0],"CN_REVERSE":[0],"CN_SWELL":[0],"CN_HEART":[0],"CN_TICK":[0,1],"CN_PULSE":[0],"CN_RUSTLE":[0,1],"CN_SWISH":[0,1],"CN_ACCENT":[0],"CN_STING":[0],"CN_GLITCH":[0],"EBASS":[25,28,30,33,36,39,42,45,48,51,54,57,60,63],"JBASS":[24,27,30,33,36,39,42,45,48,51,54,57,60],"ERHU":[62,64,66,68,70,72,74,76,78,80],"CELLO_SOLO":[36,39,42,45,48,51,54,57,60,63,66,69,72,75,78,81,84],"SAX_SOP":[58,62,66,70,74,78,82,87],"ORGAN_FULL":[36,42,48,54,60,66,72,78,84,90,96],"SCARYPIANO":[21,26,31,36,41,46,51,56,61,66,71,76,81,86,91,96],"GUITAR_POWER":[40,44,48,52,56,60,64],"GUITAR_LEAD":[52,56,60,64,68,72,76,80,84],"BASS_DIST":[25,28,30,33,36,39,42,45,48,51,54,57,60,63],"RHODES":[29,35,40,45,50,55,59,62,65,71,76,81,86,91,96],"STEELDRUM":[60,63,66,69,72,75,78,81],"GUITAR_DIST":[40,44,48,52,56,60,64,68,72,76,80,84],"GUITAR_MUTE":[40,44,48,52,56,60,64,68,72,76,80,84],"GLASSES":[75,78,82,86],"VIBES_BOW":[57,64,67,74,81,88],"TIMPANI_ROLL":[42,48,50,53],"ORGAN_ROCK":[36,42,48,54,60,66,72,78,84,90],"BRAAM":[28,32,36,40,44,48,52],"CINEPAD":[36,42,48,54,60,66,72,78,84,90],"DRONE":[24,30,36,42,48,54,60],"CSBRASS":[36,42,48,54,60,66,72,78,84],"SOLINA":[36,42,48,54,60,66,72,78,84,90],"ABASS":[24,28,32,36,40,44,48,52,56,60],"SUBBASS":[24,30,36,42,48,54],"CRYSTAL":[48,54,60,66,72,78,84,90,96],"SYNPLUCK":[36,42,48,54,60,66,72,78,84,90,96],"LEAD":[36,42,48,54,60,66,72,78,84,90],"ETHER":[42,48,54,60,66,72,78,84]};
 // SAMPLES:END
 const isDrum = id => !!INST[id].drum;
 /* The instrument list, by family, and inside a family by group of similar instruments
    (shown under their heading, a line between two groups). */
 const MEL_GROUPS = [
-  ["Tastiere", [["Pianoforti", ["PIANO", "GRAND", "EPIANO"]], ["Organi", ["PIPEORGAN", "ORGAN"]], ["Clavicembalo", ["HARPSI"]]]],
-  ["Percussioni intonate", [["Legni", ["MARIMBA", "XYLO", "BALAFON"]], ["Metalli", ["VIBES", "GLOCK", "TUBULAR", "HANDCHIMES", "BELL"]], ["Lamelle", ["KALIMBA", "MBIRA"]], ["Timpani", ["TIMPANI"]]]],
-  ["Archi", [["Orchestra d'archi", ["STRINGS", "STRINGS_TREM", "STRINGS_PIZZ"]], ["Violino", ["VIOLINS", "VIOLIN", "VIOLIN_TREM", "VIOLIN_STAC", "VIOLIN_PIZZ"]], ["Viola", ["VIOLA", "VIOLA_STAC", "VIOLA_PIZZ"]], ["Violoncello", ["CELLO", "CELLO_STAC", "CELLO_PIZZ"]], ["Contrabbasso", ["CONTRABASS", "CONTRABASS_PIZZ"]]]],
-  ["Chitarre e corde pizzicate", [["Chitarre", ["GUITAR_AC", "GUITAR_EL", "GUITAR_JAZZ", "GUITAR"]], ["Banjo e dulcimer", ["BANJO", "DULCIMER"]], ["Arpe", ["HARP", "FOLKHARP"]], ["Cetre", ["DANTRANH", "DANTRANH_TREM"]], ["Basso", ["BASS"]]]],
-  ["Legni", [["Flauti", ["FLUTE", "OCARINA"]], ["Ance", ["CLARINET", "OBOE", "BASSOON", "SAX"]], ["Armonica", ["HARMONICA"]]]],
+  ["Tastiere", [["Pianoforti", ["PIANO", "GRAND", "SCARYPIANO"]], ["Piani elettrici", ["RHODES", "EPIANO"]], ["Organi", ["PIPEORGAN", "ORGAN_FULL", "ORGAN"]], ["Clavicembalo", ["HARPSI"]]]],
+  ["Percussioni intonate", [["Legni", ["MARIMBA", "XYLO", "BALAFON"]], ["Metalli", ["VIBES", "GLOCK", "TUBULAR", "HANDCHIMES", "STEELDRUM", "VIBES_BOW", "BELL"]], ["Vetro", ["GLASSES"]], ["Lamelle", ["KALIMBA", "MBIRA"]], ["Timpani", ["TIMPANI", "TIMPANI_ROLL"]]]],
+  ["Archi", [["Orchestra d'archi", ["STRINGS", "STRINGS_TREM", "STRINGS_PIZZ"]], ["Violino", ["VIOLINS", "VIOLIN", "VIOLIN_TREM", "VIOLIN_STAC", "VIOLIN_PIZZ"]], ["Viola", ["VIOLA", "VIOLA_STAC", "VIOLA_PIZZ"]], ["Violoncello", ["CELLO", "CELLO_SOLO", "CELLO_STAC", "CELLO_PIZZ"]], ["Contrabbasso", ["CONTRABASS", "CONTRABASS_PIZZ"]], ["Erhu", ["ERHU"]]]],
+  ["Chitarre e corde pizzicate", [["Chitarre", ["GUITAR_AC", "GUITAR_EL", "GUITAR_JAZZ", "GUITAR"]], ["Banjo e dulcimer", ["BANJO", "DULCIMER"]], ["Arpe", ["HARP", "FOLKHARP"]], ["Cetre", ["DANTRANH", "DANTRANH_TREM"]], ["Basso", ["EBASS", "JBASS", "BASS"]]]],
+  ["Rock", [["Chitarre", ["GUITAR_DIST", "GUITAR_POWER", "GUITAR_MUTE", "GUITAR_LEAD"]], ["Basso", ["BASS_DIST"]], ["Organo", ["ORGAN_ROCK"]]]],
+  ["Legni", [["Flauti", ["FLUTE", "OCARINA"]], ["Ance", ["CLARINET", "OBOE", "BASSOON", "SAX", "SAX_SOP"]], ["Armonica", ["HARMONICA"]]]],
   ["Ottoni", [["Sezione", ["BRASS_ENS", "BRASS"]], ["Tromba", ["TRUMPET", "TRUMPET_MUTE", "TRUMPET_STAC"]], ["Corno", ["HORN", "HORN_MUTE"]], ["Trombone e tuba", ["TROMBONE", "TROMBONE_STAC", "TUBA"]]]],
   ["Medievali e antichi", [["Corde", ["LYRE", "PSALTERY", "PSALTERY_BOW", "GHIRONDA"]], ["Flauti dolci", ["RECORDER_SOP", "RECORDER", "RECORDER_TEN", "RECORDER_BASS"]], ["Ance e cornamuse", ["BOMBARDA", "CORNAMUSA"]], ["Organo", ["RENORGAN"]]]],
   ["Voci e pad", [["Voci", ["CHOIR"]], ["Pad", ["PAD"]]]],
-  ["Synth", [["Synth", ["SAW", "SQUARE"]], ["Synth semplici", ["SY_FLUTE", "SY_OCARINA", "SY_STRINGS", "SY_MARIMBA"]]]],
+  ["Synth", [["Synth", ["SAW", "SQUARE"]], ["Solista e pizzicato", ["LEAD", "SYNPLUCK", "CRYSTAL"]], ["Bassi", ["ABASS", "SUBBASS"]], ["Synth semplici", ["SY_FLUTE", "SY_OCARINA", "SY_STRINGS", "SY_MARIMBA"]]]],
+  ["Cinema", [["Tensione", ["BRAAM", "DRONE"]], ["Atmosfere", ["CINEPAD", "ETHER"]], ["Analogici", ["CSBRASS", "SOLINA"]]]],
   ["Ambienti", [["Rumori", ["AMB_WHITE", "AMB_PINK", "AMB_BROWN"]], ["Natura", ["AMB_RAIN", "AMB_WIND", "AMB_SEA", "AMB_FIRE"]], ["Effetti", ["AMB_VINYL", "AMB_RISER"]]]],
 ];
 const DRUM_GROUPS = [
   ["Batteria acustica", [["Cassa e rullante", ["AC_KICK", "AC_SNARE", "AC_RIM", "AC_STICK"]], ["Hi-hat", ["AC_HAT", "AC_OHAT", "AC_PEDAL"]], ["Tom", ["AC_TOM_HI", "AC_TOM_LO"]], ["Piatti", ["AC_RIDE", "AC_BELL", "AC_CRASH"]]]],
+  ["Batteria jazz", [["Cassa e rullante", ["JZ_KICK", "JZ_SNARE", "JZ_STICK"]], ["Hi-hat", ["JZ_HAT", "JZ_OHAT", "JZ_PEDAL"]], ["Tom", ["JZ_TOM_HI", "JZ_TOM_LO"]], ["Piatti", ["JZ_RIDE", "JZ_BELL", "JZ_CRASH"]]]],
   ["Batteria jazz (spazzole)", [["Rullante", ["BR_SNARE", "BR_STIR"]], ["Hi-hat", ["BR_HAT", "BR_OHAT"]], ["Ride e tom", ["BR_RIDE", "BR_TOM"]]]],
+  ["Batteria rock", [["Cassa e rullante", ["RK_KICK", "RK_SNARE", "RK_RIM"]], ["Hi-hat", ["RK_HAT", "RK_OHAT"]], ["Tom", ["RK_TOM_HI", "RK_TOM_MID", "RK_TOM_LO"]], ["Piatti", ["RK_RIDE", "RK_CRASH", "RK_CHINA"]]]],
+  ["Batteria funk", [["Cassa e rullante", ["FK_KICK", "FK_SNARE", "FK_STICK"]], ["Hi-hat", ["FK_HAT", "FK_OHAT"]], ["Tom", ["FK_TOM_HI", "FK_TOM_LO"]], ["Piatti", ["FK_RIDE", "FK_CRASH", "FK_BELL"]]]],
+  ["Batteria lo-fi", [["Cassa e rullante", ["LF_KICK", "LF_SNARE", "LF_STICK"]], ["Hi-hat", ["LF_HAT", "LF_OHAT"]], ["Ride e tom", ["LF_RIDE", "LF_TOM"]]]],
+  ["Batteria 808", [["Cassa e rullante", ["E8_KICK", "E8_SNARE", "E8_RIM"]], ["Battimani", ["E8_CLAP"]], ["Hi-hat e piatti", ["E8_HAT", "E8_OHAT", "E8_CRASH"]], ["Tom e altri", ["E8_TOM_HI", "E8_TOM_LO", "E8_BELL", "E8_SHAKER"]]]],
+  ["Batteria 909", [["Cassa e rullante", ["E9_KICK", "E9_SNARE", "E9_RIM"]], ["Battimani", ["E9_CLAP"]], ["Hi-hat e piatti", ["E9_HAT", "E9_OHAT", "E9_RIDE", "E9_CRASH"]], ["Tom", ["E9_TOM_HI", "E9_TOM_LO"]]]],
   ["Batteria elettronica", [["Cassa e rullante", ["KICK", "BOOM", "SNARE", "RIM"]], ["Battimani", ["CLAP", "SNAP"]], ["Hi-hat e piatti", ["HAT", "OHAT", "CRASH"]], ["Tom e altri", ["TOM", "COWBELL", "DRUM"]]]],
+  ["Colpi da cinema", [["Tamburi", ["CN_KICK", "CN_TAIKO", "CN_TOMS", "CN_STICKS"]], ["Accenti", ["CN_IMPACT", "CN_HIT", "CN_ACCENT", "CN_METAL", "CN_STING"]], ["Bassi", ["CN_SUB", "CN_HEART", "CN_PULSE"]], ["Passaggi", ["CN_WHOOSH", "CN_REVERSE", "CN_SWELL"]], ["Fruscii", ["CN_RUSTLE", "CN_SWISH"]], ["Dettagli", ["CN_TICK", "CN_GLITCH"]]]],
   ["Membrane", [["Orchestra", ["GRANCASSA", "SNARE_ORCH"]], ["A mano", ["BONGO", "CONGA", "TUMBA", "DARBUKA", "CAJON"]], ["Antichi e grandi", ["FRAME", "ROPESNARE", "TAIKO"]]]],
   ["Metalli", [["Piatti e gong", ["SUSCYMB", "CLASH", "FINGERCYMB", "GONG"]], ["Campanelli", ["TRIANGLE", "AGOGO", "COWBELL_AC", "NEPAL", "SLEIGH", "BELLTREE", "MARKTREE"]], ["Altri metalli", ["BRAKE", "FLEXATONE"]]]],
   ["Legni e blocchi", [["Legni", ["CLAVES", "TEMPLE", "WOODBLOCK", "LOGDRUM", "SLAPSTICK"]], ["Mani", ["CLAPS"]]]],
@@ -3279,9 +3397,48 @@ const DRUM_FAMILIES = DRUM_GROUPS.map(([n, gs]) => [n, gs.flatMap(g => g[1])]);
 const FAMILY_GROUPS = Object.fromEntries([...MEL_GROUPS, ...DRUM_GROUPS]);
 /* In the list of families a line comes before these: keys and tuned percussion | strings and
    plucked | winds | medieval | voices and synths; the drum kits | the other percussion. */
-const FAMILY_LINE_BEFORE = new Set(["Archi", "Legni", "Medievali e antichi", "Voci e pad", "Membrane"]);
+const FAMILY_LINE_BEFORE = new Set(["Archi", "Legni", "Medievali e antichi", "Voci e pad", "Colpi da cinema", "Membrane"]);
 const BEAT_TRACKS = ["KICK", "SNARE", "CLAP", "HAT", "OHAT", "TOM", "RIM", "SHAKER"];  // the beat's tracks to start with
 const BEAT_MAX = 16;
+/* Batterie: who plays each part in every kit (the add-on reads this table too, see
+   tools/build_addon_instruments.py). Changing kit keeps the rhythm and moves every part. */
+const KITS = [
+  { id: "ELECTRO", name: "Elettronica", parts: { kick: "KICK", snare: "SNARE", clap: "CLAP", hat: "HAT", ohat: "OHAT", tomLo: "TOM", rim: "RIM", shaker: "SHAKER", crash: "CRASH", bell: "COWBELL" } },
+  { id: "ACOUSTIC", name: "Acustica", parts: { kick: "AC_KICK", snare: "AC_SNARE", rim: "AC_STICK", hat: "AC_HAT", ohat: "AC_OHAT", pedal: "AC_PEDAL", ride: "AC_RIDE", bell: "AC_BELL", crash: "AC_CRASH", tomHi: "AC_TOM_HI", tomLo: "AC_TOM_LO" } },
+  { id: "JAZZ", name: "Jazz", parts: { kick: "JZ_KICK", snare: "JZ_SNARE", rim: "JZ_STICK", hat: "JZ_HAT", ohat: "JZ_OHAT", pedal: "JZ_PEDAL", ride: "JZ_RIDE", bell: "JZ_BELL", crash: "JZ_CRASH", tomHi: "JZ_TOM_HI", tomLo: "JZ_TOM_LO" } },
+  { id: "BRUSH", name: "Jazz con le spazzole", parts: { kick: "JZ_KICK", snare: "BR_SNARE", stir: "BR_STIR", rim: "JZ_STICK", hat: "BR_HAT", ohat: "BR_OHAT", pedal: "JZ_PEDAL", ride: "BR_RIDE", crash: "JZ_CRASH", tomHi: "JZ_TOM_HI", tomLo: "BR_TOM" } },
+  { id: "ROCK", name: "Rock", parts: { kick: "RK_KICK", snare: "RK_SNARE", rim: "RK_RIM", hat: "RK_HAT", ohat: "RK_OHAT", ride: "RK_RIDE", crash: "RK_CRASH", china: "RK_CHINA", tomHi: "RK_TOM_HI", tomMid: "RK_TOM_MID", tomLo: "RK_TOM_LO" } },
+  { id: "FUNK", name: "Funk", parts: { kick: "FK_KICK", snare: "FK_SNARE", rim: "FK_STICK", hat: "FK_HAT", ohat: "FK_OHAT", ride: "FK_RIDE", crash: "FK_CRASH", bell: "FK_BELL", tomHi: "FK_TOM_HI", tomLo: "FK_TOM_LO" } },
+  { id: "LOFI", name: "Lo-fi", parts: { kick: "LF_KICK", snare: "LF_SNARE", rim: "LF_STICK", hat: "LF_HAT", ohat: "LF_OHAT", ride: "LF_RIDE", tomLo: "LF_TOM" } },
+  { id: "E808", name: "808", parts: { kick: "E8_KICK", snare: "E8_SNARE", clap: "E8_CLAP", rim: "E8_RIM", hat: "E8_HAT", ohat: "E8_OHAT", crash: "E8_CRASH", bell: "E8_BELL", tomHi: "E8_TOM_HI", tomLo: "E8_TOM_LO", shaker: "E8_SHAKER" } },
+  { id: "E909", name: "909", parts: { kick: "E9_KICK", snare: "E9_SNARE", clap: "E9_CLAP", rim: "E9_RIM", hat: "E9_HAT", ohat: "E9_OHAT", ride: "E9_RIDE", crash: "E9_CRASH", tomHi: "E9_TOM_HI", tomLo: "E9_TOM_LO" } },
+  { id: "CINEMA", name: "Cinema", parts: { kick: "CN_KICK", snare: "CN_HIT", clap: "CN_METAL", rim: "CN_STICKS", hat: "CN_TICK", ohat: "CN_SWISH", shaker: "CN_RUSTLE", ride: "CN_PULSE", crash: "CN_IMPACT", bell: "CN_GLITCH", tomHi: "CN_TOMS", tomLo: "CN_TAIKO", heart: "CN_HEART", reverse: "CN_REVERSE", swell: "CN_SWELL", accent: "CN_ACCENT" } },
+];
+const KIT = Object.fromEntries(KITS.map(k => [k.id, k]));
+const PART_OF = {};  // instrument -> the part it plays
+for (const k of KITS) for (const [part, id] of Object.entries(k.parts)) PART_OF[id] = part;
+/* A part the new kit does not have goes to the nearest one that is still free. */
+const PART_NEAR = { clap: ["rim"], rim: ["clap", "bell"], pedal: ["hat"], ride: ["hat", "ohat"], bell: ["ride", "rim"], china: ["crash"], crash: ["ride"], tomHi: ["tomMid", "tomLo"], tomMid: ["tomHi", "tomLo"], tomLo: ["tomMid", "tomHi"], stir: ["shaker", "hat"], shaker: ["stir"], heart: ["kick"], swell: ["crash"], reverse: ["crash"], accent: ["crash"], ohat: ["ride"] };
+/* The kit of these tracks: the one most of them belong to. */
+function kitOf(ids) {
+  let best = null, most = 0;
+  for (const k of KITS) { const own = new Set(Object.values(k.parts)), n = ids.filter(id => own.has(id)).length; if (n > most) { most = n; best = k.id; } }
+  return best;
+}
+/* old -> new instrument of every track when the kit changes; what no kit knows (a bongo you
+   added) and what finds no place stays as it is. */
+function kitMoves(ids, kit) {
+  const parts = KIT[kit].parts, out = {}, left = [], used = new Set(ids.filter(id => !PART_OF[id]));
+  for (const id of ids) {
+    const to = PART_OF[id] && parts[PART_OF[id]];
+    if (to && !used.has(to)) { out[id] = to; used.add(to); } else if (PART_OF[id]) left.push(id);
+  }
+  for (const id of left) {
+    const to = (PART_NEAR[PART_OF[id]] || []).map(p => parts[p]).find(t => t && !used.has(t)) || (used.has(id) ? null : id);
+    if (to) { out[id] = to; used.add(to); }
+  }
+  return out;
+}
 /* The beat's tracks in their order: the eight above, plus any percussion you added, as you arranged them. */
 const beatIds = (b = activeBeat()) => (b && b.order) || BEAT_TRACKS;
 /* Beats: state.beats is a list (each a beat as below, with an id and a name: a beat track in
@@ -3369,6 +3526,62 @@ const PRESETS = {
   TRAP: { name: "Trap", swing: 0, rows: { KICK: "X......x..X.....", CLAP: "........X.......", HAT: "x.x.x.x.xxx.x.xX", OHAT: "...............x", TOM: "............x.x." } },
   EMPTY: { name: "Vuoto", swing: 0, rows: {} },
 };
+/* Rhythms by genre: each brings its kit. rows: a part, its steps (16 or 32, repeated); first: only
+   at the start of the four bars; fill: the end of the fourth bar. With the swing at 0.67 the
+   sixteenths are triplets, so the jazz and the shuffle run at twice the song's tempo. */
+const GROOVES = [
+  { id: "JAZZ", name: "Jazz swing", kit: "JAZZ", swing: 0.67, rows: { ride: "x.Xxx.Xxx.Xxx.Xx", pedal: "..x...x...x...x.", snare: ".....x.........x...x..x......x..", kick: "x...x...x...x..xx...x...x...x...", tomHi: "................", tomLo: "................" }, first: { }, fill: { snare: "xxXx....", tomHi: "....XxX.", tomLo: ".......X", kick: "....x..X" } },
+  { id: "JAZZBRUSH", name: "Jazz con le spazzole", kit: "BRUSH", swing: 0.67, rows: { stir: "x...x...x...x...", snare: "..X..xX...X..xX.", ride: "................x.Xxx.Xxx.Xxx.Xx", pedal: "..x...x...x...x.", kick: "x.......x.......", tomLo: "................" }, first: { }, fill: { snare: "..XxX.xX", tomLo: "......x." } },
+  { id: "BEBOP", name: "Bebop", kit: "JAZZ", swing: 0.55, rows: { ride: "xxXxxxXxx.XxxxXx", pedal: "..x...x...x...x.", snare: "...x..X..x...x.....x.....Xx..x..", kick: ".......X..............X.........", crash: "................", tomHi: "................", tomLo: "................" }, first: { crash: "X" }, fill: { snare: "XxxXxx..", tomHi: "......Xx", kick: "X......X" } },
+  { id: "BLUES", name: "Blues shuffle", kit: "ACOUSTIC", swing: 0.67, rows: { ride: "XxXxXxXxXxXxXxXx", snare: "..X...X...X...X.", kick: "X...X..xX...X...", crash: "................", tomLo: "................" }, first: { crash: "X" }, fill: { snare: "XxXxXx..", tomLo: "......XX" } },
+  { id: "ROCK", name: "Rock", kit: "ROCK", swing: 0, rows: { kick: "X......xX.x.....", snare: "....X.......X...", hat: "X.x.X.x.X.x.X.x.", crash: "................", tomHi: "................", tomLo: "................" }, first: { crash: "X" }, fill: { snare: "XXxx....", tomHi: "....XX..", tomLo: "......XX", hat: "........" } },
+  { id: "HARDROCK", name: "Hard rock", kit: "ROCK", swing: 0, rows: { kick: "X.x...x.X.X...x.", snare: "....X.......X...", ohat: "X...X...X...X...", crash: "................", tomHi: "................", tomMid: "................", tomLo: "................" }, first: { crash: "X" }, fill: { snare: "XxXx............", tomHi: "....XxXx........", tomMid: "........XxXx....", tomLo: "............XxXX", kick: "X...X...X...X...", ohat: "................" } },
+  { id: "METAL", name: "Metal", kit: "ROCK", swing: 0, rows: { kick: "XxxxXxxxXxxxXxxx", snare: "....X.......X...", china: "X...X...X...X...", crash: "................", tomHi: "................", tomLo: "................" }, first: { crash: "X" }, fill: { snare: "XXXX....", tomHi: "....XXX.", tomLo: ".......X", china: "........" } },
+  { id: "PUNK", name: "Punk", kit: "ROCK", swing: 0, rows: { kick: "X...X..xX...X...", snare: "..X...X...X...X.", hat: "X.X.X.X.X.X.X.X.", crash: "................" }, first: { crash: "X" }, fill: { snare: "XXXXXXXX" } },
+  { id: "FUNK", name: "Funk", kit: "FUNK", swing: 0.1, rows: { kick: "X.X....x..X..x..", snare: "....X..x.x..X..x", hat: "XxxxXxxxXxxxXx..", ohat: "..............X.", tomHi: "................", bell: "................" }, first: { }, fill: { snare: "X.xXx.X.", tomHi: ".....x.X" } },
+  { id: "DISCO", name: "Disco", kit: "FUNK", swing: 0, rows: { kick: "X...X...X...X...", snare: "....X.......X...", hat: "Xx.xXx.xXx.xXx.x", ohat: "..X...X...X...X.", crash: "................", tomLo: "................" }, first: { crash: "X" }, fill: { snare: "X.xxXXXX", tomLo: "..X....." } },
+  { id: "POP", name: "Pop", kit: "ACOUSTIC", swing: 0, rows: { kick: "X.....x.X.......", snare: "....X.......X...", hat: "X.x.X.x.X.x.X.x.", crash: "................", tomLo: "................" }, first: { crash: "X" }, fill: { snare: "X..xX.X.", tomLo: "...X...X" } },
+  { id: "REGGAE", name: "Reggae", kit: "ACOUSTIC", swing: 0.2, rows: { kick: "........X.......", rim: "........X.......", hat: "x.X.x.X.x.X.x.Xx", ohat: "................" }, first: { }, fill: { rim: "X..X..X.", ohat: ".......x" } },
+  { id: "LOFI", name: "Lo-fi", kit: "LOFI", swing: 0.5, rows: { kick: "X......x.xX.....", snare: "....X.......X...", hat: "x.x.x.x.x.x.x.xx", ride: "................", rim: "...............x" }, first: { }, fill: { snare: "X..x..x.", hat: "x.x....." } },
+  { id: "BOOMBAP", name: "Boom bap", kit: "LOFI", swing: 0.4, rows: { kick: "X.X.......X..x..", snare: "....X.......X...", hat: "X.x.X.x.X.x.X.x.", ohat: "................" }, first: { }, fill: { snare: "X.....xX", ohat: "......x." } },
+  { id: "ELECTRO808", name: "Electro 808", kit: "E808", swing: 0, rows: { kick: "X..x..X...x..x..", snare: "....X.......X...", hat: "x.xxx.xxx.xxx.xx", ohat: "......x.......x.", bell: "x..x..x...x.x...", clap: "................", tomHi: "................", tomLo: "................" }, first: { }, fill: { clap: "X.X.XXXX", tomHi: "X.X.....", tomLo: "....X.X." } },
+  { id: "TRAP808", name: "Trap 808", kit: "E808", swing: 0, rows: { kick: "X......x..X.....X..X......X...x.", clap: "........X.......", snare: "........x.......", hat: "x.x.x.x.xxx.x.xX", ohat: "................", tomLo: "................" }, first: { }, fill: { hat: "xxxxXXXX", ohat: "......X.", snare: "..x.x.xX" } },
+  { id: "TECHNO", name: "Techno", kit: "E909", swing: 0, rows: { kick: "X...X...X...X...", ohat: "..X...X...X...X.", hat: "xx.xxx.xxx.xxx.x", clap: "....X.......X...", rim: "...x..x....x..x.", crash: "................" }, first: { crash: "X" }, fill: { clap: "X..X..XX", kick: "X......." } },
+  { id: "ELECTRONIC", name: "Elettronica", kit: "E909", swing: 0.15, rows: { kick: "X..X..X...X.X...", snare: "....X.......X...", hat: "x.xXx.xXx.xXx.xX", ohat: "......X.........", ride: "................", tomHi: "................", tomLo: "................" }, first: { }, fill: { snare: "X.xXXxXX", tomHi: "..X..X..", tomLo: "...X...X" } },
+  { id: "DNB", name: "Drum and bass", kit: "E909", swing: 0, rows: { kick: "X.........X.....", snare: "....X..x.x..X...", hat: "X.x.X.x.X.x.X.x.", ride: "................", crash: "................" }, first: { crash: "X" }, fill: { snare: "X.xXx.XX", kick: "X....X.." } },
+  { id: "SYNTHWAVE", name: "Synthwave", kit: "E909", swing: 0, rows: { kick: "X...X...X...X...", snare: "....X.......X...", hat: "x.xxx.xxx.xxx.xx", crash: "................", tomHi: "................", tomLo: "................" }, first: { crash: "X" }, fill: { tomHi: "XXXX............", tomLo: "....XX..", snare: "X.....XX" } },
+  { id: "EPIC", name: "Cinema epico", kit: "CINEMA", swing: 0, rows: { kick: "X.......X.....x.", tomLo: "X..x..x.X..x..x.", tomHi: "..x..x....x..xX.", rim: "x.xxx.xxx.xxx.xx", snare: "................", crash: "................", swell: "................" }, first: { crash: "X" }, fill: { tomHi: "xxxxXXXX", tomLo: "X.X.X.XX", snare: "......X." } },
+  { id: "TENSION", name: "Cinema tensione", kit: "CINEMA", swing: 0, rows: { hat: "X...x...X...x...", heart: "X...............", shaker: "......................x.........", kick: "................................", bell: "...........x........x..x........", reverse: "................" }, first: { kick: "X" }, fill: { reverse: "X......." } },
+  { id: "ACTION", name: "Cinema azione", kit: "CINEMA", swing: 0, rows: { kick: "X.....X...X.....", tomHi: "xxXxxxXxxxXxXxxx", tomLo: "X.....X...X.X...", clap: "....X.......X...", rim: "x.x.x.x.x.x.x.x.", accent: "................", ohat: "................" }, first: { accent: "X" }, fill: { clap: "X.X.X.XX", tomLo: "X.X.XXXX", ohat: "....X..." } },
+];
+const GROOVE = Object.fromEntries(GROOVES.map(g => [g.id, g]));
+const grooveRow = text => Array.from(text, ch => ch === "X" ? 2 : ch === "x" ? 1 : 0);
+/* A groove on a beat: its kit's tracks take the place of the other kits' ones, each keeping the
+   level of the part; what you added from outside the kits stays below, empty. */
+function applyGroove(beat, id) {
+  const g = GROOVE[id], parts = KIT[g.kit].parts, was = beatIds(beat), mine = Object.keys(g.rows).map(p => parts[p]);
+  const before = {};
+  for (const k of was) { const part = PART_OF[k], { vol, pan } = beat.tracks[k]; if (part && !before[part]) before[part] = { ...(vol != null && { vol }), ...(pan != null && { pan }) }; }
+  const extra = was.filter(k => !PART_OF[k]).slice(0, BEAT_MAX - mine.length), tracks = {};
+  for (const part of Object.keys(g.rows)) {
+    const p = [], row = grooveRow(g.rows[part]);
+    while (p.length < 64) p.push(...row);
+    grooveRow((g.first || {})[part] || "").forEach((v, i) => { p[i] = v; });
+    const fill = grooveRow((g.fill || {})[part] || "");
+    fill.forEach((v, i) => { p[64 - fill.length + i] = v; });
+    tracks[parts[part]] = { ...(before[part] || {}), mute: false, p };
+  }
+  for (const k of extra) { tracks[k] = { ...beat.tracks[k], p: new Array(64).fill(0) }; delete tracks[k].swing; }
+  beat.order = [...mine, ...extra]; beat.tracks = tracks;
+  beat.preset = id; beat.swing = g.swing;
+  fitBeat(beat);
+}
+/* Another kit under the same rhythm. */
+function setKit(beat, kit) {
+  const ids = beatIds(beat), to = kitMoves(ids, kit), tracks = {};
+  beat.order = ids.map(id => { const nid = to[id] || id; tracks[nid] = beat.tracks[id]; return nid; });
+  beat.tracks = tracks;
+}
 
 /* "Solo Pencil": with the Pencil, fingers scroll and pan instead of drawing (auto = once a
    Pencil has been seen, or always / never from Impostazioni). */
@@ -3466,7 +3679,14 @@ const fitBeat = (b = ensureBeat()) => { b.steps = beatLen(b); return b.steps; };
 /* A preset: four bars, the groove, with a fill in the last beat of the fourth. */
 const FILL = { SNARE: [1, 0, 1, 2], TOM: [0, 1, 1, 0], KICK: [1, 0, 0, 0], CLAP: [0, 0, 0, 2] };
 function applyPreset(beat, key) {
+  if (GROOVE[key]) { applyGroove(beat, key); return; }
   const pr = PRESETS[key], n = key === "EMPTY" ? 16 : 64;
+  if (Object.keys(pr.rows).some(id => !beat.tracks[id] || !beatIds(beat).includes(id))) {  // after a genre: back to the tracks of the first kit
+    const extra = beatIds(beat).filter(id => !PART_OF[id] && !BEAT_TRACKS.includes(id)).slice(0, BEAT_MAX - BEAT_TRACKS.length);
+    beat.order = [...BEAT_TRACKS, ...extra];
+    for (const id of beat.order) if (!beat.tracks[id]) beat.tracks[id] = emptyTrack();
+    for (const id of Object.keys(beat.tracks)) if (!beat.order.includes(id)) delete beat.tracks[id];
+  }
   beat.preset = key; beat.swing = pr.swing;
   for (const id of beatIds(beat)) {
     const row = pr.rows[id] || "";
@@ -4674,7 +4894,7 @@ function beatHits(force, b = activeBeat()) {
       const tr = b.tracks[id], v = tr.p[i];
       if (!v || tr.mute) continue;
       const beats = s * 0.25 + (s % 2 ? (tr.swing ?? b.swing) * 0.125 : 0);
-      hits.push({ id, t: beats * k, vel: (v === 2 ? 1 : 0.7) * (tr.vol ?? 1), tune: tr.tune || 0 });
+      hits.push({ id, t: beats * k, vel: (v === 2 ? 1 : 0.7) * (tr.vol ?? 1), soft: v === 1, tune: tr.tune || 0 });
     }
   }
   return hits;
@@ -5132,7 +5352,7 @@ function scheduleVoice(ctx, dest, v, when, track) {
     if (follow && v.amp.length > 1) { a = 1; to = ctx.createGain(); to.connect(dest); ampCurve(to.gain, v, s); }
     if (follow && inst.smp) a *= 0.625;  // there a recorded hit is this much softer next to the recorded instruments (synth.SAMPLED_DRUM_GAIN)
     if (there && BLENDER_DRUMS[v.inst]) { blenderHit(ctx, to, v.inst, s, a, v.midi ?? (v.curve ? v.curve[0] : 60), track); return; }
-    scheduleDrum(ctx, to, v.inst, s, a * (0.6 + 0.4 * v.bright), track, v.inst === "DRUM" && v.midi != null ? v.midi - 60 : 0, v.dur);
+    scheduleDrum(ctx, to, v.inst, s, a * (0.6 + 0.4 * v.bright), track, v.inst === "DRUM" && v.midi != null ? v.midi - 60 : 0, v.dur, v.bright < SOFT_INK, when ? s : v.start);
     return;
   }
   const e = s + Math.max(v.dur, 0.02);
@@ -5487,6 +5707,16 @@ function scheduleVoice(ctx, dest, v, when, track) {
 /* ---------- sampled instruments ---------- */
 
 /* One recorded hit. Scrapes, rolls and rubs ("hold") last as long as the line. */
+/* Which recording of a hit plays (synth.pick_hit in the add-on): a percussion may have two takes
+   (0, 1), or two strong and two soft ones (2, 3). The take follows the place in the song (the
+   Thue-Morse sequence on the sixteenths of a second), so it changes from hit to hit but a loop
+   always sounds the same, here and in Blender. */
+function hitZone(zb, at, soft) {
+  let n = Math.floor(Math.max(at, 0) * 16 + 0.25), odd = 0;
+  while (n > 0) { odd ^= n & 1; n = Math.floor(n / 2); }
+  return zb.size >= 4 ? zb.get((soft ? 2 : 0) + odd) : zb.size >= 2 ? zb.get(odd) : zb.get(0);
+}
+const SOFT_INK = 0.6;  // a stroke lighter than this plays the soft recording
 function playHit(ctx, dest, inst, z, s, a, tune, dur, track) {
   const rate = Math.pow(2, tune / 12), whole = (z.buf.duration - z.off) / rate;
   const src = ctx.createBufferSource(); src.buffer = z.buf; src.playbackRate.value = rate;
@@ -5773,11 +6003,11 @@ const rowDrum = pitch => texBuf("d" + Math.round(pitch * 4), () => {
   }
   return monoBuf(d);
 });
-function scheduleDrum(ctx, dest, id, s, a, track, tune = 0, dur = 0) {
+function scheduleDrum(ctx, dest, id, s, a, track, tune = 0, dur = 0, soft = false, at = s) {
   if (blenderSynth() && BLENDER_DRUMS[id]) { blenderHit(ctx, dest, id, s, a, (INST[id].drum || 60) + tune, track); return; }
   if (INST[id].smp) {  // a recording; its synth stand-in until the file arrives
     const zb = zoneFor(id);
-    if (zb) { playHit(ctx, dest, INST[id], zb.get(0), s, a, tune, dur, track); return; }
+    if (zb) { playHit(ctx, dest, INST[id], hitZone(zb, at, soft), s, a, tune, dur, track); return; }
     id = INST[id].fb || "SHAKER";
   }
   const out = ctx.createGain(); out.gain.value = a; out.connect(dest);
@@ -6203,7 +6433,7 @@ async function renderParts(voices, hits) {
   const ctx = new OfflineAudioContext(2, Math.ceil((loopSec() + TAIL) * SR), SR);
   const out = ctx.createGain(); out.connect(ctx.destination);
   for (const v of voices) { try { scheduleVoice(ctx, out, v, 0); } catch (err) { audioFault(err, v); } }
-  for (const h of hits) { try { scheduleDrum(ctx, out, h.id, h.t, h.vel, null, h.tune); } catch (err) { audioFault(err, h); } }
+  for (const h of hits) { try { scheduleDrum(ctx, out, h.id, h.t, h.vel, null, h.tune, 0, h.soft); } catch (err) { audioFault(err, h); } }
   return finishRender(ctx);
 }
 /* The sound of each stroke of a layer, a few rendered at a time (each offline render runs on its
@@ -8749,7 +8979,7 @@ function previewNote(inst, midi, amp, bright) {
 function liveNote(inst, midi, vel) {
   const ctx = audio(), now = ctx.currentTime;  // at once: the attack ramps already avoid a click
   const nodes = [];
-  if (isDrum(inst)) { scheduleDrum(ctx, liveBus(ctx, 12), inst, now, vel); return { stop() {} }; }
+  if (isDrum(inst)) { scheduleDrum(ctx, liveBus(ctx, 12), inst, now, vel, null, 0, 0, ui.opacity < SOFT_INK); return { stop() {} }; }
   const g = liveBus(ctx, 14);  // a key held past its 10 s note: unplugged a little after it ends anyway
   scheduleVoice(ctx, g, { inst, start: 0, dur: 10, midi, amp: Float32Array.of(vel * 0.9, vel * 0.9), bright: ui.opacity }, now, nodes);
   return {
@@ -11689,7 +11919,7 @@ beatStage().addEventListener("wheel", e => {
    on its way (that sounded like another instrument): it waits for it (2.5 s at most). */
 function previewDrum(id, vel = 0.9) {
   const tr = ensureBeat().tracks[id] || {}, ctx = audio(), serial = ++previewSerial;
-  const go = () => { const g = liveBus(ctx, 12); scheduleDrum(ctx, g, id, ctx.currentTime + 0.004, vel * (tr.vol ?? 1), null, tr.tune || 0); };
+  const go = () => { const g = liveBus(ctx, 12); scheduleDrum(ctx, g, id, ctx.currentTime + 0.004, vel * (tr.vol ?? 1), null, tr.tune || 0, 0, vel <= 0.85); };
   if (INST[id].smp && !zoneBufs.has(id) && SAMPLE_ZONES[id]) {
     const p = wantZone(id);
     if (p) { Promise.race([p.catch(() => {}), new Promise(ok => setTimeout(ok, 2500))]).then(() => { if (serial === previewSerial) go(); }); return; }
@@ -12211,7 +12441,7 @@ function hitPad(id, vel) {
   for (const pad of document.querySelectorAll(`.live-pad[data-track="${id}"]`)) { pad.classList.add("hit"); setTimeout(() => pad.classList.remove("hit"), 110); }
   const tr = padBeat().tracks[id], ctx = audio();
   const g = liveBus(ctx, 12);
-  scheduleDrum(ctx, g, id, ctx.currentTime + 0.003, vel * (tr.vol ?? 1), null, tr.tune || 0);
+  scheduleDrum(ctx, g, id, ctx.currentTime + 0.003, vel * (tr.vol ?? 1), null, tr.tune || 0, 0, vel <= 0.85);
   if (ui.view !== "beat" && !beatKeys()) return;
   if (ui.recording && ui.playing && player) padWrite(id, vel, Math.round(fraction() * loopBeats() * 4) % (state.bars * 16));
   else if (countInRun && ui.armed && countInRun.end - performance.now() < Math.max(120, spb() * 125)) countInRun.early = [id, vel];  // a little before the one: it is the one
@@ -12272,10 +12502,15 @@ $("#btnBeatMode").onclick = () => setBeatMode(ui.beatMode === "pads" ? "grid" : 
 function syncBeatControls() {
   const b = ensureBeat(), box = $("#presets");
   box.textContent = "";
-  for (const [key, pr] of Object.entries(PRESETS)) {
+  const kits = $("#inKit"), mine = kitOf(beatIds(b));
+  kits.textContent = "";
+  for (const k of KITS) { const o = document.createElement("option"); o.value = k.id; o.textContent = t(k.name); kits.append(o); }
+  kits.value = mine || "";
+  const { EMPTY, ...basic } = PRESETS;
+  for (const [key, pr] of Object.entries({ EMPTY, ...basic, ...GROOVE })) {
     const item = document.createElement("button");
     item.className = "menu-item"; item.setAttribute("aria-pressed", String(b.preset === key));
-    item.innerHTML = `<span>${pr.name}</span><small>${b.preset === key ? "✓" : pr.swing ? "swing " + Math.round(pr.swing * 100) + "%" : ""}</small>`;
+    item.innerHTML = `<span>${pr.name}</span><small>${b.preset === key ? "✓" : ""}</small>`;
     item.onclick = () => {
       remember(); applyPreset(ensureBeat(), key); ensureBeat().on = true;
       if (ensureBeat().steps > state.bars * 16) setBars(ensureBeat().steps / 16);
@@ -12290,6 +12525,11 @@ function syncBeatControls() {
   $("#popBeatMods .pop-head h2").textContent = b.name;
   syncBeatInst();
 }
+$("#inKit").onchange = e => {
+  remember(); setKit(ensureBeat(), e.target.value);
+  beatSel = null; syncBeatControls(); refreshBeat(); changed();
+  preloadSounds();
+};
 /* The swing of the beat goes to every track, except one with its own. */
 $("#inSwing").addEventListener("input", e => {
   rememberSong("swing"); ensureBeat().swing = +e.target.value; fillRange(e.target); $("#valSwing").textContent = Math.round(ensureBeat().swing * 100) + "%";
@@ -17810,17 +18050,32 @@ function noteChain(evs, nodes) {
 /* Generatore: a sound nobody plays, made here and looped with the song: for film and sound design.
    Onda (one wave forever, sine to square, its cycles fitting the loop), Woosh (air passing by,
    from one side to the other), Salita (a riser: noise and tone going up), Pale (blades turning: a
-   fan, a helicopter), Ronzio (mains hum and electric buzz), Vento (gusts). Every number can be
+   fan, a helicopter), Ronzio (mains hum and electric buzz), Vento (gusts), Motore (cars, a bike, a
+   truck, a plane, a spaceship, from its bursts), Fruscio (cloth, leaves), Accento (a film hit). Every number can be
    recorded or driven by a value node (f:<id>:<key>); the whole loop is rendered once per setting. */
 const GEN_TYPES = [["wave", "Onda", "un'onda continua, all'infinito"], ["whoosh", "Woosh", "aria che passa da un lato all'altro"], ["riser", "Salita", "rumore e tono che salgono"],
-  ["rotor", "Pale", "pale che girano: ventilatore, elicottero"], ["hum", "Ronzio", "corrente, trasformatore, neon"], ["wind", "Vento", "raffiche d'aria"]];
-const GEN_DEFAULT = { type: "wave", shape: "sine", note: 45, rate: 12, len: 2, every: 4, tone: 0.5, width: 0.5, level: 0.7 };
-const genValue = (x, k) => (x.set || {})[k] ?? (k === "note" && (x.set || {}).type === "hum" ? 31 : GEN_DEFAULT[k]);
+  ["rotor", "Pale", "pale che girano: ventilatore, elicottero"], ["hum", "Ronzio", "corrente, trasformatore, neon"], ["wind", "Vento", "raffiche d'aria"],
+  ["engine", "Motore", "scoppi, scarico e aria: collega i Giri a una curva per accelerare"], ["swish", "Fruscio", "stoffa, foglie, carta che si muovono"], ["hit", "Accento", "un colpo da cinema: botta profonda, aria e metallo"]];
+/* Motore: cylinders [when each fires in the cycle, how strong, which side], how long a burst lasts
+   (ms), two resonances of the exhaust [Hz, Q, gain], how rough (air in every burst), propeller. */
+const GEN_ENGINES = {
+  v8: { name: "V8", cyl: [[0, 1, -1], [0.125, 0.7, 1], [0.25, 0.95, -1], [0.375, 0.75, -1], [0.5, 1, 1], [0.625, 0.72, -1], [0.75, 0.9, 1], [0.875, 0.78, 1]], ms: 5, pipe: [85, 1.6, 1], ring: [420, 2.2, 0.7], rough: 0.35, prop: 0 },
+  sport: { name: "Auto sportiva", cyl: [[0, 1, -0.3], [0.25, 0.92, 0.3], [0.5, 0.97, 0.3], [0.75, 0.9, -0.3]], ms: 2.2, pipe: [170, 2, 1], ring: [950, 2.5, 0.8], rough: 0.3, prop: 0 },
+  moto: { name: "Moto", cyl: [[0, 1, -0.5], [0.4375, 0.9, 0.5]], ms: 7, pipe: [70, 2, 1], ring: [310, 2.5, 0.8], rough: 0.5, prop: 0 },
+  diesel: { name: "Camion", cyl: [[0, 1, -0.2], [1 / 6, 0.88, 0.2], [2 / 6, 0.95, -0.2], [0.5, 0.9, 0.2], [4 / 6, 1, -0.2], [5 / 6, 0.86, 0.2]], ms: 6, pipe: [60, 1.5, 1], ring: [1500, 1.2, 0.5], rough: 1.2, prop: 0 },
+  prop: { name: "Aereo a elica", cyl: [0, 1, 2, 3, 4, 5, 6, 7, 8].map(k => [k / 9, k % 2 ? 0.85 : 1, k % 2 ? 0.6 : -0.6]), ms: 4, pipe: [110, 2, 1], ring: [600, 1.5, 0.6], rough: 0.5, prop: 1 },
+  ship: { name: "Astronave", cyl: [[0, 1, -0.8], [0.5, 0.8, 0.8]], ms: 14, pipe: [55, 3, 1], ring: [240, 4, 1], rough: 3, prop: 0 },
+};
+const GEN_TYPE_DEFAULT = { hum: { note: 31 }, swish: { rate: 28, len: 1, every: 2 }, hit: { note: 31, len: 4 } };
+const GEN_DEFAULT = { type: "wave", shape: "sine", engine: "v8", rpm: 1800, load: 0.5, note: 45, rate: 12, len: 2, every: 4, tone: 0.5, width: 0.5, level: 0.7 };
+const genValue = (x, k) => (x.set || {})[k] ?? (GEN_TYPE_DEFAULT[(x.set || {}).type] || {})[k] ?? GEN_DEFAULT[k];
 const GEN_NUMS = [  // [key, label, min, max, fmt, shown for types]
-  ["note", "Nota", 12, 96, v => noteName(Math.round(v)) + " · " + Math.round(440 * 2 ** ((Math.round(v) - 69) / 12)) + " Hz", ["wave", "hum", "riser"]],
-  ["rate", "Velocità", 0.5, 40, v => (Math.round(v * 10) / 10) + " Hz", ["rotor", "wind"]],
-  ["len", "Durata", 0.25, 16, v => (Math.round(v * 100) / 100) + " " + t("batt."), ["whoosh", "riser"]],
-  ["every", "Ogni", 0.5, 32, v => (Math.round(v * 100) / 100) + " " + t("batt."), ["whoosh", "riser"]],
+  ["note", "Nota", 12, 96, v => noteName(Math.round(v)) + " · " + Math.round(440 * 2 ** ((Math.round(v) - 69) / 12)) + " Hz", ["wave", "hum", "riser", "hit"]],
+  ["rpm", "Giri", 300, 9000, v => Math.round(v) + " " + t("giri/min"), ["engine"]],
+  ["load", "Gas", 0, 1, v => Math.round(v * 100) + "%", ["engine"]],
+  ["rate", "Velocità", 0.5, 40, v => (Math.round(v * 10) / 10) + " Hz", ["rotor", "wind", "swish"]],
+  ["len", "Durata", 0.25, 16, v => (Math.round(v * 100) / 100) + " " + t("batt."), ["whoosh", "riser", "swish", "hit"]],
+  ["every", "Ogni", 0.5, 32, v => (Math.round(v * 100) / 100) + " " + t("batt."), ["whoosh", "riser", "swish", "hit"]],
   ["tone", "Tono", 0, 1, v => Math.round(v * 100) + "%", null],
   ["width", "Larghezza", 0, 1, v => Math.round(v * 100) + "%", null],
   ["level", "Volume", 0, 1, v => Math.round(v * 100) + "%", null],
@@ -17832,7 +18087,10 @@ function genSynth(x) {
   const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let q = Math.imul(seed ^ (seed >>> 15), 1 | seed); q = (q + Math.imul(q ^ (q >>> 7), 61 | q)) ^ q; return ((q ^ (q >>> 14)) >>> 0) / 2147483648 - 1; };
   const svf = () => ({ a: 0, b: 0, g: 0, k: 1, set(fc, q) { this.g = Math.tan(Math.PI * clamp(fc, 10, SR * 0.45) / SR); this.k = 1 / q; },
     run(v) { const g = this.g, k = this.k, a1 = 1 / (1 + g * (g + k)), a2 = g * a1, a3 = g * a2, v3 = v - this.b, v1 = a1 * this.a + a2 * v3, v2 = this.b + a2 * this.a + a3 * v3; this.a = 2 * v1 - this.a; this.b = 2 * v2 - this.b; this.lo = v2; return v1; } });
-  const fL = svf(), fR = svf(), gL = svf(), gR = svf();
+  const fL = svf(), fR = svf(), gL = svf(), gR = svf(), hL = svf(), hR = svf();
+  const engine = GEN_ENGINES[genValue(x, "engine")] || GEN_ENGINES.v8, dice = n => { const v = Math.sin(n * 12.9898) * 43758.5453; return v - Math.floor(v); };
+  const grainAt = (sec, rate) => { const g = sec * clamp(rate, 0.5, 60), i = Math.floor(g), u = g - i, v = dice(i) + (dice(i + 1) - dice(i)) * u * u * (3 - 2 * u); return v * v; };
+  let turn = 0;
   const hz = m => 440 * 2 ** ((m - 69) / 12), BL = 128;
   let ph = 0, ph2 = 0, phB = 0, gust = 0, gustTo = 0, gustAt = 0, bl = 0;
   const poly = (t, dt) => (t < dt ? (t /= dt, t + t - t * t - 1) : t > 1 - dt ? (t = (t - 1) / dt, t * t + t + t + 1) : 0);  // polyBLEP: saws and squares without aliasing
@@ -17848,6 +18106,11 @@ function genSynth(x) {
       else if (type === "rotor") { fL.set(300 + 3000 * tone, 0.8); fR.set(300 + 3000 * tone, 0.8); }
       else if (type === "wind") { const c = (180 + 2200 * tone) * (0.5 + gust); fL.set(c, 1.2); fR.set(c * 1.07, 1.2); }
       else if (type === "hum") { fL.set(400 + 6000 * tone, 0.7); fR.set(400 + 6000 * tone, 0.7); }
+      else if (type === "engine") {
+        const c = 500 * 2 ** (tone * 4) * (0.6 + 0.8 * clamp(P_.load, 0, 1));
+        fL.set(engine.pipe[0], engine.pipe[1]); fR.set(engine.pipe[0] * 1.03, engine.pipe[1]); gL.set(engine.ring[0], engine.ring[1]); gR.set(engine.ring[0] * 1.05, engine.ring[1]); hL.set(c, 0.7); hR.set(c, 0.7);
+      } else if (type === "swish") { const c = 900 * 2 ** (tone * 3) * (0.7 + 0.6 * grainAt(sec, P_.rate)); fL.set(c, 0.9); fR.set(c * 1.06, 0.9); }
+      else if (type === "hit") { const c = (300 + 6000 * tone) * Math.exp(-(sec % (clamp(P_.every, 0.25, 64) * beat)) / (0.25 * clamp(P_.len, 0.125, 64) * beat)) + 120; fL.set(c, 0.7); fR.set(c, 0.7); }
       bl++;
     }
     const sec = (((i - P) / SR) % loop + loop) % loop, tone = clamp(P_.tone, 0, 1), width = clamp(P_.width, 0, 1);
@@ -17885,6 +18148,31 @@ function genSynth(x) {
       const buzz = 1 + tone * 4;
       a = Math.tanh(a * buzz) / Math.tanh(buzz) + rnd() * 0.01; b = Math.tanh(b * buzz) / Math.tanh(buzz) + rnd() * 0.01;
       fL.run(a); fR.run(b); l = fL.lo; r = fR.lo * width + fL.lo * (1 - width);
+    } else if (type === "engine") {
+      const load = clamp(P_.load, 0, 1), f = clamp(P_.rpm, 100, 12000) / 120, tau = Math.min(engine.ms / 1000, 0.12 / f);
+      turn += f / SR;
+      let a = 0, b = 0;
+      for (let c = 0; c < engine.cyl.length; c++) {  // every cylinder: a burst that rises and dies, never twice the same
+        const [at, amp, side] = engine.cyl[c], q = turn - at, k = Math.floor(q), z = (q - k) / f / tau;
+        const v = amp * z * Math.exp(1 - z) * (1 - (0.45 - 0.3 * load) * dice(k * 16 + c));
+        a += v * (1 - side * width * 0.5); b += v * (1 + side * width * 0.5);
+      }
+      const n1 = rnd(), n2 = rnd() * width + n1 * (1 - width), air = engine.rough * (0.4 + 0.6 * load);
+      const p1 = fL.run(a), p2 = fR.run(b), r1 = gL.run(a + n1 * a * air), r2 = gR.run(b + n2 * b * air), push = 1 + 3 * load;
+      let chop = 1; if (engine.prop) chop = 0.35 + 0.65 * (0.5 + 0.5 * Math.cos(2 * Math.PI * 3 * turn)) ** 3;
+      hL.run(Math.tanh((p1 * engine.pipe[2] + r1 * engine.ring[2]) * push) * chop); hR.run(Math.tanh((p2 * engine.pipe[2] + r2 * engine.ring[2]) * push) * chop);
+      l = hL.lo; r = hR.lo;
+    } else if (type === "swish") {
+      const every = clamp(P_.every, 0.25, 64) * beat, len = Math.min(clamp(P_.len, 0.125, 64) * beat, every), u = (sec % every) / len;
+      const n1 = rnd(), n2 = rnd() * width + n1 * (1 - width), a = fL.run(n1), b = fR.run(n2);
+      if (u < 1) { const e = Math.sin(Math.PI * u) ** 2 * 9 * (0.15 + grainAt(sec, P_.rate)), pan = (u * 2 - 1) * width * 0.6; l = Math.tanh(a * e) * Math.cos((pan + 1) * Math.PI / 4); r = Math.tanh(b * e) * Math.sin((pan + 1) * Math.PI / 4); }
+    } else if (type === "hit") {
+      const every = clamp(P_.every, 0.25, 64) * beat, len = clamp(P_.len, 0.125, 64) * beat, s = sec % every, f0 = hz(clamp(P_.note, 0, 127));
+      const boom = Math.sin(2 * Math.PI * f0 * (s + 0.072 * (1 - Math.exp(-s / 0.045)))) * Math.exp(-s / (0.35 * len)) * Math.min(1, s / 0.002);
+      let ring = 0; for (const [k, m] of [[1, 5.4], [2, 8.9], [3, 13.34]]) ring += Math.sin(2 * Math.PI * f0 * m * s) * Math.exp(-s * k / (0.5 * len));
+      const n1 = rnd(), n2 = rnd() * width + n1 * (1 - width), air = 1.2 * Math.exp(-s / (0.3 * len)), crack = 0.5 * tone * Math.exp(-s / 0.006), edge = Math.min(1, (every - s) / 0.01);
+      fL.run(n1); fR.run(n2);
+      l = Math.tanh(1.6 * (boom + fL.lo * air + n1 * crack + ring * tone * 0.12)) * edge; r = Math.tanh(1.6 * (boom + fR.lo * air + n2 * crack + ring * tone * 0.12)) * edge;
     } else {  // wind
       if (i % 2048 === 0) { gustTo = Math.max(0, Math.min(1, gustTo + rnd() * 0.5 * clamp(P_.rate, 0.1, 40) / 4)); }
       gust += (gustTo - gust) * 0.00004 * clamp(P_.rate, 0.1, 40);
@@ -17930,10 +18218,11 @@ function deskGenBody(n) {
   const vals = document.createElement("div"); vals.className = "dn-vals"; vals.style.marginTop = "6px";
   vals.append(pick("Tipo", "type", GEN_TYPES.map(([k, name]) => [k, name])));
   if (type === "wave") vals.append(pick("Forma", "shape", [["sine", "Sinusoide"], ["tri", "Triangolo"], ["saw", "Dente di sega"], ["square", "Quadra"]]));
+  if (type === "engine") vals.append(pick("Motore", "engine", Object.entries(GEN_ENGINES).map(([k, e]) => [k, e.name])));
   for (const [k, label, min, max, fmt, types] of GEN_NUMS) {
     if (types && !types.includes(type)) continue;
     const whole = k === "note";
-    vals.append(numSlider({ label, key: "g" + x.id + k, auto: "f:" + x.id + ":" + k, min, max, get: () => genValue(x, k), set: v => set(k, whole ? Math.round(v) : v), fmt, scale: ["tone", "width", "level"].includes(k) ? 100 : 1 }));
+    vals.append(numSlider({ label, key: "g" + x.id + k, auto: "f:" + x.id + ":" + k, min, max, get: () => genValue(x, k), set: v => set(k, whole ? Math.round(v) : v), fmt, scale: ["tone", "width", "level", "load"].includes(k) ? 100 : 1 }));
   }
   out.push(vals);
   const info = document.createElement("div"); info.className = "dn-info"; info.textContent = t((GEN_TYPES.find(g => g[0] === type) || GEN_TYPES[0])[2]);
@@ -26653,7 +26942,7 @@ function longPreview(id) {
   const nodes = [];
   if (isDrum(id)) {
     const hold = INST[id].hold;
-    for (let i = 0; i < (hold ? 1 : 8); i++) scheduleDrum(ctx, out, id, t0 + i * 0.3, i % 4 === 0 ? 0.9 : 0.6, nodes, 0, hold ? 6 : 0);
+    for (let i = 0; i < (hold ? 1 : 8); i++) scheduleDrum(ctx, out, id, t0 + i * 0.3, i % 4 === 0 ? 0.9 : 0.6, nodes, 0, hold ? 6 : 0, i % 4 !== 0);
   } else {
     const lo = SAMPLE_ZONES[id] ? SAMPLE_ZONES[id][0] : 0, hi = SAMPLE_ZONES[id] ? SAMPLE_ZONES[id].at(-1) : 127;
     const root = clamp(60, lo, Math.max(lo, hi - 12));
