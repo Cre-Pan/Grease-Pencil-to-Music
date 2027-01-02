@@ -15,8 +15,8 @@ blender_version_min = "5.2.0"
 
 copyright = ["2026 Alessandro Pannoli"]
 
-license = ["SPDX:GPL-3.0-or-later", "SPDX:CC0-1.0", "SPDX:CC-BY-SA-4.0", "SPDX:MIT"]
-# CC0: the recorded instruments; CC BY-SA 4.0: the reverb rooms (sounds/*/LICENSE.txt);
+license = ["SPDX:GPL-3.0-or-later", "SPDX:CC0-1.0", "SPDX:CC-BY-4.0", "SPDX:CC-BY-SA-4.0", "SPDX:MIT"]
+# CC0: the recorded instruments (CC BY 4.0: the Rhodes piano, by Jeff Learman); CC BY-SA 4.0: the reverb rooms (sounds/*/LICENSE.txt);
 # MIT: the Chimera voice engine (chimera/, LICENSE-chimera.txt).
 
 # tools/build_zip.py makes one zip per platform, each with only its own wheels/<platform>/.

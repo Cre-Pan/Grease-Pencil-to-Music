@@ -4,6 +4,27 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Oltre cento suoni nuovi, molti registrati dal vero.** Batterie jazz, rock e funk, con due colpi diversi che si alternano e,
+  dove serve, una registrazione forte e una leggera; lo-fi, 808 e 909. Piano Rhodes, basso elettrico, contrabbasso jazz, sax
+  soprano, violoncello solo, erhu, steel drum, bicchieri di vetro, organo pieno. Per il rock: chitarra distorta, stoppata, solista e
+  power chord, basso distorto, organo. Per il cinema: braam, drone, pad e synth analogici, e i **Colpi da cinema** (taiko, impatti,
+  accenti d'orchestra, whoosh, piatti al contrario, fruscii, battito del cuore, orologio). Gli stessi suoni sono nell'add-on.
+- **Beat: Batteria e ritmi per genere.** Nei Modificatori del Beat, *Batteria* cambia tutto il kit e lascia il ritmo com'è. Fra
+  i Template ci sono jazz (anche con le spazzole), bebop, blues, rock, hard rock, metal, punk, funk, disco, pop, reggae, lo-fi,
+  boom bap, 808, techno, drum and bass, synthwave e tre ritmi da cinema: ognuno arriva con la sua batteria e una chiusura
+  alla quarta battuta. Nell'add-on gli stessi sono in *Ritmi pronti* e *Batteria*, nella Composizione Ritmica.
+- **Generatore: Motore, Fruscio e Accento.** Motore fa il rombo di V8, auto sportiva, moto, camion, aereo a elica e
+  astronave: Giri e Gas si animano o si collegano a una curva. Fruscio è stoffa o foglie che si muovono, Accento un colpo da cinema.
+- **Corretto:** un Beat con percussioni aggiunte (bonghi, batteria acustica…) arrivava in Blender senza quelle tracce.
+- **Meno ritardo fra il tasto e il suono.** Su Windows l'app chiede alla scheda audio i blocchi più piccoli che sa fare invece
+  dei 10 ms fissi; se così il suono si rompe, torna da sola a quelli di prima. Tasti, pad e anteprime non passano più dal
+  compressore, che tratteneva ogni suono 6 ms, e partono senza margini.
+- **Mentre registri, una nota non aspetta più la precedente:** il loop si ricalcola a piccoli pezzi, e solo per quello che è
+  cambiato. Nei progetti lunghi prima la pagina si fermava dopo ogni nota, e il tasto seguente suonava tardi.
+- **Le note registrate vanno dove le hai sentite:** REC (tastiera, MIDI, pad, disegno dal vivo) toglie il ritardo dell'uscita
+  audio, anche quello grande delle cuffie Bluetooth. Il cursore del tempo sta su quello che si sente, il metronomo cade
+  insieme al loop, e una modifica mentre suona non fa più slittare il loop di qualche millesimo.
+- **Molti tasti insieme non gracchiano:** il volume si abbassa da solo invece di tagliare il suono.
 - **Quattro stili nuovi in Trama:** Sfumature (pieghe di colore a grana grossa che salgono con bassi, medi e alti), Linee (un
   campo di righe dove ogni suono passa come un'onda), Scacchi (una scacchiera che si stringe e si colora a tempo) e Ritagli
   (forme di carta: una a ogni attacco, grande per i bassi e piccola per gli alti). Hanno la Dimensione, che si anima come gli altri

@@ -2066,7 +2066,7 @@ def test_installed_addon_plays_the_web_app_recordings(comp):
     sounds = samples.sounds_dir()
     assert sounds.endswith("sounds") and os.path.isfile(os.path.join(sounds, "rooms", "church.mp3"))
     assert len([d for d in os.listdir(os.path.join(sounds, "samples"))
-                if os.path.isdir(os.path.join(sounds, "samples", d))]) == 69 + 18 + 41
+                if os.path.isdir(os.path.join(sounds, "samples", d))]) == 69 + 18 + 41 + 108
     # Recordings shared by two instruments are in the zip once (sounds/samples/aliases.txt),
     # and every note is decoded only when it first plays.
     assert not os.path.exists(os.path.join(sounds, "samples", "STRINGS", "53.mp3"))
@@ -2082,7 +2082,8 @@ def test_installed_addon_plays_the_web_app_recordings(comp):
            "COWBELL", "RIM", "SHAKER", "SAMPLE", "LIBRARY")  # the 0.0.10 list, in its order
     assert [values[ident] for ident in old] == list(range(len(old)))
     assert len(values) == len(synth.INSTRUMENTS) == (96 + 18 + len(synth.AMBIENT_INSTRUMENTS) + 1
-                                                     + 41 + 5)  # 0.3.0
+                                                     + 41 + 5  # 0.3.0
+                                                     + 108)  # January 2027
     assert values["VOICE"] == synth.VOICE_ENUM_BASE  # a number of its own (0.0.54)
     material = sub("board").instrument_material(synth.get_instrument("S_HARP"))
     assert material.gp2m_instrument == "S_HARP" and material.name.startswith("Arpa")

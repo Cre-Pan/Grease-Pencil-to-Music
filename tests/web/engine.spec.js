@@ -118,10 +118,10 @@ test("Generatori make their own sound, looped without a click", async ({ page })
     expect(r.wrapOk, type).toBe(true);
     expect(r.routed, type).toBe(true);
   }
-  expect(got.parts).toBe(6);
+  expect(got.parts).toBe(9);
   await page.evaluate(() => deskFit([deskNode(deskGraph().extra[deskGraph().extra.length - 1].id)], true));
   await expect(page.locator(".dnode.k-gen").last()).toBeVisible();
-  expect(await page.evaluate(() => sanitize(JSON.parse(JSON.stringify(state))).desk.extra.filter(x => x.kind === "gen").length)).toBe(6);
+  expect(await page.evaluate(() => sanitize(JSON.parse(JSON.stringify(state))).desk.extra.filter(x => x.kind === "gen").length)).toBe(9);
   expect(await invariants(page)).toEqual([]);
   expect(errors).toEqual([]);
 });

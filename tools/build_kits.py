@@ -120,6 +120,28 @@ def norm(x, level=1.0):
     return x * (level / (np.max(np.abs(x)) or 1))
 
 
+def envelope(x, seconds=0.1):
+    """The level of ``x``, one value for every ``seconds``."""
+    w = int(seconds * SR)
+    return np.sqrt(np.mean(x[:len(x) // w * w].reshape(-1, w) ** 2, axis=1)) + 1e-9
+
+
+def steady(x):
+    """A held note without its dying end: the app and the add-on repeat it from 35% of its
+    length to 0.45 s before its end, and that stretch must not fade."""
+    e = envelope(x)
+    held = np.nonzero(e > np.median(e[:max(4, len(e) * 2 // 3)]) * 10 ** (-5 / 20))[0]
+    return x[:min(len(x), int((held[-1] + 1) * 0.1 * SR + 0.42 * SR))]
+
+
+def even(x, amount=0.8):
+    """Flattens the slow beating of the low notes of a wide synth."""
+    e = envelope(x)
+    e = np.convolve(np.pad(e, 1, mode="edge"), [0.25, 0.5, 0.25], "valid")
+    g = np.interp(np.arange(len(x)), (np.arange(len(e)) + 0.5) * 0.1 * SR, (np.median(e) / np.maximum(e, np.median(e) * 0.2)) ** amount)
+    return x * np.where(np.arange(len(x)) < 0.3 * SR, np.minimum(g, 1), g)
+
+
 def fast(x, factor):
     """``x`` at ``factor`` times its rate, by its spectrum (no aliasing)."""
     n = len(x)
@@ -439,7 +461,7 @@ def tone_drum(sec, start, end, tau, ring, air=0.1, seed=7):
 
 
 def e9_kick():
-    x = sweep(0.7, 260, 50, 0.022) * decay(0.7, 0.17)
+    x = sweep(0.7, 260, 50, 0.022) * decay(0.7, 0.13)
     click = high(noise(0.02, 11), 1500) * decay(0.02, 0.003)
     return drive(mix((x, 1.1), (click, 0.9)), 2.2)
 
@@ -458,7 +480,7 @@ def e9_rim():
 
 
 ELECTRO = {
-    "E8_KICK": (e8_kick, 0.95), "E8_SNARE": (e8_snare, 0.8),
+    "E8_KICK": (e8_kick, 0.75), "E8_SNARE": (e8_snare, 0.8),
     "E8_CLAP": (lambda: clap(17), 0.8),
     "E8_HAT": (lambda: e8_hat(0.16, 0.022), 0.5), "E8_OHAT": (lambda: e8_hat(0.8, 0.19), 0.5),
     "E8_CRASH": (e8_cymbal, 0.55), "E8_BELL": (e8_bell, 0.6),
@@ -466,7 +488,7 @@ ELECTRO = {
     "E8_TOM_LO": (lambda: tone_drum(0.8, 120, 82, 0.06, 0.2), 0.88),
     "E8_RIM": (lambda: band(mix(saw(1667, 0.06, 0, 0.5), (saw(455, 0.06, 0, 0.5), 0.8)), 1800, 0.8) * decay(0.06, 0.008), 0.6),
     "E8_SHAKER": (lambda: high(noise(0.09, 19), 5000, n=2) * decay(0.09, 0.016, 0.008), 0.45),
-    "E9_KICK": (e9_kick, 0.95), "E9_SNARE": (e9_snare, 0.85), "E9_CLAP": (lambda: clap(23, 0.11, 1300), 0.85),
+    "E9_KICK": (e9_kick, 0.72), "E9_SNARE": (e9_snare, 0.85), "E9_CLAP": (lambda: clap(23, 0.11, 1300), 0.85),
     "E9_RIM": (e9_rim, 0.65),
     "E9_TOM_HI": (lambda: tone_drum(0.5, 320, 180, 0.03, 0.13, 0.25), 0.85),
     "E9_TOM_LO": (lambda: tone_drum(0.7, 190, 92, 0.04, 0.2, 0.25), 0.9),
@@ -1039,11 +1061,16 @@ def build(ident):
         notes = [(m + off, high(x, 28) if ident == "JBASS" else x) for m, x in notes if m + off >= 21]
         if ident != "SCARYPIANO":  # out of tune on purpose
             notes = [(m, in_tune(m, x)) for m, x in notes]
-        return save_notes(ident, [(m, cut(x, longest, fade)) for m, x in thin(notes, gap)])
+        if ident == "ERHU":
+            notes = [(m, steady(cut(x, longest, 0.05))) for m, x in notes]
+        return save_notes(ident, [(m, cut(x, min(longest, len(x) / SR), fade)) for m, x in thin(notes, gap)])
+    if ident == "GUITAR_LEAD":
+        return save_notes(ident, [(m, cut(steady(x), len(steady(x)) / SR, 0.3)) for m, x in MADE[ident]()])
     if ident in MADE:
         return save_notes(ident, MADE[ident]())
     how, span, longest, fade = SYNTHS[ident]
-    return save_notes(ident, [(m, cut(norm(how(m)), longest, fade)) for m in span])
+    flat = even if ident in ("CSBRASS", "CINEPAD") else (lambda x: x)
+    return save_notes(ident, [(m, cut(norm(flat(how(m))), longest, fade)) for m in span])
 
 
 ALL = (*RECORDED, *ELECTRO, *CINEMA, *SETS, *MADE, *SYNTHS)
