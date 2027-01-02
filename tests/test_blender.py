@@ -6116,6 +6116,12 @@ def test_scrivania_sabbia_e_trama_in_geometry_nodes(comp):
     assert y["set"]["style"] == "fog"
     weave.load_set({"style": "cuts"})  # a look only the app has: drawn as before, kept for the app
     assert weave.style == "fog" and weave.web_set()["style"] == "cuts"
+    plain = tree.nodes.new("DoodleVisualNode")  # every look is a visualizer of its own, called as it is
+    plain.kind, plain.style = "weave", "ribbon"
+    assert plain.name == "Nastro"
+    plain.load_set({"style": "checks", "scale": 0.5})
+    assert plain.name == "Scacchi" and plain.web_set()["style"] == "checks"
+    tree.nodes.remove(plain)
     weave.style = "ribbon"
     assert weave.web_set()["style"] == "ribbon"
     assert {(link["from"], link["to"]) for link in desk["links"]} >= {

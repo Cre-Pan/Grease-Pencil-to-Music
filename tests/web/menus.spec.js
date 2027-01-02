@@ -14,7 +14,7 @@ test("menus: names only, moved by the header", async ({ page }) => {
   await page.locator(".ctx-menu .menu-item", { hasText: "Uscite" }).click();
   expect(await page.evaluate(() => [...document.querySelectorAll(".ctx-sub .menu-item span:not(.mi-ico)")].map(e => e.textContent))).toEqual(["Speaker", "Esporta", "Sfondo", "Visualizzatore", "Spettro", "Fase", "Tastiera"]);
   await page.locator(".ctx-menu .menu-item", { hasText: "Immagini dalla musica" }).click();
-  expect(await page.evaluate(() => [...document.querySelectorAll(".ctx-sub .menu-item span:not(.mi-ico)")].map(e => e.textContent))).toEqual(["Trama", "Sabbia", "Nebbia", "Fluido"]);
+  expect(await page.evaluate(() => [...document.querySelectorAll(".ctx-sub .menu-item span:not(.mi-ico)")].map(e => e.textContent))).toEqual(["Nuvole", "Nastro", "Tessuto", "Sfumature", "Linee", "Scacchi", "Ritagli", "Sabbia", "Nebbia", "Fluido"]);
   await page.locator(".ctx-menu .menu-item", { hasText: "Ingressi" }).click();
   expect(await page.locator(".ctx-menu .menu-item small").count()).toBe(0);  // no descriptions
   const h = await page.locator(".ctx-menu:not(.ctx-sub) .ctx-title").boundingBox();

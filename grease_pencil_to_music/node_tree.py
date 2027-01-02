@@ -39,6 +39,9 @@ VIS_NAMES = {"meter": ("Visualizzatore", "EVENT_V"), "spectrum": ("Spettro", "SE
              "scope": ("Fase", "STICKY_UVS_DISABLE"), "sand": ("Sabbia", "PARTICLES"),
              "weave": ("Trama", "TEXTURE")}
 METERS = ("meter", "spectrum", "scope")
+# The looks of a Trama that Blender draws: each one a visualizer of its own, as in the app.
+WEAVE_NAMES = {"fog": "Nuvole", "ribbon": "Nastro", "weave": "Tessuto"}
+APP_WEAVES = {"grad": "Sfumature", "lines": "Linee", "checks": "Scacchi", "cuts": "Ritagli"}  # only the app draws them
 VIS_KINDS = tuple(VIS_NAMES)  # drawn in Geometry Nodes (visuals.py)
 DRIVE = "DoodleDriveNode"
 DRIVE_KINDS = tuple(drive_targets.KINDS)  # Luce, Materiale...: only of the add-on (drive.py)
@@ -1984,6 +1987,7 @@ class DoodlePilotNode(DoodleNode, bpy.types.Node):
 def _style_changed(self, context):
     """A look chosen here takes the place of the one of the app that Blender cannot draw."""
     self.app_style = ""
+    _weave_name(self)
     _vis_changed(self, context)
 
 
@@ -1997,9 +2001,16 @@ def _vis_changed(self, _context):
         traceback.print_exc()
 
 
+def _weave_name(node):
+    """A Trama without a name of its own is called as its look is."""
+    if node.kind == "weave" and node.name.split(".")[0] in {*WEAVE_NAMES.values(), *APP_WEAVES.values(), "Trama"}:
+        node.name = APP_WEAVES.get(node.app_style) or WEAVE_NAMES.get(node.style, "Trama")
+
+
 def _vis_kind(self, _context):
     if self.name.split(".")[0] in {name for name, _icon in VIS_NAMES.values()}:
         self.name = VIS_NAMES.get(self.kind, ("Sabbia",))[0]  # the name Blender gave it: its own
+    _weave_name(self)
     if self.kind in METERS:
         from .visuals import METER_COLORS
         h = METER_COLORS[self.kind]
@@ -2036,7 +2047,7 @@ class DoodleVisualNode(DoodleNode, bpy.types.Node):
         ("paper", "Carta", ""), ("sand", "Sabbia", "")])
     app_style: StringProperty(options={"HIDDEN"})  # a look only the app draws (Linee, Scacchi...)
     style: EnumProperty(name="Stile", update=_style_changed, items=[
-        ("fog", "Nebbia", "Nuvole di colore, una per registro, e la linea del volume"),
+        ("fog", "Nuvole", "Nuvole di colore, una per registro, e la linea del volume"),
         ("ribbon", "Nastro", "Un nastro che gira con la musica, nei colori dei registri"),
         ("weave", "Tessuto", "Un intreccio: una striscia per passo del loop, una trama per "
                              "registro")])
@@ -2077,9 +2088,8 @@ class DoodleVisualNode(DoodleNode, bpy.types.Node):
                              + (" · satura" if peak > 1.0 else ""),
                              icon="ERROR" if peak > 1.0 else "NONE")
         else:
-            layout.prop(self, "style", text="")
             if self.app_style:
-                layout.label(text="Nell'app ha uno stile che qui non c'è", icon="INFO")
+                layout.label(text=f"Solo nell'app: qui la vedi come {WEAVE_NAMES[self.style]}", icon="INFO")
             row = layout.row(align=True)  # one control: its choices stay together
             row.prop(self, "weave_bg", expand=True)
             layout.prop(self, "grain", slider=True)
@@ -2157,6 +2167,7 @@ class DoodleVisualNode(DoodleNode, bpy.types.Node):
                 self.style = values["style"]
             elif isinstance(values.get("style"), str):
                 self.app_style = values["style"][:20]  # kept: the app finds it again
+            _weave_name(self)
 
 
 
@@ -2914,7 +2925,10 @@ class GP2M_OT_add_desk_node(bpy.types.Operator):
             node.select = False
         node = space.edit_tree.nodes.new(self.type)
         if self.what:  # its update makes the sockets of that kind
-            setattr(node, self.what, self.value)
+            value, _sep, style = self.value.partition(":")
+            setattr(node, self.what, value)
+            if style:  # "weave:ribbon": the Trama already with that look
+                node.style = style
         node.location = space.cursor_location
         node.select = True
         space.edit_tree.nodes.active = node
@@ -2946,7 +2960,9 @@ GP2M_MT_add_mods = _kind_menu("GP2M_MT_add_mods", "Modificatori", MOD, "kind",
 GP2M_MT_add_gens = _kind_menu("GP2M_MT_add_gens", "Generatori", GEN, "kind",
                               [(k, v, "NONE") for k, v, _d in desk_sounds.GEN_TYPES])
 GP2M_MT_add_visuals = _kind_menu("GP2M_MT_add_visuals", "Visualizzatori", VIS, "kind",
-                                 [(k, *v) for k, v in VIS_NAMES.items()])
+                                 [e for k, v in VIS_NAMES.items() for e in (
+                                     [("weave:" + s, name, v[1]) for s, name in WEAVE_NAMES.items()]
+                                     if k == "weave" else [(k, *v)])])
 GP2M_MT_add_drives = _kind_menu("GP2M_MT_add_drives", "La musica muove", DRIVE, "kind",
                                 [(k, *drive_targets.KINDS[k]) for k in DRIVE_KINDS if k != "prop"])
 
