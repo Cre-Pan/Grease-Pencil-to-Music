@@ -11,7 +11,9 @@ versione nuova, la propone nei Progetti.
 - `src/update.h` l'aggiornamento di Doodle.exe dalla release `windows-app`
 - `src/lights.h` le luci della tastiera, tasto per tasto (Lenovo Legion 2022-2024, controller ITE `048D:C9xx`). I
   messaggi vengono da [Lenovo Legion Toolkit](https://github.com/BartoszCichecki/LenovoLegionToolkit) (GPL-3.0) e
-  [OpenRGB](https://openrgb.org) (GPL-2.0-or-later). Quali tasti e di che colore lo decide la pagina (`lightKeys`)
+  [OpenRGB](https://openrgb.org) (GPL-2.0-or-later). Quali tasti e di che colore lo decide la pagina (`lightKeys`).
+  Anche l'add-on per Blender accende questa tastiera (`grease_pencil_to_music/legion_keyboard.py`): ci pensa uno
+  alla volta, quello in primo piano (un mutex e un evento, e lo stesso posto nel registro per il profilo di prima)
 - `tools/leggi-tastiera.cmd` legge modello e luci della tastiera (solo lettura)
 - `pack.py`, `build.cmd` la compilazione (le istruzioni sono in cima a `build.cmd`)
 - `tests/smoke.js` prova il .exe vero; gira su GitHub a ogni modifica (`.github/workflows/windows.yml`)
