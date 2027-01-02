@@ -118,6 +118,22 @@ async function close({ app, browser }) {
   activate(run.app.pid);
   await until("the lights again", follows, 10000);
 
+  console.log("- it finds Blender on this computer");
+  const blender = http.createServer(), said = [], sockets = [];  // (only the handshake of grease_pencil_to_music/live_server.py)
+  blender.on("upgrade", (req, socket) => {
+    said.push(req.headers.origin); sockets.push(socket);
+    socket.on("error", () => {});
+    socket.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "
+      + crypto.createHash("sha1").update(req.headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64") + "\r\n\r\n");
+  });
+  await new Promise(ok => blender.listen(47821, "127.0.0.1", ok));
+  await page.evaluate(() => setLive(true));
+  await until("the link with Blender", () => page.evaluate(() => blOpenNow()), 15000);
+  assert.strictEqual(said[0], new URL(SITE).origin);
+  await page.evaluate(() => setLive(false));
+  for (const s of sockets) s.destroy();
+  blender.close();
+
   await page.screenshot({ path: path.join(dir, "page.png") });
   look("screen.png");
 

@@ -1838,5 +1838,18 @@
  "Tastiera del computer accesa: le lettere suonano, Spazio è il sustain (Maiusc+Spazio lo tiene), i numeri scelgono l'ottava": "Computer keyboard on: the letters play, Space is the sustain (Shift+Space keeps it), the numbers pick the octave",
  "Pulsazione": "Pulse",
  "Scintille": "Sparks",
- "le luci della tastiera a ritmo di musica": "the lights of the keyboard in time with the music"
+ "le luci della tastiera a ritmo di musica": "the lights of the keyboard in time with the music",
+ "Blender dal vivo…": "Blender live…",
+ "Blender dal vivo": "Blender live",
+ "Collega a Blender": "Connect to Blender",
+ "Porta questo progetto in Blender": "Bring this project into Blender",
+ "Apri da Blender": "Open from Blender",
+ "Quello che cambi qui si aggiorna subito in Blender, e viceversa, senza passare dal file. In Blender: pannello Doodle Music, Doodle dal vivo.": "What you change here updates in Blender right away, and the other way round, without going through a file. In Blender: Doodle Music panel, Doodle dal vivo.",
+ "Collegato a Blender: {0}": "Connected to Blender: {0}",
+ "Una Composizione Ritmica si disegna in Blender: i tratti cambiati qui non ci arrivano.": "A Composizione Ritmica is drawn in Blender: strokes changed here do not get there.",
+ "Cerco Blender…": "Looking for Blender…",
+ "Blender è aperto": "Blender is open",
+ "In Blender esci da Edit Mode: poi si aggiorna": "Leave Edit Mode in Blender: then it updates",
+ "Blender è occupato…": "Blender is busy…",
+ "Collegato": "Connected"
 }

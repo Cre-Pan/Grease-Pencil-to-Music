@@ -24,3 +24,4 @@ platforms = ["windows-x64", "macos-arm64", "macos-x64", "linux-x64"]
 
 [permissions]
 files = "Export audio, MIDI and web app projects, read bundled sounds"
+network = "Live link with Doodle on this computer, off by default"

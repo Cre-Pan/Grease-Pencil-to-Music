@@ -79,8 +79,8 @@ def build(out_dir, platform=None, date=None):
         text = re.sub(r'^(platforms\s*=.*)$', rf'\1\n\nwheels = [{listed}]', text, count=1,
                       flags=re.M)
     if date:
-        text = re.sub(r"^(\[permissions\])$",
-                      r'\1\nnetwork = "Download new versions of the add-on from GitHub"', text,
+        text = re.sub(r"^network = .*$",
+                      'network = "New versions from GitHub, live link with Doodle on this PC"', text,
                       count=1, flags=re.M)
     out_dir.mkdir(parents=True, exist_ok=True)
     target = out_dir / f"{ident}-{version}-{suffix}.zip"

@@ -78,9 +78,11 @@ def _renamed(desk, old, new):
     desk["seen"] = [new if t == old else t for t in desk["seen"]]
 
 
-def _audio_in(project, tracks):
+def _audio_in(project, tracks, here=None):
     """The audio tracks of the app become nodes of the Scrivania: Traccia audio, or the File
-    audio they were in Blender when the app left their clip where it was."""
+    audio they were in Blender when the app left their clip where it was. ``here``: the sounds
+    that are already in Blender, by track."""
+    here = here or {}
     if not project.audio:
         return
     tracks = [*((t, "layer") for t, _name in tracks), *((a.ident, "audio") for a in project.audio)]
@@ -93,7 +95,7 @@ def _audio_in(project, tracks):
         own = track.file
         if own and own.get("clips") == track.clips and not track.pan \
                 and isinstance(own.get("set"), dict) and isinstance(own.get("id"), str):
-            sound = _own_file(track)
+            sound = here.get(track.ident) or _own_file(track)
             values = {**own["set"], "sound": sound.name if sound is not None else ""}
             if abs(own.get("volume", -1.0) - track.volume) > 1e-3:
                 values["volume"] = track.volume  # moved in the app
@@ -101,7 +103,8 @@ def _audio_in(project, tracks):
             _renamed(desk, track.ident, own["id"])
             desk["seen"].remove(own["id"])
             continue
-        sound = _load_sound(track) if track.data is not None else None
+        sound = here.get(track.ident) or (
+            _load_sound(track) if track.data is not None else None)
         desk["extra"].append({
             "id": track.ident, "kind": "audio", "name": track.name, "color": track.color,
             "set": {"sound": sound.name if sound is not None else "", "volume": track.volume,
@@ -182,6 +185,7 @@ def _slot_for(comp, layer_name, key, sounds, cache, layer=None, number=-1):
         material.gp2m_sample = sound
         material.gp2m_sample_root = root
         material.gp2m_sample_loop = loop
+        material[WEB_SOUND] = [key, sound.name]
     else:
         material = board.instrument_material(synth.get_instrument(key))
     level = layer.gains.get(key, 1.0) if layer is not None else 1.0
@@ -254,17 +258,49 @@ def _unique_layer(gp, name):
     return name
 
 
-def import_project(context, path):
-    """Open a project (.doodle or .json) as a new composition; returns (object, project)."""
-    text, _manifest = doodle_file.read(path)
-    available = set(synth.INSTRUMENT_BY_ID)
-    # (validates before anything is created)
-    project = web_project.parse(text, available, keep_unplugged=True)
-    if context.mode != "OBJECT" and context.active_object is not None:
-        bpy.ops.object.mode_set(mode="OBJECT")
-    bpy.ops.gp2m.add_composition()
-    comp = active_composition(context)
-    defaults = [layer.name for layer in board.user_layers(comp.data)]
+def _layer_settings(gp_layer, settings, layer):
+    """Reading, modifiers, effects, mute... of a layer from a project."""
+    if settings is not None:
+        settings.mode = layer.mode
+        settings.reverb_mix = layer.reverb
+        settings.use_reverb = layer.reverb > 0
+        if layer.filter:
+            settings.filter_type = layer.filter["type"]
+            settings.filter_cutoff = layer.filter["cutoff"]
+            settings.filter_resonance = layer.filter["res"]
+            settings.filter_mix = layer.filter["mix"]
+            settings.use_filter = True
+        if "use_reverb" in layer.auto:
+            settings.use_reverb = True
+        if layer.clip is not None:
+            settings.clip_volume = layer.clip["volume"]
+            settings.clip_pan = layer.clip["pan"]
+        # modifiers, then the effects and the Voce (the add-on's own names)
+        for key, value in {**layer.mods, **layer.fx, **layer.voice, **layer.repeat,
+                           **layer.blender}.items():
+            try:
+                setattr(settings, key, value)
+            except (AttributeError, TypeError, ValueError):
+                pass
+        if layer.harmony != "OFF" and hasattr(settings, "harmony"):
+            try:
+                settings.harmony = layer.harmony
+            except TypeError:
+                pass
+    # Hidden in Blender = not seen and not heard; muted = seen but not heard.
+    gp_layer.hide = not layer.visible
+    if settings is not None:
+        settings.mute = layer.muted
+        if layer.beat:
+            settings["gp2m_beat"] = True
+        settings.web_id = layer.ident  # the Traccia of the web desk is this layer
+        settings.web_plugs = json.dumps({**layer.plugs, "v": instruments.NAMES_VERSION},
+                                        separators=(",", ":")) \
+            if isinstance(layer.plugs, dict) else ""
+
+
+def _song_settings(comp, project):
+    """Tempo, length, range, scale... of a composition from a project."""
     s = comp.gp2m
     b = project.board
     for name, value in project.blender.items():  # what only Blender has, as it was
@@ -288,6 +324,27 @@ def import_project(context, path):
         item = s.key_changes.add()
         item.bar, item.scale, item.root = bar, scale, music.NOTE_NAMES[root]
     s.use_key_changes = project.use_key_changes
+
+
+def import_project(context, path):
+    """Open a project (.doodle or .json) as a new composition; returns (object, project)."""
+    text, _manifest = doodle_file.read(path)
+    return open_project(context, text)
+
+
+def open_project(context, text):
+    """Open the text of a project as a new composition; returns (object, project)."""
+    available = set(synth.INSTRUMENT_BY_ID)
+    # (validates before anything is created)
+    project = web_project.parse(text, available, keep_unplugged=True)
+    if context.mode != "OBJECT" and context.active_object is not None:
+        bpy.ops.object.mode_set(mode="OBJECT")
+    bpy.ops.gp2m.add_composition()
+    comp = active_composition(context)
+    defaults = [layer.name for layer in board.user_layers(comp.data)]
+    s = comp.gp2m
+    b = project.board
+    _song_settings(comp, project)
     # Place the strokes on the board of this composition (its row height and width).
     project = web_project.parse(text, available, s.row_height, s.seconds_width,
                                 keep_unplugged=True)
@@ -334,43 +391,7 @@ def import_project(context, path):
     props.ensure_layer_settings(gp)
     for gp_layer, layer in created:
         settings = props.find_layer_settings(gp, gp_layer.name)
-        if settings is not None:
-            settings.mode = layer.mode
-            settings.reverb_mix = layer.reverb
-            settings.use_reverb = layer.reverb > 0
-            if layer.filter:
-                settings.filter_type = layer.filter["type"]
-                settings.filter_cutoff = layer.filter["cutoff"]
-                settings.filter_resonance = layer.filter["res"]
-                settings.filter_mix = layer.filter["mix"]
-                settings.use_filter = True
-            if "use_reverb" in layer.auto:
-                settings.use_reverb = True
-            if layer.clip is not None:
-                settings.clip_volume = layer.clip["volume"]
-                settings.clip_pan = layer.clip["pan"]
-            # modifiers, then the effects and the Voce (the add-on's own names)
-            for key, value in {**layer.mods, **layer.fx, **layer.voice, **layer.repeat,
-                               **layer.blender}.items():
-                try:
-                    setattr(settings, key, value)
-                except (AttributeError, TypeError, ValueError):
-                    pass
-            if layer.harmony != "OFF" and hasattr(settings, "harmony"):
-                try:
-                    settings.harmony = layer.harmony
-                except TypeError:
-                    pass
-        # Hidden in Blender = not seen and not heard; muted = seen but not heard.
-        gp_layer.hide = not layer.visible
-        if settings is not None:
-            settings.mute = layer.muted
-            if layer.beat:
-                settings["gp2m_beat"] = True
-            settings.web_id = layer.ident  # the Traccia of the web desk is this layer
-            settings.web_plugs = json.dumps({**layer.plugs, "v": instruments.NAMES_VERSION},
-                                            separators=(",", ":")) \
-                if isinstance(layer.plugs, dict) else ""
+        _layer_settings(gp_layer, settings, layer)
     _restore_automation(comp, context.scene, project, created)
     layers = board.user_layers(gp)
     if layers:
@@ -614,7 +635,7 @@ def _animate(gp, owner, name, points, start, loop, fps, again=True):
     keys.foreach_set("interpolation", [
         curves_of.CONSTANT if name.startswith("use_") else curves_of.LINEAR] * len(points))
     curve.update()
-    if again and len(points) > 1:
+    if again and len(points) > 1 and not any(m.type == "CYCLES" for m in curve.modifiers):
         curve.modifiers.new("CYCLES")
 
 
@@ -772,10 +793,40 @@ def _layer_mods(settings, shown):
     return {k: v for k, v in values.items() if not (shown and k in props.LAYER_MOD_PROPS)}
 
 
-def _own_sound(project, material, ident, pitches):
-    """Put the sound of a Campione or a Libreria in the project; its id, or None."""
-    key = f"SMP:{len(project.sounds):x}gp2m"
-    if ident == "LIBRARY":
+WEB_SOUND = "gp2m_web_sound"  # on a material: the id of its sound in the app, whose sound it is
+
+
+def _sound_id(project, material):
+    """The id of the sound of a material: always the same, the app's for a sound of the app."""
+    source = material.gp2m_library_path if material.gp2m_instrument == "LIBRARY" \
+        else material.gp2m_sample.name if material.gp2m_sample is not None else ""
+    kept = material.get(WEB_SOUND)
+    if kept is not None and len(kept) == 2 and kept[1] == source:
+        twin = next((sound for sound in project.sounds if sound.ident == kept[0]), None)
+        if twin is None or (twin.name, twin.root) == (material.get(
+                board.LABEL_KEY, material.name), material.gp2m_sample_root):
+            return kept[0]
+    key = desk_graph.new_id("SMP:")
+    material[WEB_SOUND] = [key, source]
+    return key
+
+
+def _own_sound(project, material, ident, pitches, light=False):
+    """Put the sound of a Campione or a Libreria in the project; its id, or None. ``light``:
+    without reading it."""
+    key = _sound_id(project, material)
+    if any(sound.ident == key for sound in project.sounds):
+        return key  # another layer plays the same one
+    if light:
+        there = bool(material.gp2m_library_path) if ident == "LIBRARY" \
+            else material.gp2m_sample is not None
+        sound = web_project.Sound(
+            ident=key, name=material.get(board.LABEL_KEY, material.name),
+            root=60 if ident == "LIBRARY" else material.gp2m_sample_root,
+            data=np.zeros(1, np.float32),
+            loop=(0.0, 0.0) if ident != "LIBRARY" and material.gp2m_sample_loop else None) \
+            if there else None
+    elif ident == "LIBRARY":
         sound = _library_sound(material, pitches, key)
     else:
         data = _sound_data(material) if material.gp2m_sample is not None else None
@@ -789,8 +840,10 @@ def _own_sound(project, material, ident, pitches):
     return key
 
 
-def collect_project(comp, scene):
-    """The composition as a :class:`web_project.Project` (keyframe at the scene start)."""
+def collect_project(comp, scene, live=False):
+    """The composition as a :class:`web_project.Project` (keyframe at the scene start).
+    ``live``: to compare it with itself (``live.py``): the strokes as they are drawn, before
+    Blender's modifiers, and the sounds only by name."""
     s = comp.gp2m
     bit = beat.is_beat(s)
     octaves = s.octaves if bit else min(8, math.ceil(board.span(s) / 12))
@@ -814,7 +867,7 @@ def collect_project(comp, scene):
     if tree is not None:  # the Scrivania goes with the project, as the desk of the web app
         project.desk = node_tree.to_desk(tree)
         _audio_out(project, tree)
-    evaluated = _evaluated(comp)
+    evaluated = None if live else _evaluated(comp)
     curves = animix.fcurves(gp)
     if tree is None and animix.has_animation(gp):  # the web app keeps automation on its desk
         node_tree.ensure_ids(gp)
@@ -930,7 +983,7 @@ def collect_project(comp, scene):
             if material.name not in sound_keys:
                 sound_keys[material.name] = _own_sound(project, material, ident, [
                     float(np.median(st.z)) / s.row_height + s.low_note - 0.5
-                    for st, m, _take in drawn if m == material])
+                    for st, m, _take in drawn if m == material], light=live)
         heard = web_project.heard_take(out.takes)[1]
         if sections is None:  # the drawing that is heard decides the levels and the reverb
             drawn.sort(key=lambda item: item[2] is not heard)
@@ -948,6 +1001,7 @@ def collect_project(comp, scene):
                     level * louder, web_project.LEVEL_MAX), start, loop, fps)
                 places[place] = len(out.materials)
                 out.materials.append(block)
+                out.material_names.append(material.name)
             stroke.material = places[place]
             take.append(stroke)
         out.strokes = heard

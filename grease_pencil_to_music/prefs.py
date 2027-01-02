@@ -133,6 +133,11 @@ def _controller_changed(_self, _context):
     midi_control.sync()
 
 
+def _live_changed(_self, _context):
+    from . import live
+    live.follow_prefs()
+
+
 def _port_changed(_self, _context):
     from . import midi_control
     if midi_control.connected():  # reopen on the new port
@@ -279,6 +284,10 @@ class GP2M_Preferences(bpy.types.AddonPreferences):
         description="Le note continuano anche dopo aver lasciato il tasto, come col pedale "
         "premuto: per suonare senza pedale. Spento, le note che suonano si fermano")
     midi_bindings: CollectionProperty(type=GP2M_MidiBinding)
+    live_link: BoolProperty(
+        name="Doodle dal vivo", default=False, update=_live_changed,
+        description="Quello che cambi in Doodle su questo computer si aggiorna subito in "
+        "Blender, e viceversa. Blender ascolta solo questo computer, mai la rete")
 
     def draw(self, _context):
         # The same layout as the panels: labels on the left, values on the right.
@@ -342,6 +351,9 @@ class GP2M_Preferences(bpy.types.AddonPreferences):
         col.use_property_split = False
         from . import midi_control
         midi_control.draw_controller(col)
+
+        col = self._section(layout, "Doodle dal vivo", "LINKED")
+        col.prop(self, "live_link")
 
         col = self._section(layout, "Avanzate", "PREFERENCES")
         col.prop(self, "debounce")
