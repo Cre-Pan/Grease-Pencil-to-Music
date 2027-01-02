@@ -5500,7 +5500,7 @@ function playHit(ctx, dest, inst, z, s, a, tune, dur, track) {
     const cut = s + Math.max(dur, 0.15);
     if (cut < end) { g.gain.setValueAtTime(a * 0.9, cut); g.gain.linearRampToValueAtTime(0, cut + 0.12); end = cut + 0.12; }
   }
-  src.start(s, z.off); src.stop(end + 0.02);
+  src.start(s, z.off ? z.off + nowSkip : 0); src.stop(end + 0.02);
   if (track) track.push(src);
 }
 
@@ -5554,6 +5554,7 @@ function soundsInUse() {
   return [...ids].filter(id => INST[id] && INST[id].smp && SAMPLE_ZONES[id]);
 }
 function preloadSounds(wait = 0) {
+  if (INST[ui.inst] && INST[ui.inst].smp && !zoneBufs.has(ui.inst)) wantZone(ui.inst);  // the one in hand, for the keys
   const ps = soundsInUse().filter(id => !zoneBufs.has(id)).map(wantZone).filter(Boolean);
   if (!wait || !ps.length) return Promise.resolve();
   return Promise.race([Promise.all(ps).catch(() => {}), new Promise(ok => setTimeout(ok, wait))]);
@@ -5586,7 +5587,7 @@ function zonePlay(ctx, dest, v, s, e, inst, zb, bright, own) {
   const m0 = v.curve ? v.curve[0] : v.midi;
   let z = null;
   for (const k of zb.keys()) if (z === null || Math.abs(k - m0) < Math.abs(z - m0)) z = k;
-  const { buf, off } = zb.get(z);
+  const { buf, off: off0 } = zb.get(z), off = off0 ? off0 + nowSkip : 0;
   const map = m => Math.pow(2, (m - z) / 12), r0 = map(m0);
   const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.Q.value = 0.5;
   lp.frequency.value = 1500 + bright * 16000; lp.connect(dest);
@@ -8276,38 +8277,88 @@ async function collectParts(withBeat, target = null) {
    volume, pan and reverb send, into a dry and a reverb buffer, and the glue, saturation,
    limiter and reverb run live (loopIn). The offline mixdown took most of the wait between
    lifting the Pencil and hearing the stroke. Exports still use renderAll. */
-function sumParts(parts) {
-  const loopN = Math.max(1, Math.round(loopSec() * SR));
-  const mk = () => new AudioBuffer({ length: loopN, numberOfChannels: 2, sampleRate: SR });
-  const dry = mk(), send = mk();
-  const dL = dry.getChannelData(0), dR = dry.getChannelData(1), sL = send.getChannelData(0), sR = send.getChannelData(1);
-  const total = Math.ceil((loopSec() + TAIL) * SR);
+function sumOps(parts, loopN) {
+  const ops = [], total = Math.ceil((loopSec() + TAIL) * SR);
   for (const p of parts) {
     const pan = clamp(p.pan || 0, -1, 1), x = (pan <= 0 ? pan + 1 : pan) * Math.PI / 2, gl = Math.cos(x), gr = Math.sin(x);
     // a StereoPanner on a stereo source (Web Audio's equal-power formula)
     const ll = (pan <= 0 ? 1 : gl) * p.vol, lr = (pan <= 0 ? gl : 0) * p.vol, rl = (pan <= 0 ? 0 : gr) * p.vol, rr = (pan <= 0 ? gr : 1) * p.vol;
     const k0 = p.send + ambienceSend(), line = sendAlong(p), ks = line && Float32Array.from({ length: Math.ceil(loopN / 256) + 1 }, (_, i) => line(Math.min(i * 256 / loopN, 1)));
-    const add = (L, R, at, n) => {
-      for (let i = 0, j = at % loopN; i < n; i++, j++) {
-        if (j === loopN) j = 0;  // the tail rings over the start of the loop
-        const a = L[i], b = R[i];
-        if (a === 0 && b === 0) continue;
-        const oL = ll * a + lr * b, oR = rl * a + rr * b;
-        const k = ks ? ks[j >> 8] : k0;
-        dL[j] += oL; dR[j] += oR; sL[j] += oL * k; sR[j] += oR * k;
-      }
-    };
+    const add = (L, R, at, n) => { if (n > 0) ops.push({ L, R, at, n, ll, lr, rl, rr, k0, ks }); };
     if (p.pieces) { for (const pc of p.pieces) add(pc.L, pc.R, pc.at, Math.min(pc.L.length, total - pc.at)); for (const { pre } of p.pieces) if (pre && pre[0].length < loopN) add(pre[0], pre[1], loopN - pre[0].length, pre[0].length); continue; }
     const L = p.buf.getChannelData(0), R = p.buf.numberOfChannels > 1 ? p.buf.getChannelData(1) : L;
     add(L, R, 0, L.length);
   }
-  return { dry, send };
+  return ops;
 }
+/* The samples i0 to i1 of one sound added to the loop (sign -1: taken out of it). */
+function sumAdd(out, op, i0, i1, sign = 1) {
+  const { L, R, ks, k0 } = op, { dL, dR, sL, sR } = out, loopN = dL.length, ll = op.ll * sign, lr = op.lr * sign, rl = op.rl * sign, rr = op.rr * sign;
+  for (let i = i0, j = (op.at + i0) % loopN; i < i1; i++, j++) {
+    if (j === loopN) j = 0;  // the tail rings over the start of the loop
+    const a = L[i], b = R[i];
+    if (a === 0 && b === 0) continue;
+    const oL = ll * a + lr * b, oR = rl * a + rr * b;
+    const k = ks ? ks[j >> 8] : k0;
+    dL[j] += oL; dR[j] += oR; sL[j] += oL * k; sR[j] += oR * k;
+  }
+}
+function sumBuffers(loopN) {
+  const mk = () => new AudioBuffer({ length: loopN, numberOfChannels: 2, sampleRate: SR }), dry = mk(), send = mk();
+  return { dry, send, dL: dry.getChannelData(0), dR: dry.getChannelData(1), sL: send.getChannelData(0), sR: send.getChannelData(1) };
+}
+const loopLen = () => Math.max(1, Math.round(loopSec() * SR));
+function sumParts(parts) {
+  const out = sumBuffers(loopLen());
+  for (const op of sumOps(parts, out.dL.length)) sumAdd(out, op, 0, op.n);
+  return { dry: out.dry, send: out.send };
+}
+/* A moment for the keys, the pads and the screen in the middle of a long calculation. */
+const breathe = (() => {
+  if (window.scheduler && scheduler.yield) return () => scheduler.yield();
+  const ch = new MessageChannel(), todo = [];
+  ch.port1.onmessage = () => { const f = todo.shift(); if (f) f(); };
+  return () => new Promise(ok => { todo.push(ok); ch.port2.postMessage(0); });
+})();
+/* The same sum for the loop that plays, a few ms at a time: in one go it held the page for
+   100 ms and more in a long song, after every note of a recording, and a key pressed meanwhile
+   was heard late. was: the last sum. Where only some sounds changed since (one note more), they
+   alone are taken out and put in. */
+const SUM_SLICE = 16384, SUM_MS = 4, SUM_ROUNDS = 50;
+const sameOp = (a, b) => a.L === b.L && a.R === b.R && a.at === b.at && a.n === b.n && a.ll === b.ll && a.lr === b.lr && a.rl === b.rl && a.rr === b.rr && a.k0 === b.k0
+  && (a.ks === b.ks || (!!a.ks && !!b.ks && a.ks.length === b.ks.length && a.ks.every((v, i) => v === b.ks[i])));
+async function sumSoft(parts, was = null) {
+  const loopN = loopLen(), ops = sumOps(parts, loopN), out = sumBuffers(loopN);
+  let todo = ops.map(op => [op, 1]), rounds = 0;
+  if (was && was.dry.length === loopN && was.rounds < SUM_ROUNDS) {  // (now and then from scratch: no rounding adds up)
+    const old = new Map();
+    for (const op of was.ops) { const l = old.get(op.L); if (l) l.push(op); else old.set(op.L, [op]); }
+    const diff = [];
+    for (const op of ops) {
+      const l = old.get(op.L), k = l ? l.findIndex(o => sameOp(o, op)) : -1;
+      if (k >= 0) l.splice(k, 1); else diff.push([op, 1]);
+    }
+    for (const l of old.values()) for (const op of l) diff.push([op, -1]);
+    const size = list => list.reduce((a, [op]) => a + op.n, 0);
+    if (size(diff) < 0.6 * size(todo)) {
+      todo = diff; rounds = was.rounds + 1;
+      for (const [to, from] of [["dL", was.dry.getChannelData(0)], ["dR", was.dry.getChannelData(1)], ["sL", was.send.getChannelData(0)], ["sR", was.send.getChannelData(1)]]) out[to].set(from);
+    }
+  }
+  let t = performance.now();
+  for (const [op, sign] of todo) for (let i = 0; i < op.n; i += SUM_SLICE) {
+    sumAdd(out, op, i, Math.min(op.n, i + SUM_SLICE), sign);
+    if (performance.now() - t > SUM_MS) { await breathe(); t = performance.now(); }
+  }
+  return { dry: out.dry, send: out.send, ops, rounds };
+}
+let loopSum = null;
 async function renderLoop() {
   if (!loop.buffer) await preloadSounds(inAppBundle() ? 4000 : 2500);
   const parts = await collectParts(true);
   deskMeterSoon(parts);
-  const { dry, send } = sumParts(parts);
+  const { dry, send } = loopSum = await sumSoft(parts, loopSum);
+  await breathe();
   return { loop: dry, send, notes: allNotes(true).concat(silentNotes()), parts };
 }
 async function renderAll(withBeat = true) {
@@ -8328,23 +8379,81 @@ async function renderAll(withBeat = true) {
 
 /* ---------- playback ---------- */
 
-let live = null, liveOut = null, liveSend = null, metroGain = null, loopIn = null, loopVerb = null;
+let live = null, liveOut = null, loopOut = null, liveAll = null, liveSend = null, metroGain = null, loopIn = null, loopVerb = null;
 const loop = { buffer: null, full: null, notes: [], dirty: true };
 let player = null, renderSerial = 0;
+
+/* The delay of what is heard. A key waits for the output of the system and for what stands on its
+   way in the graph, so what is played live goes round every node that holds the sound back.
+   - Windows: "interactive" always takes the 10 ms blocks of the system's mixer; an exact 0 asks
+     for the smallest the audio driver can do (IAudioClient3, often 3 ms; 10 again where it can't).
+     If the sound then breaks up on this computer, the engine goes back to the 10 ms and stays there.
+   - iPad and Mac already take the smallest blocks with "interactive". */
+const LAG_KEY = "gp2m-lag";
+const onWindows = /Windows/.test(navigator.userAgent);
+let lagSafe = false;
+try { lagSafe = localStorage.getItem(LAG_KEY) === "safe"; } catch (e) { /* private mode */ }
+const lowLatency = () => onWindows && !lagSafe;
+const COMP_LAG = 0.006;  // the look-ahead of every DynamicsCompressor
+/* From the loop's buffer to the speakers' door: three compressors, and the saturation's oversampling. */
+const chainLag = rate => 3 * COMP_LAG + 128 / rate;
+/* Untouched up to 0.8, then rounded off below 1: keys and loop together never clip hard. */
+const LAST_CLIP = (() => { const n = 8193, c = new Float32Array(n), t = 0.8; for (let i = 0; i < n; i++) { const x = (i / (n - 1) * 2 - 1) * 2, a = Math.abs(x); c[i] = a < t ? x : Math.sign(x) * (t + (1 - t) * Math.tanh((a - t) / (1 - t))); } return c; })();
+/* A limiter with no look-ahead: the level (|x|, smoothed) drives the gain, so many keys held
+   together get softer, as with the compressor that was here, but the sound leaves at once. */
+const quickCurve = (() => { const n = 4097, c = new Float32Array(n), t = 0.34; for (let i = 0; i < n; i++) { const v = Math.max(0, i / (n - 1) * 2 - 1) * 4; c[i] = v < t ? 1 : Math.pow(t / v, 0.9); } return c; })();
+const absCurve = Float32Array.from({ length: 4097 }, (_, i) => Math.abs(i / 2048 - 1));
+function quickLimit(ctx, from, to) {
+  const g = ctx.createGain(), quarter = ctx.createGain(), abs = ctx.createWaveShaper(), smooth = ctx.createBiquadFilter(), map = ctx.createWaveShaper();
+  g.gain.value = 0; quarter.gain.value = 0.25; abs.curve = absCurve; map.curve = quickCurve;
+  smooth.type = "lowpass"; smooth.frequency.value = 18; smooth.Q.value = -3;
+  from.connect(g); g.connect(to);
+  from.connect(quarter); quarter.connect(abs); abs.connect(smooth); smooth.connect(map); map.connect(g.gain);
+}
+/* How long ago what is heard now left the loop: the output of the system and the loop's chain. */
+let lagNow = 0, lagRead = -1e9;
+function hearLag() {
+  const now = performance.now();
+  if (live && now - lagRead > 500) {  // (the browser's figure trembles: followed only when it really moves)
+    lagRead = now;
+    const v = clamp((live.outputLatency || live.baseLatency || 0), 0, 0.6) + chainLag(live.sampleRate);
+    if (Math.abs(v - lagNow) > 0.006) lagNow = v;
+  }
+  return lagNow;
+}
+/* Windows with the smallest blocks: the sound that breaks up is counted by the browser. */
+let lagSeen = null;
+setInterval(() => {
+  const st = lowLatency() && live && live.state === "running" && live.playbackStats;
+  if (!st) { lagSeen = null; return; }
+  const n = st.underrunEvents;
+  if (!lagSeen || lagSeen.ctx !== live) { lagSeen = { ctx: live, n, bad: 0 }; return; }
+  const more = n - lagSeen.n; lagSeen.n = n;
+  lagSeen.bad = more > 2 ? lagSeen.bad + 1 : 0;
+  if (lagSeen.bad < 3 || ui.recording || ui.armed || heldNotes.size) return;  // three times in a row, and never in the middle of a take
+  lagSafe = true; try { localStorage.setItem(LAG_KEY, "safe"); } catch (e) { /* private mode */ }
+  restartAudio(true);
+}, 2000);
 
 function audio() {
   if (!live) {
     try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) { /* older Safari */ }  // sound even with the silent switch
-    live = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" });
+    live = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: lowLatency() ? 0 : "interactive" });
+    lagRead = -1e9;
     live.onstatechange = () => { if (live && live.state !== "running" && live.state !== "closed") resumeOnTouch = true; };
+    liveAll = live.createWaveShaper(); liveAll.curve = LAST_CLIP;
+    const half = live.createGain(); half.gain.value = 0.5; half.connect(liveAll); liveAll.connect(live.destination);  // the curve spans -2..2
+    // the loop: its master chain (as in exports) and a limiter
     const lim = live.createDynamicsCompressor();
     lim.threshold.value = -3; lim.ratio.value = 12; lim.attack.value = 0.003; lim.release.value = 0.1;
-    lim.connect(live.destination);
-    liveOut = live.createGain(); liveOut.gain.value = 0.95 * ui.master; liveOut.connect(lim);
+    lim.connect(half);
+    loopOut = live.createGain(); loopOut.gain.value = 0.95 * ui.master; loopOut.connect(lim);
+    // what is played (keys, pads, previews): no compressor on its way, each one holds the sound back 6 ms
+    liveOut = live.createGain(); liveOut.gain.value = 0.95 * ui.master; quickLimit(live, liveOut, half);
     liveSend = live.createGain(); liveSend.gain.value = 0.22; liveSend.connect(verbNode(live, liveOut));
-    metroGain = live.createGain(); metroGain.gain.value = metroLevel(); metroGain.connect(liveOut);
-    // the loop's master chain, as in masterChain (exports), but live
-    const m = masterChain(live, liveOut); loopIn = m.bus; loopVerb = m.send;
+    metroGain = live.createGain(); metroGain.gain.value = metroLevel();
+    const step = live.createDelay(0.1); step.delayTime.value = chainLag(live.sampleRate) - COMP_LAG; metroGain.connect(step); step.connect(loopOut);  // the clicks as late as the loop
+    const m = masterChain(live, loopOut); loopIn = m.bus; loopVerb = m.send;
     wantRoom();
   }
   if (live.state !== "running" && live.state !== "closed") live.resume().catch(() => {});
@@ -8355,20 +8464,20 @@ let resumeOnTouch = false;
 document.addEventListener("pointerdown", () => { if (resumeOnTouch && live && live.state !== "running") { live.resume().catch(() => {}); resumeOnTouch = false; } }, true);
 /* quiet: the engine alone is new (iPadOS stopped the old one); what was rendered is kept and no toast. */
 async function restartAudio(quiet) {
-  const wasPlaying = ui.playing;
+  const wasPlaying = ui.playing, at = quiet ? playFrac() : undefined;  // quiet: it goes on from where it was
   if (wasPlaying) stop();
   thereminStop();
   const old = live;
-  live = null; liveOut = null; liveSend = null; metroGain = null; loopIn = null; loopVerb = null; player = null;
+  live = null; liveOut = null; loopOut = null; liveAll = null; liveSend = null; metroGain = null; loopIn = null; loopVerb = null; player = null;
   audio();  // the new engine starts inside the tap, as iPadOS wants
   if (old) old.close().catch(() => {});
   if (!quiet) {
     renderCache.clear(); cacheGen.clear(); waveCache.clear(); strokeCache.clear(); strokeBytes = 0;
     rendering = null; renderSerial++; renderFailures = 0;  // a render still hanging is forgotten
-    loop.buffer = null; loop.dirty = true; samplesVersion++;
+    loop.buffer = null; loopSum = null; loop.dirty = true; samplesVersion++;
   }
   await ensureLoop();
-  if (wasPlaying) play();
+  if (wasPlaying && !ui.playing) play(at);
   if (!quiet) toast("Audio ricaricato");
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden && live && live.state !== "running") live.resume().catch(() => {}); });
@@ -8423,7 +8532,7 @@ function ensureLoop() {
           if (serial === renderSerial) {
             loop.buffer = r.loop; loop.send = r.send; loop.notes = r.notes; loop.parts = r.parts; onRendered(); tries = -1; renderFailures = 0;
             // heard right away, even if more drawing is already waiting to be rendered
-            if (ui.playing && player && live && !liveFocus) startPlayer(fraction());
+            if (ui.playing && player && live && !liveFocus) startPlayer(null);
           }
         } catch (err) {  // keep what was playing, and try again on the next change
           console.warn("Render non riuscito:", err);
@@ -8520,10 +8629,20 @@ function liveMetro(on) {
   setMetro();
 }
 function setMetro() { if (metroGain) metroGain.gain.setTargetAtTime(metroLevel(), live.currentTime, 0.01); }
-function fraction() {
+/* Where the loop is. fraction(): what is heard now (the playhead, and where a note played in time
+   with it is written). playFrac(): what is leaving the engine, ahead by hearLag(), to start sounds
+   in step. With Bluetooth headphones the two are a quarter of a second apart. */
+const fraction = () => loopAt(hearLag());
+const playFrac = () => loopAt(0);
+/* fraction() when the finger touched: the event being handled may have waited for the page. */
+function playedFrac() {
+  const e = window.event, age = e && e.isTrusted !== false && e.timeStamp > 0 ? (performance.now() - e.timeStamp) / 1000 : 0;
+  return loopAt(hearLag() + (age > 0 && age < 0.5 ? age : 0));
+}
+function loopAt(late) {
   if (!ui.playing) return 0;
   if (!player) return ui.startFrac || 0;  // Play pressed, the first render still on its way
-  const t = live.currentTime - player.t0;
+  const t = live.currentTime - late - player.t0;
   // the player starts a few ms after Play (and after a seek): until then it sits where it starts,
   // not at the end of the loop (a negative time wrapped round to ~1)
   if (t < player.from * player.len) return player.from;
@@ -8552,10 +8671,11 @@ function fadeVoice(v, at, from, to, dur) {
   for (const g of [v.gain.gain, v.wgain.gain]) { g.cancelScheduledValues(at); g.setValueAtTime(from, at); g.linearRampToValueAtTime(to, at + dur); }
 }
 function stopVoice(v, when) { for (const n of [v.src, v.wet]) try { n.stop(when); } catch (e) { /* already stopped */ } }
-function startPlayer(frac) {
-  const at = live.currentTime + 0.03, len = loop.buffer.duration;
+function startPlayer(frac) {  // null: in step with the one playing
+  const at = live.currentTime + (player ? 0.03 : 0.008), len = loop.buffer.duration, goesOn = frac == null;
+  if (goesOn) frac = (playFrac() + 0.03 / len) % 1;
   const v = loopVoice(at, frac * len);
-  fadeVoice(v, at, 0, 1, 0.04);
+  fadeVoice(v, at, 0, 1, player ? 0.04 : 0.002);  // from stop: the first hit keeps its attack
   const m = live.createBufferSource(); m.buffer = metronomeBuffer(); m.loop = true; m.connect(metroGain); m.start(at, frac * len);
   if (player) {
     const old = player;
@@ -8563,7 +8683,7 @@ function startPlayer(frac) {
     stopVoice(old, at + 0.06); try { old.metro.stop(at); } catch (e) { /* already stopped */ }
     release(old);
   }
-  player = { ...v, metro: m, t0: at - frac * len, len, from: frac };
+  player = { ...v, metro: m, t0: at - frac * len, len, from: goesOn ? -Infinity : frac };
 }
 
 /* A slider played live. The loop is one rendered buffer, so a volume or a pan moved while it
@@ -8589,7 +8709,7 @@ function liveFocusStart(key) {
   if (!focus.length) return null;
   try {
     const was = sumParts(focus), now = sumParts(focus.map(p => deskBakeWith(p.raw, key, pan ? 0 : 1)));
-    const at = live.currentTime + 0.03, len = loop.buffer.duration, off = fraction() * len;
+    const at = live.currentTime + 0.03, len = loop.buffer.duration, off = (playFrac() * len + 0.03) % len;
     const rest = loopVoice(at, off, subtractBuf(loop.buffer, was.dry), subtractBuf(loop.send || loop.buffer, was.send));
     const g = live.createGain(), gs = live.createGain(), p = live.createStereoPanner(), ps = live.createStereoPanner();
     g.connect(p); p.connect(loopIn); gs.connect(ps); ps.connect(loopVerb);
@@ -8652,7 +8772,7 @@ function countClick(accent) {
   o.onended = () => { o.disconnect(); g.disconnect(); };
 }
 
-async function play() {
+async function play(from) {
   cancelCountIn();
   exPreviewStop();
   audio();
@@ -8663,7 +8783,7 @@ async function play() {
   $("#btnPlay").classList.remove("loading");
   if (!ui.playing || player) return;
   if (!loop.buffer) { ui.playing = false; updateTransport(); toast("L'audio non è pronto: tocca ↻ per ricaricarlo"); return; }
-  startPlayer(ui.startFrac || 0);
+  startPlayer(from ?? (ui.startFrac || 0));
   requestFrame();
 }
 function stop() {
@@ -8750,7 +8870,12 @@ function previewNote(inst, midi, amp, bright) {
   scheduleVoice(ctx, g, { inst, start: 0, dur, midi, amp: Float32Array.of(amp * 0.85, amp * 0.85), bright }, now + 0.004);
 }
 
-function liveNote(inst, midi, vel) {
+/* A sound played now: with no margin, and its recording from the very start of the sound (rendered
+   loops keep the 4 ms before it). */
+let nowSkip = 0;
+function atOnce(fn) { nowSkip = 0.0035; try { return fn(); } finally { nowSkip = 0; } }
+function liveNote(inst, midi, vel) { return atOnce(() => liveNote0(inst, midi, vel)); }
+function liveNote0(inst, midi, vel) {
   const ctx = audio(), now = ctx.currentTime;  // at once: the attack ramps already avoid a click
   const nodes = [];
   if (isDrum(inst)) { scheduleDrum(ctx, liveBus(ctx, 12), inst, now, vel); return { stop() {} }; }
@@ -8774,7 +8899,7 @@ function thereminStart(inst, midi, amp) {
   const ctx = audio(), now = ctx.currentTime, nodes = [], base = Math.round(midi);
   const g = ctx.createGain(); g.connect(liveOut); g.connect(liveSend);
   g.gain.setValueAtTime(amp, now);
-  scheduleVoice(ctx, g, { inst, start: 0, dur: 10, midi: base, amp: Float32Array.of(0.85, 0.85), bright: ui.opacity }, now + 0.004, nodes);
+  scheduleVoice(ctx, g, { inst, start: 0, dur: 10, midi: base, amp: Float32Array.of(0.85, 0.85), bright: ui.opacity }, now, nodes);
   for (const n of nodes) if (n.detune) n.d0 = n.detune.value;
   theremin = { g, nodes, base, inst, t0: now };
   thereminMove(midi, amp);
@@ -10293,7 +10418,7 @@ $("#selDel").onclick = () => {
 /* A new version is ready (reloading opens it). The popup waits for the library, so it never covers a
    composition, and for a moment when nothing else is open there. Later: asked again after some
    hours; closing and reopening the app opens the new version anyway. */
-const APP_VERSION = "1.13";  // written by tools/build_web.py (web/version.json)
+const APP_VERSION = "1.14";  // written by tools/build_web.py (web/version.json)
 const UPDATE_LATER = 4 * 3600e3;
 let updateWaiting = false, updateAt = 0, updateTimer = 0, fingerDown = false;
 addEventListener("pointerdown", () => { fingerDown = true; }, true);
@@ -12212,12 +12337,12 @@ addEventListener("resize", () => { if (ui.view === "beat" && ui.beatMode === "pa
 let resizingTimer = 0;
 addEventListener("resize", () => { $("#app").classList.add("resizing"); clearTimeout(resizingTimer); resizingTimer = setTimeout(() => $("#app").classList.remove("resizing"), 450); });
 function hitPad(id, vel) {
-  for (const pad of document.querySelectorAll(`.live-pad[data-track="${id}"]`)) { pad.classList.add("hit"); setTimeout(() => pad.classList.remove("hit"), 110); }
   const tr = padBeat().tracks[id], ctx = audio();
   const g = liveBus(ctx, 12);
-  scheduleDrum(ctx, g, id, ctx.currentTime + 0.003, vel * (tr.vol ?? 1), null, tr.tune || 0);
+  atOnce(() => scheduleDrum(ctx, g, id, ctx.currentTime, vel * (tr.vol ?? 1), null, tr.tune || 0));
+  for (const pad of document.querySelectorAll(`.live-pad[data-track="${id}"]`)) { pad.classList.add("hit"); setTimeout(() => pad.classList.remove("hit"), 110); }
   if (ui.view !== "beat" && !beatKeys()) return;
-  if (ui.recording && ui.playing && player) padWrite(id, vel, Math.round(fraction() * loopBeats() * 4) % (state.bars * 16));
+  if (ui.recording && ui.playing && player) padWrite(id, vel, Math.round(playedFrac() * loopBeats() * 4) % (state.bars * 16));
   else if (countInRun && ui.armed && countInRun.end - performance.now() < Math.max(120, spb() * 125)) countInRun.early = [id, vel];  // a little before the one: it is the one
 }
 /* A hit of a take, on the step where it was played (one undo step for the whole take). A pattern
@@ -13220,7 +13345,7 @@ function noteOn(source, midi, vel, layerId) {
   const inst = own || ui.inst, handle = own ? liveNote(own, midi, vel) : { stop() {} };  // a track with no Strumento is silent
   const el = keyEl(midi);
   if (el) { el.style.setProperty("--kc", colorOf(inst)); el.classList.remove("fading"); el.classList.add("down"); }
-  heldNotes.set(source, { handle, midi, inst, vel, beat: fraction() * loopBeats(), ...(into ? { layer: into.id } : {}) });
+  heldNotes.set(source, { handle, midi, inst, vel, beat: playedFrac() * loopBeats(), ...(into ? { layer: into.id } : {}) });
   requestFrame();  // its row lights up
   deskMidiSoon();
 }
@@ -13251,7 +13376,7 @@ function growBoardTo(m) {
 function recordNote(n) {
   const L = loopBeats();
   const b0 = n.beat;
-  let b1 = fraction() * L;
+  let b1 = playedFrac() * L;
   if (b1 < b0) b1 = L;
   if (!rollStep()) b1 = Math.min(Math.max(b1, b0 + MIN_NOTE * 1.1 / spb()), L);  // Libero: as short as it was played
   else if (b1 - b0 < 0.1) b1 = Math.min(b0 + 0.25, L);
@@ -14030,8 +14155,9 @@ async function audioRecStart(info, meter) {
   catch (err) { toast(winApp ? "Microfono non consentito: attivalo in Impostazioni di Windows › Privacy e sicurezza › Microfono." : nativeApp ? "Microfono non consentito: attivalo in Impostazioni › Doodle Music." : "Microfono non consentito: attivalo nelle impostazioni del browser."); return; }
   const ctx = audio(), node = ctx.createMediaStreamSource(stream), an = ctx.createAnalyser(); an.fftSize = 1024; node.connect(an);
   if (ui.recWithLoop !== false && !ui.playing) { ui.startFrac = ui.startFrac || 0; await play(); }
-  const lat = (ctx.outputLatency || 0) + (ctx.baseLatency || 0);
-  const beat = ui.playing ? fraction() * loopBeats() : (ui.startFrac || 0) * loopBeats();
+  lagRead = -1e9;
+  const lat = ui.playing ? hearLag() : 0;
+  const beat = ui.playing ? playFrac() * loopBeats() : (ui.startFrac || 0) * loopBeats();
   const recorder = new MediaRecorder(stream), chunks = [];
   recorder.ondataavailable = ev => { if (ev.data.size) chunks.push(ev.data); };
   recorder.onstop = async () => {
@@ -14212,7 +14338,7 @@ function levelCopyWires(from, to) {
    hand is already one of its levels), a Strumento its own, and the track it is wired into. */
 function playInst(inst) {
   if (!INST[inst] || inst === VOICE_ID || ui.inst === inst) return;
-  ui.inst = inst; syncChrome(); saveSoon();
+  ui.inst = inst; wantZone(inst); syncChrome(); saveSoon();  // its recordings are here before the first key
 }
 function playTrack(layer) {
   if (layer && !layer.sing && !levelOf(layer, ui.inst)) playInst(layerInst(layer));
@@ -19694,13 +19820,36 @@ function deskValueBody(n) {
    rendering): the peak of every 20 ms of the loop, read at the playhead. */
 const deskMeterData = new Map();
 const METER_H = 40, METER_LO = -48, METER_HI = 6, METER_STEP = 2, METER_WIN = 882;
-let deskMeterParts = null, deskMeterTimer = 0, deskEnvRounds = 0;
+/* What reaches each visualizer, summed in slices before they read it (the same sounds into two of
+   them: summed once; everything that plays: the loop itself). */
+const drySums = new Map(), partNo = new WeakMap();
+let partNext = 0;
+const drySig = mine => mine.map(p => { if (!partNo.has(p)) partNo.set(p, ++partNext); return partNo.get(p); }).join();
+const drySum = mine => drySums.get(drySig(mine)) || sumParts(mine).dry;
+async function drySumsReady(parts, still) {
+  drySums.clear();
+  if (loop.parts === parts && loop.buffer) drySums.set(drySig(parts), loop.buffer);
+  for (const x of (state.desk && state.desk.extra) || []) {
+    if (!(GEN_VIS.includes(x.kind) || VIS_KINDS.includes(x.kind) || x.kind === "env")) continue;
+    let groups;
+    if (x.kind === "sand") groups = sandGroups(x.id, parts); else { const routes = deskRoutes(x.id); groups = [parts.filter(p => routes.has(p.id))]; }
+    for (const mine of groups) {
+      if (!mine.length || drySums.has(drySig(mine))) continue;
+      const key = drySig(mine), { dry } = await sumSoft(mine);
+      if (!still()) return false;
+      drySums.set(key, dry);
+    }
+  }
+  return true;
+}
+let deskMeterParts = null, deskMeterRun = 0, deskMeterTimer = 0, deskEnvRounds = 0;
 function deskMeterSoon(parts) {
   if (parts) deskMeterParts = parts;
-  clearTimeout(deskMeterTimer);
+  clearTimeout(deskMeterTimer); const run = ++deskMeterRun;
   if (!((state.desk && state.desk.extra) || []).some(x => x.kind === "meter" || x.kind === "spectrum" || x.kind === "scope" || x.kind === "weave" || x.kind === "sand" || GEN_VIS.includes(x.kind) || x.kind === "env")) return;
-  deskMeterTimer = setTimeout(() => {
+  deskMeterTimer = setTimeout(async () => {
     const parts = deskMeterParts || [];
+    if (!await drySumsReady(parts, () => run === deskMeterRun) || !state.desk || run !== deskMeterRun) return;  // newer sound on its way
     for (const x of state.desk.extra.filter(e => GEN_VIS.includes(e.kind))) deskMeterData.set(x.id, visData({ id: x.id, kind: "spectrum" }, parts));  // Nebbia and Fluido hear as a Spettro
     for (const x of state.desk.extra.filter(e => VIS_KINDS.includes(e.kind))) {
       deskMeterData.set(x.id, visData(x, parts));
@@ -19711,7 +19860,7 @@ function deskMeterSoon(parts) {
       const routes = deskRoutes(x.id), mine = parts.filter(p => routes.has(p.id));
       let env = null;
       if (mine.length) {
-        const { dry } = sumParts(mine), L = dry.getChannelData(0), R = dry.getChannelData(1), n = L.length, cols = Math.max(1, Math.ceil(n / 441));
+        const dry = drySum(mine), L = dry.getChannelData(0), R = dry.getChannelData(1), n = L.length, cols = Math.max(1, Math.ceil(n / 441));
         const rel = Math.exp(-441 / SR / (0.02 + envValue(x, "release") * 0.8));
         env = new Float32Array(cols);
         let lv = 0, top = 0;
@@ -19728,6 +19877,7 @@ function deskMeterSoon(parts) {
       if (diff) { deskEnvData.set(x.id, env); deskEnvVer.set(x.id, (deskEnvVer.get(x.id) || 0) + 1); again = true; }
       const n = deskNode(x.id); if (n && n.envDraw) n.envDraw();
     }
+    drySums.clear();
     if (again && deskEnvRounds++ < 3) changed(); else if (!again) deskEnvRounds = 0;  // what it drives sounds again with the new loudness
   }, 300);
 }
@@ -20832,7 +20982,7 @@ function visData(x, parts) {
   if (x.kind === "sand") return { monos: sandMonos(x.id, parts) };
   const routes = deskRoutes(x.id), mine = parts.filter(p => routes.has(p.id));
   if (!mine.length) return x.kind === "meter" ? { pl: null, pr: null, peak: 0 } : x.kind === "spectrum" ? { mono: null } : { L: null, R: null };
-  const { dry } = sumParts(mine), L = dry.getChannelData(0), R = dry.getChannelData(1);
+  const dry = drySum(mine), L = dry.getChannelData(0), R = dry.getChannelData(1);
   if (x.kind === "meter") {
     const n = L.length, cols = Math.max(1, Math.ceil(n / METER_WIN)), pl = new Float32Array(cols), pr = new Float32Array(cols);
     let peak = 0;
@@ -21071,7 +21221,7 @@ function sandPaint(c, s, W, H, look = sandLook({}, 1)) {
 }
 /* ---------- Sfondo animato: the music becomes a picture behind the desk ----------
    Preferenze › Interfaccia › Sfondo della scrivania: Nebbia, Fluido, Sabbia (or Spento), with
-   Intensità. It listens to what comes out of the speakers (an analyser on liveOut), so it moves with
+   Intensità. It listens to what comes out of the speakers (an analyser on liveAll), so it moves with
    whatever plays: the loop, the keyboard, the beat. Bassi, medi and alti, the loudness and the
    kicks (a sudden rise of the bass) drive it; its colours are the colours of the tracks (in Giocoso,
    those of the palette) on the colour of the ground, under a strong grain, as a risograph print.
@@ -21146,7 +21296,7 @@ function bgvPalette(cfg) {
   return [0, 1, 2, 3].map(i => visCol(x, "abcd"[i], tc[i]).slice(0, 3).map(v => v / 255));
 }
 /* What it hears now: the three registers, the loudness, a kick, the two loudest notes. From the
-   speakers (an analyser on liveOut), or from what reaches a Sfondo node (the last render at the playhead). */
+   speakers (an analyser on liveAll), or from what reaches a Sfondo node (the last render at the playhead). */
 function bgvListen(dt, cfg) {
   const fall = k => Math.max(0, 1 - dt * k), x = cfg.node;
   const quiet = () => { for (let j = 0; j < 3; j++) B.bands[j] *= fall(2.5); B.level *= fall(2.5); B.kick *= fall(6); B.peaks = []; };
@@ -21160,10 +21310,10 @@ function bgvListen(dt, cfg) {
     for (let i = 0; i < mag.length; i++) F[i] = 20 * Math.log10(mag[i] / (SPEC_N / 4) + 1e-9);
     return bgvAnalyse(F, SR / SPEC_N, ss / SPEC_N, dt, cfg.sens);
   }
-  if (!live || !liveOut || live.state !== "running") return quiet();
+  if (!live || !liveAll || live.state !== "running") return quiet();
   if (B.anCtx !== live) {
     B.an = live.createAnalyser(); B.an.fftSize = 2048; B.an.smoothingTimeConstant = 0.55;
-    liveOut.connect(B.an); B.anCtx = live;
+    liveAll.connect(B.an); B.anCtx = live;
     B.fft = new Float32Array(B.an.frequencyBinCount); B.wave = new Float32Array(B.an.fftSize);
   }
   B.an.getFloatFrequencyData(B.fft); B.an.getFloatTimeDomainData(B.wave);
@@ -21647,16 +21797,20 @@ const sandTmp = (W, H) => { const c = sandTmpCv || (sandTmpCv = document.createE
 /* Esporta video: the plate square, with the mix from In to Out (as Esporta › Video), the sand
    starting scattered and shaken frame by frame by what reaches this node. */
 /* What each input of a Sabbia brings, as one mono signal per input (in the order of its inputs). */
-function sandMonos(id, parts) {
-  const routes = deskRoutes(id), ins = sandInputs(id), out = ins.map(() => null), sums = ins.map(() => []);
+function sandGroups(id, parts) {
+  const routes = deskRoutes(id), ins = sandInputs(id), sums = ins.map(() => []);
   for (const p of parts) {
     const r = routes.get(p.id); if (!r) continue;
     let i = ins.findIndex(l => r.links.includes(l.id)); if (i < 0) i = 0;
     if (sums[i]) sums[i].push(p);
   }
+  return sums;
+}
+function sandMonos(id, parts) {
+  const sums = sandGroups(id, parts), out = sums.map(() => null);
   sums.forEach((mine, i) => {
     if (!mine.length) return;
-    const { dry } = sumParts(mine), L = dry.getChannelData(0), R = dry.getChannelData(1), m = new Float32Array(L.length);
+    const dry = drySum(mine), L = dry.getChannelData(0), R = dry.getChannelData(1), m = new Float32Array(L.length);
     for (let j = 0; j < L.length; j++) m[j] = (L[j] + R[j]) / 2;
     out[i] = m;
   });
@@ -23053,8 +23207,11 @@ function drawDeskBg() {
 }
 /* Every frame on the desk: the playheads in the previews and the light on the wires. */
 let deskTickAt = 0, deskMeterFalling = false;
+let deskDrawnAt = 0;
 function deskTick() {
-  if (deskStale) renderDesk();
+  /* Nodes drawn again (30 ms and more on a full desk) wait for the keys to be let go, 0.6 s at most:
+     a note of a recording must not hold back the next one. */
+  if (deskStale && !(ui.playing && heldNotes.size && performance.now() - deskDrawnAt < 600)) { deskDrawnAt = performance.now(); renderDesk(); }
   const f = headFrac(), L = loopBeats(), now = performance.now(), dt = Math.min(0.1, (now - (deskTickAt || now)) / 1000);
   deskTickAt = now;
   deskDockDraw();
@@ -27298,7 +27455,7 @@ const settingSyncs = [
   bindRange("inMinW", () => ui.minWidth, v => { ui.minWidth = v; drawPressCurve(); }, pctOf),
   bindRange("inRough2", () => ui.rough, v => { ui.rough = v; }, pctOf),
   bindRange("inVibDepth", () => ui.vibDepth || 0.6, v => { ui.vibDepth = v; if (ui.pressVibrato) changed(); }, v => "± " + barText(+v.toFixed(2)) + " " + translate("semitoni")),
-  bindRange("inMaster", () => ui.master, v => { ui.master = v; if (liveOut) liveOut.gain.setTargetAtTime(0.95 * v, live.currentTime, 0.02); }, pctOf),
+  bindRange("inMaster", () => ui.master, v => { ui.master = v; if (live) for (const g of [liveOut, loopOut]) g.gain.setTargetAtTime(0.95 * v, live.currentTime, 0.02); }, pctOf),
   bindRange("inMetroVol", () => ui.metroVol, v => { ui.metroVol = v; setMetro(); }, pctOf),
   bindRange("inWireW", () => wireOpt().w, v => setWireOpt("w", v), v => "× " + barText(+(+v).toFixed(2))),
   bindRange("inGlass", () => glassTint(), v => { ui.glass = v; applyGlass(); }, v => v < 0.2 ? translate("trasparente") : v > 0.8 ? translate("colorato") : pctOf(v)),

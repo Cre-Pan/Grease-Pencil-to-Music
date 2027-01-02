@@ -4,6 +4,15 @@
 
 Allineata all'add-on 0.2.0.
 
+- **Meno ritardo fra il tasto e il suono.** Su Windows l'app chiede alla scheda audio i blocchi più piccoli che sa fare invece
+  dei 10 ms fissi; se così il suono si rompe, torna da sola a quelli di prima. Tasti, pad e anteprime non passano più dal
+  compressore, che tratteneva ogni suono 6 ms, e partono senza margini.
+- **Mentre registri, una nota non aspetta più la precedente:** il loop si ricalcola a piccoli pezzi, e solo per quello che è
+  cambiato. Nei progetti lunghi prima la pagina si fermava dopo ogni nota, e il tasto seguente suonava tardi.
+- **Le note registrate vanno dove le hai sentite:** REC (tastiera, MIDI, pad, disegno dal vivo) toglie il ritardo dell'uscita
+  audio, anche quello grande delle cuffie Bluetooth. Il cursore del tempo sta su quello che si sente, il metronomo cade
+  insieme al loop, e una modifica mentre suona non fa più slittare il loop di qualche millesimo.
+- **Molti tasti insieme non gracchiano:** il volume si abbassa da solo invece di tagliare il suono.
 - **Corretto: una traccia muta per colpa di un Teletrasporto.** Con più cavi nello stesso Teletrasporto, se uno non
   usciva da nessuna parte potevano tacere anche gli altri.
 - **Niente si perde riaprendo un progetto:** tutti gli appunti a penna della Scrivania (oltre 600 tratti gli ultimi

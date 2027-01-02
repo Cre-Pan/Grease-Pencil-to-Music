@@ -89,8 +89,13 @@ async function close({ app, browser }) {
   console.log("- it plays");
   await page.evaluate(() => { togglePlay(); });
   const plays = await page.waitForFunction(() => ui.playing && live && live.state === "running" && live.currentTime > 0.3, null, { timeout: 15000 }).then(() => true, () => false);
-  console.log(JSON.stringify(await page.evaluate(() => ({ playing: ui.playing, state: live && live.state, rate: live && live.sampleRate, base: live && live.baseLatency }))));
+  console.log(JSON.stringify(await page.evaluate(() => ({ playing: ui.playing, state: live && live.state, rate: live && live.sampleRate, base: live && live.baseLatency, out: live && live.outputLatency, hint: lowLatency(), broken: live && live.playbackStats && live.playbackStats.underrunEvents }))));
   assert(plays, "no sound");
+  console.log("blocks of the system's mixer, ms:", JSON.stringify(await page.evaluate(async () => {
+    const out = {};
+    for (const h of ["interactive", 0]) { const c = new AudioContext({ latencyHint: h }); await c.resume(); await new Promise(r => setTimeout(r, 400)); out[h] = [c.baseLatency, c.outputLatency].map(v => +(v * 1000).toFixed(2)); await c.close(); }
+    return out;
+  })));
   await page.evaluate(() => { togglePlay(); });
 
   console.log("- exports are saved, also over an older one");
